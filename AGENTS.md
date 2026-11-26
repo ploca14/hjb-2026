@@ -46,6 +46,24 @@ feature. Do not leave the dev server running on someone else's port.
 
 For server-only changes (tRPC, IRIS, AI), calling the endpoint with curl is enough.
 
+## Final report: proof, not code
+
+The team does not read the code. Your final message must **show** that the work is done, using evidence
+from steps 2–4 above. The user explicitly asks for screenshots in every report, so taking them is part of the task.
+
+- **Screenshots, embedded inline.** In T3 Code take them with `preview_snapshot` and `save: true`, then embed
+  the returned `screenshotPath` as `![what it shows](/absolute/path.png)`. With other browser tools
+  (Playwright, Chrome DevTools), save the PNG to a file and embed it the same way. One screenshot per
+  changed screen or state, taken after the change, with real data on screen, not an empty state.
+- **A recording for flows.** If the change is an interaction (chat answering, a form submitting, a multi-step
+  flow), record it with `preview_recording_start` / `preview_recording_stop` and embed or link the file.
+- **Server-only changes:** paste the curl command and the relevant part of the response.
+- **Checks:** one line each, e.g. `typecheck ✅ · check ✅ · console: no errors`.
+- **What is not done or not verified**, stated plainly. Never claim something works that you did not see working.
+
+Keep the prose short: what changed for the user (not which files), then the proof. Do not paste code or diffs
+unless asked.
+
 ## Where things go
 
 | Task | Place |
