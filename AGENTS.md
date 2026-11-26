@@ -31,7 +31,20 @@ pnpm iris:down | iris:reset | iris:logs
 ```
 
 Before saying you are done: `pnpm typecheck && pnpm check` must pass, and you must have exercised the
-feature (curl the tRPC endpoint or open the page). Do not leave the dev server running on someone else's port.
+feature. Do not leave the dev server running on someone else's port.
+
+**Verify UI changes in the browser.** This is a standing instruction to use your browser/preview tools
+(in T3 Code: the built-in preview); nobody reads the code, so this check is the review.
+
+1. Start `pnpm dev` in the background. Your port is `PORT` in this worktree's `.env`
+   (run `pnpm bootstrap` first if there is no `.env`).
+2. Open `http://localhost:$PORT`. The first request after start can 404 while Vite warms up; reload once.
+3. Click through what you changed, plus the home page, so you notice if you broke something else.
+4. Check the browser console and the dev server output for errors. Any error, blank page or stuck loader
+   means you are not done.
+5. Close the tab and stop the dev server you started.
+
+For server-only changes (tRPC, IRIS, AI), calling the endpoint with curl is enough.
 
 ## Where things go
 
