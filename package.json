@@ -1,0 +1,37 @@
+{
+  "name": "hjb-2026",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.1.2",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @hjb/web dev",
+    "build": "pnpm --filter @hjb/web build",
+    "start": "node apps/web/.output/server/index.mjs",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "check": "biome check .",
+    "fix": "biome check --write .",
+    "db:push": "pnpm --filter @hjb/db push",
+    "db:generate": "pnpm --filter @hjb/db generate",
+    "db:studio": "pnpm --filter @hjb/db studio",
+    "db:seed": "pnpm --filter @hjb/db seed",
+    "iris:up": "./scripts/iris-up.sh",
+    "iris:down": "docker compose -f infra/iris/docker-compose.yml down",
+    "iris:reset": "docker compose -f infra/iris/docker-compose.yml down -v && ./scripts/iris-up.sh",
+    "iris:logs": "docker logs -f hjb-iris",
+    "iris:smoke": "tsx scripts/iris-smoke.ts",
+    "bootstrap": "./scripts/setup.sh"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.5",
+    "@types/node": "^24.0.0",
+    "dotenv": "^17.3.1",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.2",
+    "@hjb/iris": "workspace:*",
+    "@hjb/ai": "workspace:*",
+    "@hjb/api": "workspace:*"
+  }
+}

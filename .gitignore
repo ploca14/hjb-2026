@@ -1,0 +1,12 @@
+node_modules
+.DS_Store
+dist
+.output
+.nitro
+.tanstack
+.vinxi
+*.local
+.env
+data/*.db
+data/*.db-*
+.turbo

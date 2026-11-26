@@ -1,0 +1,16 @@
+{
+  "name": "@hjb/iris",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@hjb/env": "workspace:*",
+    "zod": "^4.3.6",
+    "@types/fhir": "^0.0.41"
+  }
+}
