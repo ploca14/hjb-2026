@@ -1,8 +1,10 @@
-import { Plus } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle'
+import { MapPinOff, Plus } from 'lucide-react'
+import { useState } from 'react'
 import type { Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
+import { BodyMap, siteRegions, type BodyRegion } from '../../components/clinical/BodyMap'
 import { Button } from '../../components/ui/Button'
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Select } from '../../components/ui/Select'
@@ -10,24 +12,52 @@ import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { useAddCourse, useLookups, type SeriesDetail } from '../series/queries'
-import { Badge, Missing } from './Badge'
+import { Badge } from './Badge'
 import { Card, CardHeader } from './Card'
 import { ContoursLink } from './contours/ContoursLink'
-import { sectionId } from './DetailTree'
+import { ASSUMED_BREAST_SIDE } from './contours/fixture'
 
 type Course = Schemas['CourseDto']
 
-const grid = '@2xl:grid-cols-[minmax(0,1fr)_7rem_6rem_9.5rem_9.5rem_6.5rem] @2xl:items-center @2xl:gap-x-4'
+/** Where a course is on the body map; a breast is drawn on the left, as the contours are. */
+export function courseRegion(c: Course): BodyRegion | null {
+  const regions = c.siteName ? siteRegions(c.siteName) : []
+  return regions.includes(ASSUMED_BREAST_SIDE) ? ASSUMED_BREAST_SIDE : (regions[0] ?? null)
+}
 
-/** Courses as DoseRow-style rows: what is prescribed, and whether it is planned and verified. */
-export function CoursesSection({ s, onOpenContours }: { s: SeriesDetail; onOpenContours: (courseId: number) => void }) {
+const row = cn(
+  'grid grid-cols-1 items-center gap-x-4 gap-y-2 border-t border-line px-5 py-2.5 first:border-t-0',
+  '@2xl:grid-cols-[minmax(0,1fr)_9.5rem_8.5rem_auto]',
+  'transition-colors duration-150 ease-out motion-reduce:transition-none has-[[data-pressed]]:bg-brand-bg/60',
+)
+
+/**
+ * Courses as compact rows beside a small body map. The chosen course (row or map) is the one the contours open for.
+ * No dose columns: the API has no dose or fractions yet, and a column of „Nezadáno“ says nothing.
+ */
+export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; selected: number | null; onSelect: (courseId: number) => void }) {
   const has = useHasPermission()
   const [adding, setAdding] = useState(false)
+  const current = s.courses.find((c) => c.id === selected) ?? null
+  const currentRegion = current ? courseRegion(current) : null
+  const mapped = s.courses.flatMap((c) => {
+    const region = courseRegion(c)
+    return region ? [{ course: c, region }] : []
+  })
+
+  const pickRegion = (region: BodyRegion | undefined) => {
+    const r = region ?? currentRegion
+    if (!r) return
+    const here = mapped.filter((m) => m.region === r).map((m) => m.course)
+    const next = here[(here.findIndex((c) => c.id === selected) + 1) % here.length]
+    if (next) onSelect(next.id)
+  }
+
   return (
     <Card aria-labelledby="courses-title" className="@container">
       <CardHeader
         id="courses-title"
-        title="Kurzy a dávky"
+        title="Kurzy"
         meta={`${s.courses.filter((c) => c.isActive).length} aktivní`}
         actions={
           has(P.seriesEdit) &&
@@ -43,73 +73,80 @@ export function CoursesSection({ s, onOpenContours }: { s: SeriesDetail; onOpenC
           <AddCourseForm s={s} onDone={() => setAdding(false)} />
         </div>
       )}
-      {s.courses.length === 0 ? (
-        <p className="m-0 border-t border-line px-5 py-6 text-center text-body text-muted">Série zatím nemá žádný kurz.</p>
-      ) : (
-        <>
-          <div aria-hidden className={cn('hidden border-t border-line px-5 pt-3 pb-1 text-label font-semibold text-muted uppercase @2xl:grid', grid)}>
-            <span>Kurz</span>
-            <span>Dávka</span>
-            <span>Frakce</span>
-            <span>Plán</span>
-            <span>Ověření</span>
-            <span />
-          </div>
-          <ul className="m-0 list-none border-t border-line p-0 @2xl:border-t-0">
+      <div className="grid border-t border-line @xl:grid-cols-[minmax(0,1fr)_12rem]">
+        {s.courses.length === 0 ? (
+          <p className="m-0 self-center px-5 py-6 text-center text-body text-muted">Série zatím nemá žádný kurz.</p>
+        ) : (
+          <ToggleGroup<string>
+            aria-label="Kurzy série"
+            orientation="vertical"
+            value={selected !== null ? [String(selected)] : []}
+            onValueChange={(next) => next[0] && onSelect(Number(next[0]))}
+            className="flex min-w-0 flex-col self-start"
+          >
             {s.courses.map((c) => (
-              <CourseRow key={c.id} c={c} onOpenContours={() => onOpenContours(c.id)} />
+              <CourseRow key={c.id} c={c} mapped={courseRegion(c) !== null} onSelect={() => onSelect(c.id)} />
             ))}
-          </ul>
-        </>
-      )}
+          </ToggleGroup>
+        )}
+        <div className="flex justify-center border-line px-4 py-3 @max-xl:border-t @xl:border-l">
+          <BodyMap
+            label="Lokalita kurzů na mapě těla"
+            value={currentRegion ? [currentRegion] : []}
+            onChange={(next) => pickRegion(next[0])}
+            available={[...new Set(mapped.map((m) => m.region))]}
+            markers={[...new Map(mapped.map((m) => [m.region, { region: m.region, active: m.region === currentRegion }])).values()]}
+            className="w-full [&_svg]:max-w-[78px]"
+          />
+        </div>
+      </div>
     </Card>
   )
 }
 
-function Cell({ label, children }: { label: string; children: ReactNode }) {
+function CourseRow({ c, mapped, onSelect }: { c: Course; mapped: boolean; onSelect: () => void }) {
+  const gear = [c.techniqueName, c.machineName].filter(Boolean).join(' · ')
   return (
-    <div className="flex items-center gap-2 text-body">
-      <span className="text-caption text-muted @2xl:sr-only">{label}</span>
-      {children}
-    </div>
-  )
-}
-
-function CourseRow({ c, onOpenContours }: { c: Course; onOpenContours: () => void }) {
-  const sub = [c.siteName ?? 'lokalita nezadána', c.techniqueName, c.machineName].filter(Boolean).join(' · ')
-  return (
-    <li id={sectionId.course(c.id)} className="scroll-mt-6 border-t border-line px-5 py-3 first:border-t-0 @2xl:first:border-t">
-      <div className={cn('flex flex-wrap items-center gap-x-6 gap-y-2 @2xl:grid', grid, !c.isActive && 'text-muted')}>
-        <div className="min-w-0 basis-full @2xl:basis-auto">
-          <div className="flex flex-wrap items-center gap-2 text-body font-semibold">
-            Kurz {c.code}
-            {c.legacyCode && c.legacyCode !== c.code && <span className="text-caption font-normal text-muted">Access {c.legacyCode}</span>}
-            {c.hasOpenDataIssue && <Badge tone="caution">Datová chyba</Badge>}
-            {!c.isActive && <Badge tone="none">Neaktivní</Badge>}
-          </div>
-          <div className="truncate text-caption text-muted">{sub}</div>
-        </div>
-        <Cell label="Dávka">
-          <Missing />
-        </Cell>
-        <Cell label="Frakce">
-          <Missing />
-        </Cell>
-        <Cell label="Plán">{c.isPlanned ? <Badge tone="ok">Naplánováno</Badge> : <Badge tone="missing">Nenaplánováno</Badge>}</Cell>
-        <Cell label="Ověření">
+    <div className={cn(row, !c.isActive && 'text-muted')} onClick={onSelect}>
+      <Toggle
+        value={String(c.id)}
+        aria-label={`Kurz ${c.code}, ${c.siteName ?? 'lokalita nezadána'}`}
+        className="-mx-2 -my-1 flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-md border-0 bg-transparent px-2 py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-ink"
+      >
+        <span className="flex flex-wrap items-center gap-2 text-body font-semibold text-ink">
+          {c.code}
+          {c.legacyCode && c.legacyCode !== c.code && <span className="text-caption font-normal text-muted">Access {c.legacyCode}</span>}
+          {c.hasOpenDataIssue && <Badge tone="caution">Datová chyba</Badge>}
+          {!c.isActive && <Badge tone="none">Neaktivní</Badge>}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-caption text-muted">
+          <span className="text-ink-2">{c.siteName ?? 'lokalita nezadána'}</span>
+          {!mapped && (
+            <span className="inline-flex items-center gap-1">
+              <MapPinOff aria-hidden size={12} />
+              mimo mapu
+            </span>
+          )}
+          <span aria-hidden>·</span>
+          <span>{gear || 'technika a přístroj nezadány'}</span>
+        </span>
+      </Toggle>
+      <div className="col-span-full flex flex-wrap items-center gap-2 @2xl:contents">
+        <span>{c.isPlanned ? <Badge tone="ok">Naplánováno</Badge> : <Badge tone="missing">Nenaplánováno</Badge>}</span>
+        <span>
           {!c.requiresVerification ? (
-            <Badge tone="none">Nevyžaduje</Badge>
+            <Badge tone="none">QA nevyžaduje</Badge>
           ) : c.isVerified ? (
             <Badge tone="ok">Ověřeno</Badge>
           ) : (
             <Badge tone="missing">Neověřeno</Badge>
           )}
-        </Cell>
-        <div className="flex @2xl:justify-end">
-          <ContoursLink courseId={c.id} code={c.code} onOpen={onOpenContours} className="ml-0" />
-        </div>
+        </span>
+        <span className="ml-auto flex justify-end">
+          <ContoursLink courseId={c.id} code={c.code} onOpen={onSelect} className="ml-0" />
+        </span>
       </div>
-    </li>
+    </div>
   )
 }
 

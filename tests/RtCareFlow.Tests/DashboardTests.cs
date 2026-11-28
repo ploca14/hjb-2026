@@ -34,6 +34,10 @@ public class DashboardTests
         Assert.Equal(1, cell.Paediatric);
         Assert.Equal(1, cell.Interrupted);
         Assert.Equal(2.67, cell.OperatingHours);  // 7:00 → 9:40
+        Assert.Equal(new TimeOnly(7, 0), cell.FirstStart);
+        Assert.Equal(new TimeOnly(9, 40), cell.LastEnd);
+        Assert.Equal(4, cell.CompletedPatients);
+        Assert.Equal(0, cell.RemainingPatients);
     }
 
     [Fact]
@@ -43,6 +47,19 @@ public class DashboardTests
         var cell = dto.Cells.Single(c => c.Machine == "LU2" && c.Day == new DateOnly(2026, 11, 12));
         Assert.Equal(2, cell.TreatedPatients);
         Assert.Equal(10, cell.OperatingHours);
+        Assert.Equal(0, cell.CompletedPatients);   // future day: everything still Open
+        Assert.Equal(2, cell.RemainingPatients);
+        Assert.Equal(new TimeOnly(17, 0), cell.LastEnd);
+    }
+
+    [Fact]
+    public void Machine_that_did_not_run_has_no_window()
+    {
+        var dto = MachineDashboardCalculator.Compute(MachineDashboardCalculator.Parse(Csv), new DateOnly(2026, 11, 12), Known);
+        var cell = dto.Cells.Single(c => c.Machine == "LU3" && c.Day == new DateOnly(2026, 11, 12));
+        Assert.Null(cell.FirstStart);
+        Assert.Null(cell.LastEnd);
+        Assert.Equal(0, cell.OperatingHours);
     }
 
     [Fact]

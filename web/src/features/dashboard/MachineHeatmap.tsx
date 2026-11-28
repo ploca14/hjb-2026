@@ -3,7 +3,23 @@ import { useState } from 'react'
 import { ChartTooltip, Swatch, type TooltipRow } from '../../components/charts/ChartTooltip'
 import { useElementWidth } from '../../components/charts/useElementWidth'
 import { cn } from '../../lib/cn'
-import { dayLong, dayShort, isActive, isWeekend, num, unitShort, valueOf, type DayData, type Metric } from './data'
+import {
+  dayLong,
+  dayShort,
+  formatOperating,
+  isActive,
+  metricLong,
+  num,
+  offsetCaption,
+  operatingTime,
+  signed,
+  unitShort,
+  valueOf,
+  type Cell,
+  type DayData,
+  type Metric,
+  type WindowDay,
+} from './data'
 
 /** Four steps of the info blue (Figma HeatCell), lightest to darkest; zero is a neutral grey, not a step. */
 export const HEAT_STEPS = [
@@ -45,54 +61,65 @@ export function heatScale(values: number[]) {
 
 export type HeatmapProps = {
   machines: string[]
-  week: DayData[]
+  /** The five days Datum −2 … Datum +2, from `workdayWindow`. */
+  days: WindowDay[]
   metric: Metric
-  selectedDay: string
   focus: string | null
   onPick: (day: string, machine: string) => void
 }
 
 type Hover = { x: number; y: number; title: string; rows: TooltipRow[]; footer?: string }
 
+/** Under the count: the machine's operating time, or the patient count when the indicator already is the time. */
+function subline(cell: Cell | undefined, metric: Metric) {
+  if (!cell) return null
+  if (metric.code === 'operatingHours') return `${num(cell.treatedPatients)} pac.`
+  const t = operatingTime(cell)
+  return t ? formatOperating(t) : null
+}
+
 /**
- * Machine × day of the selected week. Every cell is a button: it selects that day and that machine. A day nobody
- * irradiated on is one dashed „Bez dat“ column (an empty weekend is a narrow grey strip); a machine that did not
- * run while others did shows „–“, which is different from a real zero (no children that day).
+ * The assignment's table „Provoz ozařovacích přístrojů“: machines × Datum −2 … Datum +2 around the selected day,
+ * which sits in the middle on a soft brand column. Each cell is a button with the count of the chosen indicator and,
+ * under it, the operating time; it selects that day and machine. A day without any activity is one dashed
+ * „Bez dat“ block; a machine that did not run while others did shows „–“ (not the same as a real zero).
  */
-export function MachineHeatmap({ machines, week, metric, selectedDay, focus, onPick }: HeatmapProps) {
+export function MachineHeatmap({ machines, days, metric, focus, onPick }: HeatmapProps) {
   const { ref, width } = useElementWidth<HTMLDivElement>()
   const [hover, setHover] = useState<Hover | null>(null)
   const unit = unitShort(metric)
-  const values = week.flatMap((d) => machines.map((m) => d.cells.get(m)).filter(isActive).map((c) => valueOf(c, metric.code)))
+  const values = days.flatMap((d) => machines.map((m) => d.cells.get(m)).filter(isActive).map((c) => valueOf(c, metric.code)))
   const scale = heatScale(values)
-  const narrow = (d: DayData) => d.empty && isWeekend(d.day) && d.day !== selectedDay
-  const cols = ['4.5rem', ...week.map((d) => (narrow(d) ? '1.75rem' : 'minmax(3.5rem,1fr)')), '5.5rem'].join(' ')
-  const activeDays = week.filter((d) => !d.empty)
-  const rowTotal = (m: string) => activeDays.reduce((a, d) => a + valueOf(d.cells.get(m), metric.code), 0)
+  const cols = `4.5rem repeat(${days.length}, minmax(5.5rem, 1fr)) 5.5rem`
+  const rowTotal = (m: string) => days.reduce((a, d) => a + (isActive(d.cells.get(m)) ? valueOf(d.cells.get(m), metric.code) : 0), 0)
   const dayTotal = (d: DayData) => machines.reduce((a, m) => a + (isActive(d.cells.get(m)) ? valueOf(d.cells.get(m), metric.code) : 0), 0)
-  const selIndex = week.findIndex((d) => d.day === selectedDay)
+  const selIndex = days.findIndex((d) => d.offset === 0)
+  const selectedDay = days[selIndex]?.day
+  const totalRow = machines.length + 2
 
-  const show = (el: HTMLElement, d: DayData, m: string) => {
+  const show = (el: HTMLElement, d: WindowDay, m: string) => {
     const box = ref.current?.getBoundingClientRect()
     const r = el.getBoundingClientRect()
     if (!box) return
     const cell = d.cells.get(m)
     const v = valueOf(cell, metric.code)
-    const avg = (() => {
-      const act = machines.map((x) => d.cells.get(x)).filter(isActive)
-      return act.length ? act.reduce((a, c) => a + valueOf(c, metric.code), 0) / act.length : 0
-    })()
+    const act = machines.map((x) => d.cells.get(x)).filter(isActive)
+    const avg = act.length ? act.reduce((a, c) => a + valueOf(c, metric.code), 0) / act.length : 0
+    const t = operatingTime(cell)
     const rows: TooltipRow[] = isActive(cell)
       ? [
           { kind: 'square', color: scale.step(v) >= 0 ? HEAT_STEPS[scale.step(v)] : 'var(--color-subtle)', label: m, value: num(v), unit },
           { kind: 'dash', color: 'var(--color-muted)', label: 'Průměr přístrojů', value: num(avg), unit, strong: false },
-          { kind: 'none', label: 'Rozdíl', value: `${v - avg > 0 ? '+' : v - avg < 0 ? '−' : ''}${num(Math.abs(v - avg))}`, unit, strong: false },
+          { kind: 'none', label: 'Rozdíl', value: signed(Math.round((v - avg) * 10) / 10), unit, strong: false },
+          ...(metric.code !== 'operatingHours' && t
+            ? [{ kind: 'none' as const, label: t.start ? 'Provoz' : 'Provozní doba', value: formatOperating(t), strong: false }]
+            : []),
         ]
       : [{ kind: 'none', label: m, value: 'bez provozu', strong: false }]
     setHover({
       x: r.left - box.left + r.width / 2 + (r.left - box.left > box.width / 2 ? -r.width / 2 : r.width / 2),
       y: r.top - box.top + r.height / 2,
-      title: `${dayLong(d.day)} · ${m}`,
+      title: `${dayLong(d.day)} (${offsetCaption(d.offset)}) · ${m}`,
       rows,
       footer: 'Klik vybere den a přístroj',
     })
@@ -101,54 +128,61 @@ export function MachineHeatmap({ machines, week, metric, selectedDay, focus, onP
   return (
     <div ref={ref} className="relative min-w-0" onPointerLeave={() => setHover(null)}>
       <div className="-m-1 overflow-x-auto p-1">
-        <div role="group" aria-label={`${metric.displayName} podle přístroje a dne`} className="relative grid min-w-[40rem] gap-x-1.5 gap-y-1.5" style={{ gridTemplateColumns: cols }}>
+        <div
+          role="group"
+          aria-label={`${metricLong(metric)} podle přístroje, ${dayShort(days[0].day)} až ${dayShort(days[days.length - 1].day)}`}
+          className="relative grid min-w-[40rem] gap-x-1.5 gap-y-1.5"
+          style={{ gridTemplateColumns: cols }}
+        >
           {/* selected day: a soft brand column behind header, cells and total */}
           {selIndex >= 0 && (
-            <div aria-hidden className="pointer-events-none -mx-[3px] rounded-md bg-brand-bg" style={{ gridColumn: selIndex + 2, gridRow: `1 / span ${machines.length + 2}` }} />
+            <div
+              aria-hidden
+              className="pointer-events-none -mx-[3px] rounded-md bg-brand-bg"
+              style={{ gridColumn: selIndex + 2, gridRow: `1 / span ${totalRow}` }}
+            />
           )}
 
-          <div className="contents">
-            <span className="row-start-1 self-end pb-1 text-label font-medium text-muted uppercase" style={{ gridColumn: 1 }}>
-              Přístroj
+          <span className="relative self-end pb-1 text-label font-medium text-muted uppercase" style={{ gridColumn: 1, gridRow: 1 }}>
+            Přístroj
+          </span>
+          {days.map((d, i) => (
+            <span key={d.day} className="relative flex flex-col items-center self-end pt-1.5 pb-1 text-center" style={{ gridColumn: i + 2, gridRow: 1 }}>
+              <span className={cn('text-small tabular-nums', d.offset === 0 ? 'font-semibold text-ink' : 'text-ink-2')}>{dayShort(d.day)}</span>
+              <span className={cn('text-caption', d.offset === 0 ? 'font-medium text-ink-2' : 'text-muted')}>{offsetCaption(d.offset)}</span>
             </span>
-            {week.map((d, i) => (
-              <span
-                key={d.day}
-               
-                className={cn(
-                  'row-start-1 self-end truncate pt-1.5 pb-1 text-center text-caption tabular-nums',
-                  d.day === selectedDay ? 'font-semibold text-ink' : 'text-muted',
-                )}
-                style={{ gridColumn: i + 2 }}
-              >
-                {narrow(d) ? dayShort(d.day).split(' ')[0] : dayShort(d.day)}
-              </span>
-            ))}
-            <span className="row-start-1 self-end pb-1 text-right text-label font-medium text-muted uppercase" style={{ gridColumn: week.length + 2 }}>
-              Za týden
-            </span>
-          </div>
+          ))}
+          <span
+            className="relative self-end pb-1 text-right text-label font-medium text-muted uppercase"
+            style={{ gridColumn: days.length + 2, gridRow: 1 }}
+          >
+            Za 5 dní
+          </span>
 
           {machines.map((m, r) => (
             <div key={m} className="contents">
               {focus === m && (
                 <div aria-hidden className="pointer-events-none -mx-1 rounded-md bg-subtle" style={{ gridColumn: '1 / -1', gridRow: r + 2 }} />
               )}
-              <span className={cn('relative flex items-center gap-1.5 text-small', focus === m ? 'font-semibold text-ink' : 'text-ink-2')} style={{ gridColumn: 1, gridRow: r + 2 }}>
+              <span
+                className={cn('relative flex items-center text-small', focus === m ? 'font-semibold text-ink' : 'text-ink-2')}
+                style={{ gridColumn: 1, gridRow: r + 2 }}
+              >
                 {m}
               </span>
-              {week.map((d, i) => {
+              {days.map((d, i) => {
                 if (d.empty) return null
                 const cell = d.cells.get(m)
                 const active = isActive(cell)
                 const v = valueOf(cell, metric.code)
                 const step = active ? scale.step(v) : -1
+                const dark = step === 3
                 const selected = d.day === selectedDay && focus === m
+                const sub = active ? subline(cell, metric) : null
                 return (
                   <UiButton
                     key={d.day}
-                   
-                    aria-label={`${m}, ${dayShort(d.day)}: ${active ? `${num(v)} ${unit}` : 'bez provozu'}`}
+                    aria-label={`${m}, ${dayShort(d.day)} (${offsetCaption(d.offset)}): ${active ? `${num(v)} ${unit}${sub ? `, ${sub}` : ''}` : 'bez provozu'}`}
                     aria-pressed={selected}
                     data-no-press=""
                     onClick={() => onPick(d.day, m)}
@@ -156,67 +190,71 @@ export function MachineHeatmap({ machines, week, metric, selectedDay, focus, onP
                     onFocus={(e) => show(e.currentTarget, d, m)}
                     onBlur={() => setHover(null)}
                     className={cn(
-                      'relative h-9 min-w-0 cursor-pointer rounded-sm text-small tabular-nums outline-none',
+                      'relative flex h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-sm outline-none',
                       'hover:ring-1 hover:ring-ink/40 focus-visible:ring-2 focus-visible:ring-ink',
-                      !active && 'bg-subtle/60 text-muted',
-                      active && step < 0 && 'bg-subtle text-muted',
-                      step === 3 ? 'font-semibold text-on-strong' : 'text-ink',
+                      !active && 'bg-subtle/60',
+                      active && step < 0 && 'bg-subtle',
                       selected && 'ring-2 ring-ink hover:ring-2 hover:ring-ink',
                     )}
                     style={{ gridColumn: i + 2, gridRow: r + 2, background: step >= 0 ? HEAT_STEPS[step] : undefined }}
                   >
-                    {active ? num(v) : '–'}
+                    <span
+                      className={cn(
+                        'text-h3 leading-none tabular-nums',
+                        !active ? 'text-muted' : dark ? 'font-semibold text-on-strong' : 'font-semibold text-ink',
+                      )}
+                    >
+                      {active ? num(v) : '–'}
+                    </span>
+                    {sub && <span className={cn('text-caption tabular-nums', dark ? 'text-on-strong/85' : 'text-ink-2')}>{sub}</span>}
                   </UiButton>
                 )
               })}
-              <span className={cn('relative flex items-center justify-end text-body tabular-nums', focus === m ? 'font-semibold' : 'text-ink')} style={{ gridColumn: week.length + 2, gridRow: r + 2 }}>
+              <span
+                className={cn('relative flex items-center justify-end text-body tabular-nums', focus === m ? 'font-semibold' : 'text-ink')}
+                style={{ gridColumn: days.length + 2, gridRow: r + 2 }}
+              >
                 {num(rowTotal(m))}
               </span>
             </div>
           ))}
 
           {/* days without any activity: one block over all machine rows */}
-          {week.map((d, i) =>
+          {days.map((d, i) =>
             d.empty ? (
               <div
                 key={d.day}
-               
                 aria-label={`${dayShort(d.day)}: bez dat`}
-                className={cn(
-                  'relative flex items-center justify-center rounded-sm text-center text-caption text-muted',
-                  narrow(d) ? 'bg-subtle' : 'border border-dashed border-line-strong px-2',
-                )}
+                className="relative flex items-center justify-center rounded-sm border border-dashed border-line-strong px-2 text-center text-caption text-muted"
                 style={{ gridColumn: i + 2, gridRow: `2 / span ${machines.length}` }}
               >
-                {narrow(d) ? null : (
-                  <span>
-                    Bez dat
-                    <br />
-                    žádný přístroj neozařoval
-                  </span>
-                )}
+                <span>
+                  Bez dat
+                  <br />
+                  žádný přístroj neozařoval
+                </span>
               </div>
             ) : null,
           )}
 
-          <div className="contents">
-            <span className="relative border-t border-line pt-2 text-small font-semibold" style={{ gridColumn: 1, gridRow: machines.length + 2 }}>
-              Celkem
+          <span className="relative border-t border-line pt-2 text-small font-semibold" style={{ gridColumn: 1, gridRow: totalRow }}>
+            Celkem
+          </span>
+          {days.map((d, i) => (
+            <span
+              key={d.day}
+              className={cn('relative border-t border-line pt-2 text-center text-small tabular-nums', d.offset === 0 ? 'font-semibold' : 'text-ink-2')}
+              style={{ gridColumn: i + 2, gridRow: totalRow }}
+            >
+              {d.empty ? '' : num(dayTotal(d))}
             </span>
-            {week.map((d, i) => (
-              <span
-                key={d.day}
-               
-                className={cn('relative border-t border-line pt-2 text-center text-small tabular-nums', d.day === selectedDay ? 'font-semibold' : 'text-ink-2')}
-                style={{ gridColumn: i + 2, gridRow: machines.length + 2 }}
-              >
-                {d.empty ? '' : num(dayTotal(d))}
-              </span>
-            ))}
-            <span className="relative border-t border-line pt-2 text-right text-small font-semibold tabular-nums" style={{ gridColumn: week.length + 2, gridRow: machines.length + 2 }}>
-              {num(machines.reduce((a, m) => a + rowTotal(m), 0))}
-            </span>
-          </div>
+          ))}
+          <span
+            className="relative border-t border-line pt-2 text-right text-small font-semibold tabular-nums"
+            style={{ gridColumn: days.length + 2, gridRow: totalRow }}
+          >
+            {num(machines.reduce((a, m) => a + rowTotal(m), 0))}
+          </span>
         </div>
       </div>
 
