@@ -32,6 +32,9 @@ namespace RtCareFlow.App.Features.Steps
 
     /// <summary>NextAssigneeUserId → also assigns the step that opens next (hand-over; triggers e-mail + ARIA).</summary>
     public record CompleteStepRequest(int? NextAssigneeUserId, string? Reason);
+
+    /// <summary>Reason is required (max 500 characters); it goes into the StepReopened event and the series history.</summary>
+    public record ReopenStepRequest(string Reason);
 }
 
 namespace RtCareFlow.App.Features.Lookups
