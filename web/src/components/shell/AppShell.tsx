@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, Outlet } from '@tanstack/react-router'
+import { Navigate, Outlet, useRouter } from '@tanstack/react-router'
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from '@ui-sdk/react/drawer'
 import { Menu, X } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
@@ -36,6 +36,18 @@ function useNavCounts(): NavCounts {
   return counts
 }
 
+/**
+ * Signed out while a page is open (the session expired): to the login page, which brings the person back here, as the
+ * `_app` guard does. The page is read once, so the redirect doesn't follow the navigation it starts.
+ */
+function ToLogin() {
+  const router = useRouter()
+  const [here] = useState(() => router.state.location.href)
+  // Already on the way there (main.tsx's session-expired handler navigated first, with the redirect).
+  if (here.startsWith('/login')) return null
+  return <Navigate to="/login" search={{ redirect: here === '/' ? undefined : here }} replace />
+}
+
 /** Fixed 264 px sidebar from 768 px up, a drawer below. Every page gets the same padding and full width. */
 export function AppShell() {
   const { data: me, isLoading } = useMe()
@@ -44,7 +56,7 @@ export function AppShell() {
   useSlashToSearch()
 
   if (isLoading) return <div className="p-6 text-muted">Načítám…</div>
-  if (!me) return <Navigate to="/login" replace />
+  if (!me) return <ToLogin />
 
   return (
     <MotionConfig reducedMotion="user">

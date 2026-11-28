@@ -8,6 +8,21 @@ export const api = createClient<paths>({ baseUrl: '' })
 // Every write passes the write gate first; with no policy registered it lets everything through (writeGate.ts).
 api.use(writeGate)
 
+// Who to tell when a request answers 401 (the session expired); `main.tsx` registers the redirect to the login page.
+// Done here rather than in the query cache, because `$api` hooks don't throw for a 401 with an empty body.
+// Sign-in and „who am I“ are exempt: their 401 is the normal signed-out answer.
+let unauthorized: (() => void) | null = null
+export function onUnauthorized(handler: () => void) {
+  unauthorized = handler
+}
+const AUTH_ANSWERS = /^\/api\/auth\/(me|login|logout)$/
+api.use({
+  onResponse({ request, response }) {
+    if (response.status === 401 && !AUTH_ANSWERS.test(new URL(request.url, window.location.origin).pathname)) unauthorized?.()
+    return undefined
+  },
+})
+
 export type Schemas = components['schemas']
 
 /** Throws on error responses so TanStack Query sees them as errors. */

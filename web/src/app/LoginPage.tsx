@@ -9,10 +9,17 @@ import { CoBrandLogo } from '../components/brand/Logo'
 import { pressable } from '../components/ui/Button'
 import { cn } from '../lib/cn'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
+import { ApiError } from './api'
 import { useLogin, useMe } from './auth'
 
 const inputClass =
   'h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-body text-ink outline-none transition-[border-color,box-shadow] duration-150 ease-(--ease-out) placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-ink/10'
+
+/** A wrong name or password is a 401; anything else (server down, 5xx, no network) is not the person's fault. */
+const loginErrorText = (e: unknown) =>
+  e instanceof ApiError && (e.status === 401 || e.status === 400)
+    ? 'Neplatné přihlašovací údaje.'
+    : 'Server teď neodpovídá. Zkuste to za chvíli znovu.'
 
 export function LoginPage() {
   useDocumentTitle('Přihlášení')
@@ -84,7 +91,7 @@ export function LoginPage() {
           {login.isError && (
             <div className="flex items-center gap-2 rounded-md bg-warn-bg px-3 py-2.5 text-small text-ink transition-[opacity,translate] duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0">
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-warn" />
-              Neplatné přihlašovací údaje.
+              {loginErrorText(login.error)}
             </div>
           )}
         </div>

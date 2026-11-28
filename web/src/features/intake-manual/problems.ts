@@ -34,7 +34,8 @@ export function mapProblem(error: unknown, status: number, stage: SaveStage): Ma
   const fieldOf = (name: string): FieldPath | undefined =>
     course != null ? (courseFields[name] ? coursePath(course, courseFields[name]) : undefined) : serverFields[name]
 
-  if (status === 401 || status === 403) return { fields, form: 'Na zakládání sérií nemáte oprávnění.' }
+  if (status === 401) return { fields, form: 'Přihlášení vypršelo, přihlaste se znovu.' }
+  if (status === 403) return { fields, form: 'Nemáte oprávnění zakládat série.' }
 
   if (p.errors) {
     const rest: string[] = []
