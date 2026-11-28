@@ -12,7 +12,8 @@ public record MeDto(
     string RoleName,
     string RoleDisplayName,
     IReadOnlyList<string> Permissions,
-    string? PreferredView);
+    string? PreferredView,
+    DateOnly Today);
 
 /// <param name="PreferredView">"overview" | "classic" | "kanban"</param>
 public record UpdatePreferencesRequest(string? PreferredView);
