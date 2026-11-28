@@ -4386,6 +4386,202 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard/patient-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PatientActivitySourceDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        file?: components["schemas"]["IFormFile"];
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PatientActivityImportDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PatientActivityImportDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fhir/r4/Patient": {
         parameters: {
             query?: never;
@@ -5069,11 +5265,6 @@ export interface components {
             /** Format: int32 */
             rowsWritten: number;
         };
-        /**
-         * @description How a user wants hand-overs and missed deadlines delivered.
-         * @enum {unknown}
-         */
-        NotificationChannel: "Both" | "InApp" | "Email";
         NotificationDto: {
             /** Format: int64 */
             id: number;
@@ -5091,6 +5282,11 @@ export interface components {
             /** Format: date-time */
             readAt: null | string;
         };
+        /**
+         * @description How a user wants hand-overs and missed deadlines delivered.
+         * @enum {unknown}
+         */
+        NotificationChannel: "Both" | "InApp" | "Email";
         NotificationListDto: {
             /**
              * Format: int32
@@ -5127,6 +5323,63 @@ export interface components {
         };
         /** @enum {unknown} */
         OutboxStatus: "Pending" | "Sent" | "Failed" | "Dead";
+        /** @enum {unknown} */
+        PatientActivityImportAction: "Upload" | "Reset";
+        /** @description One upload of an ARIA export, or a reset back to the pack's data. */
+        PatientActivityImportDto: {
+            /** Format: int64 */
+            id: number;
+            action: components["schemas"]["PatientActivityImportAction"];
+            /** Format: date-time */
+            at: string;
+            by: null | string;
+            fileName: null | string;
+            /** Format: int32 */
+            rows: number;
+            /**
+             * Format: int32
+             * @description Lines left out of the upload (unreadable appointment time or no machine).
+             */
+            skipped: number;
+            /** Format: date */
+            firstDay: null | string;
+            /** Format: date */
+            lastDay: null | string;
+        };
+        /**
+         * @description Where the dashboard's appointments come from: the challenge pack's file, or an export uploaded in Import → ARIA.
+         * @enum {unknown}
+         */
+        PatientActivityOrigin: "Pack" | "Upload";
+        /** @description The appointment data the LU dashboard computes from right now, and the recent uploads. */
+        PatientActivitySourceDto: {
+            origin: components["schemas"]["PatientActivityOrigin"];
+            /** @description The uploaded file's name, or the pack file's name. */
+            fileName: string;
+            /**
+             * Format: int32
+             * @description Appointments read from the file (cancelled ones included).
+             */
+            rows: number;
+            /**
+             * Format: date
+             * @description Earliest appointment day, null without data.
+             */
+            firstDay: null | string;
+            /**
+             * Format: date
+             * @description Latest appointment day, null without data.
+             */
+            lastDay: null | string;
+            /**
+             * Format: date-time
+             * @description When the active file was uploaded; null for the pack's file.
+             */
+            uploadedAt: null | string;
+            uploadedBy: null | string;
+            /** @description The last 20 uploads and resets, newest first. */
+            history: components["schemas"]["PatientActivityImportDto"][];
+        };
         PatientDetailDto: {
             /** Format: int32 */
             id: number;

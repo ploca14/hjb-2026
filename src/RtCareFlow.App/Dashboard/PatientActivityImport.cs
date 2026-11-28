@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RtCareFlow.App.Data;
@@ -7,8 +8,10 @@ using RtCareFlow.App.Events;
 namespace RtCareFlow.App.Dashboard;
 
 /// <summary>Where the dashboard's appointments come from: the challenge pack's file, or an export uploaded in Import → ARIA.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PatientActivityOrigin>))]
 public enum PatientActivityOrigin { Pack, Upload }
 
+[JsonConverter(typeof(JsonStringEnumConverter<PatientActivityImportAction>))]
 public enum PatientActivityImportAction { Upload, Reset }
 
 /// <summary>The appointment data the LU dashboard computes from right now, and the recent uploads.</summary>
