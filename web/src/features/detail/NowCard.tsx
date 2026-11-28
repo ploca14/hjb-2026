@@ -115,13 +115,14 @@ function NowStep({ s, st, heading, contoursCourse }: { s: SeriesDetail; st: Step
 
   return (
     <li className={cn(heading && 'border-t border-line pt-4 first:border-t-0 first:pt-2 [&+&]:mt-4')}>
+      {/* items-end: the action sits on the line of the Řešitel control, not of its label. */}
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-4">
           {heading && <h3 className="m-0 text-h3 font-semibold text-ink">{heading}</h3>}
           <DueLine s={s} st={st} />
-          <WhoLine s={s} st={st} />
+          <AssigneeField st={st} />
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        <div className="ml-auto flex min-h-10 flex-wrap items-center justify-end gap-x-4 gap-y-2">
           {refusal && <p className="m-0 text-body text-muted">{refusal}</p>}
           <div className="flex items-center gap-2">
             {contoursCourse && (
@@ -172,7 +173,7 @@ function NowStep({ s, st, heading, contoursCourse }: { s: SeriesDetail; st: Step
 /** Days from the series' today to the step's due date; negative when it is past. */
 const dueIn = (s: SeriesDetail, st: Step) => (st.dueDate ? Math.round((toDay(st.dueDate) - toDay(seriesToday(s))) / DAY) : null)
 
-/** „18 dní po termínu“ (or „Po termínu od 20. 6. 2016“ when long past) in the overdue colour, or the due date and how far it is. */
+/** „18 dní po termínu · termín 10. 9.“ (or „Po termínu od 20. 6. 2016“ when long past) in the overdue colour, or the due date and how far it is. */
 function DueLine({ s, st }: { s: SeriesDetail; st: Step }) {
   const late = stepState(st) === 'late'
   const today = seriesToday(s)
@@ -185,7 +186,7 @@ function DueLine({ s, st }: { s: SeriesDetail; st: Step }) {
       ? n !== null && n < -LONG_LATE
         ? `Po termínu od ${formatDay(st.dueDate, today)}`
         : n !== null && n < 0
-          ? `${days(-n)} po termínu`
+          ? `${days(-n)} po termínu · termín ${formatDay(st.dueDate, today)}`
           : 'Po termínu'
       : `Termín ${formatDay(st.dueDate, today)}${n !== null ? `, ${relativeDays(n)}` : ''}`
   return (
@@ -196,15 +197,17 @@ function DueLine({ s, st }: { s: SeriesDetail; st: Step }) {
   )
 }
 
-/** „Dělá: Novák (lékař) · mělo být hotovo 10. 9.  Změnit“. The date only while DueLine counts days, not when it shows it. */
-function WhoLine({ s, st }: { s: SeriesDetail; st: Step }) {
+/**
+ * Řešitel as a labelled field: a select-style control for those who assign steps, plain text for everyone else.
+ * „Nepřiřazeno“ in muted text when nobody has the step yet.
+ */
+function AssigneeField({ st }: { st: Step }) {
   const has = useHasPermission()
   const candidates = useCandidates()
   const assign = useAssignStep()
   const [optimistic, setOptimistic] = useState<string | null>(null)
   const role = st.responsibleRole ? (roleLabel[st.responsibleRole] ?? st.responsibleRole).toLocaleLowerCase('cs-CZ') : null
   const label = stepLabel(st)
-  const n = dueIn(s, st)
 
   if (!role) return <p className="m-0 text-body text-ink-2">Dělá systém, nikdo ho nedokončuje ručně.</p>
 
@@ -230,22 +233,14 @@ function WhoLine({ s, st }: { s: SeriesDetail; st: Step }) {
   }
 
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-body text-ink-2">
-      <span>
-        Dělá: {name ? <span className="text-ink">{name}</span> : <span className="text-muted">zatím nikdo</span>} ({role})
-        {st.isLate && st.dueDate && n !== null && n >= -LONG_LATE && (
-          <span className="tabular-nums"> · mělo být hotovo {formatDay(st.dueDate, seriesToday(s))}</span>
-        )}
-      </span>
-      {has(P.seriesAssign) && (
-        <AssigneePicker
-          label={`${name ? 'Změnit' : 'Přiřadit'} řešitele kroku ${label}`}
-          trigger={name ? 'Změnit' : 'Přiřadit'}
-          options={options}
-          value={value}
-          disabled={assign.isPending}
-          onChange={onAssign}
-        />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <p className="m-0 text-small font-medium text-ink">
+        Řešitel <span className="font-normal text-muted">· {role}</span>
+      </p>
+      {has(P.seriesAssign) ? (
+        <AssigneePicker label={`Řešitel kroku ${label}`} options={options} value={value} disabled={assign.isPending} onChange={onAssign} />
+      ) : (
+        <p className={cn('m-0 flex h-10 items-center text-body', name ? 'text-ink' : 'text-muted')}>{name ?? 'Nepřiřazeno'}</p>
       )}
     </div>
   )

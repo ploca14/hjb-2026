@@ -8,7 +8,7 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from '@ui-sdk/react/combobox'
-import { Check, Search } from 'lucide-react'
+import { Check, ChevronDown, Search } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { menuContent, menuItem, NONE } from './shared'
@@ -16,19 +16,18 @@ import { menuContent, menuItem, NONE } from './shared'
 type Option = { value: string; label: string }
 
 /**
- * „Změnit“ next to who does the step: a text button that opens the people of the step's role with a search field on
- * top. It opens on the current assignee, scrolled into view, so a long list starts where the choice is.
+ * Řešitel as a select: the trigger shows who does the step (or „Nepřiřazeno“ in muted text) with a chevron, at the
+ * height, border and radius of the other form controls. It opens the people of the step's role with a search field on
+ * top, centred on the current assignee, so a long list starts where the choice is.
  */
 export function AssigneePicker({
   label,
-  trigger,
   options,
   value,
   disabled,
   onChange,
 }: {
   label: string
-  trigger: string
   options: Option[]
   value: string
   disabled?: boolean
@@ -37,6 +36,7 @@ export function AssigneePicker({
   const [button, setButton] = useState<HTMLButtonElement | null>(null)
   const [query, setQuery] = useState('')
   const list = useRef<HTMLDivElement>(null)
+  const current = options.find((o) => o.value === value)
 
   return (
     <Combobox<string>
@@ -63,12 +63,22 @@ export function AssigneePicker({
     >
       <ComboboxTrigger
         ref={setButton}
-        aria-label={label}
-        className="cursor-pointer rounded-xs border-0 bg-transparent p-0 font-medium text-ink underline decoration-1 underline-offset-3 outline-none hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-default disabled:text-muted"
+        aria-label={`${label}: ${current?.label ?? 'Nepřiřazeno'}`}
+        className={cn(
+          'group inline-flex h-10 w-64 max-w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border border-line-strong bg-surface pr-2 pl-3 text-body text-ink',
+          'transition-[scale,border-color,box-shadow] duration-150 ease-out outline-none hover:border-muted active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100',
+          'focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink data-open:border-ink',
+          'disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100',
+        )}
       >
-        {trigger}
+        <span className={cn('min-w-0 truncate', value === NONE && 'text-muted')}>{current?.label ?? 'Nepřiřazeno'}</span>
+        <ChevronDown
+          aria-hidden
+          size={16}
+          className="shrink-0 text-muted transition-[rotate] duration-200 ease-out group-data-open:rotate-180 motion-reduce:transition-none"
+        />
       </ComboboxTrigger>
-      <ComboboxContent anchor={button} sideOffset={6} align="start" className={cn(menuContent, 'flex w-64 flex-col p-0')}>
+      <ComboboxContent anchor={button} sideOffset={6} align="start" className={cn(menuContent, 'flex w-(--anchor-width) min-w-64 flex-col p-0')}>
         <div className="flex items-center gap-2 border-b border-line px-3">
           <Search aria-hidden size={16} className="shrink-0 text-muted" />
           <ComboboxInput
