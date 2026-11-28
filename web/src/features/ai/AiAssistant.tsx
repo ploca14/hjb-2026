@@ -26,6 +26,7 @@ import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput } from './tools'
 import { TAKEN_OVER, watchTakeover } from './takeover'
 import { datesConfirm, todayContext } from './dates'
+import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
@@ -90,7 +91,15 @@ Změna dat série (CT simulace, zakreslení, zahájení):
 - Data se mění v dialogu „Upravit termíny“ na detailu série (tlačítko u termínů série): najdi a otevři správnou sérii, stiskni „Upravit termíny“, do pole „CT simulace“, „Zakreslení“ nebo „Zahájení“ nastav datum (setValue jen ve tvaru RRRR-MM-DD, např. 2026-09-18) a stiskni „Uložit data“. Uložení schvaluje uživatel na kartě se starým a novým datem. Měň jen pole, o která uživatel žádal, ostatní nech být.
 - Relativní data počítej od „Dnes v aplikaci“ z kontextu zprávy (ne od skutečného dne): „zítra“ = dnes + 1 den; den v týdnu („na pátek“, „v pondělí“) = nejbližší takový den po dnešku, najdi ho v seznamu dalších dnů; „o dva dny později/dřív“ = posun od dosavadního data toho pole (viz pole v dialogu nebo findSeries). Když pole zatím datum nemá a uživatel chce posun, řekni to a zeptej se na datum. Datum, které jsi spočítal, vždy řekni v odpovědi i s dnem v týdnu (např. „pátek 18. 9. 2026“).
 - Datum R&V (OVS) zadat nejde: dopočítá se samo jako předchozí pracovní den před zahájením. Když ho chce uživatel změnit, řekni to a zeptej se, jestli má posunout zahájení; nic neotevírej.
-- Když setValue datum nepřijme, nebo karta hlásí „Pozor“ (např. zahájení dřív než zakreslení, víkend) a uživatel ji odmítne, řekni proč a nic dalšího nezkoušej.`
+- Když setValue datum nepřijme, nebo karta hlásí „Pozor“ (např. zahájení dřív než zakreslení, víkend) a uživatel ji odmítne, řekni proč a nic dalšího nezkoušej.
+
+Schopnost: import z CT (např. „Co dnes přišlo z CT?“, „Potvrď ty, které sedí na existující pacienty“, „Proč nejde potvrdit Novák?“):
+- Přejdi na stránku „Import z CT“ (položka v menu). Záznamy čekající na potvrzení jsou v tabulce „Záznamy z CT“ (filtr „Stav importu“ je na „Ke kontrole“, neměň ho). Fakta o řádcích ber z findIntake: počty z total a counts, u řádku proposal, existingPatient, warnings a safe; nikdy nepočítej řádky ani nehádej.
+- Shrnutí: jednou až dvěma větami kolik záznamů čeká, kolik sedí na existující pacienty (safe), kolik je nových pacientů a které mají upozornění a proč. Řádky označ odkazem na jejich zaškrtávátko „Vybrat <příjmení>“ (ref ze snapshotu); text odkazu je jméno pacienta (např. [Nagy](ref:c70)), nikdy slovo „Vybrat“.
+- Potvrdit smí jen ten, kdo má canConfirm. Když ho nemá (zaškrtávátka a „Potvrdit vybrané“ na stránce chybí), nic nezkoušej: řekni, že import potvrzuje whoCanConfirm, a skonči.
+- „Ty, které sedí“ / „bezpečné“ = jen řádky se safe = true. Vyber je zaškrtnutím „Vybrat <příjmení>“ (setChecked true) nebo setValue na „Vybrané záznamy“ s jejich id, nic jiného nezaškrtávej, a stiskni „Potvrdit vybrané“; potvrzení schvaluje uživatel v kartě se seznamem řádků. Nové pacienty potvrď, jen když o ně uživatel požádal.
+- Řádek s upozorněním (jméno nesedí na rodné číslo, série už existuje) nikdy nevybírej, pokud ho uživatel výslovně nejmenoval a po vysvětlení upozornění nepotvrdil, že ho chce i tak. Když se ptá, proč řádek nejde potvrdit, vysvětli upozornění z warnings jednou až dvěma větami, odkaž na jeho řádek a nic nevybírej ani nemačkej.
+- Když nic bezpečného nezbývá, nic nemačkej a řekni proč. Po úspěchu odpověz jednou větou, které záznamy jsi potvrdil, přesně podle „approved“ ve výsledku act.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
@@ -137,6 +146,8 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
     }
     case 'setPressed':
       return `Zapínám ${quote(label)}`
+    case 'setChecked':
+      return v === false ? `Odškrtávám ${quote(label)}` : `Zaškrtávám ${quote(label)}`
     case 'openRow': {
       // The row's own label ("Příjmení Jméno · RČ · C1"): name and series, never the birth number.
       const parts = itemLabel(s.ref, v)?.split(' · ')
@@ -224,6 +235,7 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
     return { title: lines[0] ?? 'Potvrdit změnu', detail: withWhose(lines.slice(1).join(' ')) }
   }
   if ((s.action === 'setValue' || s.action === 'clear') && ASSIGNEE_FIELD.test(s.label ?? '')) return assigneeText(s, lastLabel)
+  if (isIntakeConfirm(s)) return intakeConfirmText()
   return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: withWhose('') }
 }
 
@@ -282,6 +294,17 @@ function ownerGuard(me: { id: number; roleName: string } | null | undefined): Ac
     }
   }
 }
+
+/** Runs the guards in order; the first one that stops the act wins. */
+const bothGuards =
+  (...guards: ActGuard[]): ActGuard =>
+  async (input) => {
+    for (const g of guards) {
+      const stop = await g(input)
+      if (stop) return stop
+    }
+    return null
+  }
 
 /** After a refused save: close the form the agent filled, with the form's own non-saving „Zrušit“. */
 async function discardForm(form: HTMLFormElement | null, signal: AbortSignal) {
@@ -494,7 +517,7 @@ export default function AiAssistant() {
         model: assistantModel,
         system: SYSTEM,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, ...uiTools(abort.signal, ownerGuard(me), () => approvedCards.current.splice(0)) },
+        tools: { ...assistantTools, ...uiTools(abort.signal, bothGuards(ownerGuard(me), intakeGuard), () => approvedCards.current.splice(0)) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
         stopWhen: [stepCountIs(16), () => refused.current !== null],
         abortSignal: abort.signal,
@@ -505,7 +528,8 @@ export default function AiAssistant() {
         else if (part.type === 'tool-call' && part.toolName === 'findSeries') {
           const q = part.input as FindSeriesInput
           addActivity({ kind: 'search', text: `Hledám v sériích: ${q.search ? quote(q.search) : (FILTER_LABEL[q.filter ?? 'All'] ?? q.filter)}` })
-        } else if (part.type === 'tool-call' && part.toolName === 'findPeople')
+        } else if (part.type === 'tool-call' && part.toolName === 'findIntake') addActivity({ kind: 'search', text: 'Čtu záznamy z CT' })
+        else if (part.type === 'tool-call' && part.toolName === 'findPeople')
           addActivity({ kind: 'search', text: `Hledám pracovníka: ${quote((part.input as { name?: string }).name ?? '')}` })
         else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
           addActivity({ kind: 'look', text: 'Prohlížím stránku' })
