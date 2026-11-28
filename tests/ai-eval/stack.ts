@@ -17,8 +17,9 @@ export const config = {
 const repo = path.resolve(import.meta.dirname, '../..')
 const apiUrl = `http://localhost:${config.apiPort}`
 
-// Only a database meant for this harness may be dropped.
-if (!/_eval$/.test(config.database)) throw new Error(`EVAL_DB must end with "_eval" (got ${config.database})`)
+// Only a database meant for this harness may be dropped: RtCareFlow_eval, RtCareFlow_eval2, RtCareFlow_eval_lane_b…
+if (!/_eval[A-Za-z0-9_]*$/.test(config.database))
+  throw new Error(`EVAL_DB must end with "_eval" plus an optional suffix, e.g. RtCareFlow_eval2 (got ${config.database})`)
 
 let backend: ChildProcess | null = null
 let logFile = ''
