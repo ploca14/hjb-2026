@@ -474,7 +474,7 @@ export default function AiAssistant() {
         <div
           data-ai-bar
           className={cn(
-            'pointer-events-auto flex w-full animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop transition-[max-width] duration-300 ease-(--ease-out) motion-reduce:animate-none motion-reduce:transition-none',
+            'pointer-events-auto flex max-h-[calc(100dvh-2rem)] w-full animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop transition-[max-width] duration-300 ease-(--ease-out) motion-reduce:animate-none motion-reduce:transition-none',
             busy ? 'max-w-[440px]' : 'max-w-[680px]',
           )}
         >
@@ -504,43 +504,41 @@ export default function AiAssistant() {
           )}
 
           {showLog && (
-            <div className="flex max-h-[min(42vh,380px)] flex-col">
-              <Conversation label="Konverzace s asistentem" className="flex-initial">
-                {turns.map((t) => (
-                  <Message key={t.id} from={t.role}>
-                    {t.role === 'user' ? (
-                      <MessageContent from="user">{t.text}</MessageContent>
-                    ) : (
-                      <>
-                        {t.steps.length > 0 && (
-                          <Trace>
-                            <TraceGroup
-                              running={t.ms === undefined}
-                              summary={t.ms === undefined ? 'Pracuji…' : `${stepCount(t.steps.length)} · ${seconds(t.ms)}`}
-                            >
-                              {t.steps.map((s) => (
-                                <TraceLine
-                                  key={s.id}
-                                  icon={s.kind === 'ui' ? MousePointerClick : s.kind === 'look' ? Eye : Search}
-                                  status={s.status}
-                                  title={s.text}
-                                />
-                              ))}
-                            </TraceGroup>
-                          </Trace>
-                        )}
-                        {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
-                        {t.error && <p className="m-0 text-small text-warn">{t.error}</p>}
-                      </>
-                    )}
-                  </Message>
-                ))}
-              </Conversation>
-            </div>
+            <Conversation label="Konverzace s asistentem" className="max-h-[min(42vh,380px)]">
+              {turns.map((t) => (
+                <Message key={t.id} from={t.role}>
+                  {t.role === 'user' ? (
+                    <MessageContent from="user">{t.text}</MessageContent>
+                  ) : (
+                    <>
+                      {t.steps.length > 0 && (
+                        <Trace>
+                          <TraceGroup
+                            running={t.ms === undefined}
+                            summary={t.ms === undefined ? 'Pracuji…' : `${stepCount(t.steps.length)} · ${seconds(t.ms)}`}
+                          >
+                            {t.steps.map((s) => (
+                              <TraceLine
+                                key={s.id}
+                                icon={s.kind === 'ui' ? MousePointerClick : s.kind === 'look' ? Eye : Search}
+                                status={s.status}
+                                title={s.text}
+                              />
+                            ))}
+                          </TraceGroup>
+                        </Trace>
+                      )}
+                      {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
+                      {t.error && <p className="m-0 text-small text-warn">{t.error}</p>}
+                    </>
+                  )}
+                </Message>
+              ))}
+            </Conversation>
           )}
 
           {pending && (
-            <div role="alertdialog" aria-label="Potvrďte změnu" className="flex flex-col gap-3 px-4 py-3">
+            <div role="alertdialog" aria-label="Potvrďte změnu" className="flex shrink-0 flex-col gap-3 px-4 py-3">
               <div className="flex flex-col gap-0.5">
                 <span className="text-small text-muted">Asistent čeká na vaše potvrzení</span>
                 <span className="leading-5 font-medium">{pending.title}</span>
@@ -566,7 +564,7 @@ export default function AiAssistant() {
           )}
 
           {turns.length === 0 && (
-            <div className="px-3 pt-3">
+            <div className="shrink-0 px-3 pt-3">
               <Suggestions>
                 {SUGGESTIONS.map((s) => (
                   <Suggestion key={s} suggestion={s} onPick={(q) => void ask(q)} />
@@ -577,7 +575,7 @@ export default function AiAssistant() {
 
           <form
             hidden={busy}
-            className="p-2"
+            className="shrink-0 p-2"
             onSubmit={(e) => {
               e.preventDefault()
               void ask(input)
