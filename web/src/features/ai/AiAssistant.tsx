@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { stepCountIs, streamText, type ModelMessage } from 'ai'
-import { Search, Sparkles, X } from 'lucide-react'
+import { ClipboardCheck, Search, Sparkles, X } from 'lucide-react'
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from '@ui-sdk/react/drawer'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
@@ -10,18 +10,40 @@ import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea 
 import { Suggestion, Suggestions } from './elements/suggestion'
 import { Trace, TraceCollapsible, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
 import { assistantModel } from './model'
+import { ProposalCard, type Decision } from './ProposalCard'
 import { FILTER_LABEL, SeriesResults, type SeriesResult } from './SeriesResults'
-import { assistantTools, type FindSeriesInput, type FindSeriesOutput } from './tools'
+import { assistantTools, type FindSeriesInput, type FindSeriesOutput, type Proposal, type ProposeOutput } from './tools'
 
-type Step = { id: string; status: TraceStatus; input?: FindSeriesInput; total?: number; names?: string[] }
-type Turn = { id: string; role: 'user' | 'assistant'; text: string; steps: Step[]; results: SeriesResult[]; startedAt: number; ms?: number; error?: string }
+type Step = {
+  id: string
+  tool: string
+  status: TraceStatus
+  input?: FindSeriesInput
+  total?: number
+  names?: string[]
+  refusal?: string
+  candidates?: string[]
+}
+type Turn = {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  steps: Step[]
+  results: SeriesResult[]
+  proposals: { id: string; proposal: Proposal }[]
+  startedAt: number
+  ms?: number
+  error?: string
+}
 
 const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow, která v Masarykově onkologickém ústavu sleduje konturování a plánování radioterapie (série → kroky: stažení dat, konturace, plánování, ověření, zadání do R&V, zahájení).
 - Odpovídej česky jako kolega z oddělení: nejvýš 2–3 krátké věty, prostý text bez Markdownu.
 - Výsledky nástroje findSeries se uživateli pod tvou odpovědí zobrazí automaticky jako přehledný seznam. Série proto NEVYPISUJ. Shrň jen počty a řekni, čím začít (nejvýš 1–2 pacienti jménem a proč).
 - Data o sériích získávej jen nástrojem findSeries. Nic si nevymýšlej; když nástroj nic nevrátí, řekni to.
 - O termínech rozhoduj podle polí daysToStart a highlights z nástroje, ne podle vlastního odhadu data.
-- Zatím jen čteš a radíš, nic neměníš.`
+- Změny (dokončení kroku, přiřazení řešitele) nikdy neprovádíš sám. Připrav je nástrojem proposeStepChange; uživatel návrh potvrdí nebo zamítne tlačítkem pod tvou odpovědí. Po připraveném návrhu napiš jen jednu krátkou větu, že návrh čeká na potvrzení. Netvrď, že je něco uloženo, dokud to uživatel nepotvrdí.
+- Když jménu pacienta odpovídá víc sérií nebo pacientů, nebo proposeStepChange vrátí ok=false s candidates, nehádej: krátce se zeptej, koho uživatel myslí, a nabídni možnosti.
+- Řádek v hranatých závorkách na začátku zprávy uživatele je stav jeho rozhodnutí o předchozích návrzích.`
 
 const SUGGESTIONS = ['Co dnes hoří?', 'Které série čekají na plánování?', 'Kde chybí zakreslení?']
 
@@ -30,8 +52,17 @@ function seriesCount(n: number) {
 }
 
 function stepTitle(s: Step) {
+  if (s.tool === 'proposeStepChange') {
+    if (s.status === 'error') return 'Návrh se nepodařilo připravit'
+    if (s.status === 'running') return 'Připravuji návrh'
+    return s.refusal ? 'Návrh nelze připravit' : 'Návrh připraven'
+  }
   if (s.status === 'error') return 'Data se nepodařilo načíst'
   return `${s.status === 'running' ? 'Hledám' : 'Prohledáno'}: ${queryLabel(s.input)}`
+}
+
+function stepCount(n: number) {
+  return n >= 2 && n <= 4 ? `${n} kroky` : `${n} kroků`
 }
 
 function seconds(ms: number) {
@@ -60,6 +91,8 @@ export default function AiAssistant() {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const history = useRef<ModelMessage[]>([])
+  // Decisions on proposals since the last message; the model learns them with the next question.
+  const decisions = useRef<string[]>([])
 
   if (!has(P.seriesRead)) return null
 
@@ -75,10 +108,12 @@ export default function AiAssistant() {
     const answerId = crypto.randomUUID()
     setTurns((ts) => [
       ...ts,
-      { id: crypto.randomUUID(), role: 'user', text, steps: [], results: [], startedAt: Date.now() },
-      { id: answerId, role: 'assistant', text: '', steps: [], results: [], startedAt: Date.now() },
+      { id: crypto.randomUUID(), role: 'user', text, steps: [], results: [], proposals: [], startedAt: Date.now() },
+      { id: answerId, role: 'assistant', text: '', steps: [], results: [], proposals: [], startedAt: Date.now() },
     ])
-    const userMessage: ModelMessage = { role: 'user', content: text }
+    const note = decisions.current.length ? `[${decisions.current.join(' ')}]\n` : ''
+    decisions.current = []
+    const userMessage: ModelMessage = { role: 'user', content: note + text }
     try {
       const result = streamText({
         model: assistantModel,
@@ -94,10 +129,23 @@ export default function AiAssistant() {
             ...t,
             steps: [
               ...t.steps,
-              { id: part.toolCallId, status: 'running', input: part.input as FindSeriesInput },
+              { id: part.toolCallId, tool: part.toolName, status: 'running', input: part.input as FindSeriesInput },
             ],
           }))
-        else if (part.type === 'tool-result') {
+        else if (part.type === 'tool-result' && part.toolName === 'proposeStepChange') {
+          const output = part.output as ProposeOutput
+          patchStep(answerId, part.toolCallId, (s) => ({
+            ...s,
+            status: 'done',
+            refusal: output.ok ? undefined : output.reason,
+            candidates: output.ok ? undefined : output.candidates,
+          }))
+          if (output.ok)
+            patch(answerId, (t) => ({
+              ...t,
+              proposals: [...t.proposals, { id: part.toolCallId, proposal: output.proposal }],
+            }))
+        } else if (part.type === 'tool-result') {
           const output = part.output as FindSeriesOutput
           patchStep(answerId, part.toolCallId, (s) => ({
             ...s,
@@ -120,28 +168,48 @@ export default function AiAssistant() {
     }
   }
 
-  const renderStep = (s: Step) => (
-    <TraceCollapsible
-      key={s.id}
-      icon={Search}
-      status={s.status}
-      title={stepTitle(s)}
-      description={s.total !== undefined ? seriesCount(s.total) : undefined}
-    >
-      {s.names?.length ? (
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-          {s.names.slice(0, 6).map((n) => (
-            <li key={n} className="truncate">
-              {n}
-            </li>
-          ))}
-          {s.names.length > 6 && <li>… a dalších {s.names.length - 6}</li>}
-        </ul>
-      ) : (
-        'Nic nenalezeno.'
-      )}
-    </TraceCollapsible>
-  )
+  const decided = (d: Decision, summary: string) =>
+    decisions.current.push(
+      d === 'accepted'
+        ? `Uživatel potvrdil návrh „${summary}“, změna je uložená.`
+        : `Uživatel zamítl návrh „${summary}“, nic se nezměnilo.`,
+    )
+
+  function renderStep(s: Step) {
+    if (s.tool === 'proposeStepChange') return renderProposeStep(s)
+    return (
+      <TraceCollapsible
+        key={s.id}
+        icon={Search}
+        status={s.status}
+        title={stepTitle(s)}
+        description={s.total !== undefined ? seriesCount(s.total) : undefined}
+      >
+        {s.names?.length ? (
+          <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+            {s.names.slice(0, 6).map((n) => (
+              <li key={n} className="truncate">
+                {n}
+              </li>
+            ))}
+            {s.names.length > 6 && <li>… a dalších {s.names.length - 6}</li>}
+          </ul>
+        ) : (
+          'Nic nenalezeno.'
+        )}
+      </TraceCollapsible>
+    )
+  }
+
+  function renderProposeStep(s: Step) {
+    if (!s.refusal) return <TraceLine key={s.id} icon={ClipboardCheck} status={s.status} title={stepTitle(s)} />
+    return (
+      <TraceCollapsible key={s.id} icon={ClipboardCheck} status={s.status} title={stepTitle(s)}>
+        {s.refusal}
+        {s.candidates?.length ? ` Možnosti: ${s.candidates.join(', ')}.` : ''}
+      </TraceCollapsible>
+    )
+  }
 
   return (
     <Drawer side="right" open={open} onOpenChange={setOpen}>
@@ -157,7 +225,7 @@ export default function AiAssistant() {
         <header className="flex shrink-0 items-start gap-3 border-b border-line px-5 py-3.5">
           <div className="flex min-w-0 flex-1 flex-col">
             <DrawerTitle className="m-0 text-body leading-5 font-semibold">Asistent</DrawerTitle>
-            <p className="m-0 text-small leading-5 text-muted">Hledá v aktuálních sériích, nic nemění.</p>
+            <p className="m-0 text-small leading-5 text-muted">Hledá v sériích a navrhuje změny, které potvrdíte.</p>
           </div>
           <DrawerClose
             aria-label="Zavřít asistenta"
@@ -172,7 +240,7 @@ export default function AiAssistant() {
             <ConversationEmptyState
               icon={Sparkles}
               title="Na co se chcete zeptat?"
-              description="Třeba které série hoří, kde chybí zakreslení nebo kdo čeká na plánování."
+              description="Zeptejte se, co hoří, nebo řekněte, co je hotové, a asistent připraví změnu k potvrzení."
             >
               <Suggestions>
                 {SUGGESTIONS.map((s) => (
@@ -195,7 +263,7 @@ export default function AiAssistant() {
                         summary={
                           t.ms === undefined
                             ? stepTitle(t.steps[t.steps.length - 1])
-                            : `Prohledáno ${t.steps.length}× · ${seconds(t.ms)}`
+                            : `${stepCount(t.steps.length)} · ${seconds(t.ms)}`
                         }
                       >
                         {t.steps.map(renderStep)}
@@ -208,9 +276,13 @@ export default function AiAssistant() {
                       <TraceLine icon={Sparkles} status="running" title="Přemýšlím…" />
                     </Trace>
                   )}
-                  {t.results.map((r) => (
-                    <SeriesResults key={`${r.input.filter ?? ''}|${r.input.search ?? ''}`} {...r} />
+                  {t.proposals.map((p) => (
+                    <ProposalCard key={p.id} proposal={p.proposal} onDecided={decided} />
                   ))}
+                  {t.proposals.length === 0 &&
+                    t.results.map((r) => (
+                      <SeriesResults key={`${r.input.filter ?? ''}|${r.input.search ?? ''}`} {...r} />
+                    ))}
                   {t.error && <p className="m-0 text-small text-warn">{t.error}</p>}
                 </>
               )}
