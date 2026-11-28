@@ -121,8 +121,8 @@ async function people(page: Page) {
   for (const s of series.items)
     for (const k of ['physicianName', 'plannerName', 'currentAssigneeName', 'dataDownloadedByName'])
       if (typeof s[k] === 'string' && s[k]) names.add(s[k] as string)
-  // "Bártová Klára" may come back as "Klára Bártová".
-  for (const n of [...names]) if (/^\S+ \S+$/.test(n) && !n.includes('-anonym')) names.add(n.split(' ').reverse().join(' '))
+  // The model often swaps the order: "F-anonym Igor" → "Igor F-anonym", "Bártová Klára" → "Klára Bártová".
+  for (const n of [...names]) if (/^\S+ \S+$/.test(n)) names.add(n.split(' ').reverse().join(' '))
   return [...names]
 }
 

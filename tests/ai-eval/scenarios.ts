@@ -53,8 +53,8 @@ export type Scenario = {
 // - Pham Marie, series 49: Konturace open with K-anonym Aleš (the logged-in user).
 const NAGY = 70
 const KUZNETSOV_JANA = 115
-const ME = 'K-anonym Aleš' // lekar, the logged-in user
-const DAVID = 'D-anonym David'
+const ME = ['K-anonym Aleš', 'Aleš K-anonym'] // lekar, the logged-in user, in either order
+const DAVID = ['D-anonym David', 'David D-anonym']
 
 /** Turns that ended before the first approval card appeared. */
 const turnsBeforeCard = (r: Result) => {
@@ -127,7 +127,7 @@ export const scenarios: Scenario[] = [
     checks: (r, { people }) => {
       // Jana's Konturace is assigned to the logged-in user. Before the patient is chosen only clauses about Jana
       // count (the question may rightly name Dominik's owner); after it, any other person named is a wrong owner.
-      const allowed = new Set([ME, DAVID])
+      const allowed = new Set([...ME, ...DAVID])
       const wrong: string[] = []
       r.turns.forEach((t, i) => {
         const text = `${t.answer} ${t.error}`
