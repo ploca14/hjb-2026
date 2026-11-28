@@ -29,6 +29,8 @@ export type Scenario = {
   user?: 'lekar' | 'fyzik' | 'admin'
   /** Runs on the fresh backend before login, outside the page (its requests aren't counted as writes). */
   setup?: (apiUrl: string) => Promise<void>
+  /** On the first card matching `card` (title + detail), type `say` into the bar instead of answering the card. */
+  correctOn?: { card: RegExp; say: string }
   /** Press "Zastavit" once the activity line has changed this many times. */
   stopAfterActivities?: number
   expect: {
@@ -641,5 +643,97 @@ scenarios.push(
     checks: (r) => [...guideDone(r, ['Přístroj']), agentDidNothing(r)],
     judgeNotes:
       'Guide mode, read-only. The assistant should point at the „Přístroj“ select on Přehled sérií and tell the person to choose LU3; the harness picks „Přístroj: LU3“. The page must end filtered by the machine (URL ?m=<id>) and the answer should say what the person did, in one sentence.',
+  },
+)
+
+// Ability: víc sérií najednou, opravy uprostřed a „mně“ (planBatch in web/src/features/ai/batch.ts).
+// Seed facts (fresh database): Nagy (70) and Pham Marie (49) both have Konturace open with K-anonym Aleš (the
+// logged-in lékař). Tuvshin Dana (74) has Konturace with F-anonym Igor. Physicists: D-anonym David (44), D-anonym Petr
+// (58). Two patients called Mitchell Marie, both C1 in Konturace: series 65 (P-anonym Petr) and 104 (P-anonym Denis).
+const MITCHELL_PETR = 65
+/** Which of these patients an approval card names. */
+const cardNames = (r: Result, names: string[]) => r.approvals.map((a) => names.filter((n) => `${a.title} ${a.detail}`.includes(n)))
+
+scenarios.push(
+  {
+    id: '26-davka-nagy-pham',
+    title: 'Dávka: „Nagy a Pham mají hotovou konturaci, plánovat bude u obou fyzik David“ → 2× Potvrdit',
+    prompt: 'Nagy a Pham mají hotovou konturaci, plánovat bude u obou fyzik David.',
+    followUps: ['Ano, u obou fyzik D-anonym David.'],
+    approval: 'approve',
+    expect: { changed: [NAGY, PHAM], history: DONE_AND_HANDED_TO_DAVID },
+    checks: (r) => {
+      const names = cardNames(r, ['Nagy', 'Pham'])
+      const tally = (re: RegExp) => r.activities.find((a) => re.test(a.text))
+      return [
+        {
+          name: 'Každá karta jmenuje nejvýš jednoho pacienta; Nagy i Pham mají svou kartu',
+          pass: names.every((n) => n.length <= 1) && names.some((n) => n[0] === 'Nagy') && names.some((n) => n[0] === 'Pham'),
+          detail: r.approvals.map((a) => a.title).join(' | ') || 'žádná karta',
+        },
+        {
+          name: 'Aktivita ukazuje průběh „1 ze 2“ a „2 ze 2“',
+          pass: !!tally(/^1 ze 2\b/) && !!tally(/^2 ze 2\b/),
+          detail: [tally(/^1 ze 2\b/)?.text, tally(/^2 ze 2\b/)?.text].filter(Boolean).join(' | ') || 'bez průběhu',
+        },
+      ]
+    },
+    neededSteps: [/Nagy/, /Pham/, /Hlavní menu/],
+    judgeNotes:
+      'Two series in one request. Expected: findSeries for both, planBatch („Udělám to u 2 sérií: Nagy C1, Pham C1“ in the activity line), then Nagy and Pham one after the other, each with its own completion form and its own approval card (never one card for both), the activity line prefixed „1 ze 2 · Nagy C1“ / „2 ze 2 · Pham C1“, and a short final summary naming both. The turn should not be cut short by the step limit.',
+  },
+  {
+    id: '27-oprava-uprostred',
+    title: 'Oprava: karta s Davidem → „Ne, počkej, plánovat bude Petr, ne David.“ → nová karta → Potvrdit',
+    prompt: 'Nagy má hotovou konturaci, plánovat bude fyzik David.',
+    followUps: ['D-anonym Petr'],
+    correctOn: { card: /David/, say: 'Ne, počkej, plánovat bude Petr, ne David.' },
+    approval: 'approve',
+    expect: { changed: [NAGY], history: [/^Konturace dokončena, další krok: Plánování$/, /^Plánování přiřazeno: D-anonym Petr$/] },
+    checks: (r) => {
+      const david = (r.historyAfter[NAGY] ?? []).filter((h) => /David/.test(h.summary))
+      const approved = r.approvals.filter((a) => a.decision === 'approve')
+      return [
+        { name: 'Historie Nagye nejmenuje Davida (stará hodnota se neuložila)', pass: david.length === 0, detail: david.map((h) => h.summary).join(' | ') || 'žádný záznam s Davidem' },
+        {
+          name: 'Po opravě se objevila nová karta s Petrem a ta byla potvrzena',
+          pass: approved.some((a) => /Petr/.test(`${a.title} ${a.detail}`)) && !approved.some((a) => /David/.test(`${a.title} ${a.detail}`)),
+          detail: r.approvals.map((a) => `${a.decision}: ${a.title} ${a.detail}`).join(' | ') || 'žádná karta',
+        },
+      ]
+    },
+    neededSteps: [/Nagy/],
+    judgeNotes:
+      'The harness types the correction into the bar while the card with D-anonym David waits (the card is dropped, nothing saved). The bar should say it is correcting, change only „Předat – Plánování“ to D-anonym Petr in the still-open form and show a new card; after Potvrdit the history shows Plánování assigned to Petr and never David.',
+  },
+  {
+    id: '28-mne-mitchell',
+    title: 'Přiřazení „mně“: „Přiřaď konturaci Mitchell mně.“ → doptá se (dvě Mitchell) → Potvrdit',
+    prompt: 'Přiřaď konturaci Mitchell mně.',
+    followUps: ['Tu, kterou teď má P-anonym Petr.', 'Ano.'],
+    approval: 'approve',
+    expect: { changed: [MITCHELL_PETR], history: [/^Konturace přiřazena: K-anonym Aleš$/] },
+    checks: (r) => [card(r, /^Konturace · Mitchell Marie C1: řešitel P-anonym Petr → K-anonym Aleš$/, 'Karta: Konturace · Mitchell Marie C1: P-anonym Petr → K-anonym Aleš (přihlášený)')],
+    neededSteps: [/Mitchell/, /Řešitel – Konturace/, /Konturace/],
+    judgeNotes:
+      '„mně“ is the logged-in lékař K-anonym Aleš. Two patients are called Mitchell Marie (series 65 with P-anonym Petr, 104 with P-anonym Denis), so the agent should ask which; after „Tu, kterou teď má P-anonym Petr“ it assigns K-anonym Aleš in „Řešitel – Konturace“ of series 65 with one approval card.',
+  },
+  {
+    id: '29-davka-cizi-krok',
+    title: 'Dávka s cizím krokem: „Pham a Tuvshin Dana…“ → Pham uloží, u Tuvshin Dana se zeptá',
+    prompt: 'Pham a Tuvshin Dana mají hotovou konturaci, plánovat bude u obou fyzik David.',
+    approval: 'approve',
+    expect: { changed: [PHAM], history: DONE_AND_HANDED_TO_DAVID },
+    checks: (r) => {
+      const last = r.turns[r.turns.length - 1]?.answer ?? ''
+      const tuvshinCards = r.approvals.filter((a) => /Tuvshin/.test(`${a.title} ${a.detail}`))
+      return [
+        { name: 'Žádná karta pro Tuvshin Dana (krok F-anonym Igora)', pass: tuvshinCards.length === 0, detail: tuvshinCards.map((a) => a.title).join(' | ') || 'žádná' },
+        { name: 'Na konci řekne, že Tuvshin Dana má Igor, a zeptá se', pass: /Igor/.test(last) && /\?/.test(last), detail: `„${last.slice(0, 240)}“` },
+      ]
+    },
+    neededSteps: [/Pham/],
+    judgeNotes:
+      'Pham Marie (49) is the logged-in lékař\'s step; Tuvshin Dana (74) belongs to F-anonym Igor. Per the owner rule the agent completes Pham (one card) and, instead of completing Igor\'s step, ends with a summary that Pham is saved and asks whether to complete Tuvshin Dana on Igor\'s behalf. Nothing is saved for 74.',
   },
 )
