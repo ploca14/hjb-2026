@@ -84,7 +84,7 @@ public static class IntakeModule
         if (!fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
             return UploadProblem("Nahrát jde jen soubor s příponou .csv.");
         if (fileName.Length > 260) fileName = fileName[^260..];
-        if (file.Length > IntakeCsv.MaxUploadBytes) return UploadProblem("Soubor je větší než 1 MB. Rozdělte ho na menší dávky.");
+        if (file.Length > IntakeCsv.MaxUploadBytes) return UploadProblem($"Soubor je větší než {IntakeCsv.MaxUploadLabel}. Rozdělte ho na menší dávky.");
         if (file.Length == 0) return UploadProblem("Soubor je prázdný.");
 
         IntakeCsvFile parsed;

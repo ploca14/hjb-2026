@@ -12,7 +12,8 @@ import { errorText } from '../../ui/errors'
 type Result = Schemas['IntakeUploadResultDto']
 type Row = Schemas['IntakeCsvRowResult']
 
-const MAX_BYTES = 1024 * 1024
+// Same limit as IntakeCsv.MaxUploadBytes on the server.
+const MAX_BYTES = 10 * 1024 * 1024
 const SAMPLE = '/vzor-import-ct.csv'
 
 /** Czech plural: 1 / 2–4 / 0 and 5+. */
@@ -43,7 +44,7 @@ type Shown =
 function rejectionText(rejected: FileRejection[]) {
   const first = rejected[0]
   if (!first) return 'Soubor nešel nahrát.'
-  if (first.reasons.includes('file-too-large')) return 'Soubor je větší než 1 MB. Rozdělte ho na menší dávky.'
+  if (first.reasons.includes('file-too-large')) return 'Soubor je větší než 10 MB. Rozdělte ho na menší dávky.'
   if (first.reasons.includes('file-type')) return 'Nahrát jde jen soubor s příponou .csv.'
   return 'Nahrát jde jen jeden soubor CSV.'
 }
@@ -57,7 +58,7 @@ function Title() {
       <InfoHint label="Formát CSV" align="start" wide>
         {/* <wbr> lets the long header wrap after a comma instead of running out of the bubble. */}
         Hlavička PatientId,<wbr />LastName,<wbr />FirstName,<wbr />CourseId,<wbr />CtSimDate. Hodnoty oddělené čárkou
-        nebo středníkem, datum dd.MM.yyyy, kódování UTF-8, soubor do 1 MB.
+        nebo středníkem, datum dd.MM.yyyy, kódování UTF-8, soubor do 10 MB.
       </InfoHint>
     </h2>
   )

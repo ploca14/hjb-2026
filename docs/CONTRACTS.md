@@ -299,7 +299,7 @@ the pack's sample files and Czech Excel use `;`, and row errors name the detecte
 failed ones to `failed/` (retry moves them back).
 Manual upload (`POST /api/intake/upload`, Import page "Nahrát CSV"): the same format and the same code path as the
 folder (`IntakeCsv` + `IntakeFolderProcessor.ImportAsync`), records `Source = Upload`, `SourceSystem = csv-upload`,
-`RequestId` = file name. Limits: `.csv` only, at most 1 MB, UTF-8 with or without BOM (other encodings are refused,
+`RequestId` = file name. Limits: `.csv` only, at most 10 MB, UTF-8 with or without BOM (other encodings are refused,
 in the folder too). A file-level problem (encoding, a header that is neither `,`- nor `;`-separated, missing columns, empty, no rows) is a 400 and records
 nothing; otherwise a batch is recorded, valid rows are queued (idempotent: a row already in the queue is `Duplicate`)
 and any rejected row marks the batch `Failed`, as in the folder. The file itself is not stored. Permission

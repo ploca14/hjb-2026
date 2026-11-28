@@ -128,7 +128,7 @@ public class IntakeUploadApiTests(ApiFactory app)
         while (big.Length <= IntakeCsv.MaxUploadBytes) big.Append(row);
         var fileName = Unique("velky");
 
-        Assert.Contains("1 MB", await ProblemTitle(await admin.PostAsync("/api/intake/upload", Form(fileName, big.ToString())), HttpStatusCode.BadRequest));
+        Assert.Contains(IntakeCsv.MaxUploadLabel, await ProblemTitle(await admin.PostAsync("/api/intake/upload", Form(fileName, big.ToString())), HttpStatusCode.BadRequest));
         Assert.False(await app.DbAsync(db => db.IntakeBatches.AnyAsync(x => x.FileName == fileName)));
     }
 

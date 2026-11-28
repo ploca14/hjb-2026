@@ -29,8 +29,11 @@ public static class IntakeCsv
     public const string ExpectedHeader = "PatientId,LastName,FirstName,CourseId,CtSimDate";
     public static readonly IReadOnlyList<string> Columns = ExpectedHeader.Split(Comma);
     private const string HeaderHint = $"Očekávaná hlavička: {ExpectedHeader} (oddělovač čárka nebo středník)";
-    /// <summary>Largest file a user may upload (1 MB, roughly 20 000 rows).</summary>
-    public const int MaxUploadBytes = 1024 * 1024;
+    /// <summary>Largest file a user may upload (10 MB, roughly 200 000 rows; raised from 1 MB on 28. 11.).</summary>
+    public const int MaxUploadBytes = 10 * 1024 * 1024;
+
+    /// <summary><see cref="MaxUploadBytes"/> as the user reads it in messages.</summary>
+    public const string MaxUploadLabel = "10 MB";
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
