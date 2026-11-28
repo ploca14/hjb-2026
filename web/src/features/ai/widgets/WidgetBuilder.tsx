@@ -115,11 +115,11 @@ export function WidgetBuilder(props: Props) {
       <DialogBackdrop
         className={cn(
           'fixed inset-0 z-50 bg-ink/50',
-          // Timed to the composer's morph (pill → box 0.34 s, fold back 0.28 s) with an ease-in-out, so the page dims
+          // Timed to the composer's morph (pill → box 0.26 s, fold back 0.22 s) with an ease-in-out, so the page dims
           // as the box grows and comes back as it folds. A quick ease-out here finished before the box had moved and,
           // on close, left the big card hanging over an already bright page: that read as a flicker.
-          'transition-opacity duration-300 ease-[cubic-bezier(0.645,0.045,0.355,1)] data-starting-style:opacity-0 data-ending-style:opacity-0',
-          closing && 'opacity-0 duration-[250ms]',
+          'transition-opacity duration-[220ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] data-starting-style:opacity-0 data-ending-style:opacity-0',
+          closing && 'opacity-0 duration-[180ms]',
           'motion-reduce:duration-150',
         )}
       />
@@ -316,10 +316,10 @@ function Builder({
  * without bounce.
  */
 const MORPH = {
-  box: { type: 'spring', duration: 0.34, bounce: 0.06 },
-  pill: { type: 'spring', duration: 0.34, bounce: 0.06 },
-  entry: { type: 'spring', duration: 0.34, bounce: 0.06 },
-  fold: { type: 'spring', duration: 0.28, bounce: 0 },
+  box: { type: 'spring', duration: 0.26, bounce: 0.04 },
+  pill: { type: 'spring', duration: 0.26, bounce: 0.04 },
+  entry: { type: 'spring', duration: 0.26, bounce: 0.04 },
+  fold: { type: 'spring', duration: 0.22, bounce: 0 },
 } as const
 
 /**
@@ -572,9 +572,9 @@ function Composer({
                 key="entry"
                 layout="position"
                 // Shown at once on open (initial={false} above). Folding back it waits until the box is pill-sized
-                // (about 160 ms into the 280 ms fold), so the pill's text never floats in a big empty card.
+                // (about 120 ms into the 220 ms fold), so the pill's text never floats in a big empty card.
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { delay: 0.16, duration: 0.1 } }}
+                animate={{ opacity: 1, transition: { delay: 0.12, duration: 0.08 } }}
                 // Gone at once when the box starts growing, so the pill's text never sits in a growing card.
                 exit={{ opacity: 0, transition: { duration: 0.05 } }}
               >
@@ -596,7 +596,7 @@ function Composer({
                 // The content lands while the box is still settling. Opacity only: a blur on this whole subtree would
                 // repaint it on every frame of the morph.
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { delay: 0.06, duration: 0.16, ease: [0.23, 1, 0.32, 1] } }}
+                animate={{ opacity: 1, transition: { delay: 0.04, duration: 0.12, ease: [0.23, 1, 0.32, 1] } }}
                 exit={{ opacity: 0, transition: { duration: 0.06 } }}
               >
                 <div ref={formRef}>
