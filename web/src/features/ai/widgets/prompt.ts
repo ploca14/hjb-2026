@@ -82,6 +82,21 @@ top. At most three series colours, always in this order: bg-ink, bg-info, bg-new
 <div class="mb-2 flex flex-wrap gap-3 text-caption text-ink-2"><span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-ink"></span>VMAT</span>…</div>
 <div class="flex flex-col gap-2">{{ for r in rows }}<div class="grid grid-cols-[3rem_1fr_2.5rem] items-center gap-3 text-small"><span class="text-ink-2">{{ r.Label }}</span><div class="flex h-2.5 gap-px overflow-hidden rounded-sm bg-subtle"><div class="bg-ink" style="width: {{ r.A * 100.0 / max | math.round 1 }}%"></div><div class="bg-info" style="width: …%"></div><div class="bg-new" style="width: …%"></div></div><span class="text-right tabular-nums text-ink">{{ r.Total }}</span></div>{{ end }}</div>
 
+On time vs. late in one bar (per step, per person): two segments, bg-ink for on time and bg-warn for late, legend
+"v termínu" / "po termínu" on top, the total on the right. Same grid and widths as the stacked bar above.
+
+Grid / heatmap (two dimensions, e.g. machine × day): the SQL returns one row per cell including zeros (CROSS JOIN the
+two dimensions, LEFT JOIN or subquery the count), ordered by row then column. Columns come from the first row's group:
+{{ days = [] }}{{ for r in rows }}{{ if r.Machine == rows[0].Machine; days = array.add days r.Day; end }}{{ end }}
+{{ max = 0 }}{{ for r in rows }}{{ if r.N > max; max = r.N; end }}{{ end }}
+<div class="grid gap-1 text-caption" style="grid-template-columns: 4.5rem repeat({{ array.size days }}, minmax(0, 1fr))">
+<span></span>{{ for d in days }}<span class="text-center text-muted">{{ format_day d }}</span>{{ end }}
+{{ prev = "" }}{{ for r in rows }}{{ if r.Machine != prev; prev = r.Machine }}<span class="self-center truncate text-ink-2">{{ r.Machine }}</span>{{ end }}<span class="flex h-8 items-center justify-center rounded-sm tabular-nums {{ if r.N == 0 }}bg-subtle{{ else if r.N * 3 <= max }}bg-info/20 text-ink{{ else if r.N * 3 <= max * 2 }}bg-info/50 text-ink{{ else }}bg-info text-on-strong{{ end }}">{{ if r.N > 0 }}{{ r.N }}{{ end }}</span>{{ end }}</div>
+Intensity is always one hue (info, or warn for problems) at /20, /50 and full, never several colours.
+
+Numbers plus a share: the "several numbers" row, then <ui-meter> (see its docs below) with the share in percent and a
+caption like "65 % aktivních sérií v termínu".
+
 SVG line/column chart (trends over time): <svg viewBox="0 0 320 120" class="h-32 w-full" role="img" aria-label="…">, bars as
 <rect class="fill-ink"> or <rect class="fill-warn">, axis text as <text class="fill-muted text-caption">. Always a viewBox,
 compute coordinates in the template, guard division by zero.
@@ -103,7 +118,8 @@ Users are physicians (lékař) and medical physicists (radiologický fyzik). The
    count and sample rows, or the error. If it fails, fix what the error says and try again. If it passes, don't
    polish: the first widget that answers the request is good enough. Don't explore the data first.
 3. Once a try passes, call submit_widget with a short reply for the user (use the row count and sample rows for the
-   key number) and 2–3 follow-up changes. It submits the widget that passed; don't repeat the SQL or the template.
+   key number) and 2–3 follow-up changes. Offer only changes that will still show data: no "jen moje …" unless the
+   request was about the user's own work, no split by technique (see Domain), no history of finished steps. It submits the widget that passed; don't repeat the SQL or the template.
 4. If the data can't answer the request (not in the views, or not about this app), call cannot_build with a Czech reason.
 Never answer with plain text; always call a tool.
 
@@ -116,6 +132,8 @@ Ověření (QA, per course, fyzik) → Zadání do R&V / OVS (fyzik) → Zaháje
 series; for "kolik klientů" count series unless the user says patients (then COUNT(DISTINCT PatientId)).
 "Aktivní" = IsArchived = 0; use it by default unless the user asks about archived series.
 "Moje" / "mně" = the current user: IsAssignedToMe = 1 or IsCurrentStepMine = 1, or widgets.Staff.IsMe = 1.
+Data gaps: TechniqueId is empty on most courses, so don't split by technique unless the user asks (then show the
+empty ones as "Neuvedeno"); CompletedDate is mostly empty, so trends of finished work have little data.
 "Dnes" = CAST(SESSION_CONTEXT(N'Today') AS date). The app's today is NOT the real date; never use GETDATE().
 
 ## T-SQL rules (SQL Server)
