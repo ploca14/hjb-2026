@@ -104,3 +104,31 @@ into a `legacy` schema and transforms them). Skipped when `dotnet build` generat
 - **Physicians → ARIA REST, physicists → ARIA batch file.** The challenge allows either; this shows both.
 - **The pack stays out of git.** Compose mounts `./07-rt-careflow` read-only at `/pack`; the legacy importer and the
   dashboard read from there. A fresh clone needs the pack unzipped into that folder.
+- **Demo "today" = 2026-09-11** (`App:Today` in `appsettings.json`, compose default `APP_TODAY`). The pack is a
+  snapshot from around 10. 9. 2026 (last series created 10. 9., contouring dates 1.–10. 9., start dates 1.–23. 9.),
+  so the Friday after it makes every filter show data: overdue contouring, series waiting for a planner, starts on
+  Monday 14. 9. (R&V = today), "K plánování". Set `App__Today=` (empty) to use the real date.
+- **Legacy import (lane A).** At startup, when no successful `LegacyImportRun` exists, the pack's scripts run into a
+  `legacy` schema (tables recreated from `Návrh databáze.txt`, `dbo.` → `legacy.`, split on `GO`, one connection so
+  `SET IDENTITY_INSERT` holds), then one transaction transforms them. `Legacy:ScriptsPath` is absolute in Docker
+  (`/pack/…`) or relative, looked up from the content root and the working directory upwards. A failed import is
+  logged (type and SQL error number only, never row values) and recorded as a failed run; the app still starts.
+- **Legacy step states come from the assignee columns only.** The fill scripts set every `*DatumCas` to
+  `SYSDATETIME()`, even without an assignee, so those times are ignored and migrated `CompletedAt` stays null.
+  Rules: CT simulation done (the series exists); data download done when "Staženo" is set; contouring assigned to
+  "Lékař" and done when a planner ("Plánuje") is set or a course is planned (Access assigns the planner after
+  contouring); planning assigned to "Plánuje" and done when all active courses are `Naplanovano`; verification done
+  per course when `Overeno`; R&V and start done for archived, fully planned series. Then `Recalculate` sets
+  Open/Pending/NotApplicable and due dates.
+- **Legacy people → `Users` without login**, `LegacyKey` `Lekar:{id}` / `Fyzik:{id}`, ARIA `ExternalId` `DR{id:000}` /
+  `PH{id:000}`. The demo logins take over a legacy person's row (`Legacy:DemoUsers`): `fyzik` = `Fyzik:16` (most open
+  planning work), `lekar` = `Lekar:16` (most open contouring). Their name becomes that person's name.
+- **Legacy numbering.** `Nazev` `C{s}` / `C{s}.{c}` → `Number`, original kept in `LegacyCode`. Rule-breaking rows load
+  with `HasOpenDataIssue = 1` and a `DataIssue`: the later of two equal course numbers (`DuplicateCourseNumber`), a
+  course whose series part differs (`CourseSeriesMismatch`, number = the course part), unparsable codes (next free
+  number), unknown references (dropped). Each migrated series gets a `SeriesCreated` event (actor `system:migration`)
+  so its history is not empty, and the run writes `LegacyImported`.
+- **Timestamps are UTC end to end.** `AppDbContext` reads every `DateTime` back with `Kind = Utc`, so the API
+  serialises them with `Z`.
+- **Series history read side:** `IHistoryQueries` (`Events/`) returns `HistoryEntry` (same fields as the API's
+  `EventDto`, incl. a Czech summary) for a series or an entity, newest first.
