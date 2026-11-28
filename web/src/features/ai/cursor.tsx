@@ -12,6 +12,8 @@ import { itemLabel } from './agent'
 type CursorState = { x: number; y: number; visible: boolean; clicking: number; target: HTMLElement | null }
 
 let set: ((fn: (s: CursorState) => CursorState) => void) | null = null
+let setMention: ((el: HTMLElement | null) => void) | null = null
+let mentionTimer: ReturnType<typeof setTimeout> | undefined
 let active = false
 const MOVE_MS = 650
 const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -59,6 +61,24 @@ export function targetOf(step: AgentAction): HTMLElement | null {
   }
 }
 
+/** Point at what an answer mentions: hover shows it, click scrolls to it. Separate from the agent's pointer. */
+export const mention = {
+  show(ref: string | null) {
+    clearTimeout(mentionTimer)
+    setMention?.(ref ? ((elementOf(ref) as HTMLElement | null) ?? null) : null)
+  },
+  reveal(ref: string, ms = 2200) {
+    const el = elementOf(ref) as HTMLElement | null
+    if (!el) return false
+    el.scrollIntoView({ block: 'center', behavior: reduce() ? 'auto' : 'smooth' })
+    clearTimeout(mentionTimer)
+    setMention?.(el)
+    mentionTimer = setTimeout(() => setMention?.(null), ms)
+    return true
+  },
+  exists: (ref: string) => !!elementOf(ref),
+}
+
 export const cursor = {
   /** A turn starts: the cursor may show. */
   begin() {
@@ -98,6 +118,29 @@ export function AgentCursor() {
     target: null,
   }))
   const [ring, setRing] = useState<DOMRect | null>(null)
+  const [mentioned, setMentioned] = useState<HTMLElement | null>(null)
+  const [mentionRect, setMentionRect] = useState<DOMRect | null>(null)
+
+  useEffect(() => {
+    setMention = setMentioned
+    return () => {
+      setMention = null
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!mentioned) {
+      setMentionRect(null)
+      return
+    }
+    let frame = 0
+    const tick = () => {
+      setMentionRect(mentioned.isConnected ? mentioned.getBoundingClientRect() : null)
+      frame = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(frame)
+  }, [mentioned])
 
   useEffect(() => {
     set = setS
@@ -135,6 +178,12 @@ export function AgentCursor() {
 
   return createPortal(
     <div aria-hidden data-agent-hidden className="pointer-events-none fixed inset-0 z-[70]">
+      {mentionRect && (
+        <div
+          className="absolute animate-[ai-mention_1.6s_var(--ease-in-out)_infinite] rounded-lg bg-info/10 outline-2 outline-offset-2 outline-info motion-reduce:animate-none"
+          style={{ left: mentionRect.left, top: mentionRect.top, width: mentionRect.width, height: mentionRect.height }}
+        />
+      )}
       {showRing && (
         <div
           className="absolute rounded-lg outline-2 outline-offset-2 outline-action/70 transition-opacity duration-200 motion-reduce:transition-none"

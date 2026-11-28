@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { stepCountIs, streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
 import { ChevronDown, Eye, MousePointerClick, Search, Sparkles, Square, Undo2, X } from 'lucide-react'
@@ -7,7 +7,7 @@ import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
 import { cn } from '../../lib/cn'
 import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiHistory, uiTools } from './agent'
-import { AgentCursor, cursor, targetOf } from './cursor'
+import { AgentCursor, cursor, mention, targetOf } from './cursor'
 import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
@@ -36,6 +36,7 @@ Jak na to:
 - Pole „Řešitel – <krok>“ ukládá hned, i to schvaluje uživatel.
 - Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
 - Počty ber z čísla na dlaždici nebo ve „Filtr sérií“, případně z total ve findSeries, nikdy z počtu řádků v tabulce (ta má stránky).
+- Když v odpovědi mluvíš o něčem, co je na stránce vidět (krok, pole, řádek, dlaždice), označ to odkazem [text](ref:c52) s ref z posledního snapshotu nebo act. Uživatel pak na stránce uvidí, o čem mluvíš. Odkazuj jen na ref, které na stránce opravdu jsou; nejvýš 3 v odpovědi.
 - Rodná čísla nevypisuj; pacienty rozlišuj jménem, sérií a stavem.
 - Netvrď, že je něco uložené, dokud act nevrátí úspěch u „Potvrdit“. Nic nemaž, nearchivuj a neměň nic, o co uživatel nežádal.`
 
@@ -106,6 +107,36 @@ function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<stri
     return { title: `Změnit řešitele: ${(s.label ?? '').replace(/^Řešitel – /, '')}`, detail: `Nový řešitel: ${who ?? s.args[0]}` }
   }
   return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: '' }
+}
+
+const MENTION = /\[([^\]]+)\]\(ref:([A-Za-z0-9_-]+)\)/g
+
+/** "[krok Plánování](ref:c52)" becomes a phrase that shows c52 on the page; an unfinished link while streaming is hidden. */
+function withMentions(text: string) {
+  const clean = text.replace(/\[[^\]]*\]?(\(r?e?f?:?[A-Za-z0-9_-]*)?$/, '')
+  const parts: ReactNode[] = []
+  let last = 0
+  for (const m of clean.matchAll(MENTION)) {
+    parts.push(clean.slice(last, m.index))
+    const [, label, ref] = m
+    parts.push(
+      <button
+        key={`${m.index}-${ref}`}
+        type="button"
+        onMouseEnter={() => mention.show(ref)}
+        onMouseLeave={() => mention.show(null)}
+        onFocus={() => mention.show(ref)}
+        onBlur={() => mention.show(null)}
+        onClick={() => mention.reveal(ref)}
+        className="cursor-pointer rounded-sm border-0 bg-transparent p-0 text-inherit underline decoration-info decoration-2 underline-offset-[3px] outline-none hover:bg-info/10 focus-visible:outline-2 focus-visible:outline-info"
+      >
+        {label}
+      </button>,
+    )
+    last = m.index + m[0].length
+  }
+  parts.push(clean.slice(last))
+  return parts
 }
 
 /** Demo-only assistant (AGENTS.md § "AI features"): a floating bar; the agent works in the real UI, the person commits. */
@@ -211,6 +242,9 @@ export default function AiAssistant() {
         else if (part.type === 'error') throw part.error
       }
       history.current = [...history.current, userMessage, ...(await result.response).messages]
+      // Show the first thing the answer talks about, so the person sees it on the page without hunting.
+      const first = [...(await result.text).matchAll(MENTION)].map((m) => m[2]).find((ref) => mention.exists(ref))
+      if (first) setTimeout(() => mention.reveal(first), 300)
       patch(answerId, (t) => ({ ...t, ms: Date.now() - t.startedAt, steps: t.steps.map((s) => ({ ...s, status: 'done' })) }))
     } catch (e) {
       const stopped = abort.signal.aborted
@@ -334,7 +368,7 @@ export default function AiAssistant() {
                             </TraceGroup>
                           </Trace>
                         )}
-                        {t.text && <MessageContent from="assistant">{t.text}</MessageContent>}
+                        {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
                         {t.error && <p className="m-0 text-small text-warn">{t.error}</p>}
                       </>
                     )}
