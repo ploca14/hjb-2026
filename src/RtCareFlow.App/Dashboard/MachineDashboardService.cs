@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Json;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RtCareFlow.App.Data;
@@ -9,6 +11,8 @@ namespace RtCareFlow.App.Dashboard;
 public sealed class DashboardOptions
 {
     public string PatientActivityPath { get; set; } = "07-rt-careflow/6. pacienti LU/PatientActivity.csv";
+    public string IncomingActivityPath { get; set; } = "./data/aria-activity/incoming.ndjson";
+    public Dictionary<string, string> ApiKeys { get; set; } = [];
     /// <summary>ActivityNameENU lookup; default = ActivityNameENU.csv next to <see cref="PatientActivityPath"/>.</summary>
     public string? ActivityLookupPath { get; set; }
     /// <summary>
@@ -169,7 +173,7 @@ public sealed class MachineDashboardService(
     IOptions<DashboardOptions> options, IAppClock clock, IServiceScopeFactory scopes, ILogger<MachineDashboardService> log)
 {
     private readonly Lock _lock = new();
-    private (string Path, DateTime Stamp, List<PatientActivity> Rows, HashSet<string>? Known)? _cache;
+    private (string Path, string Stamp, List<PatientActivity> Rows, HashSet<string>? Known)? _cache;
 
     public async Task<MachineDashboardDto> GetAsync(DateOnly? date, CancellationToken ct = default)
     {
@@ -202,16 +206,25 @@ public sealed class MachineDashboardService(
     private (List<PatientActivity> Rows, HashSet<string>? Known) Load()
     {
         var (path, _) = ActiveFile();
-        if (!File.Exists(path))
-        {
-            log.LogWarning("PatientActivity.csv not found at {Path}", path);
-            return ([], null);
-        }
-        var stamp = File.GetLastWriteTimeUtc(path);
+        var incoming = options.Value.IncomingActivityPath;
+        var stamp = Stamp(path) + "|" + Stamp(incoming);
         lock (_lock)
         {
             if (_cache is { } c && c.Path == path && c.Stamp == stamp) return (c.Rows, c.Known);
-            var rows = MachineDashboardCalculator.Parse(File.ReadLines(path, Encoding.UTF8));
+            var rows = File.Exists(path) ? MachineDashboardCalculator.Parse(File.ReadLines(path, Encoding.UTF8)) : [];
+            if (File.Exists(incoming))
+            {
+                foreach (var line in File.ReadLines(incoming, Encoding.UTF8))
+                {
+                    try
+                    {
+                        if (JsonSerializer.Deserialize<PatientActivityRequest>(line, JsonSerializerOptions.Web) is { } row)
+                            rows.Add(row.ToActivity());
+                    }
+                    catch (JsonException) { /* Ignore a malformed persisted line; never log patient data. */ }
+                }
+            }
+            if (rows.Count == 0 && !File.Exists(path)) log.LogWarning("PatientActivity.csv not found at {Path}", path);
             // The activity list stays with the configured file (the pack); an uploaded export comes without one.
             var lookupPath = options.Value.ActivityLookupPath
                 ?? Path.Combine(Path.GetDirectoryName(options.Value.PatientActivityPath) ?? ".", "ActivityNameENU.csv");
@@ -222,5 +235,17 @@ public sealed class MachineDashboardService(
             log.LogInformation("Loaded {Count} machine activities", rows.Count);
             return (rows, known);
         }
+    }
+
+    private static string Stamp(string path) => File.Exists(path)
+        ? $"{File.GetLastWriteTimeUtc(path).Ticks}:{new FileInfo(path).Length}"
+        : "missing";
+
+    public static bool IsValidApiKey(string? presented, IReadOnlyDictionary<string, string> keys)
+    {
+        if (string.IsNullOrEmpty(presented)) return false;
+        var given = Encoding.UTF8.GetBytes(presented);
+        return keys.Values.Any(key => !string.IsNullOrEmpty(key) &&
+            CryptographicOperations.FixedTimeEquals(given, Encoding.UTF8.GetBytes(key)));
     }
 }

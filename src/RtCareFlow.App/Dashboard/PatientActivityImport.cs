@@ -62,6 +62,31 @@ public sealed class PatientActivityImporter(
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>Append one appointment entity received from ARIA and audit the import without storing patient data in the event.</summary>
+    public async Task ReceiveRowAsync(PatientActivityRequest request, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var path = options.Value.IncomingActivityPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read,
+                             4096, FileOptions.Asynchronous))
+            await using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false)))
+            {
+                await writer.WriteLineAsync(JsonSerializer.Serialize(request, Json).AsMemory(), ct);
+                await writer.FlushAsync(ct);
+            }
+
+            var activity = request.ToActivity();
+            var data = Summary("aria-api", [activity], 0);
+            new EventLog(db, new SystemActor("system:aria"), TimeProvider.System)
+                .Append(EventTypes.PatientActivityImported, EntityType, 0, data: data);
+            await db.SaveChangesAsync(ct);
+        }
+        finally { Gate.Release(); }
+    }
+
     public async Task<PatientActivityImportDto> UploadAsync(PatientActivityCsvFile parsed, byte[] bytes, string fileName, CancellationToken ct)
     {
         var data = Summary(fileName, parsed.Rows, parsed.Skipped);

@@ -319,10 +319,18 @@ and any rejected row marks the batch `Failed`, as in the folder. The file itself
 | `POST /api/notifications/read-all` | – | `MarkReadResultDto` | logged in |
 | `GET /api/notifications/settings` | – | `NotificationSettingsDto` (`channel`) – own | logged in |
 | `PUT /api/notifications/settings` | `NotificationSettingsDto` | `NotificationSettingsDto`; 400 for an unknown channel | logged in |
+| `POST /api/v1/dashboard/patient-activities` | One `PatientActivityRequest` JSON object (one ARIA `PatientActivity.csv` row: `appointmentDateTime`, `activityStartDateTime`, `activityEndDateTime`, `activityNameENU`, `dimPatientID`, `patientFirstName`, `appointmentStatus`, `appointmentStatus1`, `machineId`, `ctrPrimaryOncologistSer`) | **202 Accepted** `PatientActivityAcceptedDto` (`accepted`); **400** validation problem; **401** invalid key | `X-Api-Key` (`Dashboard:ApiKeys:<system>`) |
 | `GET /api/dashboard/machines?date=` | – | `MachineDashboardDto` (machines LU1–LU5 × days `date ± 2`; default `date` = `Today`) | `dashboard.read` |
 | `GET /api/dashboard/patient-activity` | – | `PatientActivitySourceDto` (origin `Pack`/`Upload`, file, rows, first/last day, last 20 uploads) | `intake.read` |
 | `POST /api/dashboard/patient-activity` | multipart `file` (ARIA export CSV, ≤ 50 MB) | `PatientActivityImportDto`; 400 with a Czech `title` for a file it can't read (data unchanged) | `intake.confirm` |
 | `DELETE /api/dashboard/patient-activity` | – | `PatientActivityImportDto` (back on the pack's file); 409 when nothing was uploaded | `intake.confirm` |
+
+Each POST is one row, not a CSV upload or a batch. Rows are appended as JSON Lines to
+`Dashboard:IncomingActivityPath` (default `./data/aria-activity/incoming.ndjson`) and included alongside the
+configured `PatientActivity.csv` in the dashboard calculation. The API key is machine-to-machine authentication;
+patient fields are not written to application logs. Configure keys with `Dashboard:ApiKeys:<system>` and keep them
+outside source control. Each accepted row adds a `PatientActivityImported` event with counts/date range only and actor
+`system:aria`.
 
 Dashboard machines: a `PatientActivity.csv` `MachineId` (`TrueBeam_LU1`) is matched to `Machine.ExternalId` (ignoring case;
 an active machine wins a tie) and shown under that machine's `Name`; with no match, the part after the last `_` is the

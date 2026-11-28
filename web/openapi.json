@@ -4,6 +4,11 @@
     "title": "RT-CareFlow API",
     "version": "v1"
   },
+  "servers": [
+    {
+      "url": "http://localhost:18080/"
+    }
+  ],
   "paths": {
     "/api/permissions": {
       "get": {
@@ -325,6 +330,55 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/patient-activities": {
+      "post": {
+        "tags": [
+          "Dashboard"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientActivityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientActivityAcceptedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7094,6 +7148,17 @@
           "Dead"
         ]
       },
+      "PatientActivityAcceptedDto": {
+        "required": [
+          "accepted"
+        ],
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          }
+        }
+      },
       "PatientActivityImportAction": {
         "enum": [
           "Upload",
@@ -7169,6 +7234,62 @@
           "Upload"
         ],
         "description": "Where the dashboard's appointments come from: the challenge pack's file, or an export uploaded in Import → ARIA."
+      },
+      "PatientActivityRequest": {
+        "required": [
+          "appointmentDateTime",
+          "activityStartDateTime",
+          "activityEndDateTime",
+          "activityNameENU",
+          "dimPatientID",
+          "patientFirstName",
+          "appointmentStatus",
+          "appointmentStatus1",
+          "machineId",
+          "ctrPrimaryOncologistSer"
+        ],
+        "type": "object",
+        "properties": {
+          "appointmentDateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "activityStartDateTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "activityEndDateTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "activityNameENU": {
+            "type": "string"
+          },
+          "dimPatientID": {
+            "type": "string"
+          },
+          "patientFirstName": {
+            "type": "string"
+          },
+          "appointmentStatus": {
+            "type": "string"
+          },
+          "appointmentStatus1": {
+            "type": "string"
+          },
+          "machineId": {
+            "type": "string"
+          },
+          "ctrPrimaryOncologistSer": {
+            "type": "string"
+          }
+        }
       },
       "PatientActivitySourceDto": {
         "required": [

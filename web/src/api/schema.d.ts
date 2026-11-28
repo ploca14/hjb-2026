@@ -384,6 +384,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/patient-activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PatientActivityRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PatientActivityAcceptedDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dashboard/machines/forecast": {
         parameters: {
             query?: never;
@@ -5725,6 +5782,9 @@ export interface components {
         };
         /** @enum {unknown} */
         OutboxStatus: "Pending" | "Sent" | "Failed" | "Dead";
+        PatientActivityAcceptedDto: {
+            accepted: boolean;
+        };
         /** @enum {unknown} */
         PatientActivityImportAction: "Upload" | "Reset";
         /** @description One upload of an ARIA export, or a reset back to the pack's data. */
@@ -5753,6 +5813,21 @@ export interface components {
          * @enum {unknown}
          */
         PatientActivityOrigin: "Pack" | "Upload";
+        PatientActivityRequest: {
+            /** Format: date-time */
+            appointmentDateTime: string;
+            /** Format: date-time */
+            activityStartDateTime: null | string;
+            /** Format: date-time */
+            activityEndDateTime: null | string;
+            activityNameENU: string;
+            dimPatientID: string;
+            patientFirstName: string;
+            appointmentStatus: string;
+            appointmentStatus1: string;
+            machineId: string;
+            ctrPrimaryOncologistSer: string;
+        };
         /** @description The appointment data the LU dashboard computes from right now, and the recent uploads. */
         PatientActivitySourceDto: {
             origin: components["schemas"]["PatientActivityOrigin"];

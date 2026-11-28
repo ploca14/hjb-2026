@@ -54,6 +54,8 @@ services:
       # Demo with too many new patients: `node tools/demo/busy-new-patients.mjs`, then PATIENT_ACTIVITY_CSV=/data/demo/PatientActivity.csv (an upload in Import → ARIA still wins)
       Dashboard__PatientActivityPath: ${PATIENT_ACTIVITY_CSV:-/pack/6. pacienti LU/PatientActivity.csv}
       Dashboard__UploadFolder: /data/aria-activity
+      Dashboard__IncomingActivityPath: /data/aria-activity/incoming.ndjson
+      Dashboard__ApiKeys__aria: ${ARIA_INGEST_API_KEY:-demo-aria-ingest-key}
       # Load forecast: new patients one machine handles per day (soft cap; above it the day is flagged as hard).
       Dashboard__Forecast__NewPatientLimit: ${NEW_PATIENTS_PER_DAY:-5}
       # AI assistant (demo-only): Gemini key from the host env or a git-ignored .env. Empty = assistant answers 503, the rest works.

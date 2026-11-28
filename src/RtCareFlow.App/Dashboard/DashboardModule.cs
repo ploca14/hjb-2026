@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using RtCareFlow.App.Auth;
 using RtCareFlow.App.Features.Shared;
 
@@ -13,6 +14,7 @@ public static class DashboardModule
         services.PostConfigure<DashboardOptions>(o =>
         {
             o.PatientActivityPath = Integrations.LanePaths.Resolve(o.PatientActivityPath);
+            o.IncomingActivityPath = Integrations.LanePaths.Resolve(o.IncomingActivityPath);
             if (o.ActivityLookupPath is not null) o.ActivityLookupPath = Integrations.LanePaths.Resolve(o.ActivityLookupPath);
             o.UploadFolder = Integrations.LanePaths.Resolve(o.UploadFolder);
         });
@@ -48,6 +50,25 @@ public static class DashboardModule
                     : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Provoz už počítá z dat ze zadání."))
             .RequirePermission(Permissions.IntakeConfirm)
             .Produces<PatientActivityImportDto>().WithStandardErrors().ProducesProblem(StatusCodes.Status409Conflict);
+        app.MapPost("/api/v1/dashboard/patient-activities", async (HttpContext http, PatientActivityRequest row,
+                IOptions<DashboardOptions> options, PatientActivityImporter importer, CancellationToken ct) =>
+            {
+                if (!MachineDashboardService.IsValidApiKey(http.Request.Headers["X-Api-Key"], options.Value.ApiKeys))
+                    return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Unauthorized",
+                        detail: "Missing or invalid X-Api-Key.");
+                var errors = new Dictionary<string, string[]>();
+                if (row.AppointmentDateTime == default) errors["appointmentDateTime"] = ["A valid appointment date and time is required."];
+                if (string.IsNullOrWhiteSpace(row.ActivityNameENU)) errors["activityNameENU"] = ["Activity name is required."];
+                if (string.IsNullOrWhiteSpace(row.DimPatientID)) errors["dimPatientID"] = ["Patient identifier is required."];
+                if (string.IsNullOrWhiteSpace(row.MachineId)) errors["machineId"] = ["Machine identifier is required."];
+                if (errors.Count > 0) return Results.ValidationProblem(errors);
+                await importer.ReceiveRowAsync(row, ct);
+                return Results.Accepted(value: new PatientActivityAcceptedDto(true));
+            })
+            .WithTags("Dashboard").AllowAnonymous()
+            .Accepts<PatientActivityRequest>("application/json")
+            .Produces<PatientActivityAcceptedDto>(StatusCodes.Status202Accepted)
+            .ProducesValidationProblem().ProducesProblem(StatusCodes.Status401Unauthorized);
         app.MapGet("/api/dashboard/machines/forecast",
                 (DateOnly? from, int? days, MachineForecastService svc, CancellationToken ct) => svc.GetForecastAsync(from, days, ct))
             .WithTags("Dashboard").RequirePermission(Permissions.DashboardRead)
@@ -98,6 +119,24 @@ public record MachineDashboardDto(
 
 /// <summary>A switchable indicator ("ukazatel"). Code = the camelCase JSON property name in MachineDayCellDto (e.g. "treatedPatients").</summary>
 public record DashboardMetricDto(string Code, string DisplayName, string Unit);
+
+public sealed record PatientActivityRequest(
+    DateTime AppointmentDateTime,
+    DateTime? ActivityStartDateTime,
+    DateTime? ActivityEndDateTime,
+    string ActivityNameENU,
+    string DimPatientID,
+    string PatientFirstName,
+    string AppointmentStatus,
+    string AppointmentStatus1,
+    string MachineId,
+    string ctrPrimaryOncologistSer)
+{
+    public PatientActivity ToActivity() => new(AppointmentDateTime, ActivityStartDateTime, ActivityEndDateTime,
+        ActivityNameENU, DimPatientID, AppointmentStatus, MachineDashboardCalculator.SuffixName(MachineId), MachineId);
+}
+
+public record PatientActivityAcceptedDto(bool Accepted);
 
 /// <param name="CompletedPatients">Treated patients whose treatment is already done (Completed / Pt. CompltFinish).</param>
 /// <param name="RemainingPatients">Treated patients still to go that day (Open / In Progress): TreatedPatients − CompletedPatients.</param>
