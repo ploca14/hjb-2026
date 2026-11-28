@@ -1,9 +1,12 @@
 import createClient from 'openapi-fetch'
 import createQueryClient from 'openapi-react-query'
 import type { components, paths } from '../api/schema'
+import { writeGate } from './writeGate'
 
 /** The one API client. Same-origin: the auth cookie is sent automatically. */
 export const api = createClient<paths>({ baseUrl: '' })
+// Every write passes the write gate first; with no policy registered it lets everything through (writeGate.ts).
+api.use(writeGate)
 
 export type Schemas = components['schemas']
 
