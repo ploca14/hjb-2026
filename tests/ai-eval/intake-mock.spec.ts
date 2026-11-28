@@ -307,7 +307,7 @@ test('E: the patient lookup fails – rows count as not checked, the guard holds
   // A model that ignores „unchecked“ and confirms Nagy anyway: the guard must stop it.
   await fakeModel(page, [
     () => ({ call: 'snapshot', args: {} }),
-    (s) => menuTo(s, 'Import z CT'),
+    (s) => menuTo(s, 'Import'),
     () => ({ call: 'findIntake', args: {} }),
     () => ({ call: 'snapshot', args: {} }),
     (s) => ({
