@@ -455,73 +455,72 @@ function Composer({
   return (
     <div className="pointer-events-auto relative flex w-full shrink-0 justify-center">
       <AnimatePresence>{running && traceOpen && <TracePanel progress={running.progress} />}</AnimatePresence>
-      <motion.div
-        layout
-        className={cn(
-          'relative border border-line bg-surface text-ink shadow-pop',
-          morphing && 'overflow-hidden',
-          shape === 'pill' ? 'w-[min(440px,100%)]' : shape === 'entry' ? 'max-w-full' : 'w-[min(680px,100%)]',
-        )}
-        style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16 }}
-        transition={reduce ? { duration: 0 } : { type: 'spring', duration: 0.45, bounce: 0.12 }}
-        onLayoutAnimationComplete={() => setSettled(shape)}
+      <VoiceBeam
+        active={voice.listening}
+        className={shape === 'pill' ? 'w-[min(440px,100%)]' : shape === 'entry' ? 'max-w-full' : 'w-[min(680px,100%)]'}
       >
-        <AnimatePresence mode="popLayout" initial={false}>
-          {entering ? (
-            <motion.div key="entry" layout="position" exit={{ opacity: 0, transition: { duration: 0.08 } }}>
-              {/* A copy of the assistant's pill, so the builder starts exactly where the eye already is. */}
-              <div aria-hidden className="flex h-[42px] items-center gap-2.5 pr-5 pl-2.5 text-body whitespace-nowrap text-muted">
-                <Bot size={26} />
-                Zeptejte se asistenta nebo řekněte, co je hotové…
-              </div>
-            </motion.div>
-          ) : running ? (
-            <motion.div key="pill" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
-              <Pill running={running} traceOpen={traceOpen} onToggleTrace={() => setTraceFor(traceOpen ? null : running.startedAt)} onStop={onStop} />
-            </motion.div>
-          ) : (
-            <motion.div key="box" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
-              {fresh ? (
-                <header className="flex items-start gap-3 px-5 pt-5">
-                  <Bot size={36} />
-                  <div className="min-w-0 flex-1">
-                    <p className="m-0 text-h3 font-semibold">{editing ? 'Co na widgetu změnit?' : 'Co chcete na nástěnce vidět?'}</p>
-                    <p className="m-0 mt-0.5 text-small text-muted">
-                      Popište to vlastními slovy. Umím seznamy, tabulky a grafy z dat aplikace. Widget uvidíte jen vy.
-                    </p>
-                  </div>
-                  <CloseButton />
-                </header>
-              ) : (
-                <Chat turns={turns} hasResult={hasResult} saving={saving} onSave={onSave} onDiscard={onDiscard} />
-              )}
+        <motion.div
+          layout
+          className={cn('relative w-full border border-line bg-surface text-ink shadow-pop', morphing && 'overflow-hidden')}
+          style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16 }}
+          transition={reduce ? { duration: 0 } : { type: 'spring', duration: 0.45, bounce: 0.12 }}
+          onLayoutAnimationComplete={() => setSettled(shape)}
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            {entering ? (
+              <motion.div key="entry" layout="position" exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+                {/* A copy of the assistant's pill, so the builder starts exactly where the eye already is. */}
+                <div aria-hidden className="flex h-[42px] items-center gap-2 pr-5 pl-4 text-body whitespace-nowrap text-muted">
+                  <Sparkles size={16} aria-hidden className="text-ink" />
+                  Zeptejte se asistenta nebo řekněte, co je hotové…
+                </div>
+              </motion.div>
+            ) : running ? (
+              <motion.div key="pill" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+                <Pill running={running} traceOpen={traceOpen} onToggleTrace={() => setTraceFor(traceOpen ? null : running.startedAt)} onStop={onStop} />
+              </motion.div>
+            ) : (
+              <motion.div key="box" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+                {fresh ? (
+                  <header className="flex items-start gap-3 px-5 pt-5">
+                    <Bot size={36} />
+                    <div className="min-w-0 flex-1">
+                      <p className="m-0 text-h3 font-semibold">{editing ? 'Co na widgetu změnit?' : 'Co chcete na nástěnce vidět?'}</p>
+                      <p className="m-0 mt-0.5 text-small text-muted">
+                        Popište to vlastními slovy. Umím seznamy, tabulky a grafy z dat aplikace. Widget uvidíte jen vy.
+                      </p>
+                    </div>
+                    <CloseButton />
+                  </header>
+                ) : (
+                  <Chat turns={turns} hasResult={hasResult} saving={saving} onSave={onSave} onDiscard={onDiscard} />
+                )}
 
-              {saveError && (
-                <p role="alert" className="m-0 mx-5 mt-3 rounded-md bg-warn-bg px-3 py-2 text-small text-ink">
-                  {saveError}
-                </p>
-              )}
+                {saveError && (
+                  <p role="alert" className="m-0 mx-5 mt-3 rounded-md bg-warn-bg px-3 py-2 text-small text-ink">
+                    {saveError}
+                  </p>
+                )}
 
-              <Chips
-                items={
-                  fresh
-                    ? EXAMPLES.map((e) => ({ icon: e.icon, label: e.label, request: e.request }))
-                    : (lastBot?.suggestions ?? []).map((s) => ({ icon: lastBot?.ok ? ChevronRight : Sparkles, label: s, request: s }))
-                }
-                onPick={(r) => (fresh ? (setDraft(r), inputRef.current?.focus()) : onRun(r))}
-              />
+                <Chips
+                  items={
+                    fresh
+                      ? EXAMPLES.map((e) => ({ icon: e.icon, label: e.label, request: e.request }))
+                      : (lastBot?.suggestions ?? []).map((s) => ({ icon: lastBot?.ok ? ChevronRight : Sparkles, label: s, request: s }))
+                  }
+                  onPick={(r) => (fresh ? (setDraft(r), inputRef.current?.focus()) : onRun(r))}
+                />
 
-              {available.length > 0 && <Hidden available={available} onAddExisting={onAddExisting} onDeleted={onDeleted} />}
+                {available.length > 0 && <Hidden available={available} onAddExisting={onAddExisting} onDeleted={onDeleted} />}
 
-              <form
-                className="p-2 pt-3"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (voice.listening) voice.stop()
-                  onRun(draft)
-                }}
-              >
-                <VoiceBeam active={voice.listening}>
+                <form
+                  className="p-2 pt-3"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (voice.listening) voice.stop()
+                    onRun(draft)
+                  }}
+                >
                   <div className="flex flex-col rounded-xl bg-subtle p-1.5">
                     <Textarea
                       ref={inputRef}
@@ -543,12 +542,12 @@ function Composer({
                       <PromptInputSubmit disabled={!draft.trim()} />
                     </div>
                   </div>
-                </VoiceBeam>
-              </form>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.div>
+                </form>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
+      </VoiceBeam>
     </div>
   )
 }
