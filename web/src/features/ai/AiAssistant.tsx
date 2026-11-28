@@ -243,6 +243,11 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
     // Dates: the dialog's changes, the R&V recalculation and the app-rule warnings stay on the card.
     const dated = s.action === 'press' ? await datesConfirm(form ?? null, pressed) : null
     if (dated) return { title, detail: dated.detail }
+    // CT import: every selected row and what confirming it creates.
+    if (isIntakeConfirm(s)) {
+      const intake = await intakeConfirmText()
+      return { title, detail: intake.detail || intake.title }
+    }
     return { title, detail: withWhose('') }
   }
   if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
