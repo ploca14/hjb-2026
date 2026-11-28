@@ -1,0 +1,221 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using RtCareFlow.App.Data;
+using RtCareFlow.App.Domain;
+using RtCareFlow.App.Events;
+using RtCareFlow.App.Features.Shared;
+
+namespace RtCareFlow.App.Auth;
+
+/// <summary>Users and roles (admin screens). Every change writes UserCreated/UserUpdated/RoleCreated/RoleUpdated.</summary>
+public sealed class UserAdminService(
+    AppDbContext db,
+    IEventLog events,
+    IPasswordHasher<User> hasher,
+    IAppClock clock)
+{
+    // ---- users ----
+
+    public async Task<List<UserDto>> ListUsersAsync(CancellationToken ct = default) =>
+        (await db.Users.AsNoTracking().Include(u => u.Role).OrderBy(u => u.LastName).ThenBy(u => u.FirstName).ToListAsync(ct))
+        .Select(ToDto).ToList();
+
+    public async Task<UserDto> GetUserAsync(int id, CancellationToken ct = default) =>
+        ToDto(await db.Users.AsNoTracking().Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id, ct)
+              ?? throw ErrorCodes.NotFoundError("Uživatel"));
+
+    public async Task<UserDto> CreateUserAsync(CreateUserRequest req, CancellationToken ct = default)
+    {
+        Require(!string.IsNullOrWhiteSpace(req.FirstName) || !string.IsNullOrWhiteSpace(req.LastName), "Jméno nebo příjmení je povinné.");
+        await RequireRoleAsync(req.RoleId, ct);
+        var userName = string.IsNullOrWhiteSpace(req.UserName) ? null : req.UserName.Trim();
+        if (userName is not null)
+        {
+            Require(!string.IsNullOrWhiteSpace(req.Password) && req.Password.Length >= 6, "Uživatel s přihlášením potřebuje heslo (min. 6 znaků).");
+            await RequireFreeUserNameAsync(userName, null, ct);
+        }
+
+        var user = new User
+        {
+            FirstName = req.FirstName?.Trim() ?? "",
+            LastName = req.LastName?.Trim() ?? "",
+            RoleId = req.RoleId,
+            UserName = userName,
+            NormalizedUserName = userName?.ToUpperInvariant(),
+            Email = Blank(req.Email),
+            NormalizedEmail = Blank(req.Email)?.ToUpperInvariant(),
+            EmailConfirmed = req.Email is not null,
+            ExternalId = Blank(req.ExternalId),
+            IsActive = true,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            CreatedAt = clock.UtcNow,
+        };
+        if (userName is not null) user.PasswordHash = hasher.HashPassword(user, req.Password!);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        db.Users.Add(user);
+        await db.SaveChangesAsync(ct);
+        events.Append(EventTypes.UserCreated, nameof(User), user.Id, changes:
+        [
+            new FieldChange("firstName", null, user.FirstName),
+            new FieldChange("lastName", null, user.LastName),
+            new FieldChange("userName", null, user.UserName),
+            new FieldChange("email", null, user.Email),
+            new FieldChange("roleId", null, user.RoleId),
+            new FieldChange("externalId", null, user.ExternalId),
+        ]);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return await GetUserAsync(user.Id, ct);
+    }
+
+    public async Task<UserDto> UpdateUserAsync(int id, UpdateUserRequest req, CancellationToken ct = default)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw ErrorCodes.NotFoundError("Uživatel");
+        await RequireRoleAsync(req.RoleId, ct);
+        var changes = new List<FieldChange>();
+        Set(changes, "firstName", user.FirstName, req.FirstName?.Trim() ?? "", v => user.FirstName = v);
+        Set(changes, "lastName", user.LastName, req.LastName?.Trim() ?? "", v => user.LastName = v);
+        Set(changes, "roleId", user.RoleId, req.RoleId, v => user.RoleId = v);
+        Set(changes, "email", user.Email, Blank(req.Email), v => { user.Email = v; user.NormalizedEmail = v?.ToUpperInvariant(); });
+        Set(changes, "externalId", user.ExternalId, Blank(req.ExternalId), v => user.ExternalId = v);
+        Set(changes, "isActive", user.IsActive, req.IsActive, v => user.IsActive = v);
+        if (!string.IsNullOrEmpty(req.Password))
+        {
+            Require(user.UserName is not null, "Uživatel bez přihlašovacího jména nemůže mít heslo.");
+            Require(req.Password.Length >= 6, "Heslo musí mít alespoň 6 znaků.");
+            user.PasswordHash = hasher.HashPassword(user, req.Password);
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            changes.Add(new FieldChange("password", null, "(změněno)")); // never the value
+        }
+        if (changes.Count == 0) return await GetUserAsync(id, ct);
+
+        user.UpdatedAt = clock.UtcNow;
+        events.Append(EventTypes.UserUpdated, nameof(User), user.Id, changes: changes);
+        await db.SaveChangesAsync(ct);
+        return await GetUserAsync(id, ct);
+    }
+
+    // ---- roles ----
+
+    public async Task<List<RoleDto>> ListRolesAsync(CancellationToken ct = default)
+    {
+        var counts = await db.Users.GroupBy(u => u.RoleId).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        return (await db.Roles.AsNoTracking().Include(r => r.Permissions).OrderBy(r => r.Id).ToListAsync(ct))
+            .Select(r => ToDto(r, counts.GetValueOrDefault(r.Id))).ToList();
+    }
+
+    public async Task<RoleDto> GetRoleAsync(int id, CancellationToken ct = default) =>
+        (await ListRolesAsync(ct)).FirstOrDefault(r => r.Id == id) ?? throw ErrorCodes.NotFoundError("Role");
+
+    public async Task<RoleDto> CreateRoleAsync(SaveRoleRequest req, CancellationToken ct = default)
+    {
+        var name = req.Name?.Trim() ?? "";
+        Require(name.Length > 0 && !string.IsNullOrWhiteSpace(req.DisplayName), "Kód i název role jsou povinné.");
+        var perms = ValidPermissions(req.Permissions);
+        if (await db.Roles.AnyAsync(r => r.Name == name, ct))
+            throw new DomainException(ErrorCodes.RoleNameTaken, $"Role s kódem {name} už existuje.");
+
+        var role = new Role
+        {
+            Name = name,
+            DisplayName = req.DisplayName.Trim(),
+            Description = Blank(req.Description),
+            Permissions = perms.Select(p => new RolePermission { Permission = p }).ToList(),
+        };
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        db.Roles.Add(role);
+        await db.SaveChangesAsync(ct);
+        events.Append(EventTypes.RoleCreated, nameof(Role), role.Id,
+            changes:
+            [
+                new FieldChange("name", null, role.Name),
+                new FieldChange("displayName", null, role.DisplayName),
+                new FieldChange("permissions", null, string.Join(",", perms)),
+            ],
+            data: new { added = perms, removed = Array.Empty<string>() });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return await GetRoleAsync(role.Id, ct);
+    }
+
+    public async Task<RoleDto> UpdateRoleAsync(int id, SaveRoleRequest req, CancellationToken ct = default)
+    {
+        var role = await db.Roles.Include(r => r.Permissions).FirstOrDefaultAsync(r => r.Id == id, ct)
+                   ?? throw ErrorCodes.NotFoundError("Role");
+        var name = req.Name?.Trim() ?? "";
+        Require(name.Length > 0 && !string.IsNullOrWhiteSpace(req.DisplayName), "Kód i název role jsou povinné.");
+        if (role.IsSystem && name != role.Name)
+            throw new DomainException(ErrorCodes.SystemRole, "Kód systémové role nelze změnit.");
+        if (name != role.Name && await db.Roles.AnyAsync(r => r.Name == name && r.Id != id, ct))
+            throw new DomainException(ErrorCodes.RoleNameTaken, $"Role s kódem {name} už existuje.");
+
+        var perms = ValidPermissions(req.Permissions);
+        var current = role.Permissions.Select(p => p.Permission).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        var added = perms.Except(current).ToList();
+        var removed = current.Except(perms).ToList();
+
+        var changes = new List<FieldChange>();
+        Set(changes, "name", role.Name, name, v => role.Name = v);
+        Set(changes, "displayName", role.DisplayName, req.DisplayName.Trim(), v => role.DisplayName = v);
+        Set(changes, "description", role.Description, Blank(req.Description), v => role.Description = v);
+        if (added.Count > 0 || removed.Count > 0)
+        {
+            changes.Add(new FieldChange("permissions", string.Join(",", current), string.Join(",", perms)));
+            role.Permissions.RemoveAll(p => removed.Contains(p.Permission));
+            role.Permissions.AddRange(added.Select(p => new RolePermission { RoleId = role.Id, Permission = p }));
+        }
+        if (changes.Count == 0) return await GetRoleAsync(id, ct);
+
+        events.Append(EventTypes.RoleUpdated, nameof(Role), role.Id, changes: changes, data: new { added, removed });
+        await db.SaveChangesAsync(ct);
+        return await GetRoleAsync(id, ct);
+    }
+
+    // ---- helpers ----
+
+    private static List<string> ValidPermissions(IReadOnlyList<string>? requested)
+    {
+        var known = Permissions.All.Select(p => p.Code).ToHashSet();
+        var list = (requested ?? []).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToList();
+        var unknown = list.Where(p => !known.Contains(p)).ToList();
+        if (unknown.Count > 0)
+            throw new DomainException(ErrorCodes.InvalidPermission, "Neznámé oprávnění: " + string.Join(", ", unknown));
+        return list;
+    }
+
+    private async Task RequireRoleAsync(int roleId, CancellationToken ct)
+    {
+        if (!await db.Roles.AnyAsync(r => r.Id == roleId, ct))
+            throw new DomainException(ErrorCodes.InvalidReference, "Role neexistuje.");
+    }
+
+    private async Task RequireFreeUserNameAsync(string userName, int? exceptId, CancellationToken ct)
+    {
+        var normalized = userName.ToUpperInvariant();
+        if (await db.Users.AnyAsync(u => u.NormalizedUserName == normalized && u.Id != exceptId, ct))
+            throw new DomainException(ErrorCodes.UserNameTaken, $"Přihlašovací jméno {userName} už existuje.");
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new DomainException(ErrorCodes.Validation, message);
+    }
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static void Set<T>(List<FieldChange> changes, string field, T old, T value, Action<T> apply)
+    {
+        if (EqualityComparer<T>.Default.Equals(old, value)) return;
+        changes.Add(new FieldChange(field, old, value));
+        apply(value);
+    }
+
+    public static UserDto ToDto(User u) => new(u.Id, u.UserName, u.FirstName, u.LastName, u.DisplayName, u.Email,
+        u.RoleId, u.Role.Name, u.Role.DisplayName, u.ExternalId, u.IsActive, u.PasswordHash is not null && u.UserName is not null,
+        u.LegacyKey);
+
+    private static RoleDto ToDto(Role r, int userCount) => new(r.Id, r.Name, r.DisplayName, r.Description, r.IsSystem,
+        r.Permissions.Select(p => p.Permission).OrderBy(p => p, StringComparer.Ordinal).ToList(), userCount);
+}
