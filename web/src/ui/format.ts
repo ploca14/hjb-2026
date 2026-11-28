@@ -13,6 +13,16 @@ export function formatDateShort(iso: string | null | undefined): string {
   return `${Number(d)}. ${Number(m)}.`
 }
 
+/** RČ as people write it: 740826/7827. The API sends the digits only. */
+export function formatBirthNumber(rc: string | null | undefined): string {
+  if (!rc) return ''
+  const digits = rc.replace(/[\s/]/g, '')
+  return digits.length > 6 ? `${digits.slice(0, 6)}/${digits.slice(6)}` : rc
+}
+
+/** Text for a client-side search: lower case, RČ without its slash, so „740826/7827“ finds 7408267827. */
+export const searchText = (s: string) => s.toLocaleLowerCase('cs').replace(/\//g, '').trim()
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
