@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import { $api, type Schemas } from '../../app/api'
+import type { LegendEntry } from '../../components/charts/ChartTooltip'
 import { formatDateShort } from '../../ui/format'
 
 export type Dashboard = Schemas['MachineDashboardDto']
@@ -59,6 +60,26 @@ export const addDays = (iso: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
 }
+/** The next (dir 1) or previous (dir −1) Monday–Friday. Holidays are working days here: the data shows them as „–“. */
+export const stepWorkday = (from: string, dir: 1 | -1) => {
+  let d = addDays(from, dir)
+  while (isWeekend(d)) d = addDays(d, dir)
+  return d
+}
+/** A weekend day becomes the Friday before it; the table and the arrows skip weekends. */
+export const snapWorkday = (iso: string) => (isWeekend(iso) ? stepWorkday(iso, -1) : iso)
+/** Today in the browser's time zone, as an ISO date. */
+export const todayIso = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+/** The day the page opens on: today (a weekend → the Friday before), but never past the last day ARIA has data for. */
+export const defaultDay = (latest: string) => {
+  const t = snapWorkday(todayIso())
+  return t > latest ? snapWorkday(latest) : t
+}
+/** „pá 4. 12. 2026“ */
+export const dayFull = (iso: string) => `${dayShort(iso)} ${iso.slice(0, 4)}`
 const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY_MS)
 /** „pá 4. 12.“ */
 export const dayShort = (iso: string) => `${WEEKDAY_SHORT[weekdayOf(iso)]} ${formatDateShort(iso)}`
@@ -90,24 +111,15 @@ const shortTime = (v: string | null | undefined) => {
 export const formatOperating = (cell: Cell) => {
   const start = shortTime(cell.firstStart)
   const end = shortTime(cell.lastEnd)
-  return start && end ? `${start}–${end}` : `${num(cell.operatingHours)} h`
+  return start && end ? `${start} – ${end}` : `${num(cell.operatingHours)} h`
 }
 
 /** The API sends the time range (newer backend) for at least one machine that ran in these days. */
 export const hasTimeRange = (days: DayData[]) => days.some((d) => [...d.cells.values()].some((c) => isActive(c) && shortTime(c.firstStart) != null))
 
-/** Patients still to irradiate that day (Open / In Progress); undefined when the API predates the field. */
-export const remainingOf = (cell: Cell | undefined): number | undefined =>
-  typeof cell?.remainingPatients === 'number' ? cell.remainingPatients : undefined
-
-/** Patients already irradiated that day (Completed); 0 when the API predates the field. */
-export const completedOf = (cell: Cell | undefined): number => (typeof cell?.completedPatients === 'number' ? cell.completedPatients : 0)
-
-/** The API sends odzářeno / zbývá for every machine that ran, so the day can be drawn as „Průběh ozařování“. */
-export const hasProgress = (machines: string[], day: DayData) => {
-  const cells = machines.map((m) => day.cells.get(m)).filter((c): c is Cell => isActive(c))
-  return cells.length > 0 && cells.every((c) => remainingOf(c) != null && typeof c.completedPatients === 'number')
-}
+/** Patients already irradiated that day (Completed) and those still to go (Open / In Progress). */
+export const completedOf = (cell: Cell | undefined) => cell?.completedPatients ?? 0
+export const remainingOf = (cell: Cell | undefined) => cell?.remainingPatients ?? 0
 
 /** A machine ran that day: at least one irradiation activity. Metric zeros (no children treated) are real zeros. */
 export const isActive = (cell: Cell | undefined) => !!cell && (cell.treatedPatients > 0 || cell.operatingHours > 0)
@@ -133,7 +145,8 @@ const REACH = 4
  */
 export function useMachineRange(selected: string | undefined) {
   const base = $api.useQuery('get', '/api/dashboard/machines', { params: { query: {} } })
-  const anchor = selected ?? base.data?.date
+  const latest = base.data?.date
+  const anchor = latest ? (selected ? snapWorkday(selected) : defaultDay(latest)) : undefined
   const centres: string[] = []
   if (anchor) {
     const first = Math.floor(daysBetween(GRID_ORIGIN, addDays(anchor, -REACH)) / 5)
@@ -175,7 +188,7 @@ export function useMachineRange(selected: string | undefined) {
     range: shown?.range,
     /** The day the shown range is centred on: the requested day, or the previous one while the new day loads. */
     shownDay: shown?.anchor,
-    /** The requested day (URL, else the latest day with data). */
+    /** The requested day (URL, else today), moved off a weekend. */
     anchor,
     error,
     loading: !shown && !error,
@@ -184,12 +197,6 @@ export function useMachineRange(selected: string | undefined) {
 }
 
 export type WindowDay = DayData & { offset: number }
-
-const stepWorkday = (from: string, dir: 1 | -1) => {
-  let d = addDays(from, dir)
-  while (isWeekend(d)) d = addDays(d, dir)
-  return d
-}
 
 /**
  * The assignment's „Datum −2 … Datum +2“: the selected day in the middle and two working days on each side.
@@ -202,9 +209,9 @@ export function workdayWindow(range: Range, selected: string): WindowDay[] {
   return [at(stepWorkday(before1, -1), -2), at(before1, -1), at(selected, 0), at(after1, 1), at(stepWorkday(after1, 1), 2)]
 }
 
-/** „−2 dny“, „−1 den“, „vybraný den“, „+1 den“, „+2 dny“ (working days, relative to the selected day). */
+/** „−2 dny“, „−1 den“, „Vybraný den“, „+1 den“, „+2 dny“ (working days, relative to the selected day). */
 export const offsetCaption = (offset: number) =>
-  offset === 0 ? 'vybraný den' : `${offset > 0 ? '+' : '−'}${Math.abs(offset)} ${Math.abs(offset) === 1 ? 'den' : 'dny'}`
+  offset === 0 ? 'Vybraný den' : `${offset > 0 ? '+' : '−'}${Math.abs(offset)} ${Math.abs(offset) === 1 ? 'den' : 'dny'}`
 
 /** Sum of a metric over the machines that ran that day. */
 export const dayTotal = (d: DayData, code: string) => {
@@ -213,7 +220,7 @@ export const dayTotal = (d: DayData, code: string) => {
   return t
 }
 
-/** Round axis maximum and its ticks (0 / 20 / 40 / 60). */
+/** Round axis maximum and its ticks (0 / 10 / … / 60 with count 6). */
 export function niceScale(max: number, count = 3) {
   if (!(max > 0)) return { max: 1, ticks: [0, 1] }
   const raw = max / count
@@ -224,3 +231,15 @@ export function niceScale(max: number, count = 3) {
   for (let v = 0; v <= top + step / 2; v += step) ticks.push(Math.round(v * 100) / 100)
   return { max: top, ticks }
 }
+
+/**
+ * Odzářeno in MOÚ blue, zbývá in MOÚ orange: the Word's pair. Checked with the dataviz validator against white
+ * (CVD ΔE 24, both ≥ 3:1). Orange is not a warning here, it is the open part of the day's plan.
+ */
+export const DONE = 'var(--color-info)'
+export const REST = 'var(--color-brand)'
+
+export const PROGRESS_LEGEND: LegendEntry[] = [
+  { kind: 'square', color: DONE, label: 'Odzářeno pacientů' },
+  { kind: 'square', color: REST, label: 'Zbývá pacientů' },
+]

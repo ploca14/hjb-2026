@@ -1,157 +1,215 @@
 import { Button as UiButton } from '@ui-sdk/react/button'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { cn } from '../../lib/cn'
-import { dayShort, formatOperating, isActive, metricLong, num, offsetCaption, valueOf, type DayData, type Metric, type WindowDay } from './data'
+import type { DaySource } from './DayControl'
+import { dayShort, formatOperating, isActive, metricLong, metricTab, num, offsetCaption, valueOf, type DayData, type Metric, type WindowDay } from './data'
 
 export type MachineTableProps = {
   machines: string[]
   /** The five days Datum −2 … Datum +2, from `workdayWindow`. */
   days: WindowDay[]
   metric: Metric
-  /** Last day with data; later days can't be selected. */
+  /** Last day with data; later days have no values and can't be selected. */
   latest: string
   onDay: (day: string) => void
+  /** How the last day change was asked for; a key press doesn't slide the columns. */
+  source: RefObject<DaySource>
 }
 
-const ROW_H = '3.5rem'
+/** Tint of the „Provozní doba“ sub-rows and of their key in the legend. */
+const TIME_ROW_BG = 'bg-info-bg'
+
+const easeOut = 'cubic-bezier(0.23, 1, 0.32, 1)'
 
 /**
- * The assignment's table „Provoz ozařovacích přístrojů“: machines × Datum −2 … Datum +2 around the selected day.
- * Every cell has two lines, both right-aligned in tabular figures: the indicator (16 px semibold; a zero is muted so
- * the non-zero days stand out) and under it the machine's operating time (12 px muted). Typography alone tells the
- * two apart, the legend under the table names them. The selected day is the one tinted column. A machine that did
- * not run shows „–“; a day without any activity is one dashed „Bez dat“ block over the column. The other days'
- * headers are buttons that select that day.
+ * When the selected day changes, the day columns arrive from the side the day moved to: 12 px and a fade, 200 ms,
+ * so stepping forward reads as time moving left under the fixed „Vybraný den“ frame. Only after a click (a held
+ * arrow key would replay it on every step); with reduced motion only the fade, 150 ms. WAAPI on transform and
+ * opacity, so it runs off the main thread while the new day renders, and a new change cancels a running one.
  */
-export function MachineTable({ machines, days, metric, latest, onDay }: MachineTableProps) {
+function useColumnShift(root: RefObject<HTMLDivElement | null>, day: string, source: RefObject<DaySource>) {
+  const prev = useRef(day)
+  useLayoutEffect(() => {
+    const from = prev.current
+    prev.current = day
+    const el = root.current
+    if (from === day || !el || source.current === 'key' || typeof el.animate !== 'function') return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const dx = day > from ? 12 : -12
+    const frames = reduce
+      ? [{ opacity: 0.35 }, { opacity: 1 }]
+      : [
+          { opacity: 0.35, transform: `translateX(${dx}px)` },
+          { opacity: 1, transform: 'none' },
+        ]
+    for (const cell of Array.from(el.querySelectorAll<HTMLElement>('[data-day-cell]'))) {
+      for (const a of cell.getAnimations()) a.cancel()
+      cell.animate(frames, { duration: reduce ? 150 : 200, easing: easeOut })
+    }
+  }, [root, day, source])
+}
+
+/**
+ * „Provoz ozařovacích přístrojů“ as in the assignment's Word: machines down, Datum −2 … Datum +2 across, and two
+ * sub-rows per machine. The first is the chosen indicator (16 px semibold), the second, on a light blue band, the
+ * machine's operating time. The selected day is the middle column inside a black frame; the frame never moves, the
+ * days move under it. A machine that did not run shows „–“; a day after the data end stays empty and says so in its
+ * header. The other days' headers are buttons that select that day.
+ */
+export function MachineTable({ machines, days, metric, latest, onDay, source }: MachineTableProps) {
+  const ref = useRef<HTMLDivElement>(null)
   const sel = days.findIndex((d) => d.offset === 0)
-  const totalRow = machines.length + 2
+  useColumnShift(ref, days[sel]?.day ?? '', source)
+  const countRow = (i: number) => 2 + i * 2
+  const totalRow = 2 + machines.length * 2
   const total = (d: DayData) => machines.reduce((a, m) => a + (isActive(d.cells.get(m)) ? valueOf(d.cells.get(m), metric.code) : 0), 0)
+  const noData = (d: WindowDay) => d.day > latest
 
   return (
-    <div className="-mx-1 overflow-x-auto px-1">
+    <div className="-mx-1 overflow-x-auto px-1 pb-1">
       <div
+        ref={ref}
         role="table"
         aria-label={`${metricLong(metric)} a provozní doba podle přístroje, ${dayShort(days[0].day)} až ${dayShort(days[days.length - 1].day)}`}
-        className="relative grid min-w-[36rem]"
+        // clip, so the 12 px column slide never spills over the edge and flashes a horizontal scrollbar
+        className="relative grid min-w-[37rem] overflow-x-clip"
         style={{
-          gridTemplateColumns: `minmax(3.5rem, 0.6fr) repeat(${days.length}, minmax(6rem, 1fr))`,
-          gridTemplateRows: `auto repeat(${machines.length}, ${ROW_H}) auto`,
+          gridTemplateColumns: `minmax(4.5rem, 0.6fr) repeat(${days.length}, minmax(6.5rem, 1fr))`,
+          gridTemplateRows: `auto repeat(${machines.length}, 2.5rem 2rem) auto`,
         }}
       >
-        {/* the selected day: one soft brand column from the header to the total */}
-        {sel >= 0 && <div aria-hidden className="pointer-events-none rounded-sm bg-brand-bg" style={{ gridColumn: sel + 2, gridRow: `1 / span ${totalRow}` }} />}
-        {/* hairlines under the header and every machine row */}
-        {Array.from({ length: machines.length + 1 }, (_, r) => (
+        {/* the operating-time sub-rows: one light blue band per machine under the day columns */}
+        {machines.map((m, i) => (
+          <div key={m} aria-hidden className={cn('pointer-events-none', TIME_ROW_BG)} style={{ gridColumn: '2 / -1', gridRow: countRow(i) + 1 }} />
+        ))}
+        {/* hairlines under the header and every machine */}
+        <div aria-hidden className="pointer-events-none border-b border-line" style={{ gridColumn: '1 / -1', gridRow: 1 }} />
+        {machines.map((m, i) => (
           <div
-            key={r}
+            key={m}
             aria-hidden
-            className={cn('pointer-events-none border-b', r === machines.length ? 'border-line-strong' : 'border-line')}
-            style={{ gridColumn: '1 / -1', gridRow: r + 1 }}
+            className={cn('pointer-events-none border-b', i === machines.length - 1 ? 'border-line-strong' : 'border-line')}
+            style={{ gridColumn: '1 / -1', gridRow: countRow(i) + 1 }}
           />
         ))}
 
         <div role="row" className="contents">
-          <span role="columnheader" className="relative self-end pb-2 text-label font-medium text-muted uppercase" style={{ gridColumn: 1, gridRow: 1 }}>
+          <span role="columnheader" className="relative self-end pb-3 text-label font-medium text-muted uppercase" style={{ gridColumn: 1, gridRow: 1 }}>
             Přístroj
           </span>
           {days.map((d, i) => (
-            <div key={d.day} role="columnheader" aria-current={d.offset === 0 ? 'date' : undefined} className="relative p-1" style={{ gridColumn: i + 2, gridRow: 1 }}>
-              <DayHeader day={d} disabled={d.day > latest} onDay={onDay} />
+            <div key={d.day} role="columnheader" aria-current={d.offset === 0 ? 'date' : undefined} className="relative px-1 pt-1 pb-1.5" style={{ gridColumn: i + 2, gridRow: 1 }}>
+              <DayHeader day={d} noData={noData(d)} onDay={onDay} />
             </div>
           ))}
         </div>
 
         {machines.map((m, r) => (
-          <div key={m} role="row" className="contents">
-            <span role="rowheader" className="relative flex items-center text-body font-medium text-ink" style={{ gridColumn: 1, gridRow: r + 2 }}>
-              {m}
-            </span>
-            {days.map((d, i) => {
-              const cell = d.cells.get(m)
-              const ran = isActive(cell)
-              const v = valueOf(cell, metric.code)
-              return (
-                <span
-                  key={d.day}
-                  role="cell"
-                  className="relative flex flex-col items-end justify-center px-3 text-right tabular-nums"
-                  style={{ gridColumn: i + 2, gridRow: r + 2 }}
-                >
-                  {d.empty ? (
-                    <span className="sr-only">bez dat</span>
-                  ) : ran ? (
-                    <>
-                      <span className={cn('text-h3', v === 0 ? 'font-medium text-muted' : 'font-semibold text-ink')}>{num(v)}</span>
-                      <span className="text-caption text-muted">{formatOperating(cell!)}</span>
-                    </>
-                  ) : (
-                    <span className="text-h3 text-muted" aria-label="neozařoval">
-                      –
-                    </span>
-                  )}
-                </span>
-              )
-            })}
-          </div>
+          <MachineRows key={m} machine={m} row={countRow(r)} days={days} metric={metric} noData={noData} />
         ))}
 
-        {/* a day without any activity: one dashed block over the whole column, so it reads as the day, not one machine */}
-        {days.map((d, i) =>
-          d.empty ? (
-            <div
-              key={d.day}
-              aria-hidden
-              className={cn(
-                // the column's own fill, so the row hairlines don't run through the block
-                'relative mx-1.5 my-1.5 flex items-center justify-center rounded-sm border border-dashed border-line-strong text-caption text-muted',
-                d.offset === 0 ? 'bg-brand-bg' : 'bg-surface',
-              )}
-              style={{ gridColumn: i + 2, gridRow: `2 / span ${machines.length}` }}
-            >
-              Bez dat
-            </div>
-          ) : null,
-        )}
-
         <div role="row" className="contents">
-          <span role="rowheader" className="relative pt-2.5 pb-1 text-small font-medium text-ink-2" style={{ gridColumn: 1, gridRow: totalRow }}>
+          <span role="rowheader" className="relative self-center pt-1 text-small font-medium text-ink-2" style={{ gridColumn: 1, gridRow: totalRow }}>
             Celkem
           </span>
           {days.map((d, i) => (
             <span
               key={d.day}
               role="cell"
-              className={cn('relative px-3 pt-2.5 pb-1 text-right text-body tabular-nums', d.offset === 0 ? 'font-semibold text-ink' : 'font-medium text-ink-2')}
+              data-day-cell=""
+              className={cn('relative flex h-11 items-center justify-center text-body tabular-nums', d.offset === 0 ? 'font-semibold text-ink' : 'font-medium text-ink-2')}
               style={{ gridColumn: i + 2, gridRow: totalRow }}
             >
               {d.empty ? '' : num(total(d))}
             </span>
           ))}
         </div>
+
+        {/* the selected day: a black frame from the header to the total, above the bands */}
+        {sel >= 0 && <div aria-hidden className="pointer-events-none relative rounded-md border-2 border-ink" style={{ gridColumn: sel + 2, gridRow: '1 / -1' }} />}
       </div>
     </div>
   )
 }
 
-/** „st 2. 12.“ over „−2 dny“. The selected day is plain text; the others select their day. */
-function DayHeader({ day, disabled, onDay }: { day: WindowDay; disabled: boolean; onDay: (day: string) => void }) {
-  const inner = (
+/** One machine: the indicator row and the operating-time row under it. The machine name spans both. */
+function MachineRows({ machine, row, days, metric, noData }: { machine: string; row: number; days: WindowDay[]; metric: Metric; noData: (d: WindowDay) => boolean }) {
+  return (
     <>
-      <span className={cn('text-small tabular-nums', day.offset === 0 ? 'font-semibold text-ink' : 'font-medium text-ink-2')}>{dayShort(day.day)}</span>
-      <span className={cn('text-caption', day.offset === 0 ? 'font-medium text-ink-2' : 'text-muted')}>{offsetCaption(day.offset)}</span>
+      <div role="row" className="contents">
+        <span role="rowheader" className="relative flex items-center text-body font-semibold text-ink" style={{ gridColumn: 1, gridRow: `${row} / span 2` }}>
+          {machine}
+          <span className="sr-only">, {metricTab(metric)}</span>
+        </span>
+        {days.map((d, i) => {
+          const cell = d.cells.get(machine)
+          const v = valueOf(cell, metric.code)
+          return (
+            <span key={d.day} role="cell" data-day-cell="" className="relative flex items-center justify-center tabular-nums" style={{ gridColumn: i + 2, gridRow: row }}>
+              {noData(d) ? (
+                <span className="sr-only">bez dat</span>
+              ) : isActive(cell) ? (
+                <span className={cn('text-h3', v === 0 ? 'font-medium text-muted' : 'font-semibold text-ink')}>{num(v)}</span>
+              ) : (
+                <span className="text-h3 text-muted" aria-label="neozařoval">
+                  –
+                </span>
+              )}
+            </span>
+          )
+        })}
+      </div>
+      <div role="row" className="contents">
+        <span role="rowheader" className="sr-only">
+          {machine}, provozní doba
+        </span>
+        {days.map((d, i) => {
+          const cell = d.cells.get(machine)
+          return (
+            <span
+              key={d.day}
+              role="cell"
+              data-day-cell=""
+              className="relative flex items-center justify-center text-small whitespace-nowrap text-ink-2 tabular-nums"
+              style={{ gridColumn: i + 2, gridRow: row + 1 }}
+            >
+              {!noData(d) && isActive(cell) ? formatOperating(cell!) : null}
+            </span>
+          )
+        })}
+      </div>
     </>
   )
-  // Only the other days are buttons, and they sit outside the tinted column, so their 6 px hover fill nests in nothing.
-  const box = 'flex w-full flex-col items-end rounded-sm px-2 py-1.5 text-right'
-  if (day.offset === 0) return <div className={box}>{inner}</div>
+}
+
+/** „pá 27. 11.“ over „Vybraný den“ / „−1 den“ / „bez dat“. The selected day is plain text; the others select their day. */
+function DayHeader({ day, noData, onDay }: { day: WindowDay; noData: boolean; onDay: (day: string) => void }) {
+  const selected = day.offset === 0
+  const inner = (
+    <>
+      <span className={cn('text-small tabular-nums', selected ? 'font-semibold text-ink' : noData ? 'font-medium text-muted' : 'font-medium text-ink-2')}>
+        {dayShort(day.day)}
+      </span>
+      <span className={cn('text-caption', selected ? 'font-semibold text-ink' : 'text-muted')}>{noData && !selected ? 'bez dat' : offsetCaption(day.offset)}</span>
+    </>
+  )
+  const box = 'flex w-full flex-col items-center rounded-sm px-2 py-1.5 text-center'
+  if (selected)
+    return (
+      <div data-day-cell="" className={box}>
+        {inner}
+      </div>
+    )
   return (
     <UiButton
-      aria-label={`Vybrat ${dayShort(day.day)}`}
-      disabled={disabled}
+      data-day-cell=""
+      aria-label={noData ? `${dayShort(day.day)}, bez dat` : `Vybrat ${dayShort(day.day)}`}
+      disabled={noData}
       onClick={() => onDay(day.day)}
       className={cn(
         box,
-        'cursor-pointer border-0 bg-transparent hover:bg-ink/[0.04] data-disabled:cursor-default data-disabled:hover:bg-transparent',
+        'cursor-pointer border-0 bg-transparent transition-colors duration-150 ease-out hover:bg-ink/[0.05] motion-reduce:transition-none',
+        'data-disabled:cursor-default data-disabled:hover:bg-transparent',
         'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
       )}
     >
@@ -161,29 +219,23 @@ function DayHeader({ day, disabled, onDay }: { day: WindowDay; disabled: boolean
 }
 
 /**
- * The key under the table, in the cells' own typography (no colour fills): a semibold number is the indicator, the
- * small muted line under it the operating time, „–“ a machine that did not run.
+ * The colour key, at the top right of the table: each sample looks like the cell it names (a semibold number on
+ * white, a time on the blue band).
  */
-export function TableLegend({ metric, timeRange }: { metric: Metric; timeRange: boolean }) {
+export function TableKey({ metric }: { metric: Metric }) {
   return (
-    <ul className="m-0 flex list-none flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-5 py-3 text-caption text-ink-2">
-      <li className="inline-flex items-baseline gap-2">
-        <span aria-hidden className="text-h3 leading-none font-semibold text-ink tabular-nums">
-          12
+    <ul className="m-0 flex list-none flex-wrap items-center gap-x-5 gap-y-1.5 p-0 text-caption text-ink-2">
+      <li className="inline-flex items-center gap-2">
+        <span aria-hidden className="inline-flex h-6 min-w-9 items-center justify-center rounded-sm border border-line px-1.5 text-small font-semibold text-ink tabular-nums">
+          52
         </span>
         {metricLong(metric)}
       </li>
-      <li className="inline-flex items-baseline gap-2">
-        <span aria-hidden className="text-muted tabular-nums">
-          {timeRange ? '7:00–18:53' : '12,8 h'}
+      <li className="inline-flex items-center gap-2">
+        <span aria-hidden className={cn('inline-flex h-6 items-center rounded-sm px-2 text-caption text-ink-2 tabular-nums', TIME_ROW_BG)}>
+          7:00 – 18:53
         </span>
-        {timeRange ? 'Provozní doba přístroje (první–poslední aktivita)' : 'Provozní doba přístroje (hodiny od první do poslední aktivity)'}
-      </li>
-      <li className="inline-flex items-baseline gap-2">
-        <span aria-hidden className="text-h3 leading-none text-muted">
-          –
-        </span>
-        Přístroj ten den neozařoval
+        Provozní doba přístroje
       </li>
     </ul>
   )
