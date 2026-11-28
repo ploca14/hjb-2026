@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate } from '@tanstack/react-router'
+import { Navigate, useSearch } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
@@ -18,11 +18,12 @@ export function LoginPage() {
   useDocumentTitle('Přihlášení')
   const { data: me } = useMe()
   const login = useLogin()
+  const back = useSearch({ from: '/login', select: (s) => s.redirect })
   const [userName, setUserName] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
-  if (me) return <Navigate to="/" replace />
+  if (me) return <Navigate to="/" href={back} replace />
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -45,6 +46,7 @@ export function LoginPage() {
               id="userName"
               name="userName"
               autoComplete="username"
+              autoFocus
               required
               value={userName}
               onValueChange={(v) => setUserName(v)}
