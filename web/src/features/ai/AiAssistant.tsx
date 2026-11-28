@@ -228,7 +228,7 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
   if (s.confirm) {
     // The mark is the title; several marks in one step arrive joined by semicolons, each shown once.
     const title = [...new Set(s.confirm.split(/;\s*/).filter(Boolean))].join(' ')
-    if ((s.action === 'setValue' || s.action === 'clear') && /^Řešitel/.test(s.label ?? '')) {
+    if ((s.action === 'setValue' || s.action === 'clear') && ASSIGNEE_FIELD.test(s.label ?? '')) {
       // The mark already names the step and today's assignee; the card adds who it becomes.
       const v = s.action === 'clear' ? 'none' : s.args[0]
       const to = String(v) === 'none' ? 'nepřiřazen' : (itemLabel(s.ref, v) ?? lastLabel.get(`${s.ref}|${String(v)}`) ?? String(v))
@@ -240,6 +240,9 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
       const reason = form.querySelector('textarea')?.value.trim()
       return { title, detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
     }
+    // Dates: the dialog's changes, the R&V recalculation and the app-rule warnings stay on the card.
+    const dated = s.action === 'press' ? await datesConfirm(form ?? null, pressed) : null
+    if (dated) return { title, detail: dated.detail }
     return { title, detail: withWhose('') }
   }
   if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
