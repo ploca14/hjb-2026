@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
 import { BotAvatar, type BotAvatarState } from 'bot-avatars'
-import { ArrowUp, BarChart3, Check, ChevronRight, Database, List, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
+import { ArrowUp, BarChart3, CalendarClock, Check, ChevronRight, Database, Gauge, LayoutGrid, MapPin, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Trash2, Users, X, type LucideIcon } from 'lucide-react'
 import { Button as UiButton } from '@ui-sdk/react/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
@@ -38,10 +38,47 @@ export function Bot({ state = 'default', size = 28 }: { state?: BotAvatarState; 
   )
 }
 
+/**
+ * Starting points that always land on data: each one is checked against the pack data (none is empty, none is about
+ * "me", which is empty for most users, none splits by technique, which most courses lack). Each names its visual form
+ * so Gemini picks one of the patterns from the prompt's design section.
+ */
 const EXAMPLES: { icon: LucideIcon; label: string; request: string }[] = [
-  { icon: BarChart3, label: 'Graf: vytížení ozařovačů', request: 'Graf vytížení ozařovačů na příštích 14 dní, rozdělený podle techniky.' },
-  { icon: Table2, label: 'Tabulka: série po termínu', request: 'Tabulka sérií po termínu: pacient, krok, kolik dní po termínu. Nejhorší nahoře.' },
-  { icon: List, label: 'Seznam: moje kroky na týden', request: 'Seznam mých kroků s termínem do konce týdne, seřazený podle termínu.' },
+  {
+    icon: LayoutGrid,
+    label: 'Mřížka: zahájení podle ozařovače',
+    request:
+      'Mřížka zahájení léčby na příštích 14 dní: řádky ozařovače, na kterých něco začíná, sloupce dny se zahájením. V buňce počet zahajovaných sérií, čím víc, tím sytější barva.',
+  },
+  {
+    icon: BarChart3,
+    label: 'Graf: kde série stojí',
+    request:
+      'Aktivní série podle aktuálního kroku, v pořadí workflow. Každý krok jako vodorovný pruh rozdělený na v termínu a po termínu, s legendou a počtem.',
+  },
+  {
+    icon: Users,
+    label: 'Graf: vytížení řešitelů',
+    request:
+      'Otevřené kroky aktivních sérií podle řešitele, 10 nejvytíženějších. Pruh rozdělený na v termínu a po termínu. Nepřevzaté kroky jako poslední řádek „Nepřevzato“.',
+  },
+  {
+    icon: CalendarClock,
+    label: 'Tabulka: blíží se zahájení',
+    request:
+      'Nejbližších 12 aktivních sérií se zahájením do 7 dní, které ještě nejsou po zadání do R&V: pacient, aktuální krok, řešitel a den zahájení. Série po termínu fialově.',
+  },
+  {
+    icon: MapPin,
+    label: 'Graf: kurzy podle lokality',
+    request: 'Aktivní kurzy podle lokality ozařování, 8 nejčastějších, vodorovné pruhy s počtem, zbytek jako „Ostatní“.',
+  },
+  {
+    icon: Gauge,
+    label: 'Čísla: oddělení dnes',
+    request:
+      'Čtyři čísla vedle sebe: aktivní série, série po termínu, zahájení v příštích 7 dnech, nepřevzaté otevřené kroky. Pod nimi ui-meter s podílem aktivních sérií v termínu.',
+  },
 ]
 
 const STEP_ICONS: Record<string, LucideIcon> = { [STEPS[0]]: PencilRuler, [STEPS[1]]: Database, [STEPS[2]]: MessageSquareText }
@@ -500,7 +537,7 @@ function Composer({
                     value={draft}
                     onValueChange={(v) => setDraft(v)}
                     onSubmit={() => onRun(draft)}
-                    placeholder={fresh ? 'Např. vytížení ozařovačů na příštích 14 dní podle techniky' : 'Co upravit? Např. „přidej i příští týden“'}
+                    placeholder={fresh ? 'Např. kolik sérií začíná příští týden na kterém ozařovači' : 'Co upravit? Např. „přidej i příští týden“'}
                     aria-label={fresh ? 'Co chcete vidět' : 'Co upravit'}
                     rows={fresh ? 2 : 1}
                     className="max-h-40 min-h-10 flex-1 resize-none border-0 bg-transparent px-2.5 pt-2 pb-1 text-body leading-5 outline-none placeholder:text-muted"
