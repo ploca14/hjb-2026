@@ -4,6 +4,18 @@ import type { Scenario } from './scenarios'
 
 export type Shot = { file: string; kind: 'start' | 'step' | 'step-cursor' | 'approval' | 'question' | 'end-page' | 'end-conversation' | 'mention' | 'end-trace'; caption: string; t: number; path: string }
 
+export type Check = { name: string; pass: boolean; detail: string }
+
+/** What hovering one underlined mention framed on the page (eval.spec.ts → mentionTarget). */
+export type MentionTarget = {
+  turn: number
+  label: string
+  shot: string
+  framed: { tag: string; role: string; name: string; width: number; height: number; interactive: number; fit: number } | null
+  /** Why the mention looks wrong (frames nothing, a whole table or section); empty when it looks fine. */
+  flag: string
+}
+
 export type Result = {
   scenario: Scenario
   startedAt: string
@@ -17,7 +29,8 @@ export type Result = {
   consoleErrors: { t: number; text: string; url?: string }[]
   /** Before the assistant bar opened (login, first load); not part of the hard check. */
   setupConsoleErrors: { t: number; text: string; url?: string }[]
-  checks: { name: string; pass: boolean; detail: string }[]
+  checks: Check[]
+  mentionTargets?: MentionTarget[]
   changed: number[]
   historyAfter: Record<number, { occurredAt: string; actor: string; type: string; summary: string }[]>
   finalPath: string
@@ -29,13 +42,83 @@ export type Result = {
 
 const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 const cell = (v: string) => v.replace(/\|/g, '\\|').replace(/\n+/g, ' ')
+// Stray steps: activity on the main menu or a tab strip that the scenario's goal didn't need. Soft metric only.
+const MENU = /^Vybírám „(.+)“ · Hlavní menu$/
+const TAB = /^Vybírám „(.+)“ · (Kroky série|Historie a integrace série|Podrobnosti série)$/
+const HOME = /^Přehled sérií(?!\p{L})/u // "Přehled sérií, 2 nezakresleno včas" (the item's badge follows)
+const tabName = (v: string) => v.replace(/\s*\d+$/, '').trim() // "Historie 1" → "Historie"
+
+export type Stray = { turn: number; text: string; why: string }
+
+/**
+ * Per act (one assistant turn, read from its unfolded trace): every main-menu pick other than Přehled sérií, and the
+ * pick back to Přehled sérií after such a detour; on a tab strip every pick but the last, and the last too when it
+ * returns to the first one (A→B→A). Lines matching the scenario's `neededSteps` never count.
+ */
+export function straySteps(r: Result): Stray[] {
+  const acts = r.steps?.some((a) => a.length)
+    ? r.steps.map((a) => a.map((x) => x.replace(/ \([a-z-]+\)$/, '')))
+    : [r.activities.filter((a) => !a.text.startsWith('[harness]')).map((a) => a.text)]
+  // result.json stores RegExps as their source.
+  const needed = (r.scenario.neededSteps ?? []).map((x) => (x instanceof RegExp ? x : new RegExp(String(x))))
+  const out: Stray[] = []
+  acts.forEach((lines, turn) => {
+    let detour = false
+    const tabs = new Map<string, { text: string; name: string }[]>()
+    for (const text of lines) {
+      if (needed.some((re) => re.test(text))) continue
+      const menu = MENU.exec(text)
+      if (menu) {
+        if (!HOME.test(menu[1])) {
+          detour = true
+          out.push({ turn, text, why: 'hlavní menu mimo cíl' })
+        } else if (detour) {
+          detour = false
+          out.push({ turn, text, why: 'návrat z odbočky v menu' })
+        }
+        continue
+      }
+      const tab = TAB.exec(text)
+      if (tab) tabs.set(tab[2], [...(tabs.get(tab[2]) ?? []), { text, name: tabName(tab[1]) }])
+    }
+    for (const picks of tabs.values()) {
+      picks.slice(0, -1).forEach((p) => out.push({ turn, text: p.text, why: 'záložka přepnutá dál' }))
+      const last = picks[picks.length - 1]
+      if (picks.length > 2 && last.name === picks[0].name) out.push({ turn, text: last.text, why: 'záložka přepnutá zpět' })
+    }
+  })
+  return out
+}
+
+/**
+ * Why a framed element doesn't read as "this one control or row"; empty when it does. Computed at report time from
+ * `framed`, so a changed rule can be re-applied to an old run's result.json.
+ */
+export function mentionFlag(f: MentionTarget['framed']) {
+  if (!f) return 'nic nezarámoval (žádný rámeček)'
+  if (/^(table|tbody|thead|section|main|form|nav|aside|ul|ol)$/.test(f.tag) || /^(table|grid|region|tablist|list|navigation|main|form|rowgroup)$/.test(f.role))
+    return `rámuje celý celek (<${f.tag}>${f.role ? ` role=${f.role}` : ''})`
+  if (f.interactive > 3) return `rámuje oblast s ${f.interactive} prvky/řádky`
+  const single = /^(button|a|input|select|textarea|tr|td|th|label)$/.test(f.tag) || /^(button|link|row|tab|option|cell|checkbox|combobox)$/.test(f.role)
+  if (!single && f.height > 120) return `velká oblast (${f.width}×${f.height} px), ne jeden prvek`
+  return ''
+}
+
+const flagged = (r: Result) => (r.mentionTargets ?? []).map((m) => ({ ...m, flag: mentionFlag(m.framed) }))
+
+const mentionCell = (r: Result) => {
+  const m = flagged(r)
+  const bad = m.filter((x) => x.flag).length
+  return `${m.length}${bad ? ` (${bad} ⚠️)` : ''}`
+}
+
 const passed = (r: Result) => r.checks.length > 0 && r.checks.every((c) => c.pass)
 
 export function writeScenarioReport(dir: string, r: Result) {
   const sc = r.scenario
   const L: string[] = []
   L.push(`# ${sc.id}: ${sc.title}`, '')
-  L.push(`**Hard checks: ${passed(r) ? 'PASS ✅' : 'FAIL ❌'}** · total ${s(r.totalMs ?? 0)} over ${r.turns.length} turn(s) · ${r.modelCalls.length} model calls · ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} activity-line changes · ${r.approvals.length} approval card(s)`, '')
+  L.push(`**Hard checks: ${passed(r) ? 'PASS ✅' : 'FAIL ❌'}** · total ${s(r.totalMs ?? 0)} over ${r.turns.length} turn(s) · ${r.modelCalls.length} model calls · ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} activity-line changes · ${r.approvals.length} approval card(s) · ${straySteps(r).length} stray step(s) · ${mentionCell(r)} mention(s)`, '')
   L.push(`Logged in as \`lekar\` (K-anonym Aleš, lékař), fresh database, viewport 1280×800. Started ${r.startedAt}.`, '')
   L.push('## Scenario', '')
   L.push(`- **Prompt:** „${sc.prompt}“`)
@@ -70,6 +153,27 @@ export function writeScenarioReport(dir: string, r: Result) {
   for (const a of r.activities) L.push(`| ${s(a.t)} | \`${a.path}\` | ${cell(a.text)} |`)
   if (!r.activities.length) L.push('| – | – | (none) |')
   L.push('')
+
+  const stray = straySteps(r)
+  L.push('## Stray steps (soft)', '', 'Main-menu or tab picks the goal did not need (rules in `report.ts` → `straySteps`). Not a hard check.', '')
+  if (!stray.length) L.push('None.', '')
+  else {
+    L.push('| Turn | Step | Why |', '| --- | --- | --- |')
+    for (const x of stray) L.push(`| ${x.turn + 1} | ${cell(x.text)} | ${x.why} |`)
+    L.push('')
+  }
+
+  L.push('## Mention targets (soft)', '', 'Every underlined mention hovered at the end; what the info ring framed. Flagged: frames nothing, a whole table/section/list, an area with more than 3 controls or rows, or a non-control taller than 120 px. Not a hard check.', '')
+  if (!r.mentionTargets?.length) L.push('No mentions.', '')
+  else {
+    L.push('| Turn | Mention | Framed element | Size | Flag | Screenshot |', '| --- | --- | --- | --- | --- | --- |')
+    for (const m of flagged(r)) {
+      const f = m.framed
+      const el = f ? `\`<${f.tag}>\`${f.role ? ` role=${f.role}` : ''}${f.name ? ` „${cell(f.name)}“` : ''}${f.interactive ? ` (${f.interactive} controls/rows inside)` : ''}` : '—'
+      L.push(`| ${m.turn + 1} | „${cell(m.label)}“ | ${el} | ${f ? `${f.width}×${f.height}` : '—'} | ${m.flag ? `⚠️ ${cell(m.flag)}` : 'ok'} | [${m.shot}](${m.shot}) |`)
+    }
+    L.push('')
+  }
 
   L.push('## Approval cards', '')
   if (!r.approvals.length) L.push('None.', '')
@@ -117,19 +221,19 @@ export function writeSummary(root: string) {
   const L: string[] = []
   L.push('# AI assistant evaluation', '')
   L.push(`Run ${path.basename(root)}. Each scenario: fresh database, logged in as \`lekar\`, viewport 1280×800, the real Gemini model through /api/ai. Hard checks are objective only; quality is for the judge (open each scenario's index.md).`, '')
-  L.push('| Scenario | Hard checks | Total time | Model calls | Activity steps | Approval cards | Changed series | Last answer |', '| --- | --- | --- | --- | --- | --- | --- | --- |')
+  L.push('| Scenario | Hard checks | Total time | Model calls | Activity steps | Stray steps | Mentions | Approval cards | Changed series | Last answer |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
   for (const r of results) {
     if (!r.checks.length) {
-      L.push(`| [${r.scenario.id}](${r.scenario.id}/index.md) | ⚠️ did not finish | – | – | – | – | – | – |`)
+      L.push(`| [${r.scenario.id}](${r.scenario.id}/index.md) | ⚠️ did not finish | – | – | – | – | – | – | – | – |`)
       continue
     }
     const failed = r.checks.filter((c) => !c.pass)
     const last = r.turns[r.turns.length - 1]
     const answer = (last?.answer || last?.error || '').slice(0, 140)
     L.push(
-      `| [${r.scenario.id}](${r.scenario.id}/index.md) | ${failed.length ? `❌ ${r.checks.length - failed.length}/${r.checks.length} (${failed.map((f) => cell(f.name)).join('; ')})` : `✅ ${r.checks.length}/${r.checks.length}`} | ${s(r.totalMs ?? 0)} | ${r.modelCalls.length} | ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} | ${r.approvals.map((a) => (a.decision === 'approve' ? 'Potvrdit' : 'Zrušit')).join(', ') || '–'} | ${r.changed.join(', ') || '–'} | ${cell(answer)} |`,
+      `| [${r.scenario.id}](${r.scenario.id}/index.md) | ${failed.length ? `❌ ${r.checks.length - failed.length}/${r.checks.length} (${failed.map((f) => cell(f.name)).join('; ')})` : `✅ ${r.checks.length}/${r.checks.length}`} | ${s(r.totalMs ?? 0)} | ${r.modelCalls.length} | ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} | ${straySteps(r).length} | ${mentionCell(r)} | ${r.approvals.map((a) => (a.decision === 'approve' ? 'Potvrdit' : 'Zrušit')).join(', ') || '–'} | ${r.changed.join(', ') || '–'} | ${cell(answer)} |`,
     )
   }
-  L.push('', '"Model calls" counts requests to /api/ai/google (one per model step). "Activity steps" counts changes of the bar\'s activity line seen by the harness (polled every ~120 ms, so very quick steps can be missed; the full list is in each transcript).', '')
+  L.push('', '"Model calls" counts requests to /api/ai/google (one per model step). "Activity steps" counts changes of the bar\'s activity line seen by the harness (polled every ~120 ms, so very quick steps can be missed; the full list is in each transcript). "Stray steps" counts main-menu or tab picks the goal didn\'t need, read from the unfolded trace (soft; listed in each index.md). "Mentions" counts the underlined mentions hovered at the end; ⚠️ = framed nothing or a whole table/section (soft).', '')
   writeFileSync(path.join(root, 'summary.md'), L.join('\n'))
 }

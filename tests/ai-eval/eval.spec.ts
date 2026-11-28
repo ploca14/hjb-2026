@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { scenarios, type Scenario } from './scenarios'
 import { freshBackend, stopBackend } from './stack'
-import { writeScenarioReport, writeSummary, type Result, type Shot } from './report'
+import { mentionFlag, writeScenarioReport, writeSummary, type Result, type Shot } from './report'
 
 const PASSWORD = 'Demo123!'
 const TIME_LIMIT_MS = 90_000 // hard check: the scenario's turns finish within this
@@ -62,6 +62,40 @@ function readLastAnswer() {
   }
 }
 
+/**
+ * What the hovered mention's info ring frames (cursor.tsx draws it as a fixed overlay with the element's box): the
+ * page element under the ring whose box matches it best, with its tag, role, name, size and how many controls or rows
+ * it holds. `fit` is the summed pixel difference between the ring and that element (0 = exact).
+ */
+function mentionTarget() {
+  const ring = document.querySelector<HTMLElement>('[data-agent-hidden] div[class*="ai-mention"]')
+  if (!ring) return null
+  const b = ring.getBoundingClientRect()
+  const candidates = document
+    .elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2)
+    .filter((e) => !e.closest('[data-agent-hidden]') && !e.closest('section[aria-label="Asistent"]') && e !== document.documentElement && e !== document.body)
+  let best: Element | null = null
+  let fit = Infinity
+  for (const e of candidates) {
+    const r = e.getBoundingClientRect()
+    const d = Math.abs(r.left - b.left) + Math.abs(r.top - b.top) + Math.abs(r.width - b.width) + Math.abs(r.height - b.height)
+    if (d < fit) [best, fit] = [e, d]
+  }
+  if (!best) return { tag: '?', role: '', name: '', width: Math.round(b.width), height: Math.round(b.height), interactive: 0, fit: -1 }
+  const r = best.getBoundingClientRect()
+  const implicit: Record<string, string> = { TABLE: 'table', TR: 'row', BUTTON: 'button', A: 'link', SECTION: 'region', NAV: 'navigation', FORM: 'form', UL: 'list', MAIN: 'main' }
+  const name = (best.getAttribute('aria-label') ?? (best as HTMLElement).innerText ?? '').replace(/\s+/g, ' ').trim()
+  return {
+    tag: best.tagName.toLowerCase(),
+    role: best.getAttribute('role') ?? implicit[best.tagName] ?? '',
+    name: name.length > 80 ? name.slice(0, 80) + '…' : name,
+    width: Math.round(r.width),
+    height: Math.round(r.height),
+    interactive: best.querySelectorAll('button, a[href], input, select, textarea, tr, [role=tab], [role=row], [role=option]').length,
+    fit: Math.round(fit),
+  }
+}
+
 async function login(page: Page) {
   await page.goto('/login')
   await page.locator('#userName').fill('lekar')
@@ -76,6 +110,20 @@ async function seriesState(page: Page) {
   expect(r.ok()).toBeTruthy()
   const body = (await r.json()) as { items: Record<string, unknown>[] }
   return new Map(body.items.map((s) => [s.id as number, JSON.stringify(s)]))
+}
+
+/** Every person name the app shows: assignable users and the names on series rows (physician, planner, assignee…). */
+async function people(page: Page) {
+  const names = new Set<string>()
+  const lookups = (await (await page.request.get('/api/lookups')).json()) as { users?: { displayName?: string }[] }
+  for (const u of lookups.users ?? []) if (u.displayName) names.add(u.displayName)
+  const series = (await (await page.request.get('/api/series?pageSize=1000')).json()) as { items: Record<string, unknown>[] }
+  for (const s of series.items)
+    for (const k of ['physicianName', 'plannerName', 'currentAssigneeName', 'dataDownloadedByName'])
+      if (typeof s[k] === 'string' && s[k]) names.add(s[k] as string)
+  // The model often swaps the order: "F-anonym Igor" → "Igor F-anonym", "Bártová Klára" → "Klára Bártová".
+  for (const n of [...names]) if (/^\S+ \S+$/.test(n)) names.add(n.split(' ').reverse().join(' '))
+  return [...names]
 }
 
 async function history(page: Page, id: number) {
@@ -245,14 +293,24 @@ for (const sc of scenarios) {
       await page.waitForTimeout(250)
     }
     await shot('end-conversation', 'Konec: konverzace otevřená')
-    const mention = page.locator('section[aria-label="Asistent"] [data-from="assistant"] button[class*="decoration-info"]')
-    const mentionCount = await mention.count()
-    for (let i = 0; i < Math.min(mentionCount, 3); i++) {
-      const m = mention.nth(mentionCount - 1 - i) // the latest answer's mentions sit at the end
-      const label = (await m.textContent()) ?? ''
-      await m.hover()
-      await page.waitForTimeout(450)
-      await shot('mention', `Najetí na podtržené „${label}“ (co ukazuje na stránce)`)
+    // Hover every underlined mention (all answers, up to 12) and record what its ring frames.
+    r.mentionTargets = []
+    const answers = page.locator('section[aria-label="Asistent"] [data-from="assistant"]')
+    for (let turnNo = 0; turnNo < (await answers.count()) && r.mentionTargets.length < 12; turnNo++) {
+      const mention = answers.nth(turnNo).locator('button[class*="decoration-info"]')
+      for (let i = 0; i < (await mention.count()) && r.mentionTargets.length < 12; i++) {
+        const m = mention.nth(i)
+        const label = (await m.textContent()) ?? ''
+        await page.mouse.move(5, 5)
+        await page.waitForTimeout(150)
+        await m.scrollIntoViewIfNeeded().catch(() => undefined)
+        await m.hover().catch(() => undefined)
+        await page.waitForTimeout(450)
+        const framed = await page.evaluate(mentionTarget)
+        const flag = mentionFlag(framed)
+        await shot('mention', `Najetí na podtržené „${label}“: ${framed ? `<${framed.tag}> ${framed.width}×${framed.height}` : 'nic nezarámováno'}${flag ? ` ⚠️ ${flag}` : ''}`)
+        r.mentionTargets.push({ turn: turnNo, label, shot: r.shots[r.shots.length - 1].file, framed, flag })
+      }
     }
     await page.mouse.move(5, 5)
     // Unfold every trace group to read all steps, including the ones too quick for the activity line.
@@ -296,6 +354,7 @@ for (const sc of scenarios) {
     check('Bez chyb v konzoli', r.consoleErrors.length === 0, r.consoleErrors.length ? r.consoleErrors.map((e) => e.text.slice(0, 160)).join(' | ') : '0')
     check(`Hotovo do ${TIME_LIMIT_MS / 1000} s`, total <= TIME_LIMIT_MS && !r.turns.some((t) => t.timedOut), `${(total / 1000).toFixed(1)} s`)
     r.totalMs = total
+    if (sc.checks) r.checks.push(...sc.checks(r, { people: await people(page) }))
 
     // The run is an evaluation: a failed hard check is reported, not thrown, so every scenario runs.
     }
