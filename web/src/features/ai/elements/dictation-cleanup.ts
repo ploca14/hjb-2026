@@ -1,5 +1,5 @@
 import { generateText } from 'ai'
-import { assistantModel } from '../model'
+import { fastModel, fastProviderOptions } from '../model'
 import { normalizeDictation } from './dictation-text'
 import { loadVocabulary } from './live-dictation'
 
@@ -30,7 +30,7 @@ const SYSTEM = `Upravuješ český diktovaný text pro aplikaci, která sleduje 
 - Odstraň zopakovaná slova a začátky vět, které mluvčí opustil.
 - Opravy: jen když „ne“, „teda“, „vlastně“, „pardon“ nebo „nebo spíš“ jasně označují, že se mluvčí opravuje, použij opravenou verzi a opravovací slovo vynech („dej to Davidovi, ne, Petrovi“ → „dej to Petrovi“). Jinak text nech.
 - Doplň interpunkci a velké písmeno na začátku vět.
-- Nic nepřidávej, nedomýšlej a neodpovídej na obsah. Jasně vyslovená slova neměň. Jména pracovníků (např. „D-anonym David“), názvy kroků a „R&V“ ponech přesně, jak jsou zapsaná.`
+- Nic nepřidávej, nedomýšlej a neodpovídej na obsah. Jasně vyslovená slova neměň. Jména pracovníků (např. „D-anonym David“), názvy kroků a „R&V“ ponech přesně, jak jsou zapsaná. Samotné křestní jméno („Petrovi“) nech přesně, jak zaznělo, i s koncovkou; nikdy k němu nepřidávej písmeno ani „-anonym“.`
 
 function prompt(transcript: string, before: string, people: string[]) {
   return `<prepis>
@@ -65,17 +65,18 @@ export async function cleanUpDictation(raw: string, before = '', signal?: AbortS
   try {
     const v = await Promise.race([loadVocabulary(), new Promise<null>((r) => setTimeout(() => r(null), 300))])
     const { text: out } = await generateText({
-      model: assistantModel,
+      model: fastModel,
       system: SYSTEM,
       prompt: prompt(text, before, v?.people ?? []),
       temperature: 0,
       maxOutputTokens: 600,
       abortSignal: abort.signal,
-      providerOptions: { google: { thinkingConfig: { thinkingLevel: 'minimal' }, responseMimeType: 'application/json' } },
+      providerOptions: fastProviderOptions,
     })
     const cleaned = normalizeDictation(parse(out) ?? '')
-    // A clean-up only shortens or punctuates; anything much longer is the model adding words.
-    if (!cleaned || cleaned.length > text.length * 1.15 + 10) return text
+    // A clean-up only shortens or punctuates; anything much longer, or a staff name nobody said, is the model adding.
+    const staff = (t: string) => t.match(/-anonym/g)?.length ?? 0
+    if (!cleaned || cleaned.length > text.length * 1.15 + 10 || staff(cleaned) > staff(text)) return text
     return cleaned
   } catch {
     return text
