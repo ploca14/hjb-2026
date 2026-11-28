@@ -672,8 +672,8 @@ function NewSeriesForm({
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(e) => {
         e.preventDefault()
-        if (isLast) void submit()
-        else next()
+        // Enter (or „Další“) only ever moves forward. Creating the series takes an explicit click on „Založit sérii“.
+        if (!isLast) next()
       }}
     >
       <header className="border-b border-line px-6 pt-[18px] pr-14 pb-4">
@@ -757,19 +757,14 @@ function NewSeriesForm({
                 Zpět
               </Button>
             )}
+            {/* Distinct keys: if React reused one <button> for both, a click on „Další“ in the last step before Souhrn
+                would turn it into the create button mid-click and the browser would submit (it created series unasked). */}
             {isLast ? (
-              <Button
-                type="submit"
-                pendingAnnouncement="Zakládám sérii"
-                onClick={(e) => {
-                  e.preventDefault()
-                  return submit()
-                }}
-              >
+              <Button key="create" type="button" pendingAnnouncement="Zakládám sérii" onClick={submit}>
                 Založit sérii
               </Button>
             ) : (
-              <Button type="button" onClick={next}>
+              <Button key="next" type="submit">
                 Další
               </Button>
             )}
