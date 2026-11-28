@@ -88,8 +88,7 @@ export function SeriesPage() {
         actions={
           <>
             <StatisticsMenu />
-            {/* TODO(archive): switch to the Archiv pacientů page (`to="/archive"`) once that route is merged; until then the Archiv filter. */}
-            <ButtonLink to="/" search={{ f: 'Archived' }} variant="ghost" icon={Archive}>
+            <ButtonLink to="/archive" variant="ghost" icon={Archive}>
               Archiv pacientů
             </ButtonLink>
             <Tooltip
