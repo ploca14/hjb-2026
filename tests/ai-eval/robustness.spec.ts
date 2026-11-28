@@ -171,7 +171,7 @@ test('dictation: Live relay fails → records, then the transcription call is ou
   await bar(page).getByRole('button', { name: 'Diktovat' }).click()
   await expect(bar(page)).toContainText('Nahrávám, přepíšu po zastavení…') // the designed fallback
   await page.screenshot({ path: path.join(shots, '09-diktovani-zalozni-nahravani.png') })
-  await page.waitForTimeout(800)
+  await page.waitForTimeout(2000) // some fake-mic audio must be recorded, or there is nothing to transcribe
   await bar(page).getByRole('button', { name: 'Zastavit diktování' }).click()
   await expect(bar(page).getByRole('alert')).toContainText('došel kredit')
   await expectUsable(page)
