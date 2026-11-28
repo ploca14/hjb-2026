@@ -15,7 +15,7 @@ import { SearchField } from '../../components/ui/SearchField'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Select } from '../../components/ui/Select'
 import { StepStrip } from '../../components/ui/StepStrip'
-import { Toaster, toast } from '../../components/ui/toast'
+import { toast } from '../../components/ui/toast'
 
 export const Route = createFileRoute('/_app/dev/ui')({ component: UiShowcase })
 
@@ -263,7 +263,6 @@ function UiShowcase() {
         </SeriesToolbar>
       </Section>
 
-      <Toaster />
     </div>
   )
 }

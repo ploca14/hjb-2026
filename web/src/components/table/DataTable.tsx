@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { ChangeDetails } from '@ui-sdk/core'
 import { createParts, usePart, usePrimitive } from '@ui-sdk/react/primitive'
 import { ChevronDown, ChevronRight, ChevronsUpDown, ChevronUp } from 'lucide-react'
@@ -29,7 +29,8 @@ export type DataTableColumn<Row> = {
   /** Sortable without `sortValue`, for sorting the page pushes to the API. */
   sortable?: boolean
   align?: 'start' | 'center' | 'end'
-  width?: string
+  /** Pixels as a number; `stickyColumns` needs numbers to place the frozen columns. */
+  width?: number | string
   className?: string
   cellClassName?: (row: Row) => string | undefined
   cellTitle?: (row: Row) => string | undefined
@@ -64,6 +65,10 @@ export type DataTableProps<Row> = {
   rowClassName?: (row: Row) => string | undefined
   empty?: ReactNode
   maxHeight?: string
+  /** `fixed`: columns keep their `width`, long text is cut with an ellipsis and the full text is in the cell's title. */
+  layout?: 'auto' | 'fixed'
+  /** Leading columns that stay put while the table scrolls sideways. */
+  stickyColumns?: number
   className?: string
   tableClassName?: string
 }
@@ -108,6 +113,8 @@ export function DataTable<Row>({
   rowClassName,
   empty,
   maxHeight,
+  layout = 'auto',
+  stickyColumns = 0,
   className,
   tableClassName,
 }: DataTableProps<Row>) {
@@ -182,6 +189,30 @@ export function DataTable<Row>({
   })
 
   const colCount = columns.length + offset
+  const fixed = layout === 'fixed'
+  const EXPAND_WIDTH = 40
+  const stickyLeft: (number | undefined)[] = []
+  let left = expandable ? EXPAND_WIDTH : 0
+  columns.forEach((c, i) => {
+    if (i >= stickyColumns || typeof c.width !== 'number') return
+    stickyLeft[i] = left
+    left += c.width
+  })
+  const frozen = stickyLeft.length > 0
+  const lastSticky = stickyLeft.length - 1
+  const stickyCell = (i: number) =>
+    stickyLeft[i] === undefined
+      ? undefined
+      : cn(
+          'sticky z-[1] bg-surface [tr:hover>&]:bg-canvas [tr[data-selected]>&]:bg-lane',
+          i === lastSticky && 'shadow-[inset_-1px_0_0_var(--color-line)]',
+        )
+  const cellStyle = (c: DataTableColumn<Row>, i: number, head: boolean) => {
+    const style: CSSProperties = {}
+    if (head && c.width !== undefined) style.width = c.width
+    if (stickyLeft[i] !== undefined) style.left = stickyLeft[i]
+    return style
+  }
   const cellBase =
     'h-11 border-b border-line px-3 align-middle text-small whitespace-nowrap text-ink outline-none scroll-mt-10 [tbody>tr:last-child>&]:border-b-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink'
 
@@ -189,7 +220,7 @@ export function DataTable<Row>({
     <thead>
       <parts.Row id="__header" index={0}>
         {expandable && (
-          <parts.Header id="0:0" row={0} col={0} column="" className={cn(headerBase, 'w-10')}>
+          <parts.Header id="0:0" row={0} col={0} column="" className={cn(headerBase, 'w-10', frozen && 'left-0 z-20')}>
             <span className="sr-only">Detail</span>
           </parts.Header>
         )}
@@ -202,12 +233,19 @@ export function DataTable<Row>({
               row={0}
               col={i + offset}
               column={c.id}
-              style={c.width ? { width: c.width } : undefined}
-              className={cn(headerBase, alignClass[c.align ?? 'start'], sortable && 'cursor-pointer select-none hover:text-ink', c.className)}
+              style={cellStyle(c, i, true)}
+              title={fixed ? c.header : undefined}
+              className={cn(
+                headerBase,
+                alignClass[c.align ?? 'start'],
+                sortable && 'cursor-pointer select-none hover:text-ink',
+                stickyLeft[i] !== undefined && cn('z-20', i === lastSticky && 'shadow-[inset_-1px_0_0_var(--color-line)]'),
+                c.className,
+              )}
             >
               {(state) => (
-                <span className={cn('inline-flex items-center gap-1', justifyClass[c.align ?? 'start'])}>
-                  {c.header}
+                <span className={cn('inline-flex max-w-full items-center gap-1', justifyClass[c.align ?? 'start'])}>
+                  <span className="truncate">{c.header}</span>
                   {sortable && <SortIcon sorted={state.sorted} />}
                 </span>
               )}
@@ -222,6 +260,7 @@ export function DataTable<Row>({
     <tbody>
       {sortedRows.map((row, r) => {
         const id = String(getRowId(row))
+        const info = rowInfo[r]
         const open = expandable && expanded.includes(id)
         const late = isRowLate?.(row) ?? false
         const lateEdge = late && 'shadow-[inset_3px_0_0_var(--color-warn)]'
@@ -238,7 +277,13 @@ export function DataTable<Row>({
               )}
             >
               {expandable && (
-                <parts.Cell id={`${id}:_`} row={r + 1} col={0} rowId={id} className={cn(cellBase, 'w-10 px-0 text-center', lateEdge)}>
+                <parts.Cell
+                  id={`${id}:_`}
+                  row={r + 1}
+                  col={0}
+                  rowId={id}
+                  className={cn(cellBase, 'w-10 px-0 text-center', frozen && 'sticky left-0 z-[1] bg-surface [tr:hover>&]:bg-canvas [tr[data-selected]>&]:bg-lane', lateEdge)}
+                >
                   <ChevronRight
                     size={16}
                     aria-hidden
@@ -254,8 +299,17 @@ export function DataTable<Row>({
                   row={r + 1}
                   col={i + offset}
                   rowId={id}
-                  title={c.cellTitle?.(row)}
-                  className={cn(cellBase, alignClass[c.align ?? 'start'], i === 0 && !expandable && lateEdge, c.className, c.cellClassName?.(row))}
+                  title={c.cellTitle?.(row) ?? (fixed ? info.values[c.id] : undefined)}
+                  style={stickyLeft[i] !== undefined ? cellStyle(c, i, false) : undefined}
+                  className={cn(
+                    cellBase,
+                    fixed && 'overflow-hidden text-ellipsis',
+                    alignClass[c.align ?? 'start'],
+                    stickyCell(i),
+                    i === 0 && !expandable && lateEdge,
+                    c.className,
+                    c.cellClassName?.(row),
+                  )}
                 >
                   {c.cell(row)}
                 </parts.Cell>
@@ -280,7 +334,7 @@ export function DataTable<Row>({
     {},
     {
       'aria-label': label,
-      className: cn('w-full border-separate border-spacing-0', tableClassName),
+      className: cn('w-full border-separate border-spacing-0', fixed && 'table-fixed', tableClassName),
       children: (
         <>
           {head}

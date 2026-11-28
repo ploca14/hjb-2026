@@ -90,9 +90,12 @@ export type KanbanBoardProps<T> = {
   getColumn: (item: T) => string
   getLabel: (item: T) => string
   renderCard: (item: T, state: KanbanCardState) => ReactNode
-  renderColumnHeader?: (column: KanbanColumnDef, info: { items: T[]; state: KanbanColumnState }) => ReactNode
+  /** `collapsed` is true for an empty column drawn as a narrow strip (see `collapseEmpty`). */
+  renderColumnHeader?: (column: KanbanColumnDef, info: { items: T[]; state: KanbanColumnState; collapsed: boolean }) => ReactNode
   onMoveRequest?: KanbanOptions['onMoveRequest']
   onOpen?: KanbanOptions['onOpen']
+  /** Empty columns shrink to a narrow strip that still takes drops, so full columns get the width. */
+  collapseEmpty?: boolean
   className?: string
   columnClassName?: string
   listClassName?: string
@@ -114,6 +117,7 @@ export function KanbanBoard<T>({
   renderColumnHeader,
   onMoveRequest,
   onOpen,
+  collapseEmpty = false,
   className,
   columnClassName,
   listClassName,
@@ -132,7 +136,7 @@ export function KanbanBoard<T>({
     {},
     {
       'aria-label': label,
-      className: cn('flex gap-3 overflow-x-auto pb-2', className),
+      className: cn('flex gap-2 overflow-x-auto pb-2', className),
       children: ({ lists }) => (
         <>
           <KanbanHelp>{HELP}</KanbanHelp>
@@ -144,27 +148,37 @@ export function KanbanBoard<T>({
                 key={column.id}
                 value={column.id}
                 label={column.label}
-                className={cn(
-                  'flex max-h-full min-w-60 flex-1 basis-0 flex-col gap-2 rounded-lg bg-lane p-2 transition-shadow duration-150 ease-out',
-                  'data-drop-target:ring-2 data-drop-target:ring-line-strong data-drop-target:ring-inset',
-                  columnClassName,
-                )}
+                className={(state) =>
+                  cn(
+                    'flex max-h-full flex-col gap-2 rounded-lg bg-lane p-1.5 transition-shadow duration-150 ease-out',
+                    'data-drop-target:ring-2 data-drop-target:ring-line-strong data-drop-target:ring-inset',
+                    collapseEmpty && state.count === 0 ? 'w-11 flex-none' : 'min-w-44 flex-1 basis-0',
+                    columnClassName,
+                  )
+                }
               >
-                {(state) => (
-                  <>
-                    {renderColumnHeader?.(column, { items: columnItems, state })}
-                    <KanbanList value={column.id} label={column.label} className={cn('flex min-h-24 flex-col gap-2', listClassName)}>
-                      {columnItems.map((item) => {
-                        const id = getId(item)
-                        return (
-                          <KanbanCard key={id} value={id} aria-label={getLabel(item)}>
-                            {(cardState) => renderCard(item, cardState)}
-                          </KanbanCard>
-                        )
-                      })}
-                    </KanbanList>
-                  </>
-                )}
+                {(state) => {
+                  const collapsed = collapseEmpty && state.count === 0
+                  return (
+                    <>
+                      {renderColumnHeader?.(column, { items: columnItems, state, collapsed })}
+                      <KanbanList
+                        value={column.id}
+                        label={column.label}
+                        className={cn('flex min-h-24 flex-col gap-2', collapsed && 'flex-1', listClassName)}
+                      >
+                        {columnItems.map((item) => {
+                          const id = getId(item)
+                          return (
+                            <KanbanCard key={id} value={id} aria-label={getLabel(item)}>
+                              {(cardState) => renderCard(item, cardState)}
+                            </KanbanCard>
+                          )
+                        })}
+                      </KanbanList>
+                    </>
+                  )
+                }}
               </KanbanColumn>
             )
           })}

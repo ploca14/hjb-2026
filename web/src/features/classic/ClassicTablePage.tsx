@@ -1,31 +1,28 @@
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
-import { Check, ChevronsDownUp, ChevronsUpDown, Download, LoaderCircle } from 'lucide-react'
+import { Check, ChevronsDownUp, ChevronsUpDown, Download } from 'lucide-react'
 import { api } from '../../app/api'
+import { SeriesToolbar } from '../../components/series/SeriesToolbar'
+import { ViewSwitch } from '../../components/series/ViewSwitch'
+import { PageHeader } from '../../components/shell/PageHeader'
+import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
 import { Avatar } from '../../components/ui/Avatar'
+import { Button } from '../../components/ui/Button'
 import { Pill } from '../../components/ui/Pill'
 import { StepStrip } from '../../components/ui/StepStrip'
-import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
-import { cn } from '../../lib/cn'
+import { toast } from '../../components/ui/toast'
 import { formatDate } from '../../ui/format'
-import { PageHeader } from '../../ui/PageHeader'
 import { Empty, ErrorBox, Loading } from '../../ui/States'
 import { errorText } from '../../ui/errors'
-import { FilterBar } from '../series/filters'
 import { useSeriesFilters } from '../series/useSeriesFilters'
 import { useSeriesList, type SeriesListItem } from '../series/queries'
-import { ViewSwitch } from '../series/ViewSwitch'
-
-const buttonClass =
-  'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-small font-medium outline-none transition-[background-color,transform] duration-150 ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 active:scale-[0.98] data-pending:cursor-default data-pending:opacity-60 motion-reduce:transition-none'
 
 function Person({ name }: { name: string | null }) {
   if (!name) return null
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="flex min-w-0 items-center gap-2">
       <Avatar name={name} />
-      {name}
+      <span className="truncate">{name}</span>
     </span>
   )
 }
@@ -38,19 +35,22 @@ const columns: DataTableColumn<SeriesListItem>[] = [
   {
     id: 'birthNumber',
     header: 'RČ',
+    width: 112,
     sortValue: (s) => s.birthNumber,
     cell: (s) => <span className="tabular-nums">{s.birthNumber}</span>,
   },
   {
     id: 'lastName',
     header: 'Příjmení',
+    width: 136,
     sortValue: (s) => s.lastName,
     cell: (s) => <span className="font-medium">{s.lastName}</span>,
   },
-  { id: 'firstName', header: 'Jméno', sortValue: (s) => s.firstName, cell: (s) => s.firstName },
+  { id: 'firstName', header: 'Jméno', width: 104, sortValue: (s) => s.firstName, cell: (s) => s.firstName },
   {
     id: 'steps',
     header: 'Kroky',
+    width: 164,
     text: (s) =>
       [
         s.currentStep ? `aktuální ${s.steps.find((x) => x.step === s.currentStep)?.shortCode ?? s.currentStep}` : '',
@@ -59,23 +59,21 @@ const columns: DataTableColumn<SeriesListItem>[] = [
         .filter(Boolean)
         .join(', '),
     sortValue: (s) => (s.highlights.hasOverdueStep ? 0 : 1),
-    cell: (s) => (
-      <span className="inline-flex items-center gap-2">
-        <StepStrip steps={s.steps} size="sm" />
-        {s.highlights.hasOverdueStep && <Pill tone="warn">Po termínu</Pill>}
-      </span>
-    ),
+    // Overdue shows as the purple step and the row's edge, so the strip needs no extra pill.
+    cell: (s) => <StepStrip steps={s.steps} size="sm" />,
   },
   {
     id: 'dataDownloadedBy',
     header: 'Staženo',
+    width: 132,
     sortValue: (s) => s.dataDownloadedByName,
     cell: (s) => s.dataDownloadedByName,
   },
-  { id: 'physician', header: 'Lékař', sortValue: (s) => s.physicianName, cell: (s) => <Person name={s.physicianName} /> },
+  { id: 'physician', header: 'Lékař', width: 152, sortValue: (s) => s.physicianName, cell: (s) => <Person name={s.physicianName} /> },
   {
     id: 'recordAndVerifyDate',
     header: 'OVS',
+    width: 100,
     sortValue: (s) => s.recordAndVerifyDate,
     text: (s) => formatDate(s.recordAndVerifyDate),
     cell: (s) => <span className="tabular-nums">{formatDate(s.recordAndVerifyDate)}</span>,
@@ -83,6 +81,7 @@ const columns: DataTableColumn<SeriesListItem>[] = [
   {
     id: 'startDate',
     header: 'Zahájení',
+    width: 112,
     sortValue: (s) => s.startDate,
     text: (s) => formatDate(s.startDate),
     cell: (s) => <span className="tabular-nums">{formatDate(s.startDate)}</span>,
@@ -90,6 +89,7 @@ const columns: DataTableColumn<SeriesListItem>[] = [
   {
     id: 'contouringDate',
     header: 'Zakreslení',
+    width: 124,
     sortValue: (s) => s.contouringDate,
     text: (s) => (s.highlights.missingContouringDate ? 'chybí' : formatDate(s.contouringDate)),
     cellTitle: (s) => (s.highlights.missingContouringDate ? 'Chybí datum zakreslení' : undefined),
@@ -99,6 +99,7 @@ const columns: DataTableColumn<SeriesListItem>[] = [
   {
     id: 'planner',
     header: 'Plánuje',
+    width: 152,
     sortValue: (s) => s.plannerName,
     text: (s) => (s.highlights.missingPlanner ? 'chybí' : s.plannerName),
     cellTitle: (s) => (s.highlights.missingPlanner ? 'Chybí plánující' : undefined),
@@ -107,6 +108,7 @@ const columns: DataTableColumn<SeriesListItem>[] = [
   {
     id: 'archived',
     header: 'Archiv',
+    width: 92,
     align: 'center',
     sortValue: (s) => s.isArchived,
     text: (s) => (s.isArchived ? 'archivováno' : null),
@@ -122,8 +124,7 @@ const columns: DataTableColumn<SeriesListItem>[] = [
     id: 'note',
     header: 'Poznámka',
     text: (s) => s.note,
-    className: 'max-w-64 truncate text-muted',
-    cellTitle: (s) => s.note ?? undefined,
+    className: 'text-muted',
     cell: (s) => s.note,
   },
 ]
@@ -166,13 +167,9 @@ export function ClassicTablePage() {
   const { filter, machineId, search } = useSeriesFilters()
   const { data, isLoading, error } = useSeriesList({ filter, machineId, search, pageSize: 500, sort: 'LastName' })
   const [expanded, setExpanded] = useState<string[]>([])
-  const [exporting, setExporting] = useState(false)
-  const [exportError, setExportError] = useState<string | null>(null)
   const allOpen = !!data && data.items.length > 0 && data.items.every((s) => expanded.includes(String(s.id)))
 
   const exportCsv = async () => {
-    setExporting(true)
-    setExportError(null)
     try {
       const { data: blob, response } = await api.GET('/api/series/export.csv', {
         params: { query: { filter, machineId, search: search || undefined, sort: 'LastName' } },
@@ -186,9 +183,7 @@ export function ClassicTablePage() {
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
-      setExportError(errorText(e))
-    } finally {
-      setExporting(false)
+      toast({ tone: 'warn', title: 'Export se nepovedl', description: errorText(e) })
     }
   }
 
@@ -199,24 +194,19 @@ export function ClassicTablePage() {
         subtitle={data ? `${data.total} sérií · jen pro čtení, jako v Accessu` : undefined}
         actions={<ViewSwitch current="classic" />}
       />
-      <FilterBar>
+      <SeriesToolbar counts={data ? { [filter]: data.total } : undefined}>
         <Button
-          className={cn(buttonClass, 'border border-line-strong bg-surface text-ink hover:bg-subtle')}
+          variant="secondary"
+          size="sm"
+          icon={allOpen ? ChevronsDownUp : ChevronsUpDown}
           onClick={() => setExpanded(allOpen ? [] : (data?.items ?? []).map((s) => String(s.id)))}
         >
-          {allOpen ? <ChevronsDownUp size={16} aria-hidden /> : <ChevronsUpDown size={16} aria-hidden />}
           {allOpen ? 'Sbalit kurzy' : 'Rozbalit kurzy'}
         </Button>
-        <Button className={cn(buttonClass, 'border-0 bg-action text-on-strong hover:bg-action-hover')} onClick={exportCsv}>
-          {exporting ? <LoaderCircle size={16} aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Download size={16} aria-hidden />}
-          {exporting ? 'Exportuji…' : 'Export do Excelu'}
+        <Button size="sm" icon={Download} onClick={exportCsv}>
+          Export do Excelu
         </Button>
-      </FilterBar>
-      {exportError && (
-        <div className="mb-2">
-          <ErrorBox error={new Error(exportError)} />
-        </div>
-      )}
+      </SeriesToolbar>
       {error && <ErrorBox error={error} />}
       {isLoading && <Loading />}
       {data && (
@@ -234,8 +224,10 @@ export function ClassicTablePage() {
           onExpandedChange={setExpanded}
           isRowLate={(s) => s.highlights.hasOverdueStep}
           empty={<Empty>Žádné série neodpovídají filtru.</Empty>}
-          maxHeight="calc(100vh - 14rem)"
-          tableClassName="min-w-[72rem]"
+          maxHeight="calc(100dvh - 16rem)"
+          layout="fixed"
+          stickyColumns={2}
+          tableClassName="min-w-[1600px]"
         />
       )}
       <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">

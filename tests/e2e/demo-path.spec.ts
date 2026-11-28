@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 // The demo path from docs/orchestration-prompt.md § 6. Every run uses a new birth number, so it also passes on a
 // database that already has earlier runs; `run-fresh.sh` runs it twice from an empty database.
@@ -35,13 +35,20 @@ async function integrationLog(request: APIRequestContext, seriesId: number) {
 }
 
 function stepRow(page: Page, label: string) {
-  return page.locator('tr', { has: page.getByLabel(`Řešitel – ${label}`) })
+  return page.locator('li[data-step]', { has: page.getByLabel(`Řešitel – ${label}`) })
+}
+
+// Assignee pickers are UI SDK comboboxes, not native selects: open the trigger, click the option.
+async function pick(page: Page, trigger: Locator, option: string) {
+  await trigger.click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+  await expect(trigger).toContainText(option)
 }
 
 async function complete(page: Page, label: string, nextAssignee: string | null) {
   await stepRow(page, label).getByRole('button', { name: 'Hotovo' }).click()
   const form = page.locator('form', { hasText: `Dokončit „${label}“` })
-  if (nextAssignee) await form.locator('select').selectOption({ label: nextAssignee })
+  if (nextAssignee) await pick(page, form.getByRole('combobox'), nextAssignee)
   await form.getByRole('button', { name: 'Potvrdit' }).click()
   await expect(form).toBeHidden()
 }
@@ -86,8 +93,7 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   await expect(page.getByText('Aktuálně: Stažení dat')).toBeVisible()
 
   // 3. Assign Data download to yourself and complete it, handing Contouring to the physician.
-  await page.getByLabel('Řešitel – Stažení dat').selectOption({ label: fyzik.displayName })
-  await expect(page.getByLabel('Řešitel – Stažení dat')).toHaveValue(String(fyzik.id))
+  await pick(page, page.getByLabel('Řešitel – Stažení dat'), fyzik.displayName)
   await complete(page, 'Stažení dat', lekar.displayName)
   await expect(page.getByText('Aktuálně: Konturace')).toBeVisible()
 
@@ -123,11 +129,13 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   await request.post(`${ARIA}/api/fail-mode?enabled=true`)
   try {
     const select = page.getByLabel('Řešitel – Konturace')
-    await expect.poll(() => select.locator('option').count()).toBeGreaterThan(2)
-    const values = await select.locator('option').evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).value))
-    const other = values.find((v) => v !== '' && v !== String(lekar.id))!
-    await select.selectOption(other)
-    await expect(select).toHaveValue(other)
+    await select.click()
+    const options = page.getByRole('option')
+    await expect.poll(() => options.count()).toBeGreaterThan(2)
+    const names = (await options.allTextContents()).map((t) => t.trim())
+    await page.keyboard.press('Escape')
+    const other = names.find((n) => n !== lekar.displayName && !/nepřiřazeno|zrušeno/i.test(n))!
+    await pick(page, select, other)
     await expect
       .poll(async () => (await integrationLog(page.request, seriesId)).some((m) => m.channel === 'AriaApi' && m.status === 'Failed'), {
         timeout: 30_000,
@@ -148,7 +156,7 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   await page.goto(`/series/${seriesId}`)
   await complete(page, 'Konturace', fyzik.displayName)
   await expect(page.getByText('Aktuálně: Plánování')).toBeVisible()
-  await expect(page.getByLabel('Řešitel – Plánování')).toHaveValue(String(fyzik.id))
+  await expect(page.getByLabel('Řešitel – Plánování')).toContainText(fyzik.displayName)
 
   // 6. Klasická tabulka and Kanban show the new series in the right state.
   await page.goto('/classic')

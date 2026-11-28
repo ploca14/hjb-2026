@@ -1,194 +1,241 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { ArrowRight, CircleCheck, Database } from 'lucide-react'
+import { useState } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
-import { Badge } from '../../ui/Badge'
-import { Button } from '../../ui/Button'
-import { Card } from '../../ui/Card'
-import { Chip } from '../../ui/Chip'
+import { PageHeader } from '../../components/shell/PageHeader'
+import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
+import { Button, buttonClass } from '../../components/ui/Button'
+import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
+import { FilterChips } from '../../components/ui/FilterChips'
+import { Pill } from '../../components/ui/Pill'
+import { toast } from '../../components/ui/toast'
 import { formatDateTime } from '../../ui/format'
-import { inputClass } from '../../ui/inputs'
-import { PageHeader } from '../../ui/PageHeader'
-import { Empty, ErrorBox, Loading } from '../../ui/States'
-import { errorText } from '../../ui/errors'
+import { BlockSkeleton, Card, EmptyState, ErrorNotice, TableSkeleton } from './pageKit'
+import { toastError } from './toastError'
 
-type Status = Schemas['DataIssueStatus']
+type Issue = Schemas['DataIssueDto']
+type StatusFilter = Schemas['DataIssueStatus'] | 'all'
+
+const columns: DataTableColumn<Issue>[] = [
+  {
+    id: 'rule',
+    header: 'Pravidlo',
+    sortValue: (d) => d.ruleDisplayName,
+    cell: (d) => (
+      <div className="flex flex-col leading-tight">
+        <span className="font-semibold">{d.ruleDisplayName}</span>
+        <span className="font-mono text-caption text-muted">{d.rule}</span>
+      </div>
+    ),
+  },
+  {
+    id: 'entity',
+    header: 'Záznam',
+    sortValue: (d) => d.entityLabel,
+    text: (d) => `${d.entityLabel} (${d.entityType} #${d.entityId})`,
+    cell: (d) => (
+      <div className="flex flex-col leading-tight">
+        <span>{d.entityLabel}</span>
+        <span className="text-caption text-muted">
+          {d.entityType} #{d.entityId}
+        </span>
+      </div>
+    ),
+  },
+  {
+    id: 'detail',
+    header: 'Popis',
+    text: (d) => d.detail,
+    className: 'w-full',
+    cellTitle: (d) => d.detail,
+    cell: (d) => <span className="block max-w-[32rem] truncate whitespace-nowrap">{d.detail}</span>,
+  },
+  {
+    id: 'status',
+    header: 'Stav',
+    sortValue: (d) => d.status,
+    text: (d) => (d.status === 'Open' ? 'otevřená' : 'vyřešená'),
+    cell: (d) => (d.status === 'Open' ? <Pill tone="warn">otevřená</Pill> : <Pill tone="ok">vyřešená</Pill>),
+  },
+]
 
 export function DataIssuesPage() {
-  const [status, setStatus] = useState<Status | undefined>('Open')
+  const [filter, setFilter] = useState<StatusFilter>('Open')
+  const [expanded, setExpanded] = useState<string[]>([])
+  const status = filter === 'all' ? undefined : filter
   const issues = useQuery({
     queryKey: ['data-issues', status],
     queryFn: () => unwrap(api.GET('/api/data-issues', { params: { query: { status } } })),
   })
+  const toggle = (id: string) => setExpanded((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+
   return (
-    <div>
+    <div className="flex flex-col gap-5">
       <PageHeader title="Datové chyby" subtitle="Řádky z Accessu, které porušují pravidla nové databáze" />
       <MigrationReport />
-      <div className="mb-3 flex flex-wrap gap-1.5">
-        {([['Open', 'Otevřené'], ['Resolved', 'Vyřešené'], [undefined, 'Vše']] as const).map(([v, l]) => (
-          <Chip key={l} active={status === v} onClick={() => setStatus(v)}>
-            {l}
-          </Chip>
-        ))}
+      <div className="flex flex-col gap-3">
+        <FilterChips
+          label="Stav chyb"
+          value={filter}
+          onValueChange={(v) => {
+            setFilter(v)
+            setExpanded([])
+          }}
+          options={[
+            { value: 'Open', label: 'Otevřené' },
+            { value: 'Resolved', label: 'Vyřešené' },
+            { value: 'all', label: 'Vše' },
+          ]}
+        />
+        {issues.error && <ErrorNotice error={issues.error} />}
+        {issues.isLoading && <TableSkeleton cols={4} />}
+        {issues.data && (
+          <DataTable
+            label="Datové chyby"
+            columns={columns}
+            rows={issues.data}
+            getRowId={(d) => d.id}
+            rowLabel={(d) => `${d.ruleDisplayName}: ${d.entityLabel}`}
+            expanded={expanded}
+            onExpandedChange={(ids) => setExpanded(ids)}
+            onOpenRow={(d) => toggle(String(d.id))}
+            expandLabel={(d, open) => (open ? `Sbalit ${d.entityLabel}` : d.status === 'Open' ? `Vyřešit ${d.entityLabel}` : `Detail ${d.entityLabel}`)}
+            renderExpanded={(d) => <IssueDetail d={d} onResolved={() => setExpanded((cur) => cur.filter((x) => x !== String(d.id)))} />}
+            empty={
+              <EmptyState
+                icon={CircleCheck}
+                title={filter === 'Open' ? 'Žádné otevřené datové chyby' : 'Žádné datové chyby'}
+                hint={filter === 'Open' ? 'Všechny řádky z Accessu odpovídají pravidlům, nebo už jsou vyřešené.' : undefined}
+              />
+            }
+          />
+        )}
+        {!!issues.data?.length && <p className="m-0 text-caption text-muted">Kliknutím na řádek zobrazíte detail a chybu vyřešíte.</p>}
       </div>
-      {issues.error && <ErrorBox error={issues.error} />}
-      {issues.isLoading && <Loading />}
-      {issues.data && (
-        <div className="overflow-x-auto rounded-lg border border-line bg-white">
-          <table className="w-full min-w-[48rem] text-sm">
-            <thead className="border-b border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
-              <tr>
-                <th className="px-3 py-2">Pravidlo</th>
-                <th className="px-2 py-2">Záznam</th>
-                <th className="px-2 py-2">Popis</th>
-                <th className="px-2 py-2">Stav</th>
-                <th className="px-3 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {issues.data.length === 0 && (
-                <tr>
-                  <td colSpan={5}>
-                    <Empty>Žádné datové chyby.</Empty>
-                  </td>
-                </tr>
-              )}
-              {issues.data.map((d) => (
-                <IssueRow key={d.id} d={d} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </div>
   )
 }
 
-function IssueRow({ d }: { d: Schemas['DataIssueDto'] }) {
+function IssueDetail({ d, onResolved }: { d: Issue; onResolved: () => void }) {
   const qc = useQueryClient()
-  const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   const resolve = useMutation({
     mutationFn: () => unwrap(api.POST('/api/data-issues/{id}/resolve', { params: { path: { id: d.id } }, body: { note: note || null } })),
     onSuccess: () => {
-      setOpen(false)
+      toast({ title: 'Datová chyba vyřešena', description: `${d.ruleDisplayName}: ${d.entityLabel}`, tone: 'ok' })
+      onResolved()
       qc.invalidateQueries({ queryKey: ['data-issues'] })
       qc.invalidateQueries({ queryKey: ['series'] })
     },
+    onError: (e) => toastError('Chybu se nepodařilo vyřešit', e),
   })
+
   return (
-    <>
-      <tr className="border-b border-line last:border-b-0">
-        <td className="px-3 py-2">
-          <div className="font-bold">{d.ruleDisplayName}</div>
-          <div className="font-mono text-xs text-muted">{d.rule}</div>
-        </td>
-        <td className="px-2 py-2">
-          {d.seriesId ? (
-            <Link className="text-action hover:underline" to="/series/$id" params={{ id: String(d.seriesId) }}>
-              {d.entityLabel}
-            </Link>
-          ) : (
-            d.entityLabel
-          )}
-          <div className="text-xs text-muted">
-            {d.entityType} #{d.entityId}
-          </div>
-        </td>
-        <td className="px-2 py-2">{d.detail}</td>
-        <td className="px-2 py-2">
-          {d.status === 'Open' ? <Badge tone="warn">otevřená</Badge> : <Badge tone="ok">vyřešená</Badge>}
-          {d.resolvedAt && (
-            <div className="text-xs text-muted">
-              {formatDateTime(d.resolvedAt)} {d.resolvedByName}
-              {d.resolutionNote && ` – ${d.resolutionNote}`}
-            </div>
-          )}
-        </td>
-        <td className="px-3 py-2 text-right">
-          {d.status === 'Open' && !open && (
-            <Button variant="secondary" className="px-3 py-1" onClick={() => setOpen(true)}>
-              Vyřešit
-            </Button>
-          )}
-        </td>
-      </tr>
-      {open && (
-        <tr className="border-b border-line bg-canvas">
-          <td colSpan={5} className="px-3 py-2">
-            <form
-              className="flex flex-wrap items-center gap-2"
-              onSubmit={(e) => {
-                e.preventDefault()
-                resolve.mutate()
-              }}
-            >
-              <input className={`${inputClass} w-full sm:w-96`} autoFocus placeholder="Poznámka k řešení (např. přečíslováno na C1.2)" value={note} onChange={(e) => setNote(e.target.value)} />
-              <Button type="submit" className="px-3 py-1" disabled={resolve.isPending}>
-                Označit jako vyřešené
-              </Button>
-              <Button type="button" variant="ghost" className="px-3 py-1" onClick={() => setOpen(false)}>
-                Zrušit
-              </Button>
-              {resolve.error && <span className="text-sm text-warn">{errorText(resolve.error)}</span>}
-            </form>
-          </td>
-        </tr>
+    <div className="flex flex-col gap-3 py-1 whitespace-normal">
+      {d.detail.length > 80 && <p className="m-0 text-small text-ink">{d.detail}</p>}
+      {d.resolvedAt && (
+        <p className="m-0 text-small text-muted">
+          Vyřešeno {formatDateTime(d.resolvedAt)} {d.resolvedByName}
+          {d.resolutionNote && ` – ${d.resolutionNote}`}
+        </p>
       )}
-    </>
+      <div className="flex flex-wrap items-end gap-3">
+        {d.status === 'Open' && (
+          <form
+            className="flex min-w-0 flex-1 flex-wrap items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              resolve.mutate()
+            }}
+          >
+            <Field className="w-full max-w-md">
+              <FieldLabel>Poznámka k řešení</FieldLabel>
+              <TextInput value={note} onValueChange={(v) => setNote(v)} placeholder="např. přečíslováno na C1.2" />
+            </Field>
+            <Button type="submit" icon={CircleCheck} disabled={resolve.isPending}>
+              Označit jako vyřešené
+            </Button>
+          </form>
+        )}
+        {d.seriesId && (
+          <Link className={buttonClass({ variant: 'secondary' })} to="/series/$id" params={{ id: String(d.seriesId) }}>
+            Otevřít sérii
+            <ArrowRight aria-hidden size={16} />
+          </Link>
+        )}
+      </div>
+    </div>
   )
 }
 
 function MigrationReport() {
-  const { data, error } = useQuery({ queryKey: ['migration-report'], queryFn: () => unwrap(api.GET('/api/admin/migration-report')) })
-  if (error) return <div className="mb-4"><ErrorBox error={error} /></div>
+  const { data, error, isLoading } = useQuery({ queryKey: ['migration-report'], queryFn: () => unwrap(api.GET('/api/admin/migration-report')) })
+  if (error) return <ErrorNotice error={error} />
+  if (isLoading) return <BlockSkeleton className="h-52" label="Načítám přehled migrace" />
   if (!data) return null
+  const totalIssues = data.issuesByRule.reduce((a, r) => a + r.count, 0)
   return (
-    <Card className="mb-4">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="font-bold">Migrace z Accessu</h2>
-        {data.succeeded ? <Badge tone="ok">úspěšná</Badge> : <Badge tone="warn">selhala</Badge>}
-        <span className="text-xs text-muted">běh #{data.runId} · {formatDateTime(data.startedAt)}</span>
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        <div>
-          <h3 className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">Tabulky (načteno → zapsáno)</h3>
-          <ul className="text-sm">
-            {data.tables.map((t) => (
-              <li key={t.table} className="flex justify-between gap-2 tabular-nums">
-                <span>
-                  {t.legacyTable} → {t.table}
-                </span>
-                <span className={t.rowsRead !== t.rowsWritten ? 'font-bold text-warn' : ''}>
-                  {t.rowsRead} → {t.rowsWritten}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <h3 className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">Datové chyby podle pravidla</h3>
-          <ul className="text-sm">
-            {data.issuesByRule.map((r) => (
-              <li key={r.rule} className="flex justify-between gap-2">
+    <Card
+      title={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <Database aria-hidden size={18} className="text-muted" />
+          Migrace z Accessu
+        </span>
+      }
+      actions={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {data.succeeded ? <Pill tone="ok">úspěšná</Pill> : <Pill tone="warn">selhala</Pill>}
+          <span className="text-caption text-muted">
+            běh #{data.runId} · {formatDateTime(data.startedAt)}
+          </span>
+        </span>
+      }
+    >
+      <div className="grid gap-6 md:grid-cols-3">
+        <ReportList title="Tabulky (načteno → zapsáno)">
+          {data.tables.map((t) => (
+            <li key={t.table} className="flex justify-between gap-2 py-1 tabular-nums">
+              <span>
+                {t.legacyTable} → {t.table}
+              </span>
+              <span className={t.rowsRead !== t.rowsWritten ? 'font-semibold text-warn' : 'text-ink-2'}>
+                {t.rowsRead} → {t.rowsWritten}
+              </span>
+            </li>
+          ))}
+        </ReportList>
+        <ReportList title={`Datové chyby podle pravidla (${totalIssues})`}>
+          {data.issuesByRule.map((r) => (
+            <li key={r.rule} className="flex flex-col gap-1 py-1">
+              <span className="flex justify-between gap-2">
                 <span>{r.displayName}</span>
-                <b className="tabular-nums text-warn">{r.count}</b>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <h3 className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">Pozorování (povolené vzorce)</h3>
-          <ul className="text-sm">
-            {data.observations.map((r) => (
-              <li key={r.rule} className="flex justify-between gap-2">
-                <span>{r.displayName}</span>
-                <b className="tabular-nums">{r.count}</b>
-              </li>
-            ))}
-          </ul>
-        </div>
+                <b className="font-semibold tabular-nums">{r.count}</b>
+              </span>
+              <span className="block h-1 overflow-hidden rounded-full bg-subtle">
+                <span className="block h-full rounded-full bg-warn" style={{ width: `${(r.count / Math.max(1, totalIssues)) * 100}%` }} />
+              </span>
+            </li>
+          ))}
+        </ReportList>
+        <ReportList title="Pozorování (povolené vzorce)">
+          {data.observations.map((r) => (
+            <li key={r.rule} className="flex justify-between gap-2 py-1">
+              <span>{r.displayName}</span>
+              <b className="font-semibold tabular-nums">{r.count}</b>
+            </li>
+          ))}
+        </ReportList>
       </div>
     </Card>
+  )
+}
+
+function ReportList({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <h3 className="m-0 mb-2 text-label font-semibold text-muted uppercase">{title}</h3>
+      <ul className="m-0 list-none divide-y divide-line p-0 text-small">{children}</ul>
+    </div>
   )
 }

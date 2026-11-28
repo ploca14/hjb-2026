@@ -22,6 +22,7 @@ import { Route as AppAdminRolesRouteImport } from './routes/_app/admin/roles'
 import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
 import { Route as AppDevUiRouteImport } from './routes/_app/dev.ui'
 import { Route as AppSeriesIdRouteImport } from './routes/_app/series.$id'
+import { Route as AppSeriesNewRouteImport } from './routes/_app/series.new'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -87,6 +88,11 @@ const AppSeriesIdRoute = AppSeriesIdRouteImport.update({
   path: '/series/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSeriesNewRoute = AppSeriesNewRouteImport.update({
+  id: '/series/new',
+  path: '/series/new',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/admin/users': typeof AppAdminUsersRoute
   '/dev/ui': typeof AppDevUiRoute
   '/series/$id': typeof AppSeriesIdRoute
+  '/series/new': typeof AppSeriesNewRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -115,6 +122,7 @@ export interface FileRoutesByTo {
   '/admin/users': typeof AppAdminUsersRoute
   '/dev/ui': typeof AppDevUiRoute
   '/series/$id': typeof AppSeriesIdRoute
+  '/series/new': typeof AppSeriesNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -131,6 +139,7 @@ export interface FileRoutesById {
   '/_app/admin/users': typeof AppAdminUsersRoute
   '/_app/dev/ui': typeof AppDevUiRoute
   '/_app/series/$id': typeof AppSeriesIdRoute
+  '/_app/series/new': typeof AppSeriesNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -147,6 +156,7 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/dev/ui'
     | '/series/$id'
+    | '/series/new'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -161,6 +171,7 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/dev/ui'
     | '/series/$id'
+    | '/series/new'
   id:
     | '__root__'
     | '/_app'
@@ -176,6 +187,7 @@ export interface FileRouteTypes {
     | '/_app/admin/users'
     | '/_app/dev/ui'
     | '/_app/series/$id'
+    | '/_app/series/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -276,6 +288,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSeriesIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/series/new': {
+      id: '/_app/series/new'
+      path: '/series/new'
+      fullPath: '/series/new'
+      preLoaderRoute: typeof AppSeriesNewRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -291,6 +310,7 @@ interface AppRouteChildren {
   AppAdminUsersRoute: typeof AppAdminUsersRoute
   AppDevUiRoute: typeof AppDevUiRoute
   AppSeriesIdRoute: typeof AppSeriesIdRoute
+  AppSeriesNewRoute: typeof AppSeriesNewRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -305,6 +325,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAdminUsersRoute: AppAdminUsersRoute,
   AppDevUiRoute: AppDevUiRoute,
   AppSeriesIdRoute: AppSeriesIdRoute,
+  AppSeriesNewRoute: AppSeriesNewRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

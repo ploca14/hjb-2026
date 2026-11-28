@@ -1,59 +1,82 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { CheckboxGroup } from '@ui-sdk/react/checkbox'
+import { Check, FileWarning, Inbox, RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from '@tanstack/react-router'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
-import { Badge, type Tone } from '../../ui/Badge'
-import { Button } from '../../ui/Button'
-import { Card } from '../../ui/Card'
-import { Chip } from '../../ui/Chip'
+import { PageHeader } from '../../components/shell/PageHeader'
+import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
+import { Button, buttonClass } from '../../components/ui/Button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../../components/ui/Dialog'
+import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
+import { Pill, type PillTone } from '../../components/ui/Pill'
+import { toast } from '../../components/ui/toast'
 import { formatDate, formatDateTime } from '../../ui/format'
-import { inputClass } from '../../ui/inputs'
-import { PageHeader } from '../../ui/PageHeader'
-import { Empty, ErrorBox, Loading } from '../../ui/States'
+import { Card, Checkbox, ChipButtons, EmptyState, ErrorNotice, TableSkeleton } from '../admin/pageKit'
+import { toastError } from '../admin/toastError'
 
 type Status = Schemas['IntakeStatus']
+type Record_ = Schemas['IntakeRecordDto']
+type Batch = Schemas['IntakeBatchDto']
+type StatusFilter = Status | 'all'
 
-const proposalLabel: Record<Schemas['IntakeProposal'], [string, Tone]> = {
+const proposalLabel: Record<Schemas['IntakeProposal'], [string, PillTone]> = {
   NewPatientAndSeries: ['Nový pacient + série', 'info'],
   ExistingPatientNewSeries: ['Existuje – jen nová série', 'ok'],
-  SeriesExists: ['Série už existuje – přeskočit', 'warn'],
+  SeriesExists: ['Série už existuje – přeskočit', 'caution'],
 }
-const statusLabel: Record<Status, [string, Tone]> = {
+const statusLabel: Record<Status, [string, PillTone]> = {
   Pending: ['Čeká na potvrzení', 'info'],
   Confirmed: ['Potvrzeno', 'ok'],
-  Rejected: ['Zamítnuto', 'muted'],
-  Skipped: ['Přeskočeno', 'muted'],
+  Rejected: ['Zamítnuto', 'neutral'],
+  Skipped: ['Přeskočeno', 'neutral'],
   Failed: ['Chyba', 'warn'],
 }
+const filters: { value: StatusFilter; label: string }[] = [
+  { value: 'Pending', label: 'Ke kontrole' },
+  { value: 'all', label: 'Vše' },
+  { value: 'Confirmed', label: 'Potvrzené' },
+  { value: 'Rejected', label: 'Zamítnuté' },
+  { value: 'Skipped', label: 'Přeskočené' },
+  { value: 'Failed', label: 'Chyby' },
+]
 
 export function ImportPage() {
   const has = useHasPermission()
   const qc = useQueryClient()
-  const [status, setStatus] = useState<Status | undefined>('Pending')
-  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const navigate = useNavigate()
+  const [filter, setFilter] = useState<StatusFilter>('Pending')
+  const [selected, setSelected] = useState<string[]>([])
+  const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
-  const [result, setResult] = useState<string | null>(null)
   const canDecide = has(P.intakeConfirm)
+  const status = filter === 'all' ? undefined : filter
 
   const records = useQuery({
     queryKey: ['intake', status],
     queryFn: () => unwrap(api.GET('/api/intake', { params: { query: { status } } })),
     refetchInterval: 5000,
   })
-  const pendingIds = (records.data ?? []).filter((r) => r.status === 'Pending').map((r) => r.id)
+  const pendingIds = (records.data ?? []).filter((r) => r.status === 'Pending').map((r) => String(r.id))
+  const chosen = selected.filter((id) => pendingIds.includes(id)).map(Number)
 
   const done = (res: Schemas['IntakeDecisionResultDto'][]) => {
     const count = (st: Status) => res.filter((r) => r.status === st).length
+    const errors = res.filter((r) => r.error)
     const parts = [
       count('Confirmed') && `potvrzeno ${count('Confirmed')}`,
       count('Skipped') && `přeskočeno ${count('Skipped')}`,
       count('Rejected') && `zamítnuto ${count('Rejected')}`,
-      res.filter((r) => r.error).length && `chyby ${res.filter((r) => r.error).length}`,
+      errors.length && `chyby ${errors.length}`,
     ].filter(Boolean)
-    setResult(`Hotovo: ${parts.join(', ')}.`)
-    setSelected(new Set())
+    toast({
+      title: `Hotovo: ${parts.join(', ')}.`,
+      description: errors.length ? errors.map((r) => r.error).join(' · ') : undefined,
+      tone: errors.length ? 'warn' : 'ok',
+    })
+    setSelected([])
     setReason('')
     qc.invalidateQueries({ queryKey: ['intake'] })
     qc.invalidateQueries({ queryKey: ['series'] })
@@ -61,131 +84,177 @@ export function ImportPage() {
   const confirm = useMutation({
     mutationFn: (ids: number[]) => unwrap(api.POST('/api/intake/confirm', { body: { ids } })),
     onSuccess: done,
+    onError: (e) => toastError('Potvrzení se nepovedlo', e),
   })
   const reject = useMutation({
     mutationFn: (ids: number[]) => unwrap(api.POST('/api/intake/reject', { body: { ids, reason: reason || null } })),
-    onSuccess: done,
+    onSuccess: (res) => {
+      setRejectOpen(false)
+      done(res)
+    },
+    onError: (e) => toastError('Zamítnutí se nepovedlo', e),
   })
 
-  const toggle = (id: number) =>
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  const allSelected = pendingIds.length > 0 && pendingIds.every((id) => selected.has(id))
+  const columns: DataTableColumn<Record_>[] = [
+    {
+      id: 'select',
+      header: 'Výběr',
+      width: '3.5rem',
+      align: 'center',
+      cell: (r) =>
+        canDecide && r.status === 'Pending' ? <Checkbox value={String(r.id)} aria-label={`Vybrat ${r.lastName}`} /> : null,
+    },
+    {
+      id: 'patient',
+      header: 'Pacient',
+      sortValue: (r) => `${r.lastName} ${r.firstName}`,
+      text: (r) => `${r.lastName} ${r.firstName}, ${r.birthNumber}`,
+      cell: (r) => (
+        <div className="flex flex-col leading-tight">
+          <span className="font-semibold">
+            {r.lastName} {r.firstName}
+          </span>
+          <span className="text-caption text-muted tabular-nums">{r.birthNumber}</span>
+        </div>
+      ),
+    },
+    { id: 'course', header: 'Kurz', sortValue: (r) => r.courseCode, cell: (r) => <span className="font-semibold">{r.courseCode}</span> },
+    {
+      id: 'ct',
+      header: 'CT simulace',
+      sortValue: (r) => r.ctSimulationDate,
+      text: (r) => formatDate(r.ctSimulationDate),
+      cell: (r) => <span className="tabular-nums">{formatDate(r.ctSimulationDate)}</span>,
+    },
+    {
+      id: 'proposal',
+      header: 'Návrh',
+      text: (r) => proposalLabel[r.proposal][0],
+      cell: (r) => <Pill tone={proposalLabel[r.proposal][1]}>{proposalLabel[r.proposal][0]}</Pill>,
+    },
+    {
+      id: 'status',
+      header: 'Stav',
+      text: (r) => [statusLabel[r.status][0], r.error].filter(Boolean).join(': '),
+      cell: (r) => (
+        <div className="flex flex-col items-start gap-0.5 py-1.5">
+          <Pill tone={statusLabel[r.status][1]}>{statusLabel[r.status][0]}</Pill>
+          {r.error && <span className="max-w-72 truncate text-caption text-warn" title={r.error}>{r.error}</span>}
+          {r.resolvedAt && (
+            <span className="text-caption text-muted">
+              {formatDateTime(r.resolvedAt)} {r.resolvedByName}
+            </span>
+          )}
+          {r.seriesId && (
+            <Link className="text-caption font-medium text-ink underline-offset-2 hover:underline" to="/series/$id" params={{ id: String(r.seriesId) }}>
+              otevřít sérii →
+            </Link>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: 'source',
+      header: 'Zdroj',
+      sortValue: (r) => r.receivedAt,
+      text: (r) => `${r.source === 'Api' ? 'API' : 'CSV'} ${r.sourceSystem}, ${formatDateTime(r.receivedAt)}`,
+      cell: (r) => (
+        <div className="flex flex-col text-caption text-muted">
+          <span>
+            {r.source === 'Api' ? 'API' : 'CSV'} · {r.sourceSystem}
+          </span>
+          <span className="tabular-nums">{formatDateTime(r.receivedAt)}</span>
+        </div>
+      ),
+    },
+  ]
+
+  const showBar = canDecide && pendingIds.length > 0
 
   return (
-    <div>
-      <PageHeader title="Import z CT" subtitle="Pacienti z CT simulátoru (API a CSV složka) čekající na kontrolu" />
-      <div className="mb-3 flex flex-wrap gap-1.5">
-        {([['Pending', 'Ke kontrole'], [undefined, 'Vše'], ['Confirmed', 'Potvrzené'], ['Rejected', 'Zamítnuté'], ['Skipped', 'Přeskočené'], ['Failed', 'Chyby']] as const).map(([v, l]) => (
-          <Chip key={l} active={status === v} onClick={() => { setStatus(v); setSelected(new Set()) }}>
-            {l}
-          </Chip>
-        ))}
+    <div className="flex flex-col gap-6">
+      <div>
+        <PageHeader title="Import z CT" subtitle="Pacienti z CT simulátoru (API a CSV složka) čekající na kontrolu" />
+        <ChipButtons
+          label="Stav importu"
+          options={filters}
+          value={filter}
+          onValueChange={(v) => {
+            setFilter(v)
+            setSelected([])
+          }}
+        />
       </div>
 
-      {canDecide && pendingIds.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-3">
-          <span className="text-sm">
-            Vybráno <b>{selected.size}</b>
-          </span>
-          <Button disabled={!selected.size || confirm.isPending} onClick={() => confirm.mutate([...selected])}>
-            Potvrdit vybrané
-          </Button>
-          <input className={`${inputClass} w-full sm:w-64`} placeholder="Důvod zamítnutí (nepovinné)" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Button variant="secondary" disabled={!selected.size || reject.isPending} onClick={() => reject.mutate([...selected])}>
-            Zamítnout vybrané
-          </Button>
-        </div>
-      )}
-      {result && (
-        <div className="mb-3 rounded-md border border-ok/30 bg-ok-bg px-3 py-2 text-sm text-ok" role="status">
-          {result}
-        </div>
-      )}
-      {(confirm.error || reject.error) && <div className="mb-3"><ErrorBox error={confirm.error ?? reject.error} /></div>}
-      {records.error && <ErrorBox error={records.error} />}
-      {records.isLoading && <Loading />}
-      {records.data && (
-        <div className="overflow-x-auto rounded-lg border border-line bg-white">
-          <table className="w-full min-w-[52rem] text-sm">
-            <thead className="border-b border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
-              <tr>
-                <th className="w-10 px-3 py-2">
-                  {canDecide && pendingIds.length > 0 && (
-                    <input
-                      type="checkbox"
-                      aria-label="Vybrat vše"
-                      checked={allSelected}
-                      onChange={() => setSelected(allSelected ? new Set() : new Set(pendingIds))}
-                    />
-                  )}
-                </th>
-                <th className="px-2 py-2">Pacient</th>
-                <th className="px-2 py-2">Kurz</th>
-                <th className="px-2 py-2">CT simulace</th>
-                <th className="px-2 py-2">Návrh</th>
-                <th className="px-2 py-2">Stav</th>
-                <th className="px-3 py-2">Zdroj</th>
-              </tr>
-            </thead>
-            <tbody>
-              {records.data.length === 0 && (
-                <tr>
-                  <td colSpan={7}>
-                    <Empty>Nic ke kontrole.</Empty>
-                  </td>
-                </tr>
-              )}
-              {records.data.map((r) => {
-                const [pl, pt] = proposalLabel[r.proposal]
-                const [sl, stTone] = statusLabel[r.status]
-                return (
-                  <tr key={r.id} className={`border-b border-line last:border-b-0 ${selected.has(r.id) ? 'bg-action/5' : ''}`}>
-                    <td className="px-3 py-2">
-                      {canDecide && r.status === 'Pending' && (
-                        <input type="checkbox" aria-label={`Vybrat ${r.lastName}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
-                      )}
-                    </td>
-                    <td className="px-2 py-2">
-                      <div className="font-bold">
-                        {r.lastName} {r.firstName}
-                      </div>
-                      <div className="text-xs text-muted tabular-nums">{r.birthNumber}</div>
-                    </td>
-                    <td className="px-2 py-2 font-bold">{r.courseCode}</td>
-                    <td className="px-2 py-2 tabular-nums">{formatDate(r.ctSimulationDate)}</td>
-                    <td className="px-2 py-2">
-                      <Badge tone={pt}>{pl}</Badge>
-                    </td>
-                    <td className="px-2 py-2">
-                      <Badge tone={stTone}>{sl}</Badge>
-                      {r.error && <div className="text-xs text-warn">{r.error}</div>}
-                      {r.resolvedAt && (
-                        <div className="text-xs text-muted">
-                          {formatDateTime(r.resolvedAt)} {r.resolvedByName}
-                        </div>
-                      )}
-                      {r.seriesId && (
-                        <Link className="text-xs text-action hover:underline" to="/series/$id" params={{ id: String(r.seriesId) }}>
-                          otevřít sérii →
-                        </Link>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-xs text-muted">
-                      {r.source === 'Api' ? 'API' : 'CSV'} · {r.sourceSystem}
-                      <div>{formatDateTime(r.receivedAt)}</div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <CheckboxGroup value={selected} onValueChange={(next) => setSelected(next)} allValues={pendingIds} aria-label="Vybrané záznamy">
+        {showBar && (
+          <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-card">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-small font-medium">
+              <Checkbox parent aria-label="Vybrat vše" />
+              Vybrat vše
+            </label>
+            <span className="text-small text-muted" aria-live="polite">
+              Vybráno <b className="text-ink tabular-nums">{chosen.length}</b> z {pendingIds.length}
+            </span>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Button variant="secondary" icon={X} disabled={!chosen.length || reject.isPending} onClick={() => setRejectOpen(true)}>
+                Zamítnout vybrané
+              </Button>
+              <Button icon={Check} disabled={!chosen.length || confirm.isPending} onClick={() => confirm.mutateAsync(chosen).catch(() => undefined)}>
+                Potvrdit vybrané
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {records.error && <ErrorNotice error={records.error} />}
+        {records.isLoading && <TableSkeleton cols={7} />}
+        {records.data && (
+          <DataTable
+            label="Záznamy z CT"
+            columns={columns}
+            rows={records.data}
+            getRowId={(r) => r.id}
+            rowLabel={(r) => `${r.lastName} ${r.firstName} ${r.birthNumber} ${r.courseCode}`}
+            openOnClick={false}
+            onOpenRow={(r) => r.seriesId && navigate({ to: '/series/$id', params: { id: String(r.seriesId) } })}
+            rowClassName={(r) => (selected.includes(String(r.id)) ? 'bg-lane/60' : undefined)}
+            empty={
+              <EmptyState
+                icon={Inbox}
+                title={filter === 'Pending' ? 'Nic ke kontrole' : 'Žádné záznamy'}
+                hint={filter === 'Pending' ? 'Nové CT simulace se tu objeví samy, stránka se obnovuje každých 5 s.' : undefined}
+              />
+            }
+          />
+        )}
+      </CheckboxGroup>
+
+      <Dialog open={rejectOpen} onOpenChange={(open) => setRejectOpen(open)}>
+        <DialogContent size="sm">
+          <DialogTitle>Zamítnout {chosen.length === 1 ? 'vybraný záznam' : `${chosen.length} záznamů`}</DialogTitle>
+          <DialogDescription>Zamítnuté záznamy nevytvoří pacienta ani sérii. Zůstanou v seznamu Zamítnuté.</DialogDescription>
+          <form
+            className="mt-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              reject.mutate(chosen)
+            }}
+          >
+            <Field>
+              <FieldLabel>Důvod zamítnutí (nepovinné)</FieldLabel>
+              <TextInput value={reason} onValueChange={(v) => setReason(v)} placeholder="např. duplicitní záznam" />
+            </Field>
+            <DialogFooter>
+              <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
+              <Button type="submit" icon={X} disabled={reject.isPending || !chosen.length}>
+                Zamítnout
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Batches />
     </div>
   )
@@ -197,51 +266,76 @@ function Batches() {
   const batches = useQuery({ queryKey: ['intake', 'batches'], queryFn: () => unwrap(api.GET('/api/intake/batches')) })
   const retry = useMutation({
     mutationFn: (id: number) => unwrap(api.POST('/api/intake/batches/{id}/retry', { params: { path: { id } } })),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['intake'] }),
+    onSuccess: () => {
+      toast({ title: 'Dávka se zpracovává znovu', tone: 'ok' })
+      qc.invalidateQueries({ queryKey: ['intake'] })
+    },
+    onError: (e) => toastError('Dávku se nepodařilo zpracovat', e),
   })
+
+  const columns: DataTableColumn<Batch>[] = [
+    { id: 'file', header: 'Soubor', sortValue: (b) => b.fileName, cell: (b) => <span className="font-mono text-caption">{b.fileName}</span> },
+    {
+      id: 'received',
+      header: 'Přijato',
+      sortValue: (b) => b.receivedAt,
+      text: (b) => formatDateTime(b.receivedAt),
+      cell: (b) => <span className="tabular-nums">{formatDateTime(b.receivedAt)}</span>,
+    },
+    {
+      id: 'rows',
+      header: 'Řádky (přijato / načteno)',
+      align: 'end',
+      text: (b) => `${b.rowsAccepted} / ${b.rowsRead}`,
+      cell: (b) => (
+        <span className="tabular-nums">
+          {b.rowsAccepted} / {b.rowsRead}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Stav',
+      text: (b) => (b.status === 'Processed' ? 'Zpracováno' : 'Chyba'),
+      cell: (b) => (b.status === 'Processed' ? <Pill tone="ok">Zpracováno</Pill> : <Pill tone="warn">Chyba</Pill>),
+    },
+  ]
+
   return (
-    <Card flush className="mt-6">
-      <h2 className="px-4 pt-4 font-bold">Dávky z CSV složky</h2>
-      {batches.isLoading && <Loading />}
-      {batches.error && <div className="p-4"><ErrorBox error={batches.error} /></div>}
-      {retry.error && <div className="px-4 pt-2"><ErrorBox error={retry.error} /></div>}
-      {batches.data?.length === 0 && <Empty>Zatím žádné dávky.</Empty>}
-      {!!batches.data?.length && (
-        <div className="overflow-x-auto">
-          <table className="mt-2 w-full min-w-[40rem] text-sm">
-            <thead className="border-y border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
-              <tr>
-                <th className="px-4 py-2">Soubor</th>
-                <th className="px-2 py-2">Přijato</th>
-                <th className="px-2 py-2">Řádky</th>
-                <th className="px-2 py-2">Stav</th>
-                <th className="px-4 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {batches.data.map((b) => (
-                <tr key={b.id} className="border-b border-line last:border-b-0">
-                  <td className="px-4 py-2 font-mono text-xs">{b.fileName}</td>
-                  <td className="px-2 py-2">{formatDateTime(b.receivedAt)}</td>
-                  <td className="px-2 py-2 tabular-nums">
-                    {b.rowsAccepted} / {b.rowsRead}
-                  </td>
-                  <td className="px-2 py-2">
-                    {b.status === 'Processed' ? <Badge tone="ok">Zpracováno</Badge> : <Badge tone="warn">Chyba</Badge>}
-                    {b.error && <div className="text-xs text-warn">{b.error}</div>}
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    {b.status === 'Failed' && has(P.intakeConfirm) && (
-                      <Button variant="secondary" className="px-3 py-1" disabled={retry.isPending} onClick={() => retry.mutate(b.id)}>
-                        Zkusit znovu
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+    <Card title="Dávky z CSV složky">
+      {batches.error && <ErrorNotice error={batches.error} />}
+      {batches.isLoading && <TableSkeleton rows={3} cols={4} />}
+      {batches.data && (
+        <DataTable
+          label="Dávky z CSV složky"
+          columns={columns}
+          rows={batches.data}
+          getRowId={(b) => b.id}
+          rowLabel={(b) => b.fileName}
+          defaultExpanded={batches.data.filter((b) => b.status === 'Failed').map((b) => String(b.id))}
+          expandLabel={(b, open) => (open ? `Sbalit ${b.fileName}` : `Detail ${b.fileName}`)}
+          renderExpanded={(b) => (
+            <div className="flex flex-wrap items-center gap-3">
+              {b.status === 'Failed' ? (
+                <>
+                  <FileWarning aria-hidden size={16} className="shrink-0 text-warn" />
+                  <span className="min-w-0 flex-1 text-small text-ink">{b.error ?? 'Dávku se nepodařilo zpracovat.'}</span>
+                  {has(P.intakeConfirm) && (
+                    <Button size="sm" variant="secondary" icon={RotateCw} onClick={() => retry.mutateAsync(b.id).catch(() => undefined)}>
+                      Zkusit znovu
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <span className="text-small text-muted">
+                  Načteno {b.rowsRead} řádků, přijato {b.rowsAccepted}
+                  {b.rowsRead !== b.rowsAccepted && ` (${b.rowsRead - b.rowsAccepted} vynecháno)`}.
+                </span>
+              )}
+            </div>
+          )}
+          empty={<EmptyState icon={Inbox} title="Zatím žádné dávky" hint="CSV soubory z CT se zpracují, jakmile se objeví ve složce." />}
+        />
       )}
     </Card>
   )

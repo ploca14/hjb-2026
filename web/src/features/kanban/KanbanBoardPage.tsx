@@ -1,27 +1,26 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { AlarmClock } from 'lucide-react'
 import { api, unwrap } from '../../app/api'
 import { useMe } from '../../app/auth'
 import { KanbanBoard, type KanbanColumnDef } from '../../components/kanban/KanbanBoard'
 import { SeriesCard } from '../../components/series/SeriesCard'
-import { Pill } from '../../components/ui/Pill'
-import { PageHeader } from '../../ui/PageHeader'
+import { SeriesToolbar } from '../../components/series/SeriesToolbar'
+import { ViewSwitch } from '../../components/series/ViewSwitch'
+import { PageHeader } from '../../components/shell/PageHeader'
+import { toast } from '../../components/ui/toast'
 import { ErrorBox, Loading } from '../../ui/States'
 import { errorText } from '../../ui/errors'
-import { cn } from '../../lib/cn'
-import { FilterBar } from '../series/filters'
 import { useSeriesFilters } from '../series/useSeriesFilters'
 import { useCompleteStep, useLookups, useSeriesList, type SeriesListItem, type WorkflowStep } from '../series/queries'
 import { completeRefusal, STEP_LABELS } from '../series/steps'
-import { ViewSwitch } from '../series/ViewSwitch'
 
 const DONE = 'Done'
 const FALLBACK_STEPS: WorkflowStep[] = ['DataDownload', 'Contouring', 'Planning', 'Verification', 'RecordAndVerify', 'Start']
 const SHORT_CODES: Record<string, string> = { DataDownload: 'S', Contouring: 'K', Planning: 'P', Verification: 'O', RecordAndVerify: 'V', Start: 'Z' }
 
 type Column = KanbanColumnDef & { code: string; role: string | null }
-type Notice = { tone: 'warn' | 'ok'; text: string }
 
 const getId = (s: SeriesListItem) => String(s.id)
 const getColumn = (s: SeriesListItem) => s.currentStep ?? DONE
@@ -40,7 +39,6 @@ export function KanbanBoardPage() {
   const complete = useCompleteStep()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [notice, setNotice] = useState<Notice | null>(null)
 
   const columns = useMemo<Column[]>(() => {
     const defs = (lookups?.steps ?? []).filter((d) => d.step !== 'CtSimulation').sort((a, b) => a.order - b.order)
@@ -58,7 +56,7 @@ export function KanbanBoardPage() {
     const toIdx = columns.findIndex((c) => c.id === to)
     const col = columns[fromIdx]
     const refuse = (text: string): never => {
-      setNotice({ tone: 'warn', text })
+      toast({ tone: 'warn', title: 'Nelze přesunout', description: text })
       throw new Refusal(text)
     }
     if (!s || !col) return refuse('Série na nástěnce není.')
@@ -66,7 +64,6 @@ export function KanbanBoardPage() {
     if (toIdx !== fromIdx + 1) refuse(`Sérii lze posunout jen o jeden krok dál, do sloupce „${columns[fromIdx + 1]?.label}“.`)
     const refusal = completeRefusal(me, col.role, col.label)
     if (refusal) refuse(refusal)
-    setNotice(null)
 
     return (async () => {
       try {
@@ -74,38 +71,24 @@ export function KanbanBoardPage() {
         const open = detail.steps.filter((x) => x.step === from && x.status === 'Open')
         for (const st of open) await complete.mutateAsync({ stepId: st.id })
         await qc.invalidateQueries({ queryKey: ['series', 'list'] })
-        setNotice({ tone: 'ok', text: `${s.lastName} ${s.code}: krok „${col.label}“ dokončen.` })
+        toast({ tone: 'ok', title: `Krok „${col.label}“ dokončen`, description: `${s.lastName} ${s.firstName} · ${s.code}` })
         return true
       } catch (e) {
         const text = errorText(e)
-        setNotice({ tone: 'warn', text })
+        toast({ tone: 'warn', title: 'Nelze přesunout', description: text })
         throw new Refusal(text)
       }
     })()
   }
 
   return (
-    <div className="flex min-h-0 flex-col">
+    <div className="flex h-[calc(100dvh-6rem)] min-h-[32rem] flex-col md:h-[calc(100dvh-3.5rem)]">
       <PageHeader
         title="Kanban podle kroků"
         subtitle="Přetažením karty do dalšího sloupce dokončíte aktuální krok."
         actions={<ViewSwitch current="kanban" />}
       />
-      <FilterBar />
-      <div aria-live="polite">
-        {notice && (
-          <div
-            role={notice.tone === 'warn' ? 'alert' : 'status'}
-            className={cn(
-              'mb-3 rounded-md border px-3 py-2 text-body',
-              notice.tone === 'warn' ? 'border-warn/40 bg-warn-bg text-ink' : 'border-ok/30 bg-ok-bg text-ink',
-            )}
-          >
-            {notice.tone === 'warn' && <strong className="font-semibold">Nelze přesunout. </strong>}
-            {notice.text}
-          </div>
-        )}
-      </div>
+      <SeriesToolbar counts={data ? { [filter]: data.total } : undefined} />
       {error && <ErrorBox error={error} />}
       {isLoading && <Loading />}
       {data && (
@@ -118,21 +101,41 @@ export function KanbanBoardPage() {
           getLabel={getLabel}
           onMoveRequest={onMoveRequest}
           onOpen={(id) => void navigate({ to: '/series/$id', params: { id } })}
-          listClassName="-m-1 max-h-[calc(100dvh-18rem)] overflow-x-hidden overflow-y-auto p-1"
-          renderColumnHeader={(column, { items: colItems }) => {
-            const late = colItems.filter(isLate).length
+          collapseEmpty
+          className="min-h-0 flex-1"
+          listClassName="-m-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-1"
+          renderColumnHeader={(column, { items: colItems, collapsed }) => {
             const code = (column as Column).code
+            const badge = (
+              <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-sm bg-ink text-caption font-semibold text-on-strong">
+                {code}
+              </span>
+            )
+            if (collapsed)
+              return (
+                <header className="flex flex-col items-center gap-2 pt-0.5" title={`${column.label}: žádná série`}>
+                  {badge}
+                  <span className="text-small text-muted tabular-nums">0</span>
+                  <h2 className="text-small font-semibold whitespace-nowrap text-ink-2 [writing-mode:vertical-rl]">{column.label}</h2>
+                </header>
+              )
+            const late = colItems.filter(isLate).length
             return (
-              <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-1 pt-1">
-                <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-sm bg-ink text-caption font-semibold text-on-strong">
-                  {code}
-                </span>
-                <h2 className="text-h3 font-semibold">{column.label}</h2>
+              <header className="flex min-w-0 items-center gap-2 px-1 pt-0.5">
+                {badge}
+                <h2 className="min-w-0 truncate text-body font-semibold" title={column.label}>
+                  {column.label}
+                </h2>
                 <span className="text-small text-muted tabular-nums">{colItems.length}</span>
                 {late > 0 && (
-                  <Pill tone="warn" className="ml-auto">
-                    {late} po termínu
-                  </Pill>
+                  <span
+                    title={`${late} po termínu`}
+                    className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-warn-bg py-0.5 pr-2 pl-1.5 text-caption font-medium text-ink tabular-nums"
+                  >
+                    <AlarmClock aria-hidden size={12} className="text-warn" />
+                    {late}
+                    <span className="sr-only"> po termínu</span>
+                  </span>
                 )}
               </header>
             )
