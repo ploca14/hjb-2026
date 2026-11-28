@@ -1,0 +1,14 @@
+{
+  "name": "rtcareflow-ai-eval",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "eval": "./run.sh",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

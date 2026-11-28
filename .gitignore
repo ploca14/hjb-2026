@@ -26,3 +26,8 @@ tests/e2e/playwright-report/
 # Playwright MCP scratch
 .playwright-mcp/
 tests/e2e/node_modules/
+
+# AI assistant evaluation output (screenshots, transcripts)
+tests/ai-eval/out/
+tests/ai-eval/node_modules/
+tests/ai-eval/test-results/
