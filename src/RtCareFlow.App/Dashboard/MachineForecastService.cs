@@ -1,7 +1,12 @@
+using System.Data;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
+using RtCareFlow.App.Features.SeriesFeature;
 
 namespace RtCareFlow.App.Dashboard;
 
@@ -71,10 +76,36 @@ public sealed class MachineForecastService(
         var candidates = pipeline.Select((c, index) => (Course: c, Index: index))
             .Where(x => x.Course.CanMove && x.Course.Load.Start > asOf && singleCoursePatients.Contains(x.Course.PatientId))
             .OrderBy(x => x.Course.CourseId)
-            .Select(x => new RebalanceCandidate(x.Index, x.Course.SeriesId, x.Course.Code)).ToList();
-        var activeMachines = (await db.Machines.AsNoTracking().Where(m => m.IsActive).Select(m => m.Name).ToListAsync(ct)).ToHashSet();
-        return MachineRebalance.Preview(model, calendar, group, window, pipeline.Select(c => c.Load).ToList(), candidates, activeMachines, ct);
+            .Select(x => new RebalanceCandidate(x.Index, x.Course.CourseId, x.Course.SeriesId, x.Course.Code)).ToList();
+        var activeMachines = await db.Machines.AsNoTracking().Where(m => m.IsActive).ToListAsync(ct);
+        var machineIds = activeMachines.GroupBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single().Id, StringComparer.OrdinalIgnoreCase);
+        var preview = MachineRebalance.Preview(model, calendar, group, window, pipeline.Select(c => c.Load).ToList(), candidates, machineIds, ct);
+        return preview with { Revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(preview))) };
     }
+
+    public async Task<ApplyMachineRebalanceDto> ApplyRebalanceAsync(ApplyMachineRebalanceRequest req, SeriesService series, CancellationToken ct)
+    {
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var preview = await PreviewRebalanceAsync(req.Group, req.From, req.Days, ct);
+            if (preview is null || preview.Moves.Count == 0 || preview.Revision != req.Revision) throw StalePreview();
+
+            foreach (var move in preview.Moves)
+                await series.ApplyMachineMoveAsync(move.SeriesId, move.CourseId, move.FromMachineId, move.ToMachineId,
+                    "Vyrovnání vytížení přístrojů", ct);
+
+            await tx.CommitAsync(ct);
+            return new ApplyMachineRebalanceDto(preview.Moves.Count);
+        }
+        catch (Exception error) when (error.GetBaseException() is SqlException { Number: 1205 })
+        {
+            throw StalePreview();
+        }
+    }
+
+    private static DomainException StalePreview() => new("StaleRebalancePreview", "Návrh se změnil. Zkontrolujte nový návrh a potvrďte ho znovu.");
 
     public async Task<MachineSuggestionDto> SuggestAsync(DateOnly? startDate, DateOnly? ctSimulationDate, int? techniqueId, CancellationToken ct)
     {

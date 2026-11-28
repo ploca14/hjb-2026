@@ -2,12 +2,16 @@ using RtCareFlow.App.Domain;
 
 namespace RtCareFlow.App.Dashboard;
 
-public sealed record RebalanceCandidate(int PipelineIndex, int SeriesId, string CourseCode);
+public sealed record RebalanceCandidate(int PipelineIndex, int CourseId, int SeriesId, string CourseCode);
 
 public sealed record MachineRebalanceDto(string Group, IReadOnlyList<DateOnly> Days, int EligibleCourses,
-    IReadOnlyList<MachineRebalanceMoveDto> Moves, IReadOnlyList<MachineRebalanceLoadDto> Loads);
+    IReadOnlyList<MachineRebalanceMoveDto> Moves, IReadOnlyList<MachineRebalanceLoadDto> Loads, string Revision = "");
 
-public sealed record MachineRebalanceMoveDto(int SeriesId, string CourseCode, string From, string To, DateOnly StartDate);
+public sealed record MachineRebalanceMoveDto(int CourseId, int SeriesId, string CourseCode, string From, string To,
+    DateOnly StartDate, int FromMachineId, int ToMachineId);
+
+public sealed record ApplyMachineRebalanceRequest(string Group, DateOnly? From, int? Days, string Revision);
+public sealed record ApplyMachineRebalanceDto(int Applied);
 
 public sealed record MachineRebalanceLoadDto(string Machine, double BeforePeak, double AfterPeak,
     IReadOnlyList<double> Before, IReadOnlyList<double> After);
@@ -16,11 +20,11 @@ public static class MachineRebalance
 {
     public static MachineRebalanceDto Preview(ForecastModel model, IWorkingCalendar calendar, string group,
         IReadOnlyList<DateOnly> days, IReadOnlyList<PipelineStart> pipeline, IReadOnlyList<RebalanceCandidate> candidates,
-        ISet<string> activeMachines, CancellationToken ct)
+        IReadOnlyDictionary<string, int> activeMachines, CancellationToken ct)
     {
         var machines = model.Machines.Where(m => m.Group == group && m.HasData && m.ShiftMinutes > 0)
             .Select(m => m.Machine).ToList();
-        var destinations = machines.Where(activeMachines.Contains).ToList();
+        var destinations = machines.Where(activeMachines.ContainsKey).ToList();
         var working = pipeline.ToArray();
         MachineForecastCellDto[] Cells(string machine)
         {
@@ -77,8 +81,8 @@ public static class MachineRebalance
             current[best.Source.Machine] = best.SourceCells;
             current[best.Target] = best.TargetCells;
             score = bestScore;
-            moves.Add(new MachineRebalanceMoveDto(best.Candidate.SeriesId, best.Candidate.CourseCode,
-                best.Source.Machine, best.Target, best.Source.Start));
+            moves.Add(new MachineRebalanceMoveDto(best.Candidate.CourseId, best.Candidate.SeriesId, best.Candidate.CourseCode,
+                best.Source.Machine, best.Target, best.Source.Start, activeMachines[best.Source.Machine], activeMachines[best.Target]));
             options.RemoveAll(x => x.Candidate == best.Candidate);
         }
 

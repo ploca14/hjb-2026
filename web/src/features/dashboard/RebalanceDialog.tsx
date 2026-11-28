@@ -1,8 +1,11 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { $api, type Schemas } from '../../app/api'
-import { buttonClass } from '../../components/ui/Button'
+import { $api, api, ApiError, unwrap, type Schemas } from '../../app/api'
+import { useHasPermission } from '../../app/auth'
+import { P } from '../../app/permissions'
+import { Button, buttonClass } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../../components/ui/Dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '../../components/ui/Dialog'
 import { cn } from '../../lib/cn'
 import { formatDateShort } from '../../ui/format'
 import { BlockSkeleton, ErrorNotice } from '../admin/pageKit'
@@ -10,24 +13,66 @@ import { pct } from './forecast'
 
 export function RebalanceDialog({ group, from, days }: { group: string; from: string; days: number }) {
   const [open, setOpen] = useState(false)
-  const { data, error, isFetching } = $api.useQuery('get', '/api/dashboard/machines/rebalance-preview', {
+  const has = useHasPermission()
+  const cache = useQueryClient()
+  const preview = $api.useQuery('get', '/api/dashboard/machines/rebalance-preview', {
     params: { query: { group, from, days } },
   }, { enabled: open })
+  const apply = useMutation({
+    mutationFn: (revision: string) => unwrap(api.POST('/api/dashboard/machines/rebalance-apply', { body: { group, from, days, revision } })),
+    onSuccess: () => {
+      for (const key of ['series', 'history', 'patients', 'notifications', 'outbox']) void cache.invalidateQueries({ queryKey: [key] })
+      void cache.invalidateQueries({ queryKey: ['get', '/api/dashboard/machines/forecast'] })
+      void cache.invalidateQueries({ queryKey: ['get', '/api/dashboard/machines/rebalance-preview'] })
+      void cache.invalidateQueries({ queryKey: ['get', '/api/dashboard/machines/suggestion'] })
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) void preview.refetch()
+    },
+  })
+  const data = preview.data
+  const canEdit = has(P.seriesEdit)
+  const canConfirm = canEdit && !!data?.moves.length && !!data.revision && !preview.isFetching && !preview.error
+  const changeOpen = (next: boolean) => {
+    if (apply.isPending) return
+    apply.reset()
+    setOpen(next)
+  }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger
         className={cn(buttonClass({ variant: 'secondary', size: 'sm' }), 'border-ok bg-ok text-on-strong hover:bg-ok-bg hover:text-ink')}
         aria-label={`Vyrovnat vytížení skupiny ${group}`}
       >
         Vyrovnat vytížení
       </DialogTrigger>
-      <DialogContent size="lg" className="z-60">
+      <DialogContent size="lg" className="z-60 max-h-[calc(100dvh-8rem)]">
         <DialogTitle>Návrh vyrovnání · {group}</DialogTitle>
-        <DialogDescription>Náhled přesunů nenaplánovaných kurzů se stejným datem zahájení. Objednávky v ARIA zůstávají v rozpisu.</DialogDescription>
-        <div className="mt-5">
-          {isFetching ? <BlockSkeleton className="h-24" label="Počítám návrh…" /> : error ? <ErrorNotice error={error} /> : data && <Preview data={data} />}
-        </div>
+        <DialogDescription>
+          {canEdit ? 'Potvrzením uložíte přiřazení přístrojů pro všechny navržené kurzy. ' : 'Náhled přesunů nenaplánovaných kurzů. '}
+          Termíny zahájení a objednávky v ARIA zůstávají v rozpisu.
+        </DialogDescription>
+        {apply.data ? (
+          <p role="status" className="mt-5 rounded-md bg-ok-bg p-3">Přesuny uloženy. Počet přesunutých kurzů: {apply.data.applied}.</p>
+        ) : (
+          <div className="mt-5 space-y-3">
+            {apply.error && <ErrorNotice error={apply.error} />}
+            {preview.isFetching ? <BlockSkeleton className="h-24" label="Počítám návrh…" /> : preview.error ? <ErrorNotice error={preview.error} /> : data && <Preview data={data} />}
+          </div>
+        )}
+        <DialogFooter className="sticky -bottom-6 border-t border-line bg-surface py-3">
+          <DialogClose className={buttonClass({ variant: 'secondary' })} disabled={apply.isPending}>Zavřít</DialogClose>
+          {!apply.data && canConfirm && (
+            <Button
+              disabled={apply.isPending}
+              onClick={() => apply.mutateAsync(data.revision).catch(() => undefined)}
+              data-agent-confirm={`Uloží přesuny ${data.moves.length} kurzů ve skupině ${group}.`}
+            >
+              {apply.isPending ? 'Ukládám přesuny…' : 'Potvrdit přesuny'}
+            </Button>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

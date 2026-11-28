@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Microsoft.OpenApi;
 using RtCareFlow.App.Auth;
+using RtCareFlow.App.Features.SeriesFeature;
 using RtCareFlow.App.Features.Shared;
 
 namespace RtCareFlow.App.Dashboard;
@@ -121,6 +122,17 @@ public static class DashboardModule
             .WithTags("Dashboard").RequirePermission(Permissions.DashboardRead).RequirePermission(Permissions.SeriesRead)
             .WithSummary("Preview moves of upcoming unplanned courses within one machine group.")
             .Produces<MachineRebalanceDto>().Produces(StatusCodes.Status404NotFound).WithStandardErrors();
+        app.MapPost("/api/dashboard/machines/rebalance-apply",
+                async (ApplyMachineRebalanceRequest req, MachineForecastService svc, SeriesService series, CancellationToken ct) =>
+                {
+                    if (string.IsNullOrWhiteSpace(req.Group) || req.Revision?.Length != 64 || req.From > DateOnly.MaxValue.AddDays(-90))
+                        return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Vyberte platný návrh vyrovnání.");
+                    return Results.Ok(await svc.ApplyRebalanceAsync(req, series, ct));
+                })
+            .WithTags("Dashboard").RequirePermission(Permissions.DashboardRead).RequirePermission(Permissions.SeriesRead)
+            .RequirePermission(Permissions.SeriesEdit)
+            .WithSummary("Apply an reviewed machine-group rebalance in one transaction.")
+            .Produces<ApplyMachineRebalanceDto>().ProducesProblem(StatusCodes.Status409Conflict).WithStandardErrors();
         return app;
     }
 

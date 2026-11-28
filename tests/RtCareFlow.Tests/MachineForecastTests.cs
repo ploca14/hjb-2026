@@ -48,14 +48,15 @@ public class MachineForecastTests
         var model = Model();
         var pipeline = new[] { new PipelineStart("LU1", Tue), new PipelineStart("LU1", Wed),
             new PipelineStart("LU1", Wed), new PipelineStart("LU1", Wed) };
-        var candidates = pipeline.Select((_, index) => new RebalanceCandidate(index, index + 1, "C1.1")).ToList();
-        var active = new HashSet<string> { "LU1", "LU2", "LU3" };
+        var candidates = pipeline.Select((_, index) => new RebalanceCandidate(index, index + 1, index + 1, "C1.1")).ToList();
+        var active = new Dictionary<string, int> { ["LU1"] = 1, ["LU2"] = 2, ["LU3"] = 3 };
 
         var preview = MachineRebalance.Preview(model, Calendar, "G1", [Tue, Wed, Thu], pipeline, candidates, active, CancellationToken.None);
 
         Assert.Equal(3, preview.EligibleCourses);
         var move = Assert.Single(preview.Moves);
         Assert.Equal((2, "LU1", "LU2", Wed), (move.SeriesId, move.From, move.To, move.StartDate));
+        Assert.Equal((2, 1, 2), (move.CourseId, move.FromMachineId, move.ToMachineId));
         Assert.Equal(["LU1", "LU2"], preview.Loads.Select(l => l.Machine));
         Assert.All(preview.Loads, load => Assert.Equal(load.Before[0], load.After[0]));
         Assert.True(preview.Loads.Max(l => l.AfterPeak) < preview.Loads.Max(l => l.BeforePeak));
@@ -63,7 +64,7 @@ public class MachineForecastTests
         Assert.All(pipeline, p => Assert.Equal("LU1", p.Machine));
 
         var noDestination = MachineRebalance.Preview(model, Calendar, "G1", [Wed, Thu], pipeline, candidates,
-            new HashSet<string> { "LU1", "LU3" }, CancellationToken.None);
+            new Dictionary<string, int> { ["LU1"] = 1, ["LU3"] = 3 }, CancellationToken.None);
         Assert.Equal(0, noDestination.EligibleCourses);
         Assert.Empty(noDestination.Moves);
     }

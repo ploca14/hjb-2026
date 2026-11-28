@@ -107,13 +107,30 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
         Set(changes, "note", c.Note, Blank(req.Note), v => c.Note = v);
         if (changes.Count == 0) return seriesId;
 
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await SaveCourseChangesAsync(s, c, changes, Blank(req.Reason), ct);
+        await tx.CommitAsync(ct);
+        return seriesId;
+    }
+
+    public async Task ApplyMachineMoveAsync(int seriesId, int courseId, int fromMachineId, int toMachineId, string reason, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is null) throw new InvalidOperationException("Applying a machine move requires the preview transaction.");
+        var series = await LoadTrackedAsync(seriesId, ct);
+        var course = series.Courses.FirstOrDefault(c => c.Id == courseId);
+        if (course is null || !course.IsActive || course.IsPlanned || course.IsVerified || course.MachineId != fromMachineId)
+            throw new DomainException("StaleRebalancePreview", "Kurz se změnil. Zkontrolujte nový návrh.");
+
+        course.MachineId = toMachineId;
+        await SaveCourseChangesAsync(series, course, [new FieldChange("machineId", fromMachineId, toMachineId)], reason, ct);
+    }
+
+    private async Task SaveCourseChangesAsync(SeriesEntity s, Course c, List<FieldChange> changes, string? reason, CancellationToken ct)
+    {
         c.UpdatedAt = clock.UtcNow;
         workflow.Recalculate(s); // technique → Verification applicability and planning due date
-        var reason = Blank(req.Reason);
         var machine = changes.FirstOrDefault(x => x.Field == "machineId");
 
-        // The notifier needs the saved event id, so: save, notify (only adds rows), save, commit – one transaction.
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var evt = events.Append(EventTypes.CourseUpdated, nameof(Course), c.Id, s.Id, s.PatientId, changes: changes, reason: reason);
         await db.SaveChangesAsync(ct);
         if (machine is not null)
@@ -122,8 +139,6 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
                 (int?)machine.Old, (int?)machine.New, evt.UserId, reason, evt.OccurredAt), ct);
             await db.SaveChangesAsync(ct);
         }
-        await tx.CommitAsync(ct);
-        return seriesId;
     }
 
     /// <summary>A tracked series with everything <see cref="IWorkflowService.Recalculate"/> needs.</summary>
