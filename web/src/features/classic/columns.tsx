@@ -33,8 +33,8 @@ const STEP_ORDER = ['CtSimulation', 'DataDownload', 'Contouring', 'Planning', 'V
 
 /**
  * The Access main screen's columns (RČ, Příjmení, Jméno, Staženo, Lékař, OVS, Zahájení, Zakreslení, Plánuje,
- * Archiv, Poznámka) plus the step strip from Přehled. Widths add up to 860 px (+ Poznámka) with the default set, which
- * fits 1280 px with the 264 px sidebar; extra columns scroll inside the card.
+ * Archiv, Poznámka) plus the step strip from Přehled, all shown by default; staff by surname (full name in the title).
+ * Widths add up to 1024 px (+ Poznámka): from about 1500 px everything fits; narrower, the last columns scroll inside the card.
  */
 export const SERIES_COLUMNS: SeriesColumn[] = [
   {
@@ -84,16 +84,17 @@ export const SERIES_COLUMNS: SeriesColumn[] = [
   {
     id: 'dataDownloadedBy',
     header: 'Staženo',
-    width: 120,
-    defaultVisible: false,
-    headerHint: 'Kdo stáhl data z CT simulátoru (řešitel kroku S, Stažení dat).',
+    width: 92,
+    defaultVisible: true,
+    headerHint: 'Fyzik, který stáhl data z CT simulátoru (řešitel kroku S, Stažení dat).',
     sortValue: (s) => s.dataDownloadedByName,
-    cell: (s) => s.dataDownloadedByName ?? <span className="text-muted">–</span>,
+    cell: (s) => (s.dataDownloadedByName ? <Person name={s.dataDownloadedByName} /> : <span className="text-muted">–</span>),
+    skeleton: <SkeletonPerson />,
   },
   {
     id: 'physician',
     header: 'Lékař',
-    width: 112,
+    width: 92,
     defaultVisible: true,
     headerHint: 'Lékař, který dělá konturaci (řešitel kroku K).',
     sortValue: (s) => s.physicianName,
@@ -140,7 +141,7 @@ export const SERIES_COLUMNS: SeriesColumn[] = [
   {
     id: 'planner',
     header: 'Plánuje',
-    width: 112,
+    width: 92,
     defaultVisible: true,
     headerHint: 'Fyzik přiřazený k plánování. „Chybí“ = datum zakreslení je zadané, ale plánující ještě není.',
     sortValue: (s) => s.plannerName,
@@ -152,11 +153,11 @@ export const SERIES_COLUMNS: SeriesColumn[] = [
   {
     id: 'archived',
     header: 'Archiv',
-    width: 64,
+    width: 60,
     align: 'center',
     headerHint: 'Archivovaná série. Archivované série ukazuje jen filtr Archiv.',
-    // Every filter except Archiv hides archived series, so the column only says something there.
-    defaultVisible: false,
+    // Shown by default as on the Access main screen, though only the Archiv filter lists archived series.
+    defaultVisible: true,
     sortValue: (s) => s.isArchived,
     text: (s) => (s.isArchived ? 'archivováno' : null),
     cell: (s) =>
