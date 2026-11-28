@@ -19,6 +19,7 @@ import { Suggestion, Suggestions } from './elements/suggestion'
 import { Trace, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
 import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
+import { useEscapeToClose } from './escape'
 import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput } from './tools'
 import './elements/shimmer.css'
@@ -289,6 +290,11 @@ export default function AiAssistant() {
     },
     onStop: () => voice.stop(),
   })
+  // Escape from anywhere: stops dictation first, then closes the bar. Not while the agent works or asks to confirm.
+  useEscapeToClose({
+    enabled: open && !busy && !pending,
+    onEscape: () => (voice.listening ? voice.stop() : setOpen(false)),
+  })
   // The field takes focus once the bar is there, so Enter sends what was dictated.
   useEffect(() => {
     if (pttMode) inputRef.current?.focus()
@@ -523,9 +529,6 @@ export default function AiAssistant() {
       <section
         data-agent-hidden
         aria-label="Asistent"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && !busy && !pending) setOpen(false)
-        }}
         className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
       >
         <div
