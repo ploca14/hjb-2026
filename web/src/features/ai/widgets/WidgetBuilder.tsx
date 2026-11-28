@@ -1,5 +1,5 @@
-import { startTransition, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { AnimatePresence, cancelFrame, frame, motion, MotionConfig, useReducedMotion } from 'motion/react'
 import { BarChart3, Check, ChevronRight, Database, List, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
 import { Button as UiButton } from '@ui-sdk/react/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
@@ -115,8 +115,12 @@ export function WidgetBuilder(props: Props) {
       <DialogBackdrop
         className={cn(
           'fixed inset-0 z-50 bg-ink/50',
-          'transition-opacity duration-200 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150',
-          closing && 'opacity-0',
+          // Timed to the composer's morph (pill → box 0.26 s, fold back 0.22 s) with an ease-in-out, so the page dims
+          // as the box grows and comes back as it folds. A quick ease-out here finished before the box had moved and,
+          // on close, left the big card hanging over an already bright page: that read as a flicker.
+          'transition-opacity duration-[220ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] data-starting-style:opacity-0 data-ending-style:opacity-0',
+          closing && 'opacity-0 duration-[180ms]',
+          'motion-reduce:duration-150',
         )}
       />
       {/* The content spans the screen so the preview and the composer can sit apart; only they take clicks. */}
@@ -312,10 +316,10 @@ function Builder({
  * without bounce.
  */
 const MORPH = {
-  box: { type: 'spring', duration: 0.42, bounce: 0.08 },
-  pill: { type: 'spring', duration: 0.4, bounce: 0.08 },
-  entry: { type: 'spring', duration: 0.42, bounce: 0.08 },
-  fold: { type: 'spring', duration: 0.35, bounce: 0 },
+  box: { type: 'spring', duration: 0.26, bounce: 0.04 },
+  pill: { type: 'spring', duration: 0.26, bounce: 0.04 },
+  entry: { type: 'spring', duration: 0.26, bounce: 0.04 },
+  fold: { type: 'spring', duration: 0.22, bounce: 0 },
 } as const
 
 /**
@@ -486,17 +490,25 @@ function Composer({
   // The box and the pill are one element that changes shape, so the eye follows it. It clips only while it changes
   // shape (the outgoing content must not show outside it); settled, the working bot may hop out over its edge.
   // It opens as the assistant's pill (where „Přidat widget“ comes from) and grows into the box on the next frame.
-  const [entering, setEntering] = useState(() => !reduce && !running)
+  // 2: the copy is mounted but transparent, because its bot's canvas draws only on the next frame; the real pill right
+  // under it shows meanwhile, so nothing blinks. 0: the copy is shown and grows into the box in the same frame.
+  const [stage, setStage] = useState<0 | 2>(() => (!reduce && !running ? 2 : 0))
+  const entering = stage > 0
+  // The real pill sits above the dialog. Once the copy is drawn, the real one goes, or it would stay inside the growing
+  // box until the dialog reports it's open.
+  useLayoutEffect(() => {
+    if (stage < 2) assistantPill(false)
+  }, [stage])
   useEffect(() => {
     if (!entering) return
-    // Two frames: the click's effects run before the first paint, so one frame would switch before the pill was ever
-    // drawn and a slow first mount would then eat the whole spring. The form renders in a transition, so building it
-    // (chips, textarea, mic) yields to the browser; the spring starts once it's committed.
-    let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => startTransition(() => setEntering(false)))))
+    // One frame: the click's effects run before the first paint, so switching sooner would start the spring before
+    // the copy's bot was ever drawn. The form renders in a transition, so building it (chips, textarea, mic) yields to
+    // the browser while the real pill still shows; the spring starts as soon as it's committed.
+    const id = requestAnimationFrame(() => startTransition(() => setStage(0)))
     return () => cancelAnimationFrame(id)
   }, [entering])
   useEffect(() => {
-    if (!entering && !running) inputRef.current?.focus()
+    if (!entering && !running) inputRef.current?.focus({ preventScroll: true })
   }, [entering, running, inputRef])
   const asEntry = entering || closing
   const shape = asEntry ? 'entry' : running ? 'pill' : 'box'
@@ -509,6 +521,33 @@ function Composer({
     return () => clearTimeout(t)
   }, [closing, onLeft])
   const voice = useVoiceInput(draft, setDraft)
+  // While the shape changes, the form inside stays where it ends up on screen: centred, its bottom on the box's bottom
+  // (where the pill was). Left to itself it would ride the growing box's top-left corner, so the clip would uncover it
+  // from the left and the whole form would seem to slide in to the right at the end. Read after Motion has written
+  // the frame's transforms, so it never lags a frame behind.
+  const shellRef = useRef<HTMLDivElement>(null)
+  const formRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!morphing) return
+    let moved: HTMLDivElement | null = null
+    const anchor = () => {
+      const shell = shellRef.current
+      const form = formRef.current
+      const host = form?.parentElement
+      if (!shell || !form || !host) return
+      moved = form
+      const s = shell.getBoundingClientRect()
+      const h = host.getBoundingClientRect()
+      const x = s.left + (s.width - form.offsetWidth) / 2 - h.left
+      const y = s.bottom - 1 - form.offsetHeight - h.top
+      form.style.transform = `translate(${x}px, ${y}px)`
+    }
+    frame.postRender(anchor, true)
+    return () => {
+      cancelFrame(anchor)
+      if (moved) moved.style.transform = ''
+    }
+  }, [morphing])
   return (
     <div className="pointer-events-auto relative flex w-full shrink-0 justify-center">
       <AnimatePresence>{running && traceOpen && <TracePanel progress={running.progress} />}</AnimatePresence>
@@ -517,9 +556,10 @@ function Composer({
         className={shape === 'pill' ? 'w-[min(440px,100%)]' : shape === 'entry' ? 'max-w-full' : 'w-[min(680px,100%)]'}
       >
         <motion.div
+          ref={shellRef}
           layout
           className={cn('relative w-full border border-line bg-surface text-ink shadow-pop', morphing && 'overflow-hidden')}
-          style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16 }}
+          style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16, opacity: stage === 2 ? 0 : 1 }}
           transition={reduce ? { duration: 0 } : MORPH[closing ? 'fold' : shape]}
           onLayoutAnimationComplete={() => {
             setSettled(shape)
@@ -532,14 +572,16 @@ function Composer({
                 key="entry"
                 layout="position"
                 // Shown at once on open (initial={false} above). Folding back it waits until the box is pill-sized
-                // (about 200 ms into the 350 ms fold), so the pill's text never floats in a big empty card.
+                // (about 120 ms into the 220 ms fold), so the pill's text never floats in a big empty card.
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { delay: 0.2, duration: 0.1 } }}
-                exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                animate={{ opacity: 1, transition: { delay: 0.12, duration: 0.08 } }}
+                // Gone at once when the box starts growing, so the pill's text never sits in a growing card.
+                exit={{ opacity: 0, transition: { duration: 0.05 } }}
               >
-                {/* A copy of the assistant's pill, so the builder starts exactly where the eye already is. */}
+                {/* A copy of the assistant's pill, so the builder starts exactly where the eye already is. The bot is
+                    the travelling one below; this keeps its place. */}
                 <div aria-hidden className="flex h-[42px] items-center gap-2.5 pr-5 pl-2.5 text-body whitespace-nowrap text-muted">
-                  <Bot calm size={26} />
+                  <span className="size-[26px] shrink-0" />
                   Zeptejte se asistenta nebo řekněte, co je hotové…
                 </div>
               </motion.div>
@@ -554,20 +596,14 @@ function Composer({
                 // The content lands while the box is still settling. Opacity only: a blur on this whole subtree would
                 // repaint it on every frame of the morph.
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { delay: 0.1, duration: 0.2, ease: [0.23, 1, 0.32, 1] } }}
+                animate={{ opacity: 1, transition: { delay: 0.04, duration: 0.12, ease: [0.23, 1, 0.32, 1] } }}
                 exit={{ opacity: 0, transition: { duration: 0.06 } }}
               >
+                <div ref={formRef}>
                 {fresh ? (
                   <header className="flex items-start gap-3 px-5 pt-5">
-                    {/* The bot's canvas sets itself up on idle time, which would land in the middle of the morph and
-                        cost it frames; it comes in once the box has settled. */}
-                    {!morphing ? (
-                      <motion.span className="flex" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.15 } }}>
-                        <Bot size={36} />
-                      </motion.span>
-                    ) : (
-                      <span aria-hidden className="size-9 shrink-0" />
-                    )}
+                    {/* The bot's place: the travelling bot below lands here. */}
+                    <span aria-hidden className="size-9 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <p className="m-0 text-h3 font-semibold">{editing ? 'Co na widgetu změnit?' : 'Co chcete na nástěnce vidět?'}</p>
                       <p className="m-0 mt-0.5 text-small text-muted">
@@ -627,9 +663,24 @@ function Composer({
                     </div>
                   </div>
                 </form>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
+          {/* One bot for the pill and the box's header: it travels from the pill's left end up into the header and
+              grows, so the eye follows it from the pill into the form (and back on close). Being one element, it
+              never mounts a second canvas mid-morph. Hidden in a chat and in the working pill, which has its own. */}
+          <motion.div
+            layout
+            aria-hidden
+            className={cn('pointer-events-none absolute size-9', shape === 'entry' ? 'bottom-[3px] left-[5px]' : 'top-5 left-5')}
+            initial={false}
+            animate={{ scale: shape === 'entry' ? 26 / 36 : 1, opacity: shape === 'entry' || (shape === 'box' && fresh) ? 1 : 0 }}
+            transition={reduce ? { duration: 0 } : { ...MORPH[closing ? 'fold' : shape], opacity: { duration: 0.12 } }}
+          >
+            {/* instant: it stands in for the pill's bot already on screen, so it must not fade in. */}
+            <Bot instant size={36} calm={shape === 'entry'} paused={shape === 'pill' || (shape === 'box' && !fresh)} />
+          </motion.div>
         </motion.div>
       </VoiceBeam>
     </div>
