@@ -18,6 +18,7 @@ export const menu: MenuItem[] = [
   { to: '/', label: 'Přehled sérií', permission: P.seriesRead, group: 'Série' },
   { to: '/import', label: 'Import', permission: P.intakeRead, group: 'Série' },
   { to: '/dashboard', label: 'Provoz LU1–LU5', permission: P.dashboardRead, group: 'Provoz' },
+  { to: '/statistics', label: 'Statistiky', permission: P.seriesRead, group: 'Provoz' },
   { to: '/admin/users', label: 'Uživatelé', permission: P.usersManage, group: 'Správa' },
   { to: '/admin/roles', label: 'Role a oprávnění', permission: P.rolesManage, group: 'Správa' },
   { to: '/admin/lookups', label: 'Číselníky', permission: P.lookupsManage, group: 'Správa' },

@@ -7,7 +7,7 @@ import {
   NavigationMenuLinkIcon,
   NavigationMenuList,
 } from '@ui-sdk/react/navigation-menu'
-import { Activity, Crosshair, LayoutDashboard, LayoutGrid, ListTree, Mail, Shield, TriangleAlert, Upload, UserRound, Users, type LucideIcon } from 'lucide-react'
+import { Activity, ChartColumn, Crosshair, LayoutDashboard, LayoutGrid, ListTree, Mail, Shield, TriangleAlert, Upload, UserRound, Users, type LucideIcon } from 'lucide-react'
 import { aiMenu } from '../../app/ai-mount'
 import { useHasPermission, useMe } from '../../app/auth'
 import { menu, type MenuItem } from '../../app/menu'
@@ -21,6 +21,7 @@ const icons: Partial<Record<MenuItem['to'], LucideIcon>> = {
   '/': LayoutDashboard,
   '/import': Upload,
   '/dashboard': Activity,
+  '/statistics': ChartColumn,
   '/admin/users': Users,
   '/admin/roles': Shield,
   '/admin/lookups': ListTree,

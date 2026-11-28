@@ -16,6 +16,7 @@ import { Route as AppClassicRouteImport } from './routes/_app/classic'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppImportRouteImport } from './routes/_app/import'
 import { Route as AppKanbanRouteImport } from './routes/_app/kanban'
+import { Route as AppStatisticsRouteImport } from './routes/_app/statistics'
 import { Route as AppAdminDataIssuesRouteImport } from './routes/_app/admin/data-issues'
 import { Route as AppAdminLookupsRouteImport } from './routes/_app/admin/lookups'
 import { Route as AppAdminOutboxRouteImport } from './routes/_app/admin/outbox'
@@ -60,6 +61,11 @@ const AppImportRoute = AppImportRouteImport.update({
 const AppKanbanRoute = AppKanbanRouteImport.update({
   id: '/kanban',
   path: '/kanban',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStatisticsRoute = AppStatisticsRouteImport.update({
+  id: '/statistics',
+  path: '/statistics',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAdminDataIssuesRoute = AppAdminDataIssuesRouteImport.update({
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AppDashboardRoute
   '/import': typeof AppImportRoute
   '/kanban': typeof AppKanbanRoute
+  '/statistics': typeof AppStatisticsRoute
   '/admin/data-issues': typeof AppAdminDataIssuesRoute
   '/admin/lookups': typeof AppAdminLookupsRoute
   '/admin/outbox': typeof AppAdminOutboxRoute
@@ -143,6 +150,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AppDashboardRoute
   '/import': typeof AppImportRoute
   '/kanban': typeof AppKanbanRoute
+  '/statistics': typeof AppStatisticsRoute
   '/': typeof AppIndexRoute
   '/admin/data-issues': typeof AppAdminDataIssuesRoute
   '/admin/lookups': typeof AppAdminLookupsRoute
@@ -164,6 +172,7 @@ export interface FileRoutesById {
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/import': typeof AppImportRoute
   '/_app/kanban': typeof AppKanbanRoute
+  '/_app/statistics': typeof AppStatisticsRoute
   '/_app/': typeof AppIndexRoute
   '/_app/admin/data-issues': typeof AppAdminDataIssuesRoute
   '/_app/admin/lookups': typeof AppAdminLookupsRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/import'
     | '/kanban'
+    | '/statistics'
     | '/admin/data-issues'
     | '/admin/lookups'
     | '/admin/outbox'
@@ -204,6 +214,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/import'
     | '/kanban'
+    | '/statistics'
     | '/'
     | '/admin/data-issues'
     | '/admin/lookups'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/_app/dashboard'
     | '/_app/import'
     | '/_app/kanban'
+    | '/_app/statistics'
     | '/_app/'
     | '/_app/admin/data-issues'
     | '/_app/admin/lookups'
@@ -292,6 +304,13 @@ declare module '@tanstack/react-router' {
       path: '/kanban'
       fullPath: '/kanban'
       preLoaderRoute: typeof AppKanbanRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/statistics': {
+      id: '/_app/statistics'
+      path: '/statistics'
+      fullPath: '/statistics'
+      preLoaderRoute: typeof AppStatisticsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/admin/data-issues': {
@@ -379,6 +398,7 @@ interface AppRouteChildren {
   AppDashboardRoute: typeof AppDashboardRoute
   AppImportRoute: typeof AppImportRoute
   AppKanbanRoute: typeof AppKanbanRoute
+  AppStatisticsRoute: typeof AppStatisticsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAdminDataIssuesRoute: typeof AppAdminDataIssuesRoute
   AppAdminLookupsRoute: typeof AppAdminLookupsRoute
@@ -398,6 +418,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppDashboardRoute: AppDashboardRoute,
   AppImportRoute: AppImportRoute,
   AppKanbanRoute: AppKanbanRoute,
+  AppStatisticsRoute: AppStatisticsRoute,
   AppIndexRoute: AppIndexRoute,
   AppAdminDataIssuesRoute: AppAdminDataIssuesRoute,
   AppAdminLookupsRoute: AppAdminLookupsRoute,
