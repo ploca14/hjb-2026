@@ -28,7 +28,18 @@ public sealed class LocalLoginProvider(AppDbContext db, UserManager<User> users)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.UserName == userName && u.IsActive, ct);
         if (user?.PasswordHash is null) return null;
-        return await users.CheckPasswordAsync(user, password) ? user : null;
+        // Brute-force guard (AuthModule: 10 wrong passwords → 5 minutes locked). A locked account answers like a wrong
+        // password, so the login doesn't tell which user names exist.
+        if (await users.IsLockedOutAsync(user)) return null;
+        if (await users.CheckPasswordAsync(user, password))
+        {
+            if (user.AccessFailedCount > 0) await users.ResetAccessFailedCountAsync(user);
+            return user;
+        }
+        // Seeded and migrated rows weren't created through UserManager, so lockout may still be off for them.
+        if (!user.LockoutEnabled) await users.SetLockoutEnabledAsync(user, true);
+        await users.AccessFailedAsync(user);
+        return null;
     }
 }
 
