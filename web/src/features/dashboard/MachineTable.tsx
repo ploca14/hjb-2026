@@ -75,7 +75,7 @@ export function MachineTable({ machines, days, metric, latest, onDay, source }: 
         className="relative grid min-w-[37rem] overflow-x-clip"
         style={{
           gridTemplateColumns: `minmax(4.5rem, 0.6fr) repeat(${days.length}, minmax(6.5rem, 1fr))`,
-          gridTemplateRows: `auto repeat(${machines.length}, 2.5rem 2rem) auto`,
+          gridTemplateRows: `auto repeat(${machines.length}, 26px 22px) auto`,
         }}
       >
         {/* the operating-time sub-rows: one light blue band per machine under the day columns */}
@@ -94,11 +94,11 @@ export function MachineTable({ machines, days, metric, latest, onDay, source }: 
         ))}
 
         <div role="row" className="contents">
-          <span role="columnheader" className="relative self-end pb-3 text-label font-medium text-muted uppercase" style={{ gridColumn: 1, gridRow: 1 }}>
+          <span role="columnheader" className="relative self-end pb-2 text-label font-medium text-muted uppercase" style={{ gridColumn: 1, gridRow: 1 }}>
             Přístroj
           </span>
           {days.map((d, i) => (
-            <div key={d.day} role="columnheader" aria-current={d.offset === 0 ? 'date' : undefined} className="relative px-1 pt-1 pb-1.5" style={{ gridColumn: i + 2, gridRow: 1 }}>
+            <div key={d.day} role="columnheader" aria-current={d.offset === 0 ? 'date' : undefined} className="relative px-1 pt-0.5 pb-1" style={{ gridColumn: i + 2, gridRow: 1 }}>
               <DayHeader day={d} noData={noData(d)} onDay={onDay} />
             </div>
           ))}
@@ -109,7 +109,7 @@ export function MachineTable({ machines, days, metric, latest, onDay, source }: 
         ))}
 
         <div role="row" className="contents">
-          <span role="rowheader" className="relative self-center pt-1 text-small font-medium text-ink-2" style={{ gridColumn: 1, gridRow: totalRow }}>
+          <span role="rowheader" className="relative self-center text-small font-medium text-ink-2" style={{ gridColumn: 1, gridRow: totalRow }}>
             Celkem
           </span>
           {days.map((d, i) => (
@@ -117,7 +117,7 @@ export function MachineTable({ machines, days, metric, latest, onDay, source }: 
               key={d.day}
               role="cell"
               data-day-cell=""
-              className={cn('relative flex h-11 items-center justify-center text-body tabular-nums', d.offset === 0 ? 'font-semibold text-ink' : 'font-medium text-ink-2')}
+              className={cn('relative flex h-7 items-center justify-center text-body tabular-nums', d.offset === 0 ? 'font-semibold text-ink' : 'font-medium text-ink-2')}
               style={{ gridColumn: i + 2, gridRow: totalRow }}
             >
               {d.empty ? '' : num(total(d))}
@@ -137,7 +137,7 @@ function MachineRows({ machine, row, days, metric, noData }: { machine: string; 
   return (
     <>
       <div role="row" className="contents">
-        <span role="rowheader" className="relative flex items-center text-body font-semibold text-ink" style={{ gridColumn: 1, gridRow: `${row} / span 2` }}>
+        <span role="rowheader" className="relative flex items-center text-small font-semibold text-ink" style={{ gridColumn: 1, gridRow: `${row} / span 2` }}>
           {machine}
           <span className="sr-only">, {metricTab(metric)}</span>
         </span>
@@ -170,7 +170,7 @@ function MachineRows({ machine, row, days, metric, noData }: { machine: string; 
               key={d.day}
               role="cell"
               data-day-cell=""
-              className="relative flex items-center justify-center text-small whitespace-nowrap text-ink-2 tabular-nums"
+              className="relative flex items-center justify-center text-caption whitespace-nowrap text-ink-2 tabular-nums"
               style={{ gridColumn: i + 2, gridRow: row + 1 }}
             >
               {!noData(d) && isActive(cell) ? formatOperating(cell!) : null}
@@ -193,7 +193,7 @@ function DayHeader({ day, noData, onDay }: { day: WindowDay; noData: boolean; on
       <span className={cn('text-caption', selected ? 'font-semibold text-ink' : 'text-muted')}>{noData && !selected ? 'bez dat' : offsetCaption(day.offset)}</span>
     </>
   )
-  const box = 'flex w-full flex-col items-center rounded-sm px-2 py-1.5 text-center'
+  const box = 'flex w-full flex-col items-center rounded-sm px-2 py-0.5 text-center'
   if (selected)
     return (
       <div data-day-cell="" className={box}>
@@ -220,22 +220,28 @@ function DayHeader({ day, noData, onDay }: { day: WindowDay; noData: boolean; on
 
 /**
  * The colour key, at the top right of the table: each sample looks like the cell it names (a semibold number on
- * white, a time on the blue band).
+ * white, a time on the blue band); „–“ is a machine that did not run that day.
  */
 export function TableKey({ metric }: { metric: Metric }) {
   return (
-    <ul className="m-0 flex list-none flex-wrap items-center gap-x-5 gap-y-1.5 p-0 text-caption text-ink-2">
+    <ul className="m-0 flex list-none flex-wrap items-center gap-x-5 gap-y-1.5 p-0 text-caption whitespace-nowrap text-ink-2">
       <li className="inline-flex items-center gap-2">
-        <span aria-hidden className="inline-flex h-6 min-w-9 items-center justify-center rounded-sm border border-line px-1.5 text-small font-semibold text-ink tabular-nums">
+        <span aria-hidden className="inline-flex h-[22px] min-w-8 items-center justify-center rounded-sm border border-line px-1.5 text-small font-semibold text-ink tabular-nums">
           52
         </span>
         {metricLong(metric)}
       </li>
       <li className="inline-flex items-center gap-2">
-        <span aria-hidden className={cn('inline-flex h-6 items-center rounded-sm px-2 text-caption text-ink-2 tabular-nums', TIME_ROW_BG)}>
+        <span aria-hidden className={cn('inline-flex h-[22px] items-center rounded-sm px-2 text-caption text-ink-2 tabular-nums', TIME_ROW_BG)}>
           7:00 – 18:53
         </span>
         Provozní doba přístroje
+      </li>
+      <li className="inline-flex items-center gap-2">
+        <span aria-hidden className="text-h3 leading-none text-muted">
+          –
+        </span>
+        neozařoval
       </li>
     </ul>
   )

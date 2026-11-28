@@ -3,6 +3,7 @@ import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react
 import { Activity } from 'lucide-react'
 import { useEffect, useRef, type RefObject } from 'react'
 import { ChartCard } from '../../components/charts/ChartCard'
+import { ChartLegend } from '../../components/charts/ChartTooltip'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { InfoHint } from '../../components/ui/InfoHint'
 import { RollingNumber } from '../../components/ui/RollingNumber'
@@ -92,7 +93,8 @@ export function DashboardPage() {
       <p className="sr-only" aria-live="polite">
         {shownDay ? `Vybraný den ${dayFull(shownDay)}` : ''}
       </p>
-      <div className="flex flex-col gap-5">
+      {/* Stacked up to 1535 px (the whole page fits 1440 × 820); from 2xl the chart stands beside the table. */}
+      <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {error && <ErrorNotice error={error} />}
         {loading && <DashboardSkeleton />}
         {range && shownDay && !metric && <EmptyState icon={Activity} title="Žádné ukazatele" hint="Server nevrátil žádné ukazatele provozu." />}
@@ -143,7 +145,7 @@ function OperationsCard({
   const prev = days[1]
   const noData = today.day > range.latest
   return (
-    <section aria-label="Provoz ozařovacích přístrojů" className="min-w-0 overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+    <section aria-label="Provoz ozařovacích přístrojů" className="@container min-w-0 overflow-hidden rounded-lg border border-line bg-surface shadow-card">
       <Tabs value={metric.code} onValueChange={(v) => v && onMetric(v)}>
         <TabsList
           aria-label="Ukazatel"
@@ -159,19 +161,20 @@ function OperationsCard({
                 value={m.code}
                 data-no-press=""
                 className={cn(
-                  'group @container relative flex min-w-0 cursor-pointer flex-col items-start gap-1 border-0 border-l border-line bg-surface px-5 py-4 text-left first:border-l-0',
+                  'group @container relative flex min-w-0 cursor-pointer flex-col items-start gap-0.5 border-0 border-l border-line bg-surface px-4 py-2 text-left first:border-l-0',
                   'transition-colors duration-150 ease-out hover:bg-ink/[0.025] data-selected:hover:bg-surface motion-reduce:transition-none',
                   'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
                 )}
               >
-                <span className="w-full text-small font-medium text-balance text-muted group-hover:text-ink-2 group-data-selected:text-ink">
+                <span className="w-full text-caption font-medium text-balance text-muted group-hover:text-ink-2 group-data-selected:text-ink">
                   {metricTab(m)}
                 </span>
-                <span className={cn('mt-auto text-h1 font-semibold tabular-nums', today.empty ? 'text-muted' : 'text-ink-2 group-data-selected:text-ink', dim(stale))}>
-                  {/* rolls only when the shown day's real totals change; the held day is never a placeholder */}
-                  {today.empty ? '–' : <RollingNumber value={total} />}
-                </span>
-                <span className={cn('w-full truncate text-caption text-muted tabular-nums', dim(stale))}>
+                <span className={cn('mt-auto flex w-full min-w-0 items-baseline gap-2', dim(stale))}>
+                  <span className={cn('text-h2 leading-6 font-semibold tabular-nums', today.empty ? 'text-muted' : 'text-ink-2 group-data-selected:text-ink')}>
+                    {/* rolls only when the shown day's real totals change; the held day is never a placeholder */}
+                    {today.empty ? '–' : <RollingNumber value={total} />}
+                  </span>
+                  <span className="min-w-0 truncate text-caption text-muted tabular-nums">
                   {today.empty ? (
                     noData ? 'Bez dat' : 'Bez provozu'
                   ) : delta == null ? (
@@ -179,10 +182,11 @@ function OperationsCard({
                   ) : (
                     <>
                       {signed(delta)} proti {WEEKDAY_SHORT[weekdayOf(prev.day)]}
-                      {/* a narrow tab (around 1024 px) keeps „−11 proti st“; the date is in the table's −1 column */}
-                      <span className="@max-[8.5rem]:hidden"> {formatDateShort(prev.day)}</span>
+                      {/* a narrow tab keeps „−11 proti st“; the date is in the table's −1 column */}
+                      <span className="@max-[12.5rem]:hidden"> {formatDateShort(prev.day)}</span>
                     </>
                   )}
+                  </span>
                 </span>
               </TabsTab>
             )
@@ -200,25 +204,23 @@ function OperationsCard({
           <TabsPanel key={m.code} value={m.code} className="outline-none">
             {m.code === metric.code && (
               <>
-                {/* the key always sits on its own line, so a longer indicator name never re-wraps the header on a tab switch */}
-                <div className="flex flex-col items-start gap-2.5 px-5 pt-5">
+                {/* the key goes beside the title only when the card is wide enough for the longest indicator name, so a tab
+                    switch never re-wraps it */}
+                <div className="flex flex-col items-start gap-2 px-5 pt-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
                   <h2 className="m-0 flex items-center gap-1.5 text-h3 font-semibold text-ink">
                     Provoz ozařovacích přístrojů
                     <InfoHint label="Provoz ozařovacích přístrojů" wide>
                       {metricLong(m)}: {METRIC_HINTS[m.code] ?? `jednotka ${m.unit}.`} Provozní doba je čas od začátku prvního do konce
                       posledního ozařování na přístroji ten den. Sloupce jsou vybraný den a dva pracovní dny před ním a po něm. Klik na
-                      datum v záhlaví vybere ten den.
+                      datum v záhlaví vybere ten den, šipky ← → posouvají o pracovní den, víkendy se přeskakují. Data z ARIA jsou do{' '}
+                      {dayFull(range.latest)}.
                     </InfoHint>
                   </h2>
                   <TableKey metric={m} />
                 </div>
-                <div className={cn('px-5 pt-4 pb-4', dim(stale))}>
+                <div className={cn('px-5 pt-2 pb-2.5', dim(stale))}>
                   <MachineTable machines={range.machines} days={days} metric={m} latest={range.latest} onDay={onDay} source={source} />
                 </div>
-                <p className="m-0 border-t border-line px-5 py-3 text-caption text-muted">
-                  „–“ znamená, že přístroj ten den neozařoval. Víkendy se přeskakují, šipky ← → posouvají o pracovní den. Data z ARIA
-                  jsou do {dayFull(range.latest)}.
-                </p>
               </>
             )}
           </TabsPanel>
@@ -233,11 +235,15 @@ function ProgressCard({ range, day, stale }: { range: Range; day: string; stale:
   const d = range.days.get(day) ?? { day, cells: new Map(), empty: true }
   return (
     <ChartCard
-      title="Průběh ozařování"
-      subtitle={`${dayLong(day)} · ozařovaní pacienti podle přístroje`}
+      className="px-5 py-3.5"
+      title={
+        <>
+          Průběh ozařování <span className="font-normal text-muted">· {dayLong(day)}</span>
+        </>
+      }
       hintLabel="Průběh ozařování"
-      hint="Jeden pruh je jeden přístroj za vybraný den, celý pruh je denní plán. Modrá část jsou už odzáření pacienti (dokončené termíny), oranžová pacienti, kteří ten den ještě čekají (otevřené a probíhající termíny). Číslo za pruhem je celkem."
-      legend={PROGRESS_LEGEND}
+      hint="Ozařovaní pacienti podle přístroje za vybraný den: celý pruh je denní plán. Modrá část jsou už odzáření pacienti (dokončené termíny), oranžová pacienti, kteří ten den ještě čekají (otevřené a probíhající termíny). Číslo za pruhem je celkem, osa je počet pacientů."
+      aside={<ChartLegend items={PROGRESS_LEGEND} className="min-h-[22px]" />}
       stale={stale}
     >
       <MachineBars machines={range.machines} day={d} latest={range.latest} />
@@ -248,8 +254,8 @@ function ProgressCard({ range, day, stale }: { range: Range; day: string; stale:
 function DashboardSkeleton() {
   return (
     <>
-      <BlockSkeleton className="h-[33rem]" />
-      <BlockSkeleton className="h-80" />
+      <BlockSkeleton className="h-[26.5rem]" />
+      <BlockSkeleton className="h-48" />
     </>
   )
 }
