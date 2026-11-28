@@ -803,6 +803,7 @@ export default function AiAssistant() {
     setAgentChanged(false)
     history.current = []
     refused.current = null
+    takenOver.current = null
     approvedCards.current = []
     lastLabel.current.clear()
     ownerNamed.clear()
