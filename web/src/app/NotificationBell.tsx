@@ -36,7 +36,7 @@ const navRow = cn(
 
 /**
  * The unread count and the list in a popover. `icon`: a bell button (the mobile app bar). `nav`: an „Upozornění“ row
- * at the top of the sidebar menu, with the count where the other menu items have theirs.
+ * in the sidebar footer above the profile, with the count where the menu items have theirs; it opens to the right.
  */
 export function NotificationBell({ variant = 'icon' }: { variant?: 'icon' | 'nav' }) {
   const { data } = useNotifications()
@@ -89,8 +89,9 @@ export function NotificationBell({ variant = 'icon' }: { variant?: 'icon' | 'nav
       )}
       <PopoverContent
         side={variant === 'nav' ? 'right' : 'bottom'}
-        align="start"
-        sideOffset={8}
+        align={variant === 'nav' ? 'end' : 'start'}
+        // From the sidebar row: clear the sidebar's 12 px gutter, then the usual 8 px gap.
+        sideOffset={variant === 'nav' ? 20 : 8}
         className="z-50 m-0 flex w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-line bg-surface p-0 text-ink shadow-pop outline-none"
       >
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">

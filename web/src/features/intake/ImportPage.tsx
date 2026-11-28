@@ -16,9 +16,9 @@ import { Pill, type PillTone } from '../../components/ui/Pill'
 import { toast } from '../../components/ui/toast'
 import { TruncatedText } from '../../components/ui/Tooltip'
 import { formatDate, formatDateTime } from '../../ui/format'
-import { Card, Checkbox, ChipButtons, type ChipButton, EmptyState, ErrorNotice, TableSkeleton } from '../admin/pageKit'
+import { Checkbox, ChipButtons, type ChipButton, EmptyState, ErrorNotice, TableSkeleton } from '../admin/pageKit'
 import { toastError } from '../admin/toastError'
-import { UploadCsv } from './UploadCsv'
+import { CsvBatchesCard } from './UploadCsv'
 
 type Status = Schemas['IntakeStatus']
 type Record_ = Schemas['IntakeRecordDto']
@@ -188,7 +188,6 @@ export function ImportPage() {
     <>
       <PageHeader title="Import z CT" subtitle="Pacienti z CT simulátoru (API, CSV složka, ruční nahrání) čekající na kontrolu" />
       <div className="flex flex-col gap-6">
-        {canDecide && <UploadCsv />}
         <ChipButtons
           label="Stav importu"
           options={filters}
@@ -328,8 +327,10 @@ function Batches() {
     },
   ]
 
+  const canUpload = has(P.intakeConfirm)
+
   return (
-    <Card title="Dávky CSV">
+    <CsvBatchesCard canUpload={canUpload}>
       {batches.error && <ErrorNotice error={batches.error} />}
       {batches.isLoading && <TableSkeleton rows={3} cols={4} />}
       {batches.data && (
@@ -361,9 +362,19 @@ function Batches() {
               )}
             </div>
           )}
-          empty={<EmptyState icon={Inbox} title="Zatím žádné dávky" hint="CSV soubory z CT se zpracují, jakmile se objeví ve složce nebo je nahrajete." />}
+          empty={
+            <EmptyState
+              icon={Inbox}
+              title="Zatím žádné dávky"
+              hint={
+                canUpload
+                  ? 'Nahrajte CSV nebo ho přetáhněte na stránku. Soubory ze složky CT se zpracují samy.'
+                  : 'Soubory ze složky CT se zpracují samy, jakmile se tam objeví.'
+              }
+            />
+          }
         />
       )}
-    </Card>
+    </CsvBatchesCard>
   )
 }

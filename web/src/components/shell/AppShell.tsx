@@ -78,10 +78,15 @@ export function AppShell() {
             <Logo className="min-w-0 whitespace-nowrap" />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-3">
-            {/* Upozornění as the first menu row (Milan, 28. 11.): labelled, with a count like the other items, and the logo keeps its room. */}
-            <SidebarNav counts={counts} lead={<NotificationBell variant="nav" />} />
+            <SidebarNav counts={counts} />
           </div>
-          <UserBlock me={me} />
+          {/* Upozornění sits in the footer right above the profile (Milan, 28. 11.), styled as a menu row with its count. */}
+          <div className="flex flex-col gap-3">
+            <div className="px-3">
+              <NotificationBell variant="nav" />
+            </div>
+            <UserBlock me={me} />
+          </div>
         </aside>
 
         {/* --sticky-top: where page-sticky heads (table header row, board column headers) stop, below the mobile app bar. */}
