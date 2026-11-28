@@ -237,6 +237,7 @@ for (const sc of scenarios) {
     await shot('start', 'Výchozí stav: Přehled sérií, otevřená lišta asistenta')
 
     let approvedAt: number | null = null
+    let corrected = false
     let activityChanges = 0
     const followUps = [...(sc.followUps ?? [])]
 
@@ -295,10 +296,20 @@ for (const sc of scenarios) {
             lastPending = key
             await page.waitForTimeout(300) // the cursor settles on the control
             await shot('approval', `Schválení: ${s.pending.title}${s.pending.detail ? ' — ' + s.pending.detail : ''}`)
-            const decision = sc.approval
-            r.approvals.push({ t: at(), title: s.pending.title, detail: s.pending.detail, decision, path: urlPath() })
-            if (decision === 'approve') approvedAt ??= at()
-            await page.getByRole('alertdialog').getByRole('button', { name: decision === 'approve' ? 'Potvrdit' : 'Zrušit' }).click()
+            const fix = !corrected && sc.correctOn?.card.test(`${s.pending.title} ${s.pending.detail}`) ? sc.correctOn : null
+            if (fix) {
+              // A correction typed while the card waits: the card is dropped and the bar works on with the new value.
+              corrected = true
+              r.approvals.push({ t: at(), title: s.pending.title, detail: s.pending.detail, decision: 'correct', said: fix.say, path: urlPath() })
+              r.activities.push({ t: at(), text: `[harness] místo potvrzení píše: „${fix.say}“`, path: urlPath() })
+              await input.fill(fix.say)
+              await input.press('Enter')
+            } else {
+              const decision = sc.approval
+              r.approvals.push({ t: at(), title: s.pending.title, detail: s.pending.detail, decision, path: urlPath() })
+              if (decision === 'approve') approvedAt ??= at()
+              await page.getByRole('alertdialog').getByRole('button', { name: decision === 'approve' ? 'Potvrdit' : 'Zrušit' }).click()
+            }
           }
         } else lastPending = ''
         if (!s.formHidden && !s.pending && !s.stopVisible) break

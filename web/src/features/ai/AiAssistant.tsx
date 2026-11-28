@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { stepCountIs, streamText, type ModelMessage } from 'ai'
+import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
 import { ChevronDown, Eye, MousePointerClick, Search, Sparkles, Square, Undo2, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
@@ -28,12 +28,13 @@ import { TAKEN_OVER, watchTakeover } from './takeover'
 import { datesConfirm, todayContext } from './dates'
 import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
 import { GUIDE_RULES, GuideCard, GuidePointer, guide, guideGuard, guideTools, useGuiding } from './guide'
+import { batch, planBatch } from './batch'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
 type Turn = { id: string; role: 'user' | 'assistant'; text: string; steps: Activity[]; startedAt: number; ms?: number; error?: string }
 /** keepFocus: the step's control is in a popover („Vrátit k úpravě“), which closes when focus leaves it. */
-type Pending = { title: string; detail: string; keepFocus: boolean; answer: (yes: boolean) => void }
+type Pending = { title: string; detail: string; keepFocus: boolean; tally: string | null; answer: (yes: boolean, correcting?: boolean) => void }
 
 const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow (Masarykův onkologický ústav), která sleduje konturování a plánování radioterapie (série → kroky: stažení dat, konturace, plánování, ověření, zadání do R&V, zahájení).
 Pracuješ v aplikaci stejně jako uživatel: ovládáš skutečné prvky stránky nástroji snapshot, query a act. Uživatel vidí každý tvůj krok, proto postupuj po stránkách jako člověk.
@@ -100,14 +101,26 @@ Schopnost: import z CT (např. „Co dnes přišlo z CT?“, „Potvrď ty, kter
 - Potvrdit smí jen ten, kdo má canConfirm. Když ho nemá (zaškrtávátka a „Potvrdit vybrané“ na stránce chybí), nic nezkoušej: řekni, že import potvrzuje whoCanConfirm, a skonči.
 - „Ty, které sedí“ / „bezpečné“ = jen řádky se safe = true. Vyber je zaškrtnutím „Vybrat <příjmení>“ (setChecked true) nebo setValue na „Vybrané záznamy“ s jejich id, nic jiného nezaškrtávej, a stiskni „Potvrdit vybrané“; potvrzení schvaluje uživatel v kartě se seznamem řádků. Nové pacienty potvrď, jen když o ně uživatel požádal.
 - Řádek s upozorněním (jméno nesedí na rodné číslo, série už existuje) nikdy nevybírej, pokud ho uživatel výslovně nejmenoval a po vysvětlení upozornění nepotvrdil, že ho chce i tak. Když se ptá, proč řádek nejde potvrdit, vysvětli upozornění z warnings jednou až dvěma větami, odkaž na jeho řádek a nic nevybírej ani nemačkej.
-- Když nic bezpečného nezbývá, nic nemačkej a řekni proč. Po úspěchu odpověz jednou větou, které záznamy jsi potvrdil, přesně podle „approved“ ve výsledku act.`
+- Když nic bezpečného nezbývá, nic nemačkej a řekni proč. Po úspěchu odpověz jednou větou, které záznamy jsi potvrdil, přesně podle „approved“ ve výsledku act.
+
+Víc sérií najednou, opravy a „vrať to“ (např. „Nagy a Pham mají hotovou konturaci, plánovat bude u obou David“, „Dokonči konturaci u všech mých pacientů, kterým začíná ozařování do tří dnů“, „Ne, plánovat bude Petr“, „Vrať to“):
+- „mně“, „mi“, „já“, „sobě“ je přihlášený uživatel (jméno je v hranatých závorkách na začátku zprávy). „Moji pacienti“ jsou série, kde je currentStepOwner „přihlášený uživatel“.
+- Když se požadavek týká dvou a více sérií, najdi je nejdřív přes findSeries (u výběru typu „začíná ozařování do tří dnů“ s filtrem a pak jen ty s požadovaným krokem a vlastníkem). Pak zavolej planBatch se všemi sériemi, kterých se týká, ještě než cokoli otevřeš. Série, jejíž krok má „jiný uživatel“, do dávky nedávej: na konci se zeptej, jestli ji má dokončit za člověka z currentAssignee. Série, kde krok dokončit nejde (jiná role, jiný krok), také ne; v závěru řekni proč.
+- Když planBatch vrátí error (moc sérií), nic neměň a udělej, co píše (vyjmenuj a zeptej se).
+- Pak série dělej po jedné v pořadí z planBatch, celý postup pro každou zvlášť (najít, otevřít, ověřit, vyplnit, „Potvrdit“). Každá změna má vlastní kartu potvrzení; nikdy nevyplňuj víc sérií naráz. Po kartě hned pokračuj další sérií, mezi sériemi se uživatele neptej a nepiš mu.
+- Položka v „approved“, která začíná „Odmítnuto:“, znamená, že uživatel změnu u té série zamítl: nic se neuložilo, sérii přeskoč a pokračuj další (formulář se zavře, až odejdeš).
+- Na konci dávky jednou až třemi větami shrň: u kterých sérií se co uložilo (podle „approved“), které jsi přeskočil nebo uživatel zamítl a proč, a případnou otázku.
+- Když na začátku zprávy stojí, že uživatel místo potvrzení karty napsal opravu, nic se neuložilo a vyplněný formulář (nebo pole) je pořád otevřený na stejné sérii. Změň jen to, co opravuje (např. osobu v „Předat – <krok>“), ostatní nech, a znovu stiskni „Potvrdit“ (u pole „Řešitel – <krok>“ znovu setValue), aby se ukázala nová karta. Původní hodnotu nikdy neukládej. V dávce pak pokračuj zbylými sériemi.
+- „Vrať to“, „zruš to“ po uložené změně: uloženou změnu přes aplikaci vzít zpět nejde a sám nic nemaž ani nevracej. Řekni to jednou větou. Když šlo o změnu řešitele, nabídni, že řešitele vrátíš na předchozího (z karty „… řešitel A → B“), a po souhlasu to udělej jako novou změnu s kartou. Dokončený krok znovu otevřít neumíš: řekni, ať se obrátí na správce. Když se nic neuložilo (karta byla zamítnutá), řekni, že není co vracet.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
 /** Said when the person pressed „Ukončit průvodce“. */
 const GUIDE_ENDED = 'Průvodce jsem ukončil. Kdykoli se můžete zeptat znovu.'
 /** Last resort when the model ended a turn without a word. */
-const NO_ANSWER = 'Tohle se mi nepodařilo dokončit, nic jsem neuložil. Zkuste to prosím říct jinak, nebo krok udělejte sami.'
+/** Said when the person typed a correction instead of answering a card: the next turn applies it. */
+const CORRECTING = 'Rozumím, kartu jsem zahodil a opravím to.'
+const NO_ANSWER ='Tohle se mi nepodařilo dokončit, nic jsem neuložil. Zkuste to prosím říct jinak, nebo krok udělejte sami.'
 const SUMMARY_SYSTEM = `${SYSTEM}
 
 Teď už nepoužívej žádné nástroje. Jednou až dvěma větami česky řekni uživateli, co jsi udělal, proč jsi skončil (co nešlo nebo chybělo) a jestli se něco uložilo. Prostý text, bez odkazů.`
@@ -406,6 +419,7 @@ export default function AiAssistant() {
   const approvedCards = useRef<string[]>([])
   /** What the person did to take over the running turn; told to the model with the next message. */
   const takenOver = useRef<string | null>(null)
+  const correction = useRef<{ text: string; card: string } | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceInput(input, setInput)
   // Hold ⌥/Alt: dictate until the key goes up. Double-tap: hands-free until a tap (long pauses allowed).
@@ -479,7 +493,8 @@ export default function AiAssistant() {
         paused: () => guide.active,
         before: async (step, signal) => {
           const el = targetOf(step)
-          addActivity({ kind: 'ui', text: describe(step, el, lastLabel.current) })
+          const tally = batch.tally()
+          addActivity({ kind: 'ui', text: `${tally ? `${tally} · ` : ''}${describe(step, el, lastLabel.current)}` })
           if (el) {
             await cursor.point(el, signal)
             if (!needsPerson(step)) await cursor.click(signal)
@@ -489,12 +504,21 @@ export default function AiAssistant() {
         confirm: async (step, signal) => {
           const el = targetOf(step)
           const { title, detail } = await confirmText(step, el, lastLabel.current)
+          const card = [title, detail].filter(Boolean).join(' · ')
           return new Promise<boolean>((resolve) => {
-            const finish = (yes: boolean) => {
+            const finish = (yes: boolean, correcting = false) => {
               setPending(null)
-              if (!yes && !signal.aborted) refused.current = { form: el?.closest('form') ?? null }
+              // A typed correction isn't a refusal: the filled form stays, the next turn changes it and asks again.
+              if (!yes && !signal.aborted && !correcting) {
+                // In a batch, one refused card skips that series; the others still go ahead.
+                if (batch.othersPending()) {
+                  batch.record('refused')
+                  approvedCards.current.push(`Odmítnuto: ${card}`)
+                } else refused.current = { form: el?.closest('form') ?? null }
+              }
               if (yes) {
-                approvedCards.current.push([title, detail].filter(Boolean).join(' · '))
+                approvedCards.current.push(card)
+                batch.record('approved')
                 void cursor.click()
                 setAgentChanged(false)
               }
@@ -502,7 +526,7 @@ export default function AiAssistant() {
             }
             if (signal.aborted) return finish(false)
             signal.addEventListener('abort', () => finish(false))
-            setPending({ title, detail, keepFocus: !!el?.closest('[data-slot="popover-content"]'), answer: finish })
+            setPending({ title, detail, keepFocus: !!el?.closest('[data-slot="popover-content"]'), tally: batch.tally(), answer: finish })
           })
         },
       }),
@@ -512,9 +536,10 @@ export default function AiAssistant() {
 
   if (!has(P.seriesRead)) return null
 
-  async function ask(question: string) {
+  /** `fix` is set when the person typed a correction instead of answering a card; that message continues the work. */
+  async function ask(question: string, fix?: string) {
     const text = question.trim()
-    if (!text || busy) return
+    if (!text || (busy && !fix)) return
     setInput('')
     setBusy(true)
     setLogOpen(true)
@@ -535,11 +560,13 @@ export default function AiAssistant() {
       ? `Přihlášen: ${me.displayName}, role ${me.roleDisplayName}${me.permissions.includes(P.stepOverride) ? ' (smí dokončovat kroky všech rolí)' : ''}; `
       : ''
     const day = await todayContext().catch(() => '')
-    const context = `[${who}${day ? `${day}; ` : ''}Stránka: ${window.location.pathname}${tookOver ? `; uživatel převzal řízení a sám udělal: ${tookOver} (co se tím uložilo, uložil on, ne asistent)` : ''}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
+    const context = `[${who}${day ? `${day}; ` : ''}Stránka: ${window.location.pathname}${tookOver ? `; uživatel převzal řízení a sám udělal: ${tookOver} (co se tím uložilo, uložil on, ne asistent)` : ''}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}${fix ? `; uživatel místo potvrzení karty „${fix}“ napsal opravu, nic se neuložilo a vyplněné hodnoty zůstaly na stránce` : ''}]`
     // What's on this page right now, so the model acts on it directly instead of looking around first.
     const controls = `[Prvky na stránce: ${pageControls() || 'žádné'}]`
     const userMessage: ModelMessage = { role: 'user', content: `${context}\n${controls}\n${text}` }
     refused.current = null
+    correction.current = null
+    batch.begin()
     // The person always wins: using the page while the agent works stops the turn, like Stop.
     const unwatch = watchTakeover((what) => {
       // In a guide the person is meant to use the page: their clicks are the steps, not a takeover.
@@ -553,10 +580,16 @@ export default function AiAssistant() {
         model: assistantModel,
         system: `${SYSTEM}\n\n${GUIDE_RULES}`,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, ...uiTools(abort.signal, guideGuard(bothGuards(ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0)), ...guideTools(abort.signal) },
+        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0)), ...guideTools(abort.signal) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
         // A guided task waits for the person at every step, so it gets more model steps; „Ukončit průvodce“ ends it.
-        stopWhen: [(o) => stepCountIs(guide.active ? 40 : 16)(o), () => refused.current !== null, () => guide.cancelled],
+        // A typed correction ends it too; the correction is the next turn. A batch gets steps for each of its series.
+        stopWhen: [
+          ({ steps }) => steps.length >= (guide.active ? Math.max(40, batch.stepLimit()) : batch.stepLimit()),
+          () => refused.current !== null,
+          () => guide.cancelled,
+          () => correction.current !== null,
+        ],
         abortSignal: abort.signal,
         providerOptions: assistantProviderOptions,
       })
@@ -570,6 +603,8 @@ export default function AiAssistant() {
           addActivity({ kind: 'search', text: `Hledám pracovníka: ${quote((part.input as { name?: string }).name ?? '')}` })
         else if (part.type === 'tool-call' && part.toolName === 'guideStep')
           addActivity({ kind: 'ui', text: `Ukazuji: ${(part.input as { instruction?: string }).instruction ?? ''}` })
+        else if (part.type === 'tool-result' && part.toolName === 'planBatch' && (part.output as { plan?: string }).plan)
+          addActivity({ kind: 'search', text: (part.output as { plan: string }).plan })
         else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
           addActivity({ kind: 'look', text: 'Prohlížím stránku' })
         else if (part.type === 'tool-result' && (part.toolName === 'snapshot' || part.toolName === 'query'))
@@ -580,7 +615,11 @@ export default function AiAssistant() {
       let answer = await result.text
       // Set by the approval card while the stream ran (TypeScript can't see that).
       const refusal = refused.current as { form: HTMLFormElement | null } | null
-      if (refusal) {
+      if (correction.current as { text: string } | null) {
+        answer = CORRECTING
+        patch(answerId, (t) => ({ ...t, text: CORRECTING }))
+        history.current.push({ role: 'assistant', content: CORRECTING })
+      } else if (refusal) {
         // Whatever the model was about to suggest, the answer is the plain fact, and the filled form goes away.
         await discardForm(refusal.form, abort.signal)
         setAgentChanged(false)
@@ -612,11 +651,26 @@ export default function AiAssistant() {
       cursor.end()
       guide.end()
       turn.current = null
-      setBusy(false)
       setPending(null)
-      // The field was hidden while the agent worked; give it back so the person can answer straight away.
-      requestAnimationFrame(() => inputRef.current?.focus())
+      // Set by correct() while the stream ran (TypeScript can't see that).
+      const next = abort.signal.aborted ? null : (correction.current as { text: string; card: string } | null)
+      correction.current = null
+      if (next) void ask(next.text, next.card)
+      else {
+        setBusy(false)
+        // The field was hidden while the agent worked; give it back so the person can answer straight away.
+        requestAnimationFrame(() => inputRef.current?.focus())
+      }
     }
+  }
+
+  /** Typed while a card waits: the card is dropped (nothing saved) and the message goes on as a correction. */
+  function correct(message: string) {
+    const text = message.trim()
+    if (!text || !pending) return
+    setInput('')
+    correction.current = { text, card: pending.title }
+    pending.answer(false, true)
   }
 
   /** The turn ended without text (step limit, or the model just stopped): one call without tools for an honest summary. */
@@ -761,7 +815,7 @@ export default function AiAssistant() {
           {pending && (
             <div role="alertdialog" aria-label="Potvrďte změnu" className="flex shrink-0 flex-col gap-3 px-4 py-3">
               <div className="flex flex-col gap-0.5">
-                <span className="text-small text-muted">Asistent čeká na vaše potvrzení</span>
+                <span className="text-small text-muted">Asistent čeká na vaše potvrzení{pending.tally ? ` · ${pending.tally}` : ''}</span>
                 <span className="leading-5 font-medium">{pending.title}</span>
                 {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
               </div>
@@ -807,11 +861,12 @@ export default function AiAssistant() {
           )}
 
           <form
-            hidden={busy}
+            hidden={busy && !pending}
             className="shrink-0 p-2"
             onSubmit={(e) => {
               e.preventDefault()
-              void ask(input)
+              if (pending) correct(input)
+              else void ask(input)
             }}
           >
             <div className="flex flex-col rounded-xl bg-subtle p-1.5">
@@ -820,8 +875,8 @@ export default function AiAssistant() {
                 inputRef={inputRef}
                 value={input}
                 onValueChange={setInput}
-                onSubmit={() => void ask(input)}
-                placeholder={voice.listening ? 'Poslouchám…' : 'Napište nebo nadiktujte, co potřebujete…'}
+                onSubmit={() => (pending ? correct(input) : void ask(input))}
+                placeholder={voice.listening ? 'Poslouchám…' : pending ? 'Nebo napište opravu, např. „ne, Petrovi“…' : 'Napište nebo nadiktujte, co potřebujete…'}
                 label="Zpráva asistentovi"
               />
               <div className="flex items-center justify-between gap-2 pl-2.5">
