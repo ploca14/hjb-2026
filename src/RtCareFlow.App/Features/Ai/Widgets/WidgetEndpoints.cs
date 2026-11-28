@@ -6,11 +6,9 @@ using RtCareFlow.App.Auth;
 
 namespace RtCareFlow.App.Features.Ai.Widgets;
 
-public sealed record DryRunRequest(string Sql);
-public sealed record DryRunResponse(bool Ok, string? Error, IReadOnlyList<WidgetColumn> Columns, int RowCount,
-    IReadOnlyList<Dictionary<string, object?>> SampleRows, bool Truncated);
-public sealed record PreviewRequest(string Sql, string Template);
-public sealed record PreviewResponse(bool Ok, string? Error, string? Html, int RowCount);
+public sealed record TryWidgetRequest(string Sql, string Template);
+public sealed record TryWidgetResponse(bool Ok, string? Error, IReadOnlyList<WidgetColumn> Columns, int RowCount,
+    IReadOnlyList<Dictionary<string, object?>> SampleRows, bool Truncated, string? Html);
 public sealed record SaveWidgetRequest(string Title, string Explanation, string Prompt, string Sql, string Template);
 public sealed record WidgetDto(int Id, string Title, string Explanation, string Prompt, DateTime UpdatedAt);
 public sealed record RenderResponse(string? Html, string? Error);
@@ -28,8 +26,7 @@ public static class WidgetEndpoints
         var api = app.MapGroup("/api/ai").RequirePermission(Permissions.SeriesRead).ExcludeFromDescription();
 
         api.MapGet("/widgets/schema", Schema);
-        api.MapPost("/widgets/dry-run", DryRun);
-        api.MapPost("/widgets/preview", Preview);
+        api.MapPost("/widgets/try", Try);
         api.MapGet("/widgets", List);
         api.MapPost("/widgets", Create);
         api.MapPut("/widgets/{id:int}", Update);
@@ -66,25 +63,43 @@ public static class WidgetEndpoints
 
     private sealed record SchemaColumn(string Table, string Column, string Type, int Position);
 
-    private static async Task<DryRunResponse> DryRun(DryRunRequest req, ClaimsPrincipal user, WidgetQueryRunner runner, CancellationToken ct)
+    /// <summary>
+    /// The builder's one tool call: runs the SQL once and renders the template with its rows and with none. Returns
+    /// the columns and sample rows even when only the template fails, so Gemini can fix it without another query.
+    /// </summary>
+    private static async Task<TryWidgetResponse> Try(TryWidgetRequest req, ClaimsPrincipal user, WidgetQueryRunner runner, CancellationToken ct)
     {
+        WidgetQueryResult result;
         try
         {
-            var result = await runner.RunAsync(req.Sql, UserId(user), ct);
-            return new DryRunResponse(true, null, result.Columns, result.Rows.Count, result.Rows.Take(5).ToList(), result.Truncated);
+            result = await runner.RunAsync(req.Sql, UserId(user), ct);
         }
         catch (WidgetQueryException ex)
         {
-            return new DryRunResponse(false, ex.Message, [], 0, [], false);
+            return new TryWidgetResponse(false, ex.Message, [], 0, [], false, null);
+        }
+
+        var sample = result.Rows.Take(5).ToList();
+        try
+        {
+            var html = WidgetRenderer.Render(req.Template, result, runner.Today, UserName(user));
+            try
+            {
+                WidgetRenderer.Render(req.Template, new WidgetQueryResult(result.Columns, [], false), runner.Today, UserName(user));
+            }
+            catch (WidgetTemplateException ex)
+            {
+                return new TryWidgetResponse(false, EmptyStateError + ex.Message, result.Columns, result.Rows.Count, sample, result.Truncated, null);
+            }
+            return new TryWidgetResponse(true, null, result.Columns, result.Rows.Count, sample, result.Truncated, html);
+        }
+        catch (WidgetTemplateException ex)
+        {
+            return new TryWidgetResponse(false, ex.Message, result.Columns, result.Rows.Count, sample, result.Truncated, null);
         }
     }
 
-    /// <summary>Runs the SQL and renders the template with the real rows and once with no rows (empty state must work).</summary>
-    private static async Task<PreviewResponse> Preview(PreviewRequest req, ClaimsPrincipal user, WidgetQueryRunner runner, CancellationToken ct)
-    {
-        var (html, error, count) = await TryRender(req.Sql, req.Template, user, runner, checkEmpty: true, ct);
-        return new PreviewResponse(error is null, error, html, count);
-    }
+    private const string EmptyStateError = "Šablona padá, když dotaz nevrátí žádné řádky (row_count = 0): ";
 
     private static async Task<(string? Html, string? Error, int RowCount)> TryRender(
         string sql, string template, ClaimsPrincipal user, WidgetQueryRunner runner, bool checkEmpty, CancellationToken ct)
@@ -101,7 +116,7 @@ public static class WidgetEndpoints
                 }
                 catch (WidgetTemplateException ex)
                 {
-                    return (null, "Šablona padá, když dotaz nevrátí žádné řádky (row_count = 0): " + ex.Message, result.Rows.Count);
+                    return (null, EmptyStateError + ex.Message, result.Rows.Count);
                 }
             }
             return (html, null, result.Rows.Count);

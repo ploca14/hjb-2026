@@ -12,7 +12,7 @@ import collapsibleDoc from '../../../../node_modules/@ui-sdk/web/docs/components
 import timelineDoc from '../../../../node_modules/@ui-sdk/web/docs/components/timeline.md?raw'
 import separatorDoc from '../../../../node_modules/@ui-sdk/web/docs/components/separator.md?raw'
 import avatarDoc from '../../../../node_modules/@ui-sdk/web/docs/components/avatar.md?raw'
-import { themeBlock } from './runtime'
+import { themeBlock } from './theme'
 
 /** Only the Composition and Usage sections of a component page, without the `<script>` import blocks. */
 function essentials(doc: string): string {
@@ -95,14 +95,15 @@ Users are physicians (lékař) and medical physicists (radiologický fyzik). The
 
 ## How you work
 
-1. Write ONE T-SQL SELECT over the views below and try it with dry_run_sql. Look at the columns, row count and sample
-   rows. Fix it only if it fails or clearly doesn't answer the request. Don't explore the data or add extra columns
-   "just in case": the first query that answers the request is good enough. You get at most three working queries.
-2. Write a Scriban template that renders the rows, and check it with check_template (it renders with the real rows
-   and with no rows). Fix until it passes. Once it passes, submit right away.
-3. Call submit_widget with a short Czech title, the SQL, the template and a one-line Czech explanation of what was
-   counted ("Počet aktivních sérií, které mají aspoň jeden krok po termínu, podle kroku."). Say the unit (série,
-   pacienti, kroky, kurzy) and which records are included.
+1. Write the whole widget at once and call try_widget with: a short Czech title, a one-line Czech explanation of what
+   is counted ("Počet aktivních sérií, které mají aspoň jeden krok po termínu, podle kroku."; say the unit: série,
+   pacienti, kroky, kurzy, and which records are included), ONE T-SQL SELECT over the views below, and a Scriban
+   template that renders its rows. The template refers to the column aliases you chose in the SQL.
+2. try_widget runs the SQL, renders the template with the real rows and with no rows, and returns the columns, row
+   count and sample rows, or the error. If it fails, fix what the error says and try again. If it passes, don't
+   polish: the first widget that answers the request is good enough. Don't explore the data first.
+3. Once a try passes, call submit_widget with a short reply for the user (use the row count and sample rows for the
+   key number) and 2–3 follow-up changes. It submits the widget that passed; don't repeat the SQL or the template.
 4. If the data can't answer the request (not in the views, or not about this app), call cannot_build with a Czech reason.
 Never answer with plain text; always call a tool.
 

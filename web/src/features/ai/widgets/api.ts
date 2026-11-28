@@ -7,19 +7,15 @@ export type WidgetColumn = {
   name: string
   type: 'text' | 'number' | 'date' | 'bool'
 }
-export type DryRun = {
+/** One try of the builder: the query's columns and sample rows, and the rendered HTML (or the SQL/template error). */
+export type TryWidget = {
   ok: boolean
   error: string | null
   columns: WidgetColumn[]
   rowCount: number
   sampleRows: Record<string, unknown>[]
   truncated: boolean
-}
-export type Preview = {
-  ok: boolean
-  error: string | null
   html: string | null
-  rowCount: number
 }
 export type WidgetDto = {
   id: number
@@ -77,18 +73,9 @@ async function read<T>(res: Response): Promise<T> {
 
 export const widgetApi = {
   schema: async () => (await read<{ schema: string }>(await fetch('/api/ai/widgets/schema'))).schema,
-  dryRun: async (sql: string, signal?: AbortSignal) =>
-    read<DryRun>(
-      await fetch('/api/ai/widgets/dry-run', {
-        method: 'POST',
-        headers: json,
-        body: JSON.stringify({ sql }),
-        signal,
-      }),
-    ),
-  preview: async (sql: string, template: string, signal?: AbortSignal) =>
-    read<Preview>(
-      await fetch('/api/ai/widgets/preview', {
+  try: async (sql: string, template: string, signal?: AbortSignal) =>
+    read<TryWidget>(
+      await fetch('/api/ai/widgets/try', {
         method: 'POST',
         headers: json,
         body: JSON.stringify({ sql, template }),

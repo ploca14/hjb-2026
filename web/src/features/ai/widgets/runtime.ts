@@ -21,20 +21,8 @@ import '@ui-sdk/web/separator'
 import '@ui-sdk/web/avatar'
 import '@ui-sdk/web/agent'
 import webCss from '../../../../node_modules/@ui-sdk/web/browser/web.css?raw'
-import appCss from '../../../index.css?raw'
 import twThemeCss from '../../../../node_modules/tailwindcss/theme.css?raw'
-
-/** The `@theme { … }` block of index.css, so widget classes use the same tokens as the app. */
-export function themeBlock(): string {
-  const start = appCss.indexOf('@theme {')
-  if (start < 0) return ''
-  let depth = 0
-  for (let i = start; i < appCss.length; i++) {
-    if (appCss[i] === '{') depth++
-    else if (appCss[i] === '}' && --depth === 0) return appCss.slice(start, i + 1)
-  }
-  return ''
-}
+import { themeBlock } from './theme'
 
 /** web.css with every rule limited to `.ai-widget`, and its root tokens set on the widget instead. */
 function scopedWebCss(): string {
