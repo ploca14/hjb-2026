@@ -1,0 +1,188 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+
+// The demo path from docs/orchestration-prompt.md § 6. Every run uses a new birth number, so it also passes on a
+// database that already has earlier runs; `run-fresh.sh` runs it twice from an empty database.
+const ARIA = process.env.ARIA_URL ?? 'http://localhost:8090'
+const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025'
+const API_KEY = process.env.INTAKE_API_KEY ?? 'demo-ct-key'
+const PASSWORD = 'Demo123!'
+
+const birthNumber = '9' + String(Date.now()).slice(-9)
+const lastName = 'Demotestová'
+
+async function login(page: Page, user: string) {
+  await page.goto('/login')
+  await page.locator('#userName').fill(user)
+  await page.locator('#password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Přihlásit se' }).click()
+  await expect(page.getByText('Odhlásit se')).toBeVisible()
+}
+
+async function logout(page: Page) {
+  await page.getByText('Odhlásit se').click()
+  await expect(page).toHaveURL(/\/login/)
+}
+
+async function me(request: APIRequestContext) {
+  const r = await request.get('/api/auth/me')
+  return (await r.json()) as { id: number; displayName: string }
+}
+
+async function integrationLog(request: APIRequestContext, seriesId: number) {
+  const r = await request.get(`/api/series/${seriesId}/integration-log`)
+  expect(r.ok()).toBeTruthy()
+  return (await r.json()) as { channel: string; status: string; summary: string; attempts: number }[]
+}
+
+function stepRow(page: Page, label: string) {
+  return page.locator('tr', { has: page.getByLabel(`Řešitel – ${label}`) })
+}
+
+async function complete(page: Page, label: string, nextAssignee: string | null) {
+  await stepRow(page, label).getByRole('button', { name: 'Hotovo' }).click()
+  const form = page.locator('form', { hasText: `Dokončit „${label}“` })
+  if (nextAssignee) await form.locator('select').selectOption({ label: nextAssignee })
+  await form.getByRole('button', { name: 'Potvrdit' }).click()
+  await expect(form).toBeHidden()
+}
+
+test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views → admin', async ({ page, request, browser }) => {
+  // Names of the demo users (they took over legacy people during the migration).
+  const lekarCtx = await browser.newContext({ baseURL: test.info().project.use.baseURL })
+  await lekarCtx.request.post('/api/auth/login', { data: { userName: 'lekar', password: PASSWORD } })
+  const lekar = await me(lekarCtx.request)
+  await lekarCtx.close()
+
+  // 1. Physicist logs in; Přehled shows migrated series and the overdue KPI.
+  await login(page, 'fyzik')
+  const fyzik = await me(page.request)
+  await expect(page.getByRole('heading', { name: 'Přehled sérií' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^\d+ Nezakresleno včas$/ })).toBeVisible()
+  await expect(page.getByText(/^[1-9]\d+ sérií$/)).toBeVisible()
+
+  // 2. The CT system sends a simulation; it waits in Import; confirming creates the series.
+  const intake = await request.post('/api/v1/ct-simulations', {
+    headers: { 'X-Api-Key': API_KEY },
+    data: { patientId: birthNumber, lastName, firstName: 'Eva', courseId: 'C1.1', ctSimDate: '2026-09-10' },
+  })
+  expect(intake.status()).toBe(202)
+  const replay = await request.post('/api/v1/ct-simulations', {
+    headers: { 'X-Api-Key': API_KEY },
+    data: { patientId: birthNumber, lastName, firstName: 'Eva', courseId: 'C1.1', ctSimDate: '2026-09-10' },
+  })
+  expect((await replay.json()).replayed).toBe(true)
+
+  await page.getByRole('link', { name: 'Import z CT' }).click()
+  await expect(page.getByText('Nový pacient + série').first()).toBeVisible()
+  await page.getByLabel(`Vybrat ${lastName}`).check()
+  await page.getByRole('button', { name: 'Potvrdit vybrané' }).click()
+  await expect(page.getByText(/Hotovo: potvrzeno 1/)).toBeVisible()
+  await page.getByRole('button', { name: 'Potvrzené', exact: true }).click()
+  const open = page.locator('tr', { hasText: birthNumber }).getByRole('link', { name: 'otevřít sérii →' })
+  await expect(open).toBeVisible()
+  await open.click()
+  await expect(page).toHaveURL(/\/series\/\d+/)
+  const seriesId = Number(page.url().match(/\/series\/(\d+)/)![1])
+  await expect(page.getByText('Aktuálně: Stažení dat')).toBeVisible()
+
+  // 3. Assign Data download to yourself and complete it, handing Contouring to the physician.
+  await page.getByLabel('Řešitel – Stažení dat').selectOption({ label: fyzik.displayName })
+  await expect(page.getByLabel('Řešitel – Stažení dat')).toHaveValue(String(fyzik.id))
+  await complete(page, 'Stažení dat', lekar.displayName)
+  await expect(page.getByText('Aktuálně: Konturace')).toBeVisible()
+
+  await expect
+    .poll(async () => (await integrationLog(page.request, seriesId)).map((m) => `${m.channel}:${m.status}`).sort().join(','), {
+      timeout: 30_000,
+    })
+    .toContain('AriaApi:Sent')
+  const log = await integrationLog(page.request, seriesId)
+  expect(log.some((m) => m.channel === 'AriaBatchFile' && m.status === 'Sent')).toBeTruthy()
+  expect(log.some((m) => m.channel === 'Email' && m.status === 'Sent')).toBeTruthy()
+
+  // The physician's hand-over e-mail is in Mailpit (no birth number in it).
+  await expect
+    .poll(async () => {
+      const r = await request.get(`${MAILPIT}/api/v1/search?query=${encodeURIComponent('Konturace')}`)
+      return ((await r.json()).messages ?? []).length
+    }, { timeout: 30_000 })
+    .toBeGreaterThan(0)
+
+  // The fake ARIA console shows UpdateDoctorAssignedToPatientRequest for this patient.
+  await expect
+    .poll(async () => {
+      const reqs = (await (await request.get(`${ARIA}/api/requests`)).json()) as { requestType: string; body: string; statusCode: number }[]
+      return reqs.some((r) => r.requestType === 'UpdateDoctorAssignedToPatientRequest' && r.statusCode === 200 && r.body.includes(birthNumber))
+    }, { timeout: 30_000 })
+    .toBe(true)
+  await page.goto(`${ARIA}/`)
+  await expect(page.getByText(birthNumber).first()).toBeVisible()
+  await page.goto(`/series/${seriesId}`)
+
+  // 5. Fail mode on, reassign Contouring → outbox shows a failure, then succeeds after fail mode is off.
+  await request.post(`${ARIA}/api/fail-mode?enabled=true`)
+  try {
+    const select = page.getByLabel('Řešitel – Konturace')
+    await expect.poll(() => select.locator('option').count()).toBeGreaterThan(2)
+    const values = await select.locator('option').evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).value))
+    const other = values.find((v) => v !== '' && v !== String(lekar.id))!
+    await select.selectOption(other)
+    await expect(select).toHaveValue(other)
+    await expect
+      .poll(async () => (await integrationLog(page.request, seriesId)).some((m) => m.channel === 'AriaApi' && m.status === 'Failed'), {
+        timeout: 30_000,
+      })
+      .toBe(true)
+  } finally {
+    await request.post(`${ARIA}/api/fail-mode?enabled=false`)
+  }
+  await expect
+    .poll(async () => (await integrationLog(page.request, seriesId)).filter((m) => m.channel === 'AriaApi').every((m) => m.status === 'Sent'), {
+      timeout: 60_000,
+    })
+    .toBe(true)
+  await logout(page)
+
+  // 4. The physician completes Contouring and assigns the planner.
+  await login(page, 'lekar')
+  await page.goto(`/series/${seriesId}`)
+  await complete(page, 'Konturace', fyzik.displayName)
+  await expect(page.getByText('Aktuálně: Plánování')).toBeVisible()
+  await expect(page.getByLabel('Řešitel – Plánování')).toHaveValue(String(fyzik.id))
+
+  // 6. Klasická tabulka and Kanban show the new series in the right state.
+  await page.goto('/classic')
+  await page.getByLabel('Hledat').fill(birthNumber)
+  await expect(page.getByText(lastName).first()).toBeVisible()
+  await page.goto('/kanban')
+  await page.getByLabel('Hledat').fill(birthNumber)
+  const planningColumn = page.locator('section, div').filter({ has: page.getByText('Plánování', { exact: true }) }).filter({ hasText: lastName })
+  await expect(planningColumn.first()).toBeVisible()
+  await logout(page)
+
+  // 7. Admin: migration report, data issues, and one new permission for a role.
+  await login(page, 'admin')
+  await page.goto('/admin/data-issues')
+  await expect(page.getByText('Migrace z Accessu')).toBeVisible()
+  await expect(page.getByText('Serie → Series')).toBeVisible()
+  await expect(page.getByText('Duplicitní číslo kurzu v sérii').first()).toBeVisible()
+
+  await page.goto('/admin/roles')
+  const perm = page.getByLabel('Lékař: Zobrazit odchozí zprávy (ARIA, e-mail)')
+  const before = await perm.isChecked()
+  const physicianHas = async () => {
+    const roles = (await (await page.request.get('/api/roles')).json()) as { name: string; permissions: string[] }[]
+    return roles.find((r) => r.name === 'Physician')!.permissions.includes('outbox.read')
+  }
+  const saveRole = async () => {
+    await page.locator('button:enabled', { hasText: 'Uložit' }).click()
+    await expect(page.getByText('neuloženo')).toBeHidden()
+  }
+  await perm.click()
+  await saveRole()
+  await expect.poll(physicianHas).toBe(!before)
+  // Put it back so the next run starts from the same state.
+  await perm.click()
+  await saveRole()
+  await expect.poll(physicianHas).toBe(before)
+})

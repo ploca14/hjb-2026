@@ -25,6 +25,7 @@ export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
 | Tests | `dotnet test` · `cd web && npm run lint` |
 | New migration (lane A) | `dotnet tool restore && dotnet ef migrations add <Name> -p src/RtCareFlow.App -o Data/Migrations` |
 | API explorer | http://localhost:5080/api/docs |
+| Demo-path e2e test | `cd tests/e2e && npm ci && npx playwright install chromium && ./run-fresh.sh` (resets the compose DB, runs twice); against a running stack: `npx playwright test` |
 
 Seed logins (password `Demo123!`): `fyzik` (radiologický fyzik), `lekar` (lékař), `admin`.
 

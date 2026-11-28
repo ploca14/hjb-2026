@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Resets the compose stack to an empty database, waits for the app, and runs the demo path twice.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+docker compose down -v
+rm -rf data
+docker compose up --build -d
+echo "waiting for the app (migrations + legacy import)…"
+for _ in $(seq 1 90); do curl -sf http://localhost:${APP_PORT:-8080}/health >/dev/null && break; sleep 2; done
+cd tests/e2e
+npx playwright test
+npx playwright test
