@@ -229,8 +229,10 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
     // The mark is the title; several marks in one step arrive joined by semicolons, each shown once.
     const title = [...new Set(s.confirm.split(/;\s*/).filter(Boolean))].join(' ')
     if ((s.action === 'setValue' || s.action === 'clear') && /^Řešitel/.test(s.label ?? '')) {
-      const change = await assigneeText(s, lastLabel)
-      return { title, detail: change.title }
+      // The mark already names the step and today's assignee; the card adds who it becomes.
+      const v = s.action === 'clear' ? 'none' : s.args[0]
+      const to = String(v) === 'none' ? 'nepřiřazen' : (itemLabel(s.ref, v) ?? lastLabel.get(`${s.ref}|${String(v)}`) ?? String(v))
+      return { title, detail: withWhose(`nový řešitel: ${to}`) }
     }
     if (pressed === 'Uložit kurz' && form) return { title, detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
     if (pressed === 'Schválit kontury') return { title, detail: withWhose(contoursCourse(series) ?? '') }
