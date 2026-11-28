@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, ShieldAlert, SquarePen, Sparkles, Square, X } from 'lucide-react'
+import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, ShieldAlert, SquarePen, Square, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -21,6 +21,7 @@ import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
 import { Suggestion, Suggestions } from './elements/suggestion'
 import { Trace, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
+import { VoiceBeam } from './elements/voice-beam'
 import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
 import { useEscapeToClose } from './escape'
@@ -33,6 +34,7 @@ import { datesConfirm, todayContext } from './dates'
 import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
 import { GUIDE_RULES, GuideCard, GuidePointer, guide, guideGuard, guideTools, useGuiding } from './guide'
 import { batch, planBatch } from './batch'
+import { Bot } from './Bot'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
@@ -964,9 +966,9 @@ export default function AiAssistant() {
               setOpen(true)
               requestAnimationFrame(() => inputRef.current?.focus())
             }}
-            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface pr-5 pl-4 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
+            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2.5 rounded-full border border-line bg-surface pr-5 pl-2.5 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none in-data-widget-builder:invisible"
           >
-            <Sparkles size={16} aria-hidden className="text-ink" />
+            <Bot size={26} />
             Zeptejte se asistenta nebo řekněte, co je hotové…
           </UiButton>
         </div>
@@ -992,8 +994,10 @@ export default function AiAssistant() {
           )}
         >
           {turns.length > 0 && !busy && (
-            <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-4 text-small text-muted">
-              <Sparkles size={14} aria-hidden className="text-ink" />
+            <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-3 text-small text-muted">
+              <span className="mr-1 inline-flex">
+                <Bot size={22} />
+              </span>
               <span className="font-medium text-ink">Asistent</span>
               <span className="mx-1">·</span>
               <span className="truncate">{busy ? 'pracuje v aplikaci' : turns.at(-1)?.failure ? 'nedostupný' : 'hotovo, čeká na vás'}</span>
@@ -1084,8 +1088,8 @@ export default function AiAssistant() {
           {busy && <GuideCard />}
 
           {busy && !pending && !guiding && (
-            <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2 pr-1.5 pl-4 text-small text-muted">
-              <MousePointerClick size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
+            <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2.5 pr-1.5 pl-2.5 text-small text-muted">
+              <Bot state="working" size={26} />
               <span className="ai-shimmer min-w-0 flex-1 truncate">{running?.text ?? 'Přemýšlím…'}</span>
               <IconButton type="button" icon={SquarePen} aria-label="Nová konverzace" title="Nová konverzace" variant="ghost" size="sm" onClick={newConversation} className="rounded-full text-muted" />
               <IconButton type="button" icon={Square} aria-label="Zastavit" variant="ghost" size="sm" onClick={stop} className="rounded-full text-muted" />
@@ -1111,25 +1115,27 @@ export default function AiAssistant() {
               else void ask(input)
             }}
           >
-            <div className="flex flex-col rounded-xl bg-subtle p-1.5">
-              <PromptInputTextarea
-                id="ai-input"
-                inputRef={inputRef}
-                value={input}
-                onValueChange={setInput}
-                onSubmit={() => (pending ? correct(input) : void ask(input))}
-                placeholder={voice.listening ? 'Poslouchám…' : pending ? 'Nebo napište opravu, např. „ne, Petrovi“…' : 'Napište nebo nadiktujte, co potřebujete…'}
-                label="Zpráva asistentovi"
-              />
-              <div className="flex items-center justify-between gap-2 pl-2.5">
-                <VoiceInputButton
-                  voice={voice}
-                  hint={voice.supported ? `Enter odešle · ${pushToTalkHint}` : 'Enter odešle'}
-                  locked={pttMode === 'lock' ? `Nahrávám – ukončíte klepnutím na ${optionKey}` : undefined}
+            <VoiceBeam active={voice.listening}>
+              <div className="flex flex-col rounded-xl bg-subtle p-1.5">
+                <PromptInputTextarea
+                  id="ai-input"
+                  inputRef={inputRef}
+                  value={input}
+                  onValueChange={setInput}
+                  onSubmit={() => (pending ? correct(input) : void ask(input))}
+                  placeholder={voice.listening ? 'Poslouchám…' : pending ? 'Nebo napište opravu, např. „ne, Petrovi“…' : 'Napište nebo nadiktujte, co potřebujete…'}
+                  label="Zpráva asistentovi"
                 />
-                <PromptInputSubmit disabled={!input.trim()} />
+                <div className="flex items-center justify-between gap-2 pl-2.5">
+                  <VoiceInputButton
+                    voice={voice}
+                    hint={voice.supported ? `Enter odešle · ${pushToTalkHint}` : 'Enter odešle'}
+                    locked={pttMode === 'lock' ? `Nahrávám – ukončíte klepnutím na ${optionKey}` : undefined}
+                  />
+                  <PromptInputSubmit disabled={!input.trim()} />
+                </div>
               </div>
-            </div>
+            </VoiceBeam>
           </form>
         </div>
       </section>
