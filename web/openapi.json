@@ -360,7 +360,7 @@
           "Auth"
         ],
         "summary": "Log in (sets the rtcf.auth cookie)",
-        "description": "Seed logins: fyzik, lekar, admin – password Demo123!. Tries LDAP first when Auth:Ldap:Enabled, then local accounts.",
+        "description": "today is the app's clinical today (IAppClock, App:Today in config for the demo data); the UI uses it instead of the browser's date.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5833,7 +5833,8 @@
           "roleName",
           "roleDisplayName",
           "permissions",
-          "preferredView"
+          "preferredView",
+          "today"
         ],
         "type": "object",
         "properties": {
@@ -5874,6 +5875,10 @@
               "null",
               "string"
             ]
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
           }
         }
       },

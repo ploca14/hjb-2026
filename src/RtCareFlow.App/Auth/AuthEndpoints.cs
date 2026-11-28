@@ -13,7 +13,7 @@ internal static class AuthEndpoints
         var auth = app.MapGroup("/api/auth").WithTags("Auth");
 
         auth.MapPost("/login", async (LoginRequest req, IEnumerable<ILoginProvider> providers, SignInManager<User> signIn,
-                AppDbContext db, IPermissionService perms, CancellationToken ct) =>
+                AppDbContext db, IPermissionService perms, IAppClock clock, CancellationToken ct) =>
         {
             User? user = null;
             foreach (var provider in providers.Where(p => p.IsEnabled))
@@ -23,12 +23,13 @@ internal static class AuthEndpoints
             }
             if (user is null) return Results.Problem(statusCode: 401, title: "Neplatné přihlašovací údaje");
             await signIn.SignInAsync(user, isPersistent: true);
-            return Results.Ok(await LoadMe(db, perms, user.Id));
+            return Results.Ok(await LoadMe(db, perms, clock, user.Id));
         })
         .AllowAnonymous()
         .WithSummary("Log in (sets the rtcf.auth cookie)")
         .WithDescription("Seed logins: fyzik, lekar, admin – password Demo123!. Tries LDAP first when Auth:Ldap:Enabled, then local accounts.")
         .WithRequestExample(new { userName = "fyzik", password = "Demo123!" })
+        .WithDescription("today is the app's clinical today (IAppClock, App:Today in config for the demo data); the UI uses it instead of the browser's date.")
         .Produces<MeDto>()
         .ProducesProblem(401);
 
@@ -40,8 +41,8 @@ internal static class AuthEndpoints
         .AllowAnonymous()
         .Produces(204);
 
-        auth.MapGet("/me", async (HttpContext http, AppDbContext db, IPermissionService perms) =>
-            http.User.GetUserId() is { } id ? Results.Ok(await LoadMe(db, perms, id)) : Results.Unauthorized())
+        auth.MapGet("/me", async (HttpContext http, AppDbContext db, IPermissionService perms, IAppClock clock) =>
+            http.User.GetUserId() is { } id ? Results.Ok(await LoadMe(db, perms, clock, id)) : Results.Unauthorized())
         .RequireAuthorization()
         .Produces<MeDto>()
         .ProducesProblem(401);
@@ -105,11 +106,11 @@ internal static class AuthEndpoints
             .Produces<List<PermissionDto>>();
     }
 
-    private static async Task<MeDto> LoadMe(AppDbContext db, IPermissionService perms, int userId)
+    private static async Task<MeDto> LoadMe(AppDbContext db, IPermissionService perms, IAppClock clock, int userId)
     {
         var u = await db.Users.Include(x => x.Role).SingleAsync(x => x.Id == userId);
         var p = await perms.GetAsync(userId);
         return new MeDto(u.Id, u.UserName ?? "", u.DisplayName, u.FirstName, u.LastName, u.RoleId, u.Role.Name,
-            u.Role.DisplayName, p.Order().ToList(), u.PreferredView);
+            u.Role.DisplayName, p.Order().ToList(), u.PreferredView, clock.Today);
     }
 }
