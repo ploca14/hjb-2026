@@ -1,25 +1,26 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Activity } from 'lucide-react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { ChartCard } from '../../components/charts/ChartCard'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { InfoHint } from '../../components/ui/InfoHint'
+import { RollingNumber } from '../../components/ui/RollingNumber'
 import { cn } from '../../lib/cn'
 import { formatDateShort } from '../../ui/format'
 import { BlockSkeleton, EmptyState, ErrorNotice } from '../admin/pageKit'
 import {
   METRIC_HINTS,
+  PROGRESS_LEGEND,
+  dayFull,
   dayLong,
-  dayShort,
   dayTotal,
-  hasProgress,
-  hasTimeRange,
+  defaultDay,
   indicatorsOf,
-  isWeekend,
   metricLong,
   metricTab,
-  num,
   signed,
+  stepWorkday,
   useMachineRange,
   workdayWindow,
   type Metric,
@@ -28,33 +29,69 @@ import {
   WEEKDAY_SHORT,
   type WindowDay,
 } from './data'
-import { DateStepper } from './DateStepper'
+import { DayControl, type DaySource } from './DayControl'
 import { MachineBars } from './MachineBars'
-import { MachineTable, TableLegend } from './MachineTable'
+import { MachineTable, TableKey } from './MachineTable'
 
 /** Old data stays on screen, dimmed, while the next day's windows load. */
 const dim = (stale: boolean) => cn('transition-opacity duration-150 ease-out motion-reduce:transition-none', stale && 'opacity-60')
 
+/** Arrow keys inside these keep their own meaning (tabs, the calendar, fields, menus). */
+const OWN_ARROWS =
+  'input, textarea, select, [contenteditable], [role=tablist], [role=grid], [role=listbox], [role=menu], [role=radiogroup], [role=slider], [role=tree], [role=dialog]'
+
 /**
- * Provoz LU1–LU5, laid out like the assignment's Dashboard.docx: the day in the header, then one card whose five
- * indicator tabs switch the table „Provoz ozařovacích přístrojů“ under them, then „Průběh ozařování“ for the day.
- * The header is the only thing on the canvas; everything below it is a white card. Day and tab live in the URL.
+ * Provoz LU1–LU5, laid out like the assignment's Dashboard.docx: the day control in the header, then one card whose
+ * five indicator tabs switch the table „Provoz ozařovacích přístrojů“ under them, then „Průběh ozařování“ for the
+ * day. The page opens on today (a weekend shows the Friday before); ← and → step one working day anywhere on the
+ * page outside a field or a tab list. Day and tab live in the URL (`?den=`, `?ukazatel=`).
  */
 export function DashboardPage() {
   const search = useSearch({ from: '/_app/dashboard' })
   const navigate = useNavigate({ from: '/dashboard' })
+  const source = useRef<DaySource>('pointer')
   const setSearch = (patch: { den?: string; ukazatel?: string }) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
   const { range, shownDay, anchor, error, loading, stale } = useMachineRange(search.den)
   const indicators = range ? indicatorsOf(range.metrics) : []
   const metric = indicators.find((m) => m.code === search.ukazatel) ?? indicators[0]
+  const latest = range?.latest
+  const today = latest ? defaultDay(latest) : undefined
+
+  const setDay = (day: string, from: DaySource) => {
+    source.current = from
+    // Today is the page's default, so going back to it leaves the URL clean.
+    setSearch({ den: day === today ? undefined : day })
+  }
+
+  const keys = useRef({ anchor, latest, setDay })
+  useEffect(() => {
+    keys.current = { anchor, latest, setDay }
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      if (e.target instanceof Element && e.target.closest(OWN_ARROWS)) return
+      const { anchor: at, latest: last, setDay: go } = keys.current
+      if (!at || !last) return
+      const next = stepWorkday(at, e.key === 'ArrowRight' ? 1 : -1)
+      if (next > last) return
+      e.preventDefault()
+      go(next, 'key')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   return (
     <>
       <PageHeader
         title="Provoz LU1–LU5"
-        subtitle={`ARIA PatientActivity, bez zrušených termínů${range ? ` · data do ${dayShort(range.latest)} ${range.latest.slice(0, 4)}` : ''}`}
-        actions={anchor ? <DateStepper value={anchor} onChange={(den) => setSearch({ den })} max={range?.latest} /> : undefined}
+        subtitle={`ARIA PatientActivity, bez zrušených termínů${latest ? ` · data do ${dayFull(latest)}` : ''}`}
+        actions={anchor && latest && today ? <DayControl value={anchor} today={today} latest={latest} onChange={setDay} /> : undefined}
       />
+      <p className="sr-only" aria-live="polite">
+        {shownDay ? `Vybraný den ${dayFull(shownDay)}` : ''}
+      </p>
       <div className="flex flex-col gap-5">
         {error && <ErrorNotice error={error} />}
         {loading && <DashboardSkeleton />}
@@ -67,8 +104,9 @@ export function DashboardPage() {
               indicators={indicators}
               metric={metric}
               stale={stale}
+              source={source}
               onMetric={(ukazatel) => setSearch({ ukazatel })}
-              onDay={(den) => setSearch({ den })}
+              onDay={(den) => setDay(den, 'pointer')}
             />
             <ProgressCard range={range} day={shownDay} stale={stale} />
           </>
@@ -88,6 +126,7 @@ function OperationsCard({
   indicators,
   metric,
   stale,
+  source,
   onMetric,
   onDay,
 }: {
@@ -96,11 +135,13 @@ function OperationsCard({
   indicators: Metric[]
   metric: Metric
   stale: boolean
+  source: RefObject<DaySource>
   onMetric: (code: string) => void
   onDay: (day: string) => void
 }) {
   const today = days[2]
   const prev = days[1]
+  const noData = today.day > range.latest
   return (
     <section aria-label="Provoz ozařovacích přístrojů" className="min-w-0 overflow-hidden rounded-lg border border-line bg-surface shadow-card">
       <Tabs value={metric.code} onValueChange={(v) => v && onMetric(v)}>
@@ -127,11 +168,12 @@ function OperationsCard({
                   {metricTab(m)}
                 </span>
                 <span className={cn('mt-auto text-h1 font-semibold tabular-nums', today.empty ? 'text-muted' : 'text-ink-2 group-data-selected:text-ink', dim(stale))}>
-                  {today.empty ? '–' : num(total)}
+                  {/* rolls only when the shown day's real totals change; the held day is never a placeholder */}
+                  {today.empty ? '–' : <RollingNumber value={total} />}
                 </span>
                 <span className={cn('w-full truncate text-caption text-muted tabular-nums', dim(stale))}>
                   {today.empty ? (
-                    isWeekend(today.day) ? 'Víkend' : 'Bez dat'
+                    noData ? 'Bez dat' : 'Bez provozu'
                   ) : delta == null ? (
                     ' '
                   ) : (
@@ -147,9 +189,10 @@ function OperationsCard({
           })}
           <TabsIndicator
             className={cn(
-              'absolute -bottom-px left-(--active-tab-left) h-0.5 w-(--active-tab-width) bg-ink',
-              // It moves between tabs while on screen: ease-in-out, like the series detail's tabs.
-              'transition-[left,width] duration-200 ease-[cubic-bezier(0.645,0.045,0.355,1)] data-[activation-direction=none]:transition-none motion-reduce:transition-none',
+              'absolute -bottom-px left-0 h-0.5 w-(--active-tab-width) translate-x-(--active-tab-left) bg-ink',
+              // Slides on `translate` only (equal tabs, so the width changes only on resize): 200 ms ease-in-out, as it
+              // moves while on screen; no first placement, and a jump under reduced motion.
+              'transition-[translate] duration-200 ease-[cubic-bezier(0.645,0.045,0.355,1)] data-[activation-direction=none]:transition-none motion-reduce:transition-none',
             )}
           />
         </TabsList>
@@ -157,20 +200,25 @@ function OperationsCard({
           <TabsPanel key={m.code} value={m.code} className="outline-none">
             {m.code === metric.code && (
               <>
-                <div className="px-5 pt-5">
+                {/* the key always sits on its own line, so a longer indicator name never re-wraps the header on a tab switch */}
+                <div className="flex flex-col items-start gap-2.5 px-5 pt-5">
                   <h2 className="m-0 flex items-center gap-1.5 text-h3 font-semibold text-ink">
                     Provoz ozařovacích přístrojů
                     <InfoHint label="Provoz ozařovacích přístrojů" wide>
-                      {metricLong(m)}: {METRIC_HINTS[m.code] ?? `jednotka ${m.unit}.`} Řádek je přístroj, sloupce jsou vybraný den a dva
-                      pracovní dny před ním a po něm, víkendy se přeskakují. Pod číslem je provozní doba přístroje od první do poslední
-                      ozařovací aktivity. Klik na datum v záhlaví vybere ten den.
+                      {metricLong(m)}: {METRIC_HINTS[m.code] ?? `jednotka ${m.unit}.`} Provozní doba je čas od začátku prvního do konce
+                      posledního ozařování na přístroji ten den. Sloupce jsou vybraný den a dva pracovní dny před ním a po něm. Klik na
+                      datum v záhlaví vybere ten den.
                     </InfoHint>
                   </h2>
+                  <TableKey metric={m} />
                 </div>
-                <div className={cn('px-5 pt-3 pb-4', dim(stale))}>
-                  <MachineTable machines={range.machines} days={days} metric={m} latest={range.latest} onDay={onDay} />
+                <div className={cn('px-5 pt-4 pb-4', dim(stale))}>
+                  <MachineTable machines={range.machines} days={days} metric={m} latest={range.latest} onDay={onDay} source={source} />
                 </div>
-                <TableLegend metric={m} timeRange={hasTimeRange(days)} />
+                <p className="m-0 border-t border-line px-5 py-3 text-caption text-muted">
+                  „–“ znamená, že přístroj ten den neozařoval. Víkendy se přeskakují, šipky ← → posouvají o pracovní den. Data z ARIA
+                  jsou do {dayFull(range.latest)}.
+                </p>
               </>
             )}
           </TabsPanel>
@@ -180,24 +228,19 @@ function OperationsCard({
   )
 }
 
-/** „Průběh ozařování“: ozařovaní pacienti of the selected day per machine, whatever tab is chosen. */
+/** „Průběh ozařování“: odzářeno and zbývá per machine for the selected day, whatever tab is chosen. */
 function ProgressCard({ range, day, stale }: { range: Range; day: string; stale: boolean }) {
   const d = range.days.get(day) ?? { day, cells: new Map(), empty: true }
-  // Whether the backend sends the odzářeno / zbývá split at all; an empty day keeps the legend of its neighbours.
-  const progress = [...range.days.values()].some((x) => !x.empty && hasProgress(range.machines, x))
   return (
     <ChartCard
       title="Průběh ozařování"
       subtitle={`${dayLong(day)} · ozařovaní pacienti podle přístroje`}
       hintLabel="Průběh ozařování"
-      hint={
-        progress
-          ? 'Jeden pruh je jeden přístroj za vybraný den, celý pruh je denní plán. Černá část jsou už odzáření pacienti (dokončené termíny), světlá část pacienti, kteří ten den ještě čekají (otevřené a probíhající termíny).'
-          : 'Jeden pruh je jeden přístroj za vybraný den: počet ozařovaných pacientů. Rozdělení na odzářené a zbývající pacienty server zatím neposílá.'
-      }
+      hint="Jeden pruh je jeden přístroj za vybraný den, celý pruh je denní plán. Modrá část jsou už odzáření pacienti (dokončené termíny), oranžová pacienti, kteří ten den ještě čekají (otevřené a probíhající termíny). Číslo za pruhem je celkem."
+      legend={PROGRESS_LEGEND}
       stale={stale}
     >
-      <MachineBars machines={range.machines} day={d} progress={progress} />
+      <MachineBars machines={range.machines} day={d} latest={range.latest} />
     </ChartCard>
   )
 }
