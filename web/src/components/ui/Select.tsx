@@ -36,6 +36,8 @@ export type SelectProps<T extends string> = {
    */
   prefix?: ReactNode
   className?: string
+  /** UI SDK mark: the select saves on change, so the AI assistant asks the person first (AGENTS.md § Conventions). */
+  'data-agent-confirm'?: string
 }
 
 export function Select<T extends string>({
@@ -51,6 +53,7 @@ export function Select<T extends string>({
   size = 'sm',
   prefix,
   className,
+  'data-agent-confirm': agentConfirm,
 }: SelectProps<T>) {
   return (
     <UiSelect
@@ -65,6 +68,7 @@ export function Select<T extends string>({
     >
       <SelectTrigger
         aria-label={label}
+        data-agent-confirm={agentConfirm}
         className={cn(
           'group inline-flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border border-line-strong bg-surface pr-2 pl-3 text-body text-ink',
           'transition-[scale,border-color,box-shadow] duration-150 ease-out outline-none hover:border-muted active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100',

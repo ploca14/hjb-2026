@@ -111,7 +111,12 @@ export function SeriesActions({ s }: { s: SeriesDetail }) {
             <Ellipsis aria-hidden size={18} />
           </MenuTrigger>
           <MenuContent sideOffset={4} align="end" className={cn(menuContent, 'min-w-48')}>
-            <MenuItem value="archive" onSelect={toggleArchive} className={menuItem}>
+            <MenuItem
+              value="archive"
+              onSelect={toggleArchive}
+              className={menuItem}
+              data-agent-confirm={s.isArchived ? `Vrátí sérii ${s.code} z archivu.` : `Archivuje sérii ${s.code}.`}
+            >
               {s.isArchived ? <ArchiveRestore aria-hidden size={16} /> : <Archive aria-hidden size={16} />}
               {s.isArchived ? 'Vrátit z archivu' : 'Archivovat'}
             </MenuItem>

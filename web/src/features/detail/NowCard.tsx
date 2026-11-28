@@ -238,7 +238,14 @@ function AssigneeField({ st }: { st: Step }) {
         Řešitel <span className="font-normal text-muted">· {role}</span>
       </p>
       {has(P.seriesAssign) ? (
-        <AssigneePicker label={`Řešitel kroku ${label}`} options={options} value={value} disabled={assign.isPending} onChange={onAssign} />
+        <AssigneePicker
+          label={`Řešitel kroku ${label}`}
+          options={options}
+          value={value}
+          disabled={assign.isPending}
+          onChange={onAssign}
+          data-agent-confirm={`Hned uloží nového řešitele kroku ${label} (teď: ${name ?? 'nikdo'}).`}
+        />
       ) : (
         <p className={cn('m-0 flex h-10 items-center text-body', name ? 'text-ink' : 'text-muted')}>{name ?? 'Nepřiřazeno'}</p>
       )}

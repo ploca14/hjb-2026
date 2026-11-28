@@ -212,7 +212,11 @@ export function ImportPage() {
                 <Button variant="secondary" icon={X} disabled={!chosen.length || reject.isPending} onClick={() => setRejectOpen(true)}>
                   Zamítnout vybrané
                 </Button>
-                <Button icon={Check} disabled={!chosen.length || confirm.isPending} onClick={() => confirm.mutateAsync(chosen).catch(() => undefined)}>
+                <Button
+                  icon={Check}
+                  disabled={!chosen.length || confirm.isPending}
+                  data-agent-confirm={`Potvrdí ${chosen.length} vybraných CT záznamů a založí z nich série.`}
+                  onClick={() => confirm.mutateAsync(chosen).catch(() => undefined)}>
                   Potvrdit vybrané
                 </Button>
               </div>
@@ -259,7 +263,7 @@ export function ImportPage() {
               </Field>
               <DialogFooter>
                 <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-                <Button type="submit" icon={X} disabled={reject.isPending || !chosen.length}>
+                <Button type="submit" icon={X} disabled={reject.isPending || !chosen.length} data-agent-confirm={`Zamítne ${chosen.length} vybraných CT záznamů.`}>
                   Zamítnout
                 </Button>
               </DialogFooter>
@@ -349,7 +353,7 @@ function Batches() {
                   <FileWarning aria-hidden size={16} className="shrink-0 text-warn" />
                   <span className="min-w-0 flex-1 text-small text-ink">{b.error ?? 'Dávku se nepodařilo zpracovat.'}</span>
                   {has(P.intakeConfirm) && b.source !== 'Upload' && (
-                    <Button size="sm" variant="secondary" icon={RotateCw} onClick={() => retry.mutateAsync(b.id).catch(() => undefined)}>
+                    <Button size="sm" variant="secondary" icon={RotateCw} data-agent-confirm={`Znovu zpracuje dávku ${b.fileName}.`} onClick={() => retry.mutateAsync(b.id).catch(() => undefined)}>
                       Zkusit znovu
                     </Button>
                   )}

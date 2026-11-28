@@ -58,6 +58,7 @@ export function ViewSwitch({ className, caption = true }: { className?: string; 
           Zobrazení
         </span>
       )}
+      {/* agent-confirm-ok: saves only this person's preferred view */}
       <SegmentedControl
         aria-label="Zobrazení"
         value={shown}

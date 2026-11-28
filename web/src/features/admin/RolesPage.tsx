@@ -142,6 +142,7 @@ export function RolesPage() {
                                 variant={pending ? 'primary' : 'secondary'}
                                 disabled={!pending || save.isPending}
                                 aria-label={`Uložit roli ${r.displayName}`}
+                                data-agent-confirm={`Uloží nová oprávnění role ${r.displayName}.`}
                                 onClick={() => save.mutateAsync(r).catch(() => undefined)}
                               >
                                 Uložit
@@ -337,6 +338,7 @@ function RoleForm({ role, onDone, onDeleted }: { role: Role | null; onDone: () =
                   icon={Trash2}
                   className="text-warn hover:bg-warn-bg"
                   aria-label={`Smazat roli ${role.displayName}`}
+                  data-agent-confirm={`Smaže roli ${role.displayName}. Nejde to vrátit.`}
                   onClick={() => remove.mutateAsync(role).catch(() => undefined)}
                 >
                   Smazat
@@ -362,7 +364,7 @@ function RoleForm({ role, onDone, onDeleted }: { role: Role | null; onDone: () =
                 ))}
               <div key="form-actions" className="flex items-center gap-2">
                 <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-                <Button type="submit" icon={role ? Save : Plus} disabled={save.isPending}>
+                <Button type="submit" icon={role ? Save : Plus} disabled={save.isPending} data-agent-confirm={role ? `Uloží změny role ${role.displayName}.` : 'Vytvoří novou roli.'}>
                   {role ? 'Uložit' : 'Vytvořit'}
                 </Button>
               </div>

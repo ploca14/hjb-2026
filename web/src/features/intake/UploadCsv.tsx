@@ -117,6 +117,7 @@ function UploadCard({ children }: { children: ReactNode }) {
   return (
     <FileInput
       value={[]}
+      data-agent-confirm="Nahraje CSV a přidá z něj CT záznamy k potvrzení."
       accept={['.csv', 'text/csv']}
       maxSize={MAX_BYTES}
       disabled={uploading}

@@ -185,7 +185,12 @@ function ContoursBody({ s, course, onClose }: { s: SeriesDetail; course: Course;
               Schválit kontury
             </Tooltip>
           ) : (
-            <Button icon={Check} onClick={approve} pendingAnnouncement="Schvaluji kontury">
+            <Button
+              icon={Check}
+              onClick={approve}
+              pendingAnnouncement="Schvaluji kontury"
+              data-agent-confirm={`Schválí kontury kurzu ${course.code}, dokončí konturaci a předá plánování.`}
+            >
               Schválit kontury
             </Button>
           )}
@@ -222,7 +227,7 @@ function ReturnPopover({ disabled, onReturn }: { disabled: boolean; onReturn: (r
           </Field>
           <div className="flex justify-end gap-2">
             <PopoverClose className={buttonClass({ variant: 'ghost', size: 'sm' })}>Zrušit</PopoverClose>
-            <Button type="submit" size="sm" icon={RotateCcw}>
+            <Button type="submit" size="sm" icon={RotateCcw} data-agent-confirm="Vrátí kontury konturujícímu lékaři k úpravě.">
               Vrátit
             </Button>
           </div>
