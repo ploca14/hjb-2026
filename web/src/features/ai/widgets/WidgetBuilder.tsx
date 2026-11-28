@@ -50,11 +50,11 @@ const EXAMPLES: { icon: LucideIcon; label: string; request: string }[] = [
     icon: Users,
     label: 'Kdo má rozdělanou práci',
     request:
-      'Kdo má kolik otevřených kroků a kolik z nich je po termínu? Připiš, u kolika pacient začíná do týdne. Deset lidí s nejvíc kroky jako pruhy, nepřevzaté kroky jako poslední řádek.',
+      'Kdo má kolik otevřených kroků a kolik z nich je po termínu? Připiš, u kolika pacient začíná do týdne. Ukaž deset lidí s nejvíc kroky a pod ně zvlášť řádek s nepřevzatými kroky, celé jako pruhy.',
   },
   {
     icon: CalendarClock,
-    label: 'Začínají a nejsou hotové',
+    label: 'Začínají bez R&V',
     request:
       'Které série začínají ozařovat do 7 dní a ještě nemají hotové zadání do R&V? Seřaď je podle data zahájení a u každé ukaž aktuální krok, kdo ho má a jestli je po termínu. Stačí prvních 12.',
   },
@@ -62,19 +62,19 @@ const EXAMPLES: { icon: LucideIcon; label: string; request: string }[] = [
     icon: LayoutGrid,
     label: 'Zahájení po ozařovačích',
     request:
-      'Kolik sérií začíná v příštích 14 dnech na kterém ozařovači a kolik z nich má krok po termínu? Mřížka ozařovač × den, jen ozařovače a dny, kdy něco začíná. V buňce počet zahájení a fialově počet po termínu.',
+      'Kolik sérií začíná v příštích 14 dnech na kterém ozařovači a kolik z nich má krok po termínu? Udělej to jako mřížku ozařovač × den, ozařovače a dny bez zahájení vynech.',
   },
   {
     icon: MapPin,
-    label: 'Lokality a jejich stav',
+    label: 'Nejčastější lokality',
     request:
-      'Které lokality ozařujeme nejčastěji? Tabulka osmi nejčastějších: lokalita, počet kurzů s krátkým pruhem, kolik kurzů je ověřených a kolik sérií s touto lokalitou začíná do 14 dní.',
+      'Které lokality ozařujeme nejčastěji? Vezmi osm nejčastějších a u každé napiš počet kurzů, kolik z nich je ověřených a kolik sérií začíná do 14 dní. Jako tabulku, u kurzů krátký pruh.',
   },
   {
     icon: Gauge,
     label: 'Jak na tom dnes jsme',
     request:
-      'Čtyři čísla: aktivní série, série po termínu, zahájení v příštích 7 dnech a nepřevzaté kroky. U zahájení napiš, kolik z nich ještě nemá hotové R&V, a pod čísla dej podíl sérií v termínu.',
+      'Kolik máme aktivních sérií, kolik je po termínu, kolik začíná v příštích 7 dnech a kolik kroků nikdo nepřevzal? U zahájení napiš, kolik z nich ještě nemá hotové R&V, a dole podíl sérií v termínu.',
   },
 ]
 
