@@ -17,7 +17,7 @@ export function RebalanceDialog({ group, from, days }: { group: string; from: st
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
-        className={cn(buttonClass({ variant: 'secondary', size: 'sm' }), 'border-brand bg-brand text-ink hover:bg-brand-bg')}
+        className={cn(buttonClass({ variant: 'secondary', size: 'sm' }), 'border-ok bg-ok text-on-strong hover:bg-ok-bg hover:text-ink')}
         aria-label={`Vyrovnat vytížení skupiny ${group}`}
       >
         Vyrovnat vytížení
