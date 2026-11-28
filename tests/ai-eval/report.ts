@@ -90,10 +90,26 @@ export function straySteps(r: Result): Stray[] {
   return out
 }
 
+/**
+ * Why a framed element doesn't read as "this one control or row"; empty when it does. Computed at report time from
+ * `framed`, so a changed rule can be re-applied to an old run's result.json.
+ */
+export function mentionFlag(f: MentionTarget['framed']) {
+  if (!f) return 'nic nezarámoval (žádný rámeček)'
+  if (/^(table|tbody|thead|section|main|form|nav|aside|ul|ol)$/.test(f.tag) || /^(table|grid|region|tablist|list|navigation|main|form|rowgroup)$/.test(f.role))
+    return `rámuje celý celek (<${f.tag}>${f.role ? ` role=${f.role}` : ''})`
+  if (f.interactive > 3) return `rámuje oblast s ${f.interactive} prvky/řádky`
+  const single = /^(button|a|input|select|textarea|tr|td|th|label)$/.test(f.tag) || /^(button|link|row|tab|option|cell|checkbox|combobox)$/.test(f.role)
+  if (!single && f.height > 120) return `velká oblast (${f.width}×${f.height} px), ne jeden prvek`
+  return ''
+}
+
+const flagged = (r: Result) => (r.mentionTargets ?? []).map((m) => ({ ...m, flag: mentionFlag(m.framed) }))
+
 const mentionCell = (r: Result) => {
-  const m = r.mentionTargets ?? []
-  const flagged = m.filter((x) => x.flag).length
-  return `${m.length}${flagged ? ` (${flagged} ⚠️)` : ''}`
+  const m = flagged(r)
+  const bad = m.filter((x) => x.flag).length
+  return `${m.length}${bad ? ` (${bad} ⚠️)` : ''}`
 }
 
 const passed = (r: Result) => r.checks.length > 0 && r.checks.every((c) => c.pass)
@@ -147,11 +163,11 @@ export function writeScenarioReport(dir: string, r: Result) {
     L.push('')
   }
 
-  L.push('## Mention targets (soft)', '', 'Every underlined mention hovered at the end; what the info ring framed. Flagged: frames nothing, or a whole table/section. Not a hard check.', '')
+  L.push('## Mention targets (soft)', '', 'Every underlined mention hovered at the end; what the info ring framed. Flagged: frames nothing, a whole table/section/list, an area with more than 3 controls or rows, or a non-control taller than 120 px. Not a hard check.', '')
   if (!r.mentionTargets?.length) L.push('No mentions.', '')
   else {
     L.push('| Turn | Mention | Framed element | Size | Flag | Screenshot |', '| --- | --- | --- | --- | --- | --- |')
-    for (const m of r.mentionTargets) {
+    for (const m of flagged(r)) {
       const f = m.framed
       const el = f ? `\`<${f.tag}>\`${f.role ? ` role=${f.role}` : ''}${f.name ? ` „${cell(f.name)}“` : ''}${f.interactive ? ` (${f.interactive} controls/rows inside)` : ''}` : '—'
       L.push(`| ${m.turn + 1} | „${cell(m.label)}“ | ${el} | ${f ? `${f.width}×${f.height}` : '—'} | ${m.flag ? `⚠️ ${cell(m.flag)}` : 'ok'} | [${m.shot}](${m.shot}) |`)

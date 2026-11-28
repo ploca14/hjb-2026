@@ -75,8 +75,9 @@ Scenario-specific checks (`checks` in `scenarios.ts`):
   first (A→B→A). A scenario's `neededSteps` are never counted. Rules: `report.ts` → `straySteps`.
 - **Mention targets:** every underlined mention is hovered; the harness finds the page element whose box matches the
   info ring and logs tag, role, name, size and how many controls/rows it holds, with a screenshot. Flagged ⚠️ when
-  nothing is framed, or it frames a table/section/list/form, an area with more than 3 controls or rows, or is taller
-  than 120 px. Scenario 12 exists to produce mentions.
+  nothing is framed, or it frames a table/section/list/form, an area with more than 3 controls or rows, or something
+  other than one control or row that is taller than 120 px (a KPI tile is fine). The flag is computed when the report is
+  written (`report.ts` → `mentionFlag`). Scenario 12 exists to produce mentions.
 
 ## Output
 

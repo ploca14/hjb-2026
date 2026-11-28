@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { scenarios, type Scenario } from './scenarios'
 import { freshBackend, stopBackend } from './stack'
-import { writeScenarioReport, writeSummary, type MentionTarget, type Result, type Shot } from './report'
+import { mentionFlag, writeScenarioReport, writeSummary, type Result, type Shot } from './report'
 
 const PASSWORD = 'Demo123!'
 const TIME_LIMIT_MS = 90_000 // hard check: the scenario's turns finish within this
@@ -94,16 +94,6 @@ function mentionTarget() {
     interactive: best.querySelectorAll('button, a[href], input, select, textarea, tr, [role=tab], [role=row], [role=option]').length,
     fit: Math.round(fit),
   }
-}
-
-/** Why a framed element doesn't read as "this one control or row"; empty when it does. */
-function mentionFlag(f: MentionTarget['framed']) {
-  if (!f) return 'nic nezarámoval (žádný rámeček)'
-  if (/^(table|tbody|thead|section|main|form|nav|aside|ul|ol)$/.test(f.tag) || /^(table|grid|region|tablist|list|navigation|main|form|rowgroup)$/.test(f.role))
-    return `rámuje celý celek (<${f.tag}>${f.role ? ` role=${f.role}` : ''})`
-  if (f.interactive > 3) return `rámuje oblast s ${f.interactive} prvky/řádky`
-  if (f.height > 120) return `vysoký rámeček (${f.height} px)`
-  return ''
 }
 
 async function login(page: Page) {
