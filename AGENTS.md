@@ -26,6 +26,8 @@ export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
 | New migration (lane A) | `dotnet tool restore && dotnet ef migrations add <Name> -p src/RtCareFlow.App -o Data/Migrations` |
 | API explorer | http://localhost:5080/api/docs |
 | Demo-path e2e test | `cd tests/e2e && npm ci && npx playwright install chromium && ./run-fresh.sh` (resets the compose DB, runs twice); against a running stack: `npx playwright test` |
+| Enable the git hooks (once per clone) | `git config core.hooksPath .githooks` |
+| AI boundary guard | `node tools/guards/check-ai-boundary.mjs` (also runs in `npm run lint`, `dotnet test` and pre-commit) |
 
 Seed logins (password `Demo123!`): `fyzik` (radiologický fyzik), `lekar` (lékař), `admin`.
 
@@ -66,14 +68,37 @@ Don't edit another lane's folder; ask its owner (or the orchestrator) instead.
   `docs/core.md` by heading). Routing: TanStack Router (`web/src/routes`), server state: TanStack Query, forms:
   TanStack Form + zod, UI state: zustand, motion: CSS transitions + Motion for React, icons: lucide-react.
 - **No patient data in logs** (no birth numbers or names in log messages, e-mails or exceptions). Only the pack's
-  anonymized data; never send it to external services.
+  anonymized data. The AI features may send it to the AI model provider through `/api/ai`; no other external
+  services.
 - **Contracts are frozen.** Need a change to `docs/CONTRACTS.md`, an entity or an API shape? Stop and raise a change
   request.
+
+## AI features (demo-only, isolated)
+
+The core app is built to ship to production. The AI features (voice/chat assistant, widget builder) are built only
+for the demo and must be removable without touching the core. These rules are enforced by
+`tools/guards/check-ai-boundary.mjs` (in `npm run lint`, `dotnet test` and the pre-commit hook) and, for Claude Code,
+by the hook in `.claude/hooks/guard.mjs`.
+
+- **AI code lives only in** `src/RtCareFlow.App/Features/Ai/` and `web/src/features/ai/`.
+- **The core never depends on AI code.** The only references allowed outside those folders:
+  `AddAi()` / `MapAi()` in `Program.cs`, `web/src/app/ai-mount.tsx`, and route files `web/src/routes/**/ai*`.
+- **AI backend code never touches core internals:** no `AppDbContext`, `IWorkflowService`, `IEventLog` or the
+  `Data/Domain/Events/Legacy/Intake/Integrations/Dashboard/Fhir` namespaces. If it stores anything (e.g. widgets), it
+  uses its own DbContext with `HasDefaultSchema("ai")` and its own migrations in `Features/Ai/`.
+- **AI frontend code never writes core data.** It reads through the generated client; its only own endpoint is
+  `/api/ai/*`. A data change happens only when the user confirms a proposal, by calling the same core mutation a
+  button would.
+- **No feature flag.** AI is always on in this codebase; shipping the core means deleting the two AI folders and the
+  `AddAi()`/`MapAi()` lines, nothing else. Keep it that way.
+- **No keys in the repo.** The provider key is only in the environment (`Ai__ApiKey`). The browser never gets it.
+- **Never edit the guards or skip hooks** (`tools/guards/`, `.githooks/`, `.claude/hooks/`, `.claude/settings.json`,
+  `tests/RtCareFlow.Tests/AiBoundaryGuardTests.cs`; no `--no-verify`). If a guard blocks you, stop and ask a human.
 
 ## Definition of done
 
 1. `dotnet build` and `dotnet test` pass.
-2. `npm run build` and `npm run lint` pass in `web/`.
+2. `npm run build` and `npm run lint` pass in `web/` (lint includes the AI boundary guard).
 3. You exercised the feature: curl for API work, the browser for UI work (below).
 4. Small commits with clear messages on your branch.
 

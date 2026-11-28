@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks commits that break the AI boundary or contain API keys. See AGENTS.md.
+# Enable once per clone: git config core.hooksPath .githooks
+exec node "$(git rev-parse --show-toplevel)/tools/guards/check-ai-boundary.mjs"
