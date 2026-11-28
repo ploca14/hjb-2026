@@ -9,10 +9,21 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 })
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  </StrictMode>,
+async function enableMocks() {
+  // Dev only; the production build drops this branch (import.meta.env.DEV is false), so no MSW code ships.
+  const mode = import.meta.env.VITE_MOCKS
+  if (import.meta.env.DEV && mode && mode !== '0') {
+    const { startMocks } = await import('./mocks/browser')
+    await startMocks(mode)
+  }
+}
+
+enableMocks().then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 )

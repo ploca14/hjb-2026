@@ -1,5 +1,6 @@
 import type { HTMLAttributes } from 'react'
 
-export function Card({ className = '', ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={`rounded-lg border border-line bg-white p-4 ${className}`} {...props} />
+/** White panel. Pass `flush` for edge-to-edge content (tables); headings then bring their own padding. */
+export function Card({ className = '', flush, ...props }: HTMLAttributes<HTMLDivElement> & { flush?: boolean }) {
+  return <div className={`rounded-lg border border-line bg-white ${flush ? 'overflow-hidden' : 'p-4'} ${className}`} {...props} />
 }
