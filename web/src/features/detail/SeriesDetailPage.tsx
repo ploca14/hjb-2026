@@ -12,8 +12,6 @@ import { DetailTabs, type DetailTab } from './DetailTabs'
 import { DetailTree } from './DetailTree'
 import { NowCard } from './NowCard'
 import { EditPatient } from './PatientDialog'
-import { ContoursDrawer } from './contours/ContoursDrawer'
-import { useContoursParam } from './contours/useContoursParam'
 import { SeriesActions, SeriesSubtitle, SeriesSwitcher } from './SeriesHeader'
 import { SeriesDates } from './SeriesDates'
 import { SeriesOverview } from './SeriesOverview'
@@ -34,7 +32,6 @@ const PARAM_OF: Record<DetailTab, TabParam> = { courses: '', history: 'historie'
 export function SeriesDetailPage() {
   const id = Number(useParams({ from: '/_app/series/$id' }).id)
   const { data: s, isLoading, error } = useSeriesDetail(id)
-  const { courseId: openContours } = useContoursParam()
   const reduce = useReducedMotion()
 
   // The tree stays while another series of the patient loads, so picking one in it doesn't make it blink.
@@ -52,7 +49,7 @@ export function SeriesDetailPage() {
     if (next.tab !== tab) setTabParam(PARAM_OF[next.tab])
   }
   const course = s
-    ? (s.courses.find((c) => c.id === (view.courseId ?? openContours)) ?? s.courses.find((c) => c.isActive) ?? s.courses[0] ?? null)
+    ? (s.courses.find((c) => c.id === view.courseId) ?? s.courses.find((c) => c.isActive) ?? s.courses[0] ?? null)
     : null
 
   // A course picked in the tree: show it in Kurzy once that tab has rendered.
@@ -118,9 +115,9 @@ export function SeriesDetailPage() {
           )}
           {s && (
             <div key={s.id} className="flex min-w-0 flex-col gap-5">
-              <NowCard s={s} contoursCourse={course} />
+              <NowCard s={s} />
               <Card aria-label="Průběh série" className="p-6">
-                <SeriesOverview s={s} contoursCourse={course} />
+                <SeriesOverview s={s} />
               </Card>
               <DetailTabs
                 s={s}
@@ -128,7 +125,6 @@ export function SeriesDetailPage() {
                 onTabChange={(tab) => setView({ ...view, tab })}
                 courses={<CoursesSection s={s} selected={course?.id ?? null} onSelect={(courseId) => setView({ ...view, courseId })} />}
               />
-              <ContoursDrawer s={s} />
             </div>
           )}
         </div>
