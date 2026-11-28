@@ -21,6 +21,8 @@ import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { addWorkingDays, previousWorkingDay, todayIso } from '../../lib/workingDays'
 import { formatDate, formatWeekdayDate } from '../../ui/format'
+import { machineOptions, suggestionNote } from '../dashboard/forecast'
+import { WithMachineLoad } from '../dashboard/WithMachineLoad'
 import { useLookups } from '../series/queries'
 import { birthNumberDigits, checkBirthNumber, formatBirthNumber } from './birthNumber'
 import { patientLabel, seriesCount, type Patient } from './format'
@@ -823,28 +825,37 @@ function NewSeriesForm({
                               </FormField>
                             )}
                           </form.Field>
-                          <form.Field name={`courses[${i}].machineId`}>
-                            {(field) => (
-                              <FormField
-                                label="Přístroj"
-                                error={errorFor(coursePath(i, 'machineId'), field.state.meta)}
-                                description={field.state.value && field.state.value === rememberedMachine[c.key] ? 'Jako ve vaší minulé sérii.' : undefined}
-                              >
-                                <Select
-                                  size="md"
-                                  options={options(lookups?.machines)}
-                                  placeholder={lookupPlaceholder}
-                                  value={field.state.value}
-                                  onValueChange={(v) => {
-                                    field.handleChange(v)
-                                    field.handleBlur()
-                                    clearServerError(coursePath(i, 'machineId'))
-                                  }}
-                                  className="w-full"
-                                />
-                              </FormField>
+                          <WithMachineLoad startDate={values.startDate} ctSimulationDate={values.ctSimulationDate} techniqueId={c.techniqueId}>
+                            {(machineLoad) => (
+                              <form.Field name={`courses[${i}].machineId`}>
+                                {(field) => (
+                                  <FormField
+                                    label="Přístroj"
+                                    error={errorFor(coursePath(i, 'machineId'), field.state.meta)}
+                                    hint="Procento u přístroje je odhad jeho strojového času v % směny po dobu kurzu včetně tohoto pacienta. Doporučený je nejméně vytížený přístroj ve skupině zaměnitelných přístrojů; „náročný den“ = v den zahájení víc nových pacientů, než přístroj zvládne."
+                                    description={
+                                      field.state.value && field.state.value === rememberedMachine[c.key]
+                                        ? 'Jako ve vaší minulé sérii.'
+                                        : suggestionNote(machineLoad, c.machineId)
+                                    }
+                                  >
+                                    <Select
+                                      size="md"
+                                      options={machineOptions(lookups?.machines, machineLoad)}
+                                      placeholder={lookupPlaceholder}
+                                      value={field.state.value}
+                                      onValueChange={(v) => {
+                                        field.handleChange(v)
+                                        field.handleBlur()
+                                        clearServerError(coursePath(i, 'machineId'))
+                                      }}
+                                      className="w-full"
+                                    />
+                                  </FormField>
+                                )}
+                              </form.Field>
                             )}
-                          </form.Field>
+                          </WithMachineLoad>
                           <form.Field name={`courses[${i}].note`}>
                             {(field) => (
                               <FormField label="Poznámka ke kurzu" error={errorFor(coursePath(i, 'note'), field.state.meta)} className="sm:col-span-2">
