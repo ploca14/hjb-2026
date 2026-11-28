@@ -488,7 +488,7 @@ function Composer({
   const [entering, setEntering] = useState(() => !reduce && !running)
   useEffect(() => {
     if (!entering) return
-    let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => setEntering(false))))
+    const id = requestAnimationFrame(() => setEntering(false))
     return () => cancelAnimationFrame(id)
   }, [entering])
   useEffect(() => {
@@ -527,9 +527,10 @@ function Composer({
               <motion.div
                 key="entry"
                 layout="position"
-                // Shown at once on open (initial={false} above); folding back, it appears once the box is nearly a pill.
+                // Shown at once on open (initial={false} above). Folding back it waits until the box is pill-sized
+                // (about 200 ms into the 350 ms fold), so the pill's text never floats in a big empty card.
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { delay: 0.14, duration: 0.12 } }}
+                animate={{ opacity: 1, transition: { delay: 0.2, duration: 0.1 } }}
                 exit={{ opacity: 0, transition: { duration: 0.08 } }}
               >
                 {/* A copy of the assistant's pill, so the builder starts exactly where the eye already is. */}
@@ -549,7 +550,7 @@ function Composer({
                 // The content lands while the box is still settling; a short blur hides the crossfade with the pill.
                 initial={{ opacity: 0, filter: 'blur(4px)' }}
                 animate={{ opacity: 1, filter: 'blur(0px)', transition: { delay: 0.1, duration: 0.2 } }}
-                exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                exit={{ opacity: 0, transition: { duration: 0.06 } }}
               >
                 {fresh ? (
                   <header className="flex items-start gap-3 px-5 pt-5">
