@@ -393,6 +393,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Log in (sets the rtcf.auth cookie)
+         * @description Seed logins: fyzik, lekar, admin – password Demo123!. Tries LDAP first when Auth:Ldap:Enabled, then local accounts.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -402,6 +406,12 @@ export interface paths {
             };
             requestBody: {
                 content: {
+                    /**
+                     * @example {
+                     *       "userName": "fyzik",
+                     *       "password": "Demo123!"
+                     *     }
+                     */
                     "application/json": components["schemas"]["LoginRequest"];
                 };
             };
@@ -553,6 +563,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** All people (app users and legacy physicians/physicists without a login) */
         get: {
             parameters: {
                 query?: never;
@@ -610,6 +621,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** Create a user; UserName + Password null → a person without a login */
         post: {
             parameters: {
                 query?: never;
@@ -668,6 +680,15 @@ export interface paths {
                         "application/problem+json": components["schemas"]["ProblemDetails"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -684,6 +705,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Update a user (Password null → unchanged) */
         put: {
             parameters: {
                 query?: never;
@@ -817,6 +839,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** Create a role with a set of permissions */
         post: {
             parameters: {
                 query?: never;
@@ -875,6 +898,15 @@ export interface paths {
                         "application/problem+json": components["schemas"]["ProblemDetails"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -891,6 +923,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Update a role; the permission list replaces the old one (applies immediately, no re-login) */
         put: {
             parameters: {
                 query?: never;
@@ -951,6 +984,15 @@ export interface paths {
                         "application/problem+json": components["schemas"]["ProblemDetails"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
             };
         };
         post?: never;
@@ -967,6 +1009,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Sites, techniques, machines, assignable people and step definitions */
         get: {
             parameters: {
                 query?: never;
@@ -1039,6 +1082,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Update a course (site, technique, machine, flags); returns the series detail */
         put: {
             parameters: {
                 query?: never;
@@ -1115,6 +1159,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Series and course counts grouped by machine, site, technique, physician or physicist */
         get: {
             parameters: {
                 query: {
@@ -1188,6 +1233,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Search patients by birth number, last or first name (max 200) */
         get: {
             parameters: {
                 query?: {
@@ -1247,6 +1293,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** Create a patient (409 when the birth number exists) */
         post: {
             parameters: {
                 query?: never;
@@ -1256,6 +1303,13 @@ export interface paths {
             };
             requestBody: {
                 content: {
+                    /**
+                     * @example {
+                     *       "birthNumber": "8611156316",
+                     *       "lastName": "Bondarenko",
+                     *       "firstName": "Jitka"
+                     *     }
+                     */
                     "application/json": components["schemas"]["CreatePatientRequest"];
                 };
             };
@@ -1465,6 +1519,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Create a series (number null → next free; a used number → 409 NumberTaken) */
         post: {
             parameters: {
                 query?: never;
@@ -1476,6 +1531,15 @@ export interface paths {
             };
             requestBody: {
                 content: {
+                    /**
+                     * @example {
+                     *       "number": null,
+                     *       "ctSimulationDate": "2026-09-10",
+                     *       "contouringDate": "2026-09-15",
+                     *       "startDate": "2026-09-24",
+                     *       "note": null
+                     *     }
+                     */
                     "application/json": components["schemas"]["CreateSeriesRequest"];
                 };
             };
@@ -1549,6 +1613,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Series list (Přehled sérií / Klasická tabulka / Kanban)
+         * @description filter: All (default) | Mine | StartingWithin3Days | ReadyForPlanning | IncompleteRecords | ContouringOverdue | Archived. Every filter except Archived hides archived series. machineId = any course on that machine; search = birth number, last or first name. sort default StartDate; page from 1, pageSize default 50 (max 500). kpis ignore the filter.
+         */
         get: {
             parameters: {
                 query?: {
@@ -1627,6 +1695,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Export the filtered list for Excel (UTF-8 BOM, ';', classic table columns, one row per course) */
         get: {
             parameters: {
                 query?: {
@@ -1703,6 +1772,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Series detail with steps, courses and data issues */
         get: {
             parameters: {
                 query?: never;
@@ -1761,6 +1831,7 @@ export interface paths {
                 };
             };
         };
+        /** Update dates and note (null clears a field); the R&V date and due dates are recalculated */
         put: {
             parameters: {
                 query?: never;
@@ -1772,6 +1843,15 @@ export interface paths {
             };
             requestBody: {
                 content: {
+                    /**
+                     * @example {
+                     *       "ctSimulationDate": "2026-09-10",
+                     *       "contouringDate": "2026-09-15",
+                     *       "startDate": "2026-09-28",
+                     *       "note": "Posunuto zahájení",
+                     *       "reason": "Domluveno s pacientem"
+                     *     }
+                     */
                     "application/json": components["schemas"]["UpdateSeriesRequest"];
                 };
             };
@@ -1839,6 +1919,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Archive (isArchived = true) or unarchive a series */
         post: {
             parameters: {
                 query?: never;
@@ -1914,6 +1995,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Event log of the series, newest first, with Czech summaries */
         get: {
             parameters: {
                 query?: never;
@@ -1989,6 +2071,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Add a course (number null → next free; a used number → 409 NumberTaken) */
         post: {
             parameters: {
                 query?: never;
@@ -2000,6 +2083,15 @@ export interface paths {
             };
             requestBody: {
                 content: {
+                    /**
+                     * @example {
+                     *       "number": null,
+                     *       "siteId": 1,
+                     *       "techniqueId": 1,
+                     *       "machineId": 1,
+                     *       "note": null
+                     *     }
+                     */
                     "application/json": components["schemas"]["CreateCourseRequest"];
                 };
             };
@@ -2075,6 +2167,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Assign (or unassign) a person to a step
+         * @description The assignee's role must equal the step's responsibleRole (else 409 RoleMismatch). Writes StepAssigned and notifies ARIA/e-mail for DataDownload, Contouring and Planning. Done/NotApplicable steps → 409.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2086,6 +2182,12 @@ export interface paths {
             };
             requestBody: {
                 content: {
+                    /**
+                     * @example {
+                     *       "assigneeUserId": 2,
+                     *       "reason": null
+                     *     }
+                     */
                     "application/json": components["schemas"]["AssignStepRequest"];
                 };
             };
@@ -2161,6 +2263,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Complete the current (Open) step; optionally hand the next step over
+         * @description Only an Open step (else 409 StepNotOpen). The caller's role must equal responsibleRole unless they hold step.override (else 403). Verification → course isVerified; Planning → isPlanned on active courses. nextAssigneeUserId assigns the step that opens next (second StepAssigned event).
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2172,6 +2278,12 @@ export interface paths {
             };
             requestBody: {
                 content: {
+                    /**
+                     * @example {
+                     *       "nextAssigneeUserId": 3,
+                     *       "reason": null
+                     *     }
+                     */
                     "application/json": components["schemas"]["CompleteStepRequest"];
                 };
             };

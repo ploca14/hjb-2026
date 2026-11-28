@@ -39,9 +39,10 @@ public static class AuthModule
         });
 
         // Cookies survive restarts: keep the Data Protection key ring in a folder (Auth:KeysPath).
-        services.AddDataProtection()
-            .SetApplicationName("RtCareFlow")
-            .PersistKeysToFileSystem(new DirectoryInfo(config["Auth:KeysPath"] is { Length: > 0 } keys ? keys : "./data/keys"));
+        // Not during `dotnet build` (OpenAPI generation runs in the project folder, where ./data = ./Data on macOS).
+        var dataProtection = services.AddDataProtection().SetApplicationName("RtCareFlow");
+        if (!BuildContext.IsOpenApiGeneration)
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(config["Auth:KeysPath"] is { Length: > 0 } keys ? keys : "./data/keys"));
 
         services.AddScoped<IUserClaimsPrincipalFactory<User>, AppUserClaimsPrincipalFactory>();
         services.Configure<LdapOptions>(config.GetSection("Auth:Ldap"));
