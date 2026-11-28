@@ -9,11 +9,11 @@
 
 | Lane | Status |
 | --- | --- |
-| A – Data | Phase 1 running (branch `lane/a-data`) |
-| B – API | Phase 1 done (`afb81fc`), waiting to merge after A |
+| A – Data | merged (`5eb973c`): 116 series / 96 courses, 5 data issues |
+| B – API | merged (`afb81fc`): all auth + feature endpoints |
 | C – Frontend | Phase 1 running (branch `lane/c-frontend`, MSW mocks) |
 | D – Integrations | Phase 1 running (branch `lane/d-integrations`) |
 
-**Last verified:** `dotnet build` ✅ · `dotnet test` ✅ (3) · `npm run build` ✅ · `npm run lint` ✅ · `docker compose up --build` ✅ (health 200, login → Hello page, 401 anon, 403 missing permission, 501 stubs; fake ARIA :8090, Mailpit :8025)
+**Last verified (A+B merged):** `dotnet build` ✅ · `dotnet test` ✅ (58) · `npm run build` ✅ · `npm run lint` ✅
 
 Note: this Mac's Docker had no free default address pools, so compose pins its network to `10.213.7.0/24` (`COMPOSE_SUBNET`).

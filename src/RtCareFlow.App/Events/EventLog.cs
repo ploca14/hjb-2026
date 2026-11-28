@@ -34,7 +34,11 @@ public interface IEventLog
 
 public sealed class EventLog(AppDbContext db, ICurrentActor actor, TimeProvider clock) : IEventLog
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        // Keep Czech letters readable in the stored payload (it is never rendered as HTML).
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     public EventRecord Append(string type, string entityType, int entityId, int? seriesId = null, int? patientId = null,
         IEnumerable<FieldChange>? changes = null, object? data = null, string? reason = null)
