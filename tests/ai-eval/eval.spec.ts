@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { scenarios, type Scenario } from './scenarios'
-import { freshBackend, stopBackend } from './stack'
+import { scenarios, type CheckContext, type Scenario } from './scenarios'
+import { config, freshBackend, stopBackend } from './stack'
 import { mentionFlag, writeScenarioReport, writeSummary, type Result, type Shot } from './report'
 
 const PASSWORD = 'Demo123!'
@@ -96,9 +96,9 @@ function mentionTarget() {
   }
 }
 
-async function login(page: Page) {
+async function login(page: Page, user = 'lekar') {
   await page.goto('/login')
-  await page.locator('#userName').fill('lekar')
+  await page.locator('#userName').fill(user)
   await page.locator('#password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Přihlásit se' }).click()
   await expect(page.getByText('Odhlásit se')).toBeVisible()
@@ -202,7 +202,8 @@ for (const sc of scenarios) {
     page.on('requestfinished', callDone(false))
     page.on('requestfailed', callDone(true))
 
-    await login(page)
+    await sc.setup?.(`http://localhost:${config.apiPort}`)
+    await login(page, sc.user)
     await page.goto('/')
     await expect(page.getByRole('status').filter({ hasText: /\d+ aktivních sérií/ })).toBeVisible()
     if (sc.startPath) {
@@ -329,7 +330,9 @@ for (const sc of scenarios) {
 
     // Backend result.
     const after = await seriesState(page)
-    r.changed = [...new Set([...before.keys(), ...after.keys()])].filter((id) => before.get(id) !== after.get(id)).sort((a, b) => a - b)
+    r.changed = [...new Set([...before.keys(), ...after.keys()])]
+      .filter((id) => before.get(id) !== after.get(id) && !(sc.expect.ignoreNewSeries && !before.has(id)))
+      .sort((a, b) => a - b)
     for (const id of new Set([...r.changed, ...sc.expect.changed, ...(sc.expect.intact ?? [])])) r.historyAfter[id] = await history(page, id)
 
     // Hard checks.
@@ -358,7 +361,8 @@ for (const sc of scenarios) {
     check('Bez chyb v konzoli', r.consoleErrors.length === 0, r.consoleErrors.length ? r.consoleErrors.map((e) => e.text.slice(0, 160)).join(' | ') : '0')
     check(`Hotovo do ${TIME_LIMIT_MS / 1000} s`, total <= TIME_LIMIT_MS && !r.turns.some((t) => t.timedOut), `${(total / 1000).toFixed(1)} s`)
     r.totalMs = total
-    if (sc.checks) r.checks.push(...sc.checks(r, { people: await people(page) }))
+    const intake = (await (await page.request.get('/api/intake')).json()) as CheckContext['intake']
+    if (sc.checks) r.checks.push(...sc.checks(r, { people: await people(page), intake }))
 
     // The run is an evaluation: a failed hard check is reported, not thrown, so every scenario runs.
     }

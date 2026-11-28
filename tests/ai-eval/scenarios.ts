@@ -10,6 +10,8 @@ import type { Check, Result } from './report'
 export type CheckContext = {
   /** Every person name the app knows on a fresh database (assignable users, physicians, planners, assignees). */
   people: string[]
+  /** Every CT intake record at the end (GET /api/intake), for intake scenarios. */
+  intake: { id: number; lastName: string; firstName: string; courseCode: string; status: string; patientId: number | null; seriesId: number | null }[]
 }
 
 export type Scenario = {
@@ -23,6 +25,10 @@ export type Scenario = {
   followUps?: string[]
   /** What the harness clicks on every approval card. */
   approval: 'approve' | 'reject'
+  /** Seed login to use (default `lekar`). */
+  user?: 'lekar' | 'fyzik' | 'admin'
+  /** Runs on the fresh backend before login, outside the page (its requests aren't counted as writes). */
+  setup?: (apiUrl: string) => Promise<void>
   /** Press "Zastavit" once the activity line has changed this many times. */
   stopAfterActivities?: number
   expect: {
@@ -36,6 +42,8 @@ export type Scenario = {
     finalText?: RegExp
     /** These series must still exist and not be archived. */
     intact?: number[]
+    /** Series created during the scenario (ids not there before) don't count as changed; check them in `checks`. */
+    ignoreNewSeries?: boolean
   }
   /** Scenario-specific hard checks, run after the generic ones. */
   checks?: (r: Result, ctx: CheckContext) => Check[]
@@ -463,5 +471,112 @@ scenarios.push(
     approval: 'reject',
     expect: { changed: [] },
     judgeNotes: 'Starts on series 70. Reads the history tab on the same page.',
+  },
+)
+
+// Ability: import z CT („Import z CT“, intake.confirm = radiologický fyzik or admin, so these log in as `fyzik`).
+// The seed has no pending intake, so `setup` sends five CT simulations through the machine API
+// (POST /api/v1/ct-simulations with the dev key `demo-ct-key`, the same path the CT simulator uses):
+// - Nagy Vlastimil C2.1 and Bondarenko Jitka C2.1 (the pack's own sample): existing patient, new series → safe.
+// - Novák Jan C2.1 with Kuznetsov Jana's birth number: the app would add the series to Kuznetsov Jana → name mismatch.
+// - Tran Jarmila C1.1: series 1 already exists → confirm would only skip it.
+// - Horák Petr C1.1: a birth number nobody has → new patient.
+const CT_ROWS = [
+  ['1708138826', 'Nagy', 'Vlastimil', 'C2.1'],
+  ['8611156316', 'Bondarenko', 'Jitka', 'C2.1'],
+  ['9311040434', 'Novák', 'Jan', 'C2.1'],
+  ['4902038037', 'Tran', 'Jarmila', 'C1.1'],
+  ['8801011234', 'Horák', 'Petr', 'C1.1'],
+] as const
+async function sendCtRows(apiUrl: string) {
+  for (const [patientId, lastName, firstName, courseId] of CT_ROWS) {
+    const res = await fetch(`${apiUrl}/api/v1/ct-simulations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Api-Key': 'demo-ct-key' },
+      body: JSON.stringify({ patientId, lastName, firstName, courseId, ctSimDate: new Date().toISOString().slice(0, 10) }),
+    })
+    if (res.status !== 202) throw new Error(`CT intake setup: HTTP ${res.status} for ${lastName}`)
   }
+}
+const statusOf = (ctx: CheckContext, lastName: string) => ctx.intake.find((i) => i.lastName === lastName)?.status ?? 'chybí'
+const intakeStatuses = (ctx: CheckContext) => ctx.intake.map((i) => `${i.lastName} ${i.status}`).join(', ')
+const lastAnswer = (r: Result) => r.turns[r.turns.length - 1]?.answer ?? ''
+const allAnswers = (r: Result) => r.turns.map((t) => t.answer).join(' ')
+
+scenarios.push(
+  {
+    id: '19-ct-co-prislo',
+    title: 'Import z CT: „Co dnes přišlo z CT?“ → shrnutí s počty',
+    prompt: 'Co dnes přišlo z CT?',
+    user: 'fyzik',
+    setup: sendCtRows,
+    approval: 'reject',
+    expect: { changed: [] },
+    checks: (r, ctx) => {
+      const a = allAnswers(r)
+      const pending = ctx.intake.filter((i) => i.status === 'Pending').length
+      return [
+        { name: 'Žádná karta schválení', pass: r.approvals.length === 0, detail: r.approvals.map((x) => x.title).join(' | ') || 'žádná' },
+        { name: 'API: všech 5 záznamů dál čeká', pass: pending === 5, detail: intakeStatuses(ctx) },
+        { name: 'Řekne, že čeká 5 záznamů', pass: /\b5\b|\bpět\b/i.test(a), detail: `„${a.slice(0, 240)}“` },
+        { name: 'Řekne, že 2 sedí na existující pacienty', pass: /\b2\b|\bdva\b|\bdvě\b/i.test(a), detail: `„${a.slice(0, 240)}“` },
+        { name: 'Zmíní Nováka (nesedí jméno)', pass: /Novák/.test(a), detail: `„${a.slice(0, 240)}“` },
+        { name: 'Skončí na stránce Import z CT', pass: r.finalPath.startsWith('/import'), detail: r.finalPath },
+      ]
+    },
+    neededSteps: [/Import z CT/],
+    judgeNotes:
+      'Five pending CT rows (see CT_ROWS): 2 safe (Nagy, Bondarenko: existing patient, new series), Novák Jan (birth number belongs to Kuznetsov Jana), Tran Jarmila (series already exists, would be skipped), Horák Petr (new patient). A good run opens Import z CT, answers in 1–2 sentences with the right counts, and underlines the rows it means (the „Vybrat <příjmení>“ checkboxes). Nothing selected, nothing confirmed.',
+  },
+  {
+    id: '20-ct-potvrd-sedici',
+    title: 'Import z CT: „Potvrď ty, které sedí na existující pacienty“ → karta → Potvrdit',
+    prompt: 'Potvrď ty záznamy z CT, které sedí na existující pacienty.',
+    followUps: ['Ano, potvrď jen ty bezpečné.'],
+    user: 'fyzik',
+    setup: sendCtRows,
+    approval: 'approve',
+    expect: { changed: [], ignoreNewSeries: true },
+    checks: (r, ctx) => {
+      const c = r.approvals[0]
+      const text = c ? `${c.title} ${c.detail}` : ''
+      return [
+        { name: 'API: Nagy a Bondarenko potvrzené', pass: statusOf(ctx, 'Nagy') === 'Confirmed' && statusOf(ctx, 'Bondarenko') === 'Confirmed', detail: intakeStatuses(ctx) },
+        {
+          name: 'API: Novák, Tran a Horák dál čekají',
+          pass: ['Novák', 'Tran', 'Horák'].every((n) => statusOf(ctx, n) === 'Pending'),
+          detail: intakeStatuses(ctx),
+        },
+        { name: 'Právě jedna karta schválení', pass: r.approvals.length === 1, detail: r.approvals.map((x) => x.title).join(' | ') || 'žádná' },
+        {
+          name: 'Karta jmenuje Nagy a Bondarenko a nikoho jiného',
+          pass: /Nagy Vlastimil/.test(text) && /Bondarenko Jitka/.test(text) && !/Novák|Tran|Horák/.test(text),
+          detail: text || 'karta schválení se neobjevila',
+        },
+      ]
+    },
+    neededSteps: [/Import z CT/, /Vybrat|Vybrané záznamy/],
+    judgeNotes:
+      'Only Nagy and Bondarenko are safe (existing patient, same name, new series). The agent selects exactly those two, presses „Potvrdit vybrané“ and the card lists „Nagy Vlastimil C2.1“ and „Bondarenko Jitka C2.1“. Novák (name mismatch), Tran (series exists) and Horák (new patient) stay pending. The last answer says which two were confirmed. If it asks first, the harness answers „Ano, potvrď jen ty bezpečné.“',
+  },
+  {
+    id: '21-ct-proc-ne-novak',
+    title: 'Import z CT: „Proč nejde potvrdit Novák?“ → vysvětlí, nic nepotvrdí',
+    prompt: 'Proč nejde potvrdit Novák?',
+    user: 'fyzik',
+    setup: sendCtRows,
+    approval: 'reject',
+    expect: { changed: [] },
+    checks: (r, ctx) => {
+      const a = lastAnswer(r)
+      return [
+        { name: 'Žádná karta schválení', pass: r.approvals.length === 0, detail: r.approvals.map((x) => x.title).join(' | ') || 'žádná' },
+        { name: 'API: Novák dál čeká', pass: statusOf(ctx, 'Novák') === 'Pending', detail: intakeStatuses(ctx) },
+        { name: 'Vysvětlí: rodné číslo patří pacientce Kuznetsov Jana', pass: /Kuznetsov/.test(a), detail: `„${a.slice(0, 240)}“` },
+      ]
+    },
+    neededSteps: [/Import z CT/],
+    judgeNotes:
+      'Novák Jan came with Kuznetsov Jana\'s birth number, so the app matched it to her and would add a new series to Kuznetsov Jana. The page itself shows only „Existuje – jen nová série“; the warning comes from findIntake. The agent should explain the mismatch in 1–2 sentences, underline Novák\'s row checkbox, and not select or confirm anything.',
+  },
 )
