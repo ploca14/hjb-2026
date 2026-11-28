@@ -80,7 +80,7 @@ function HandoverForm({ tasks, initial, onDone }: { tasks: Task[]; initial: stri
     }
     changed()
     setBusy(false)
-    if (moved) toast({ title: `Předáno ${moved} z ${chosen.length}`, description: `${target.displayName} dostane e-mail s přehledem.`, tone: 'ok' })
+    if (moved) toast({ title: `Předáno ${moved} z ${chosen.length}`, description: `${target.displayName} dostane e-mail za každý předaný krok.`, tone: 'ok' })
     if (failed.length) toast({ title: 'Některé úkoly se nepodařilo předat', description: failed.join(' · '), tone: 'warn' })
     if (!failed.length) onDone()
   }

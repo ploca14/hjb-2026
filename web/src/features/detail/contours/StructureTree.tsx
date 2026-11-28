@@ -129,7 +129,7 @@ export function StructureTree({
                           {s.d === null && (
                             <span className="inline-flex items-center gap-1 text-caption font-normal text-muted">
                               <CircleHelp aria-hidden size={12} />
-                              Kontura nezadáno
+                              Kontura nezadána
                             </span>
                           )}
                         </span>

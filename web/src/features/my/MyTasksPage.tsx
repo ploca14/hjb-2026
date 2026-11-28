@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { CheckboxGroup } from '@ui-sdk/react/checkbox'
 import { Check, UserPlus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { useAppToday } from '../../app/auth'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
 import { Avatar } from '../../components/ui/Avatar'
@@ -12,7 +13,7 @@ import { SearchField } from '../../components/ui/SearchField'
 import { StepStrip } from '../../components/ui/StepStrip'
 import { cn } from '../../lib/cn'
 import { useUrlState, useUrlText } from '../../lib/useUrlState'
-import { formatBirthNumber, formatDateShort, relativeDays, searchText } from '../../ui/format'
+import { formatBirthNumber, formatDateShort, formatLongDate, relativeDays, searchText } from '../../ui/format'
 import { ErrorBox } from '../../ui/States'
 import { Checkbox } from '../admin/pageKit'
 import { CompleteTaskDialog } from './CompleteTaskDialog'
@@ -21,11 +22,6 @@ import { DUE_GROUPS, isPhysician, useMyTasks, useStepNames, type DueGroup, type 
 
 type Filter = 'all' | DueGroup | 'startSoon' | 'noNext'
 const FILTERS: readonly Filter[] = ['all', ...DUE_GROUPS.map((g) => g.id), 'startSoon', 'noNext']
-
-const today = () => {
-  const s = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).format(new Date())
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
 
 const startsSoon = (t: Task) => t.series.daysToStart != null && t.series.daysToStart >= 0 && t.series.daysToStart <= 3
 
@@ -40,6 +36,7 @@ const lateText = (n: number) => `po termínu ${n} ${n === 1 ? 'den' : n < 5 ? 'd
  */
 export function MyTasksPage() {
   const navigate = useNavigate()
+  const today = useAppToday()
   const names = useStepNames()
   const { tasks, me, error, isLoading, isFetching } = useMyTasks()
   const [filter, setFilter] = useUrlState<Filter>('f', 'all', FILTERS)
@@ -182,7 +179,7 @@ export function MyTasksPage() {
         title={title}
         subtitle={
           <>
-            <span>{today()}</span>
+            <span>{formatLongDate(today)}</span>
             {tasks && <span> · {tasks.length === 1 ? '1 otevřený krok' : `${tasks.length} otevřených kroků`} přiřazených vám · řazeno podle termínu</span>}
             {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}
           </>

@@ -12,7 +12,7 @@ import { SeriesKanban } from '../kanban/SeriesKanban'
 import { NewSeriesButton, NewSeriesDialog } from '../intake-manual/NewSeriesDialog'
 import { KpiRow } from '../overview/KpiRow'
 import { useActiveSeriesTotal } from '../overview/useSeriesCounts'
-import { activeSeries } from '../../ui/format'
+import { activeSeries, formatLongDate } from '../../ui/format'
 import { useSeriesFilter } from './useSeriesFilters'
 import { useSeriesView } from './views'
 
@@ -40,13 +40,6 @@ function useReservedHeight(loading: boolean) {
   return ref
 }
 
-/** „Pátek 11. 9. 2026“ for the app's today (an ISO date). */
-const formatToday = (iso: string) => {
-  const [y, m, d] = iso.split('-').map(Number)
-  const s = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).format(new Date(y!, m! - 1, d!))
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
 /** Přehled sérií: one page, two views of the same filtered series (Tabulka | Kanban, ?v=). The page is the only vertical scroller. */
 export function SeriesPage() {
   const view = useSeriesView()
@@ -72,7 +65,7 @@ export function SeriesPage() {
         title="Přehled sérií"
         subtitle={
           <>
-            <span>{formatToday(today)}</span>
+            <span>{formatLongDate(today)}</span>
             {activeTotal != null && <span> · {activeSeries(activeTotal)}</span>}
             {kanban && <span> · přetažením karty do dalšího sloupce dokončíte aktuální krok</span>}
             {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}

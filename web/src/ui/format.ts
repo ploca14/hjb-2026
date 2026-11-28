@@ -24,6 +24,13 @@ export function formatWeekdayDate(iso: string | null | undefined): string {
   return `${weekday} ${iso.slice(0, 4) === appToday().slice(0, 4) ? formatDateShort(iso) : formatDate(iso)}`
 }
 
+/** The page-header date with the weekday spelled out, for the app's today (an ISO date): „Pátek 11. 9. 2026“. */
+export function formatLongDate(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  const s = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).format(new Date(y!, m! - 1, d!))
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
 /** RČ as people write it: 740826/7827. The API sends the digits only. */
 export function formatBirthNumber(rc: string | null | undefined): string {
   if (!rc) return ''

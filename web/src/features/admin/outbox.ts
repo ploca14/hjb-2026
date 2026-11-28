@@ -5,7 +5,7 @@ export const channelLabel: Record<Schemas['OutboxChannel'], string> = { AriaApi:
 
 /** Short explanations of the less obvious states and channels (tooltips on chips and badges). */
 export const DEAD_HINT = 'Po opakovaných pokusech se zprávu nepodařilo doručit; vyžaduje ruční kontrolu.'
-export const BATCH_FILE_HINT = 'Dávkový soubor pro ARIA (záloha, když REST nejde).'
+export const BATCH_FILE_HINT = 'Dávkový soubor pro ARIA: běžná cesta pro kroky fyziků (lékaři jdou přes ARIA REST).'
 
 export const outboxStatusLabel: Record<Schemas['OutboxStatus'], [string, PillTone]> = {
   Sent: ['Odesláno', 'ok'],

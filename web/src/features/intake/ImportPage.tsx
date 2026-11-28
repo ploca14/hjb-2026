@@ -205,7 +205,7 @@ function CtImport() {
     {
       id: 'proposal',
       header: 'Návrh',
-      headerHint: 'Co import udělá: nový pacient + série, nebo nový kurz k existující sérii.',
+      headerHint: 'Co import udělá: nový pacient a série, nová série u existujícího pacienta, nebo nic (série už existuje, přeskočí se).',
       text: (r) => proposalLabel[r.proposal][0],
       cell: (r) => <Pill tone={proposalLabel[r.proposal][1]}>{proposalLabel[r.proposal][0]}</Pill>,
     },

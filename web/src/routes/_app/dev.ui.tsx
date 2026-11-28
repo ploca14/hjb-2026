@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Navigate } from '@tanstack/react-router'
 import { Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Schemas } from '../../app/api'
@@ -19,7 +19,8 @@ import { toast } from '../../components/ui/toast'
 import { InfoHint } from '../../components/ui/InfoHint'
 import { Tooltip, TruncatedText } from '../../components/ui/Tooltip'
 
-export const Route = createFileRoute('/_app/dev/ui')({ component: UiShowcase })
+// The kit showcase is for development only; a production build sends /dev/ui to the home page.
+export const Route = createFileRoute('/_app/dev/ui')({ component: import.meta.env.DEV ? UiShowcase : () => <Navigate to="/" replace /> })
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 

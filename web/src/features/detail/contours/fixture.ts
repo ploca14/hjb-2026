@@ -39,6 +39,8 @@ export type ContourSet = {
   anatomy: AnatomyPart[]
   structures: Structure[]
   rtstructDate: string
+  /** A breast course: the side isn't in the data, so it's drawn on ASSUMED_BREAST_SIDE and the UI says so. */
+  breastSideAssumed: boolean
 }
 
 const circle = (cx: number, cy: number, r: number) => ellipse(cx, cy, r, r)
@@ -305,5 +307,6 @@ export function contourSet(course: Course, ctx: { doctor: string | null; baseDat
       modified: missing ? null : addDays(rtstructDate, -Math.floor(rnd() * 2)),
     }
   })
-  return { regionLabel: label, anatomy, structures, rtstructDate }
+  const region = course.siteName ? siteRegions(course.siteName)[0] : undefined
+  return { regionLabel: label, anatomy, structures, rtstructDate, breastSideAssumed: region === 'prs-p' || region === 'prs-l' }
 }

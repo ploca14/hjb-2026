@@ -1,6 +1,6 @@
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from '@ui-sdk/react/drawer'
 import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
-import { Check, Clock, RotateCcw, Undo2, X } from 'lucide-react'
+import { Check, Clock, FlaskConical, RotateCcw, Undo2, X } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Schemas } from '../../../app/api'
 import { useMe } from '../../../app/auth'
@@ -99,7 +99,7 @@ function ContoursBody({ s, course, onClose }: { s: SeriesDetail; course: Course;
     )
 
   const status = (x: Structure): [BadgeTone, string] =>
-    done ? ['ok', 'Schváleno'] : x.d === null ? ['missing', 'Kontura nezadáno'] : returned !== null ? ['caution', 'Vráceno k úpravě'] : ['info', 'Čeká na schválení']
+    done ? ['ok', 'Schváleno'] : x.d === null ? ['missing', 'Kontura nezadána'] : returned !== null ? ['caution', 'Vráceno k úpravě'] : ['info', 'Čeká na schválení']
 
   const summary = [
     missing.length > 0 && `${czCount(missing.length, 'struktura', 'struktury', 'struktur')} bez kontury (${missing.map((x) => x.name.split(' (')[0]).join(', ')})`,
@@ -114,11 +114,12 @@ function ContoursBody({ s, course, onClose }: { s: SeriesDetail; course: Course;
             Kontury · kurz {course.code} · {course.siteName ?? set.regionLabel}
           </DrawerTitle>
           <DrawerDescription className="m-0 truncate text-small text-muted">
-            {s.patient.lastName.toLocaleUpperCase('cs-CZ')} {s.patient.firstName} · RTSTRUCT z TPS{' '}
-            <span className="tabular-nums">{formatDate(set.rtstructDate)}</span> ·{' '}
-            {doctor ? `konturuje ${doctor}` : <Missing>konturující nezadán</Missing>}
+            {s.patient.lastName.toLocaleUpperCase('cs-CZ')} {s.patient.firstName} · {doctor ? `konturuje ${doctor}` : <Missing>konturující nezadán</Missing>}
           </DrawerDescription>
         </div>
+        <Badge tone="none" icon={FlaskConical} className="mt-1">
+          Ukázková data
+        </Badge>
         {state &&
           (returned !== null && !done ? (
             <Badge tone="caution" icon={Undo2} className="mt-1">
@@ -157,7 +158,8 @@ function ContoursBody({ s, course, onClose }: { s: SeriesDetail; course: Course;
           <section aria-label="Schéma kontur" className="rounded-lg border border-line bg-surface p-2 shadow-card">
             <ContourViewer set={set} visible={visible} selected={selected} hovered={hovered} onSelect={setSelected} onHover={setHovered} />
             <p className="m-0 mt-1 text-center text-caption text-muted">
-              Schéma zepředu · {set.regionLabel} · klik na konturu ji vybere
+              Schéma zepředu · {set.regionLabel}
+              {set.breastSideAssumed && ' (strana prsu v datech není, kreslí se vlevo)'} · klik na konturu ji vybere
             </p>
           </section>
           {current && <StructureCard x={current} status={status(current)} />}
@@ -171,7 +173,10 @@ function ContoursBody({ s, course, onClose }: { s: SeriesDetail; course: Course;
             disabled={done || !step || returned !== null}
             onReturn={(reason) => {
               setReturned(reason)
-              toast({ title: 'Kontury vráceny k úpravě', description: reason ? `Důvod: ${reason}` : `Kurz ${course.code}`, tone: 'ok' })
+              toast({
+                title: 'Vráceno k úpravě (ukázka)',
+                description: `Kurz ${course.code}${reason ? ` · důvod: ${reason}` : ''}. V této ukázce se vrácení neukládá a lékaři se nic neposílá.`,
+              })
             }}
           />
           {refusal ? (
@@ -211,7 +216,7 @@ function ReturnPopover({ disabled, onReturn }: { disabled: boolean; onReturn: (r
       </PopoverTrigger>
       <PopoverContent side="top" align="end" sideOffset={8} className="z-50 m-0 w-80 rounded-lg border border-line bg-surface p-4 text-ink shadow-pop outline-none">
         <PopoverTitle className="m-0 text-h3 font-semibold">Vrátit k úpravě</PopoverTitle>
-        <PopoverDescription className="m-0 mt-1 text-small text-muted">Konturující lékař uvidí důvod u kontur.</PopoverDescription>
+        <PopoverDescription className="m-0 mt-1 text-small text-muted">Ukázka: vrácení se jen zobrazí tady, neukládá se a konturujícímu lékaři se nic nepošle.</PopoverDescription>
         <form
           className="mt-3 flex flex-col gap-3"
           onSubmit={(e) => {
@@ -227,7 +232,7 @@ function ReturnPopover({ disabled, onReturn }: { disabled: boolean; onReturn: (r
           </Field>
           <div className="flex justify-end gap-2">
             <PopoverClose className={buttonClass({ variant: 'ghost', size: 'sm' })}>Zrušit</PopoverClose>
-            <Button type="submit" size="sm" icon={RotateCcw} data-agent-confirm="Vrátí kontury konturujícímu lékaři k úpravě.">
+            <Button type="submit" size="sm" icon={RotateCcw} data-agent-confirm="Označí kontury jako vrácené k úpravě (jen ukázka, nic se neuloží).">
               Vrátit
             </Button>
           </div>
