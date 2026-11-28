@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
+import { AnimatePresence, cancelFrame, frame, motion, MotionConfig, useReducedMotion } from 'motion/react'
 import { BarChart3, Check, ChevronRight, Database, List, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
 import { Button as UiButton } from '@ui-sdk/react/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
@@ -115,8 +115,12 @@ export function WidgetBuilder(props: Props) {
       <DialogBackdrop
         className={cn(
           'fixed inset-0 z-50 bg-ink/50',
-          'transition-opacity duration-200 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150',
-          closing && 'opacity-0',
+          // Timed to the composer's morph (pill → box ~0.4 s, fold back 0.35 s) with an ease-in-out, so the page dims
+          // as the box grows and comes back as it folds. A quick ease-out here finished before the box had moved and,
+          // on close, left the big card hanging over an already bright page: that read as a flicker.
+          'transition-opacity duration-[350ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] data-starting-style:opacity-0 data-ending-style:opacity-0',
+          closing && 'opacity-0 duration-300',
+          'motion-reduce:duration-150',
         )}
       />
       {/* The content spans the screen so the preview and the composer can sit apart; only they take clicks. */}
@@ -520,6 +524,33 @@ function Composer({
     return () => clearTimeout(t)
   }, [closing, onLeft])
   const voice = useVoiceInput(draft, setDraft)
+  // While the shape changes, the form inside stays where it ends up on screen: centred, its bottom on the box's bottom
+  // (where the pill was). Left to itself it would ride the growing box's top-left corner, so the clip would uncover it
+  // from the left and the whole form would seem to slide in to the right at the end. Read after Motion has written
+  // the frame's transforms, so it never lags a frame behind.
+  const shellRef = useRef<HTMLDivElement>(null)
+  const formRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!morphing) return
+    let moved: HTMLDivElement | null = null
+    const anchor = () => {
+      const shell = shellRef.current
+      const form = formRef.current
+      const host = form?.parentElement
+      if (!shell || !form || !host) return
+      moved = form
+      const s = shell.getBoundingClientRect()
+      const h = host.getBoundingClientRect()
+      const x = s.left + (s.width - form.offsetWidth) / 2 - h.left
+      const y = s.bottom - 1 - form.offsetHeight - h.top
+      form.style.transform = `translate(${x}px, ${y}px)`
+    }
+    frame.postRender(anchor, true)
+    return () => {
+      cancelFrame(anchor)
+      if (moved) moved.style.transform = ''
+    }
+  }, [morphing])
   return (
     <div className="pointer-events-auto relative flex w-full shrink-0 justify-center">
       <AnimatePresence>{running && traceOpen && <TracePanel progress={running.progress} />}</AnimatePresence>
@@ -528,6 +559,7 @@ function Composer({
         className={shape === 'pill' ? 'w-[min(440px,100%)]' : shape === 'entry' ? 'max-w-full' : 'w-[min(680px,100%)]'}
       >
         <motion.div
+          ref={shellRef}
           layout
           className={cn('relative w-full border border-line bg-surface text-ink shadow-pop', morphing && 'overflow-hidden')}
           style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16, opacity: stage === 2 ? 0 : 1 }}
@@ -570,6 +602,7 @@ function Composer({
                 animate={{ opacity: 1, transition: { delay: 0.1, duration: 0.2, ease: [0.23, 1, 0.32, 1] } }}
                 exit={{ opacity: 0, transition: { duration: 0.06 } }}
               >
+                <div ref={formRef}>
                 {fresh ? (
                   <header className="flex items-start gap-3 px-5 pt-5">
                     {/* The bot's place: the travelling bot below lands here. */}
@@ -633,6 +666,7 @@ function Composer({
                     </div>
                   </div>
                 </form>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
