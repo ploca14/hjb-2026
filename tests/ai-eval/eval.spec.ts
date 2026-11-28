@@ -205,6 +205,10 @@ for (const sc of scenarios) {
     await login(page)
     await page.goto('/')
     await expect(page.getByRole('status').filter({ hasText: /\d+ aktivních sérií/ })).toBeVisible()
+    if (sc.startPath) {
+      await page.goto(sc.startPath)
+      await page.waitForLoadState('networkidle')
+    }
     const before = await seriesState(page)
     await page.getByRole('button', { name: /Zeptejte se asistenta/ }).click()
     const input = page.locator('#ai-input')

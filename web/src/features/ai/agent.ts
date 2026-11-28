@@ -1,7 +1,7 @@
 import { jsonSchema, tool } from 'ai'
 import { agentTools, createAgent, type AgentAction } from '@ui-sdk/react/agent'
 import { createHistory } from '@ui-sdk/react/history'
-import type { ObservedChange } from '@ui-sdk/react/observe'
+import { elementOf, type ObservedChange } from '@ui-sdk/react/observe'
 
 /**
  * The assistant works in the app the way a person does: through the same UI SDK components, by name.
@@ -24,6 +24,21 @@ export function connectStepHooks(next: StepHooks) {
   }
 }
 
+/**
+ * The button that opens a step's completion form. „Teď na řadě“ names it after the step („Konturace je hotová“, with
+ * „: <kurz>“ when there are several); the step panel still says „Hotovo“. Opening the form saves nothing.
+ */
+export const DONE_BUTTON = /^(Hotovo|CT simulace je hotová|Data jsou stažená|Konturace je hotová|Plán je hotový|Ověření je hotové|Zadáno do R&V|Léčba zahájena)(?!\p{L})/u
+
+/**
+ * A field that changes who is responsible for a step and saves at once: „Řešitel – Plánování“ in the step's details,
+ * „Řešitel kroku Konturace: K-anonym Aleš“ in „Teď na řadě“ (older builds: „Změnit řešitele kroku …“).
+ */
+export const ASSIGNEE_FIELD = /^(Řešitel( –| kroku) |(Změnit|Přiřadit) řešitele kroku )/
+
+/** The step an assignee field is for: „Řešitel kroku Konturace: K-anonym Aleš“ → „Konturace“. */
+export const assigneeStep = (label: string) => label.replace(ASSIGNEE_FIELD, '').replace(/:.*$/, '').trim()
+
 const text = (s: AgentAction) => String(s.action === 'press' && s.args[0] !== undefined ? s.args[0] : (s.label ?? ''))
 
 /**
@@ -38,23 +53,94 @@ export function needsPerson(s: AgentAction): boolean {
       // A popover only opens (e.g. „Vrátit k úpravě“ shows the reason form; its „Vrátit“ is what needs the person).
       if (s.component === 'tooltip' || s.component === 'tabs' || s.component === 'popover') return false
       const t = text(s)
-      // Opening, closing, cancelling and moving around; never saving. „Přidat kurz“ and „Kontury kurzu …“ only open a
-      // form or the contours drawer; „Uložit kurz“, „Schválit kontury“ and „Vrátit“ save and stay with the person.
-      // „Upravit termíny“ only opens the dates dialog; its „Uložit data“ stays with the person.
-      return !/^(Hotovo|Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Zavřít kontury$|Upravit termíny$)/.test(t)
+      // Opening, closing, cancelling and moving around; never saving. The done button („Konturace je hotová“) only
+      // opens the completion form. „Přidat kurz“ and „Kontury kurzu …“ only open a form or the contours drawer;
+      // „Uložit kurz“, „Schválit kontury“ and „Vrátit“ save and stay with the person.
+      // „Upravit termíny“ only opens the dates dialog; its „Uložit data“ stays with the person. „Celá historie“ opens the
+      // history tab, „Otevřít kontury“ the contours drawer.
+      if (DONE_BUTTON.test(t)) return false
+      return !/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Kontury C\d|Otevřít kontury$|Zavřít kontury$|Upravit termíny$|Celá historie$)/.test(t)
     }
     case 'setValue':
     case 'clear':
-      // "Řešitel – Plánování" saves straight away; "Předat – Plánování" only fills the completion form.
-      return /^Řešitel\b/.test(label)
+      // "Řešitel – Plánování" and "Řešitel kroku …" save straight away; "Předat – Plánování" only fills the completion form.
+      return ASSIGNEE_FIELD.test(label)
     default:
       return false
   }
 }
 
+/**
+ * Components that only open other places: the main menu, tabs, sections, pages. When a step names a control that
+ * isn't on the page, the bridge opens each of their items in turn to look for it (UI SDK "Behind a Closed Tab or
+ * Section"). On stage that reads as the assistant wandering through the app, so the only openings allowed are the
+ * ones the model asked for by name in the current call.
+ */
+const REVEALERS = new Set(['navigation-menu', 'tabs', 'accordion', 'collapsible', 'pagination'])
+
+/** What the model named in the `act` or `query` call that's running: refs, labels, places before „>“, item texts. */
+let named: string[] = []
+
+const fold = (v: unknown) =>
+  String(v ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+
+function namesIn(steps: { ref?: unknown; args?: unknown }[]): string[] {
+  return steps.flatMap((s) => {
+    const ref = typeof s.ref === 'string' ? s.ref : ''
+    const args = Array.isArray(s.args) ? s.args.filter((a) => typeof a === 'string' || typeof a === 'number') : []
+    return [ref, ...ref.split('>'), ...args].map(fold).filter(Boolean)
+  })
+}
+
+/** A step the bridge made up while searching: it opens a menu item, tab, section or page the model never named. */
+export function isProbe(step: AgentAction): boolean {
+  if (!REVEALERS.has(step.component)) return false
+  const own = [step.ref, step.label, ...step.args.flatMap((a) => [a, itemLabel(step.ref, a)])].map(fold).filter(Boolean)
+  return !named.some((n) => own.some((o) => o === n || (n.length >= 3 && o.length >= 3 && (o.includes(n) || n.includes(o)))))
+}
+
+/**
+ * The menu link a step picks („Přehled sérií“, or its value "/"). The bridge's setValue on a navigation menu only
+ * opens an item, which for a plain link does nothing, so the step clicks the link itself, like a person would.
+ */
+function menuLink(step: AgentAction): HTMLAnchorElement | null {
+  if (step.component !== 'navigation-menu' || step.action !== 'setValue') return null
+  const root = elementOf(step.ref) as HTMLElement | null
+  const arg = String(step.args[0] ?? '')
+  const want = fold(itemLabel(step.ref, arg) ?? arg).split(',')[0].trim()
+  const links = Array.from(root?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? [])
+  return links.find((a) => a.getAttribute('href') === arg) ?? (want ? links.find((a) => fold(a.textContent).startsWith(want)) : undefined) ?? null
+}
+
+/** Where a menu step of the running `act` call went, so the result can say so (the bridge itself reports a refusal). */
+let navigatedTo: string | null = null
+
+async function follow(link: HTMLAnchorElement, signal: AbortSignal) {
+  const from = window.location.href
+  link.click()
+  for (let i = 0; i < 30 && window.location.href === from && !signal.aborted; i++) await new Promise((r) => setTimeout(r, 50))
+  // Let the new page mount its components before the next step or snapshot.
+  await new Promise((r) => setTimeout(r, 400))
+  navigatedTo = window.location.pathname + window.location.search
+}
+
 export const uiAgent = createAgent({
   allow: async (step, { signal }) => {
+    // Refused quietly: no cursor, no activity line, no card. The step then fails as "not found" (see uiTools).
+    if (isProbe(step)) return false
     if (!hooks) return false
+    const link = menuLink(step)
+    if (link) {
+      await hooks.before(step, signal)
+      await follow(link, signal)
+      // The bridge's own setValue would only leave the menu "open"; the link was followed instead.
+      return false
+    }
     await hooks.before(step, signal)
     if (needsPerson(step)) return hooks.confirm(step, signal)
     return true
@@ -97,17 +183,80 @@ export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => 
           if (name === 'act') {
             const stop = await guard?.(input as ActInput)
             if (stop) return { error: stop }
-            const result = await uiAgent.act(input as ActInput, { signal: turnSignal })
-            // What the person approved during this act, word for word, so the answer repeats facts, not guesses.
-            const cards = approved?.() ?? []
-            return cards.length ? { result, approved: cards } : result
+            const steps = (input as { steps?: { ref?: unknown; args?: unknown }[] }).steps ?? []
+            named = namesIn(steps)
+            navigatedTo = null
+            try {
+              const raw = await uiAgent.act(input as ActInput, { signal: turnSignal })
+              const skipped = raw.error && raw.error.step < steps.length - 1
+              const result = navigatedTo
+                ? {
+                    ok: true,
+                    page: navigatedTo,
+                    note: `Přešel jsem na stránku ${navigatedTo}.${skipped ? ' Kroky po přechodu neproběhly, pošli je znovu.' : ''}`,
+                    controls: pageControls(),
+                  }
+                : withNotHereHint(raw)
+              // What the person approved during this act, word for word, so the answer repeats facts, not guesses.
+              const cards = approved?.() ?? []
+              return cards.length ? { result, approved: cards } : result
+            } finally {
+              named = []
+              navigatedTo = null
+            }
           }
-          if (name === 'query') return uiAgent.query(input as Parameters<typeof uiAgent.query>[0])
+          if (name === 'query') {
+            const q = input as Parameters<typeof uiAgent.query>[0]
+            named = namesIn([{ ref: (q as { within?: unknown }).within }])
+            try {
+              return await uiAgent.query(q)
+            } finally {
+              named = []
+            }
+          }
           return uiAgent.snapshot()
         },
       }),
     ]),
   )
+}
+
+type ActResult = Awaited<ReturnType<typeof uiAgent.act>>
+
+/** A step on a control that isn't here fails as "No component …"; say plainly what to do instead of searching. */
+function withNotHereHint(result: ActResult): ActResult {
+  const message = result.error?.message ?? ''
+  const missing = /^No component "([^"]*)"/.exec(message)?.[1]
+  if (!result.error || !missing) return result
+  const hint = `Ovládací prvek „${missing}“ na této stránce není a jinde ho nehledám. Nejdřív přejdi na správnou stránku (krok setValue na „Hlavní menu“, např. „Přehled sérií“) nebo otevři záložku, kde je, a pak krok zopakuj.`
+  return { ...result, error: { ...result.error, message: `${hint} ${message}` } }
+}
+
+/** Kinds that only explain something; listing them would just crowd the page summary. */
+const NOT_CONTROLS = new Set(['tooltip', 'toast', 'toaster', 'toast-region'])
+
+/**
+ * The controls on the page now, compact, sent with each message so the model rarely needs a snapshot round:
+ * `c12 Hledat (search-field)`. Hidden, off-page and help-only components are left out.
+ */
+export function pageControls(max = 1500): string {
+  const lines: string[] = []
+  let length = 0
+  for (const e of uiAgent.snapshot()) {
+    if (!e.label || e.offPage || NOT_CONTROLS.has(e.component) || /^(Nápověda|Vysvětlivka)\b/.test(e.label)) continue
+    // Menu and tabs also list their items, so the model knows where it can go without opening each one.
+    const items = REVEALERS.has(e.component) && e.component !== 'pagination' && e.items?.length
+      ? `: ${e.items.map((i) => i.label.split(',')[0].trim()).join(' | ')}`
+      : ''
+    const line = `${e.ref} ${e.label.replace(/\s+/g, ' ').slice(0, 60)} (${e.component}${e.actions.length ? '' : ', neaktivní'})${items}`
+    if (length + line.length > max) {
+      lines.push('…')
+      break
+    }
+    lines.push(line)
+    length += line.length + 2
+  }
+  return lines.join('; ')
 }
 
 if (import.meta.env.DEV) (window as unknown as { __uiAgent: typeof uiAgent }).__uiAgent = uiAgent

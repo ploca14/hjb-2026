@@ -44,7 +44,9 @@ const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 const cell = (v: string) => v.replace(/\|/g, '\\|').replace(/\n+/g, ' ')
 // Stray steps: activity on the main menu or a tab strip that the scenario's goal didn't need. Soft metric only.
 const MENU = /^Vybírám „(.+)“ · Hlavní menu$/
-const TAB = /^Vybírám „(.+)“ · (Kroky série|Historie a integrace série|Podrobnosti série)$/
+const TAB = /^Vybírám „(.+)“ · (Kroky série|Historie a integrace série|Podrobnosti série|Série C\d+)$/
+// The step strip is now one toggle per step („Plánování : čeká“); a pick reads „Zapínám „Plánování : čeká““.
+const STEP_TOGGLE = /^Zapínám „(\p{L}[^“]*?) : [^“]+“$/u
 const HOME = /^Přehled sérií(?!\p{L})/u // "Přehled sérií, 2 nezakresleno včas" (the item's badge follows)
 const tabName = (v: string) => v.replace(/\s*\d+$/, '').trim() // "Historie 1" → "Historie"
 
@@ -80,6 +82,8 @@ export function straySteps(r: Result): Stray[] {
       }
       const tab = TAB.exec(text)
       if (tab) tabs.set(tab[2], [...(tabs.get(tab[2]) ?? []), { text, name: tabName(tab[1]) }])
+      const toggle = STEP_TOGGLE.exec(text)
+      if (toggle) tabs.set('Kroky série', [...(tabs.get('Kroky série') ?? []), { text, name: toggle[1] }])
     }
     for (const picks of tabs.values()) {
       picks.slice(0, -1).forEach((p) => out.push({ turn, text: p.text, why: 'záložka přepnutá dál' }))
