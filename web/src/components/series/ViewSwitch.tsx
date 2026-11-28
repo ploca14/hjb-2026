@@ -11,7 +11,7 @@ import { cn } from '../../lib/cn'
 const icons = { table: Table2, kanban: Columns3 } as const
 
 /**
- * Tabulka | Kanban on Přehled sérií, in the page header left of the actions. Built to read as a two-way switch at a
+ * Tabulka | Kanban on Přehled sérií, at the right end of the toolbar right above the list it switches. Built to read as a two-way switch at a
  * glance: a caption („Zobrazení“), a bordered track, both options with icon and label, the chosen one a raised white
  * segment that slides under its label (a CSS transform, smooth while the new view renders), the other one with a hover
  * fill so it looks clickable. Fixed width, so nothing in the header moves.
@@ -19,7 +19,7 @@ const icons = { table: Table2, kanban: Columns3 } as const
  * Writes ?v= (absent = table) and saves the choice as the user's default view (PUT /api/auth/me/preferences). The cached
  * user is updated first, so a URL without ?v= already follows the new choice.
  */
-export function ViewSwitch({ className }: { className?: string; current?: unknown }) {
+export function ViewSwitch({ className, caption = true }: { className?: string; current?: unknown; caption?: boolean }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const view = useSeriesView()
@@ -53,9 +53,11 @@ export function ViewSwitch({ className }: { className?: string; current?: unknow
 
   return (
     <div className={cn('flex shrink-0 items-center gap-2', className)}>
-      <span aria-hidden className="text-small text-muted max-sm:hidden">
-        Zobrazení
-      </span>
+      {caption && (
+        <span aria-hidden className="text-small text-muted max-sm:hidden">
+          Zobrazení
+        </span>
+      )}
       <SegmentedControl
         aria-label="Zobrazení"
         value={shown}
@@ -64,7 +66,7 @@ export function ViewSwitch({ className }: { className?: string; current?: unknow
         }}
         className={cn(
           // Concentric corners: segment radius = track radius − border − padding (10 − 1 − 3 = 6 px).
-          'relative isolate grid h-10 w-[13.5rem] grid-cols-2 rounded-[10px] border border-line-strong bg-subtle p-[3px]',
+          'relative isolate grid h-9 w-[13.5rem] grid-cols-2 rounded-[10px] border border-line-strong bg-subtle p-[3px]',
           'outline-offset-2 outline-ink has-[:focus-visible]:outline-2',
         )}
       >

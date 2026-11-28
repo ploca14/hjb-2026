@@ -18,15 +18,16 @@ export function PageHeader({
   actions?: ReactNode
 }) {
   return (
-    <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div className="flex h-14 min-w-0 flex-1 basis-64 flex-col justify-center">
-        <div className="flex min-w-0 items-center gap-3">
+    <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="flex min-w-0 flex-1 basis-64 flex-col">
+        {/* The title row is as tall as a button, so the switcher and the actions on the right are centred on the title. */}
+        <div className="flex min-h-10 min-w-0 items-center gap-3">
           <h1 className="m-0 min-w-0 truncate text-h1 font-semibold text-ink">{title}</h1>
           {titleAside}
         </div>
-        <p className="m-0 mt-1 h-[18px] truncate text-small text-muted">{subtitle}</p>
+        <p className="m-0 mt-0.5 h-[18px] truncate text-small text-muted">{subtitle}</p>
       </div>
-      {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-h-10 max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
   )
 }

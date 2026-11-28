@@ -9,9 +9,10 @@ type Site = Schemas['LookupItemDto']
 const isBreast = (r: BodyRegion | null) => r === 'prs-l' || r === 'prs-p'
 
 /**
- * „Lokalita“ of the first course: a body map next to the site list, both setting the same `siteId`.
+ * „Lokalita“ of a course: a body map next to the site list, both setting the same `siteId`.
  * A region on the map narrows the list to its sites (and picks the site when the region has only one);
  * a site picked from the list lights up its region. `children` are the other course fields, beside the map.
+ * `otherSiteIds` (the series' other courses) show as dots on the map.
  */
 export function SitePicker({
   sites,
@@ -19,6 +20,7 @@ export function SitePicker({
   onChange,
   error,
   placeholder,
+  otherSiteIds = [],
   children,
 }: {
   sites: Site[] | undefined
@@ -26,6 +28,7 @@ export function SitePicker({
   onChange: (siteId: string | null) => void
   error?: string
   placeholder: string
+  otherSiteIds?: (string | null)[]
   children?: ReactNode
 }) {
   const [region, setRegion] = useState<BodyRegion | null>(null)
@@ -43,6 +46,7 @@ export function SitePicker({
   const mapValue: BodyRegion[] = region ? [region] : siteRegionList
   const inRegion = (r: BodyRegion) => active.filter((s) => regionsOf.get(String(s.id))?.includes(r))
   const listed = region ? inRegion(region) : active
+  const markers = [...new Set(otherSiteIds.flatMap((id) => (id ? (regionsOf.get(id) ?? []) : [])))].map((r) => ({ region: r }))
 
   const pickRegion = (next: BodyRegion[]) => {
     const added = next.filter((r) => !mapValue.includes(r))
@@ -65,8 +69,14 @@ export function SitePicker({
   return (
     <div className="grid gap-5 sm:grid-cols-[176px_1fr]">
       <div className="rounded-md border border-line bg-surface px-3 pt-3 pb-2.5">
-        <BodyMap value={mapValue} onChange={pickRegion} available={available} counts={counts} label="Lokalita na mapě těla" />
+        <BodyMap value={mapValue} onChange={pickRegion} available={available} counts={counts} markers={markers} label="Lokalita na mapě těla" />
         <p className="m-0 mt-1 text-center text-caption text-muted">Zepředu, strany z pohledu pacienta</p>
+        {markers.length > 0 && (
+          <p className="m-0 mt-1 flex items-center justify-center gap-1.5 text-caption text-muted">
+            <span aria-hidden className="size-2 rounded-full bg-ink-2" />
+            Ostatní kurzy
+          </p>
+        )}
       </div>
       <div className="grid content-start gap-4 sm:grid-cols-2">
         <FormField label="Lokalita" error={error} description={description} className="sm:col-span-2">

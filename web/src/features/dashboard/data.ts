@@ -1,4 +1,5 @@
 import { keepPreviousData, useQueries } from '@tanstack/react-query'
+import { useState } from 'react'
 import { $api, type Schemas } from '../../app/api'
 import { formatDateShort } from '../../ui/format'
 
@@ -45,6 +46,23 @@ export const METRIC_SHORT: Record<string, string> = {
   paediatric: 'Děti',
   newSetups: 'Nová nastavení',
 }
+
+/** Czech plural: 1 → one, 2–4 → few, 0, 5+ and decimals → many. */
+export const plural = (v: number, [one, few, many]: [string, string, string]) =>
+  !Number.isInteger(v) ? many : v === 1 ? one : v >= 2 && v <= 4 ? few : many
+
+/** What the number counts, declined for the headline („214 ozařovaných pacientů“, „6 dětských pacientů“). */
+const METRIC_NOUN: Record<string, [string, string, string]> = {
+  treatedPatients: ['ozařovaný pacient', 'ozařovaní pacienti', 'ozařovaných pacientů'],
+  newSetups: ['nové nastavení', 'nová nastavení', 'nových nastavení'],
+  paediatric: ['dětský pacient', 'dětští pacienti', 'dětských pacientů'],
+  stereotactic: ['stereotaktický pacient', 'stereotaktičtí pacienti', 'stereotaktických pacientů'],
+  interrupted: ['přerušený pacient', 'přerušení pacienti', 'přerušených pacientů'],
+}
+
+/** „214 ozařovaných pacientů“, „56 h provozu“; an unknown metric falls back to its unit. */
+export const metricCount = (m: Metric, v: number) =>
+  m.code === 'operatingHours' ? `${num(v)} h provozu` : `${num(v)} ${METRIC_NOUN[m.code] ? plural(v, METRIC_NOUN[m.code]) : m.unit}`
 
 /** Unit as printed after a number („52 pac.“, „12,5 h“). */
 export const unitShort = (m: Metric) => (m.unit === 'pacientů' ? 'pac.' : m.unit)
@@ -93,11 +111,36 @@ export const operatingTime = (cell: Cell | undefined): OperatingTime | undefined
 
 export const formatOperating = (t: OperatingTime) => (t.start && t.end ? `${t.start}–${t.end}` : `${num(t.hours)} h`)
 
-/** Patients still to irradiate that day (Open / In Progress appointments). */
-export const remainingOf = (cell: Cell | undefined): number | undefined => cell?.remainingPatients
+/**
+ * Patients still to irradiate that day (Open / In Progress appointments). Undefined when the API predates the field
+ * (an older backend build), so callers can tell „none left“ from „not known“.
+ */
+export const remainingOf = (cell: Cell | undefined): number | undefined =>
+  typeof cell?.remainingPatients === 'number' ? cell.remainingPatients : undefined
 
-/** Patients already irradiated that day (Completed appointments). */
-export const completedOf = (cell: Cell | undefined): number => cell?.completedPatients ?? 0
+/** Patients already irradiated that day (Completed appointments); 0 when the API predates the field. */
+export const completedOf = (cell: Cell | undefined): number => (typeof cell?.completedPatients === 'number' ? cell.completedPatients : 0)
+
+/** The API sends odzářeno / zbývá for every machine that ran: the day can be drawn as „Průběh ozařování“. */
+export const hasProgress = (machines: string[], day: DayData) => {
+  const cells = machines.map((m) => day.cells.get(m)).filter((c): c is Cell => isActive(c))
+  return cells.length > 0 && cells.every((c) => remainingOf(c) != null && typeof c.completedPatients === 'number')
+}
+
+/**
+ * „Průběh ozařování“ needs the patient count and the API's odzářeno / zbývá split. An older backend without those
+ * fields, or another indicator, gets the plain bars.
+ */
+export const showsProgress = (machines: string[], day: DayData, metric: Metric) =>
+  metric.code === 'treatedPatients' && !day.empty && hasProgress(machines, day)
+
+/** Day totals of the split, for the card's subtitle. */
+export function progressTotals(machines: string[], day: DayData) {
+  const cells = machines.map((m) => day.cells.get(m)).filter(isActive)
+  const done = cells.reduce((a, c) => a + completedOf(c), 0)
+  const rest = cells.reduce((a, c) => a + (remainingOf(c) ?? 0), 0)
+  return { done, rest, total: done + rest }
+}
 
 /** A machine ran that day: at least one irradiation activity. Metric zeros (no children treated) are real zeros. */
 export const isActive = (cell: Cell | undefined) => !!cell && (cell.treatedPatients > 0 || cell.operatingHours > 0)
@@ -152,7 +195,14 @@ export function useMachineRange(selected: string | undefined) {
     range = { machines: base.data.machines, metrics: base.data.metrics, days, latest: base.data.date }
   }
 
-  return { range, anchor, error, loading: !range && !error, fetching }
+  // Stepping into another week swaps the seven windows; until they are all back, keep showing the last complete
+  // range (dimmed as stale) instead of falling back to the skeleton, so the toolbar and the cards never jump.
+  // (State set during render, keyed on the fetched windows, so it updates once per new data and never loops.)
+  const key = ready ? `${start}|${windows.map((w) => w.dataUpdatedAt).join(',')}` : ''
+  const [held, setHeld] = useState<{ key: string; range: Range } | undefined>(undefined)
+  if (range && held?.key !== key) setHeld({ key, range })
+  const shown = range ?? held?.range
+  return { range: shown, anchor, error, loading: !shown && !error, fetching: fetching || (!range && !!shown) }
 }
 
 /** The trend's days: four weeks ending with the selected day's Sunday (the fetched range runs a week further). */

@@ -3,23 +3,26 @@ import { useState } from 'react'
 import { ChartCard } from '../../components/charts/ChartCard'
 import { LineChart, type LinePoint, type LineSeries } from '../../components/charts/LineChart'
 import { PageHeader } from '../../components/shell/PageHeader'
-import { FilterChips } from '../../components/ui/FilterChips'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
-import { formatDate, formatDateShort } from '../../ui/format'
+import { Select } from '../../components/ui/Select'
+import { cn } from '../../lib/cn'
+import { formatDateShort } from '../../ui/format'
 import { BlockSkeleton, EmptyState, ErrorNotice } from '../admin/pageKit'
 import {
   METRIC_HINTS,
   METRIC_SHORT,
-  WEEKDAY_LONG,
   activeCount,
   dayLong,
   dayShort,
   dayTotal,
   isActive,
   isWeekend,
+  metricCount,
   metricLong,
   niceScale,
   num,
+  progressTotals,
+  showsProgress,
   signed,
   sortMetrics,
   trendDays,
@@ -33,15 +36,19 @@ import {
   type Range,
 } from './data'
 import { DateStepper } from './DateStepper'
-import { MachineBars, REMAINING_FILL, showsProgress } from './MachineBars'
-import { HeatLegend, MachineHeatmap } from './MachineHeatmap'
+import { MachineBars } from './MachineBars'
+import { MachineTable } from './MachineTable'
 
 const ALL = 'all'
 
+/** „51“ for a count, „12,8 h“ for the operating time. */
+const amount = (m: Metric, v: number) => (m.code === 'operatingHours' ? `${num(v)} h` : num(v))
+
 /**
- * Provoz LU1–LU5: one selected day (DateStepper), one indicator (chips) and optionally one machine. Three views of
- * the same ARIA PatientActivity numbers: the assignment's table „Provoz ozařovacích přístrojů“ (machines × Datum −2 …
- * Datum +2 around the selected day), the trend over four weeks, and the machines on the selected day.
+ * Provoz LU1–LU5: one toolbar (day · indicator · machine) above three views of the same ARIA PatientActivity
+ * numbers: the assignment's table „Provoz ozařovacích přístrojů“ (machines × Datum −2 … Datum +2 around the selected
+ * day), the selected day per machine („Průběh ozařování“ when the API splits odzářeno / zbývá), and the trend over
+ * four weeks.
  */
 export function DashboardPage() {
   const [date, setDate] = useState<string | undefined>()
@@ -50,19 +57,17 @@ export function DashboardPage() {
   const { range, anchor, error, loading, fetching } = useMachineRange(date)
   const metrics = range ? sortMetrics(range.metrics) : []
   const metric = metrics.find((x) => x.code === metricCode) ?? metrics[0]
-  const selected = anchor && range ? range.days.find((d) => d.day === anchor) : undefined
-  const progress = !!range && !!metric && !!selected && !selected.empty && showsProgress(range.machines, selected, metric)
+  const found = anchor && range ? range.days.find((d) => d.day === anchor) : undefined
+  // A day outside the range still on screen (a calendar jump) keeps the last shown day, dimmed, until its data arrive.
+  const [held, setHeld] = useState<DayData | undefined>(undefined)
+  if (found && held?.day !== found.day) setHeld(found)
+  const selected = found ?? (fetching ? held : undefined)
 
   return (
     <>
       <PageHeader
         title="Provoz LU1–LU5"
-        subtitle={
-          anchor
-            ? `Vybráno: ${WEEKDAY_LONG[weekdayOf(anchor)]} ${formatDate(anchor)} · ${focus ?? 'všechny přístroje'}${metric ? ` · ${metricLong(metric).toLowerCase()}` : ''}`
-            : 'Ozařovny podle aktivit z ARIA'
-        }
-        actions={anchor && <DateStepper value={anchor} onChange={setDate} max={range?.latest} />}
+        subtitle={`Aktivity pacientů z ARIA bez zrušených termínů${range ? ` · data do ${dayShort(range.latest)} ${range.latest.slice(0, 4)}` : ''}`}
       />
       <div className="flex flex-col gap-5">
         {error && <ErrorNotice error={error} />}
@@ -70,39 +75,39 @@ export function DashboardPage() {
         {range && !metric && <EmptyState icon={Activity} title="Žádné ukazatele" hint="Server nevrátil žádné ukazatele provozu." />}
         {range && metric && selected && (
           <>
-            <Headline range={range} day={selected} metric={metric} focus={focus} />
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <div className="flex min-w-0 max-w-full items-center gap-3">
-                <span aria-hidden className="text-label font-medium text-muted uppercase">
-                  Ukazatel
-                </span>
-                <FilterChips
+            {/*
+              One toolbar, one face: every control is 40 px tall, white, with the same 1 px border and 10 px corners,
+              and its inner targets are 32 px with 6 px corners. The day steps (used most), the indicator is a select
+              (six long names would not fit one row), the machine a segmented control (six short names, all in sight).
+            */}
+            <div role="toolbar" aria-label="Filtry provozu" className="flex flex-wrap items-center gap-3">
+              <DateStepper value={anchor ?? selected.day} onChange={setDate} max={range.latest} />
+              <Select
                 label="Ukazatel"
+                prefix="Ukazatel"
+                size="md"
                 options={metrics.map((x) => ({
                   value: x.code,
                   label: METRIC_SHORT[x.code] ?? x.displayName,
-                  count: Math.round(dayTotal(selected, x.code)),
-                  hint: `${metricLong(x)}. ${METRIC_HINTS[x.code] ?? `Jednotka: ${x.unit}.`} Číslo = součet za ${dayShort(selected.day)}.`,
+                  detail: amount(x, dayTotal(selected, x.code)),
                 }))}
                 value={metric.code}
-                onValueChange={setMetricCode}
-                className="min-w-0"
+                onValueChange={(v) => v && setMetricCode(v)}
               />
-              </div>
-              <div className="flex items-center gap-3">
-                <span aria-hidden className="text-label font-medium text-muted uppercase">
-                  Přístroj
-                </span>
-                <SegmentedControl
+              <SegmentedControl
                 label="Přístroj"
                 size="md"
+                track="surface"
+                tone="strong"
                 options={[{ value: ALL, label: 'Všechny' }, ...range.machines.map((m) => ({ value: m, label: m }))]}
                 value={focus ?? ALL}
                 onValueChange={(v) => setFocus(v === ALL ? null : v)}
               />
-              </div>
             </div>
-            <WindowHeatmap
+            <div className={cn('transition-opacity duration-150 ease-out motion-reduce:transition-none', fetching && 'opacity-60')}>
+              <Headline range={range} day={selected} metric={metric} focus={focus} />
+            </div>
+            <WindowTable
               range={range}
               metric={metric}
               selected={selected.day}
@@ -113,48 +118,10 @@ export function DashboardPage() {
                 setFocus(machine)
               }}
             />
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+              <DayBars range={range} day={selected} metric={metric} focus={focus} stale={fetching} />
               <Trend range={range} metric={metric} selected={selected.day} focus={focus} stale={fetching} />
-              <ChartCard
-                title={`${progress ? 'Průběh ozařování' : 'Přístroje'} · ${dayShort(selected.day)}`}
-                subtitle={
-                  progress
-                    ? 'Odzářeno a zbývá pacientů na přístroj za vybraný den'
-                    : `${METRIC_SHORT[metric.code] ?? metric.displayName} na přístroj za vybraný den`
-                }
-                hintLabel="Přístroje za vybraný den"
-                hint={`Jeden pruh = jeden přístroj za vybraný den. ${progress ? 'Plná část jsou už odzáření pacienti, světlá část pacienti, kteří ten den ještě čekají. ' : ''}Čárkovaná čára je průměr přístrojů, které ten den ozařovaly; „bez provozu“ znamená, že přístroj neměl žádnou ozařovací aktivitu.`}
-                legend={
-                  selected.empty
-                    ? undefined
-                    : progress
-                      ? [
-                          { kind: 'square', color: 'var(--bar-soft)', label: 'Odzářeno pacientů' },
-                          { kind: 'square', color: REMAINING_FILL, label: 'Zbývá pacientů' },
-                          { kind: 'dash', color: 'var(--color-muted)', label: 'Průměr' },
-                        ]
-                      : [
-                          { kind: 'square', color: focus ? 'var(--color-ink)' : 'var(--bar-soft)', label: focus ?? 'Přístroj' },
-                          ...(focus ? [{ kind: 'square' as const, color: 'var(--color-line-strong)', label: 'Ostatní' }] : []),
-                          { kind: 'dash', color: 'var(--color-muted)', label: 'Průměr' },
-                        ]
-                }
-                stale={fetching}
-              >
-                {selected.empty ? (
-                  <EmptyState
-                    icon={Activity}
-                    title={`${dayLong(selected.day)}: bez dat`}
-                    hint={isWeekend(selected.day) ? 'O víkendu se neozařovalo.' : 'Žádný přístroj ten den neměl ozařovací aktivitu, nebo data z ARIA ještě nedorazila.'}
-                  />
-                ) : (
-                  <MachineBars machines={range.machines} day={selected} metric={metric} focus={focus} />
-                )}
-              </ChartCard>
             </div>
-            <p className="m-0 text-caption text-muted">
-              Zdroj: PatientActivity z ARIA, zrušené termíny se nepočítají. Poslední den s daty: {dayShort(range.latest)} {range.latest.slice(0, 4)}.
-            </p>
           </>
         )}
       </div>
@@ -162,13 +129,13 @@ export function DashboardPage() {
   )
 }
 
-/** One sentence with the selected day's concrete numbers, then how it compares. No summary cards. */
+/** One sentence with the selected day's numbers, then how it compares. The day itself is in the toolbar above. */
 function Headline({ range, day, metric, focus }: { range: Range; day: DayData; metric: Metric; focus: string | null }) {
   const unit = unitShort(metric)
   if (day.empty)
     return (
       <div>
-        <p className="m-0 text-h2 font-semibold text-ink">{dayLong(day.day)}: žádná ozařovací aktivita.</p>
+        <p className="m-0 text-h2 font-semibold text-ink">Žádná ozařovací aktivita.</p>
         <p className="m-0 mt-0.5 text-small text-muted">
           {isWeekend(day.day) ? 'Víkend.' : 'Data z ARIA pro tento den nejsou.'} Šipkami nebo kalendářem vyberte jiný den.
         </p>
@@ -180,16 +147,18 @@ function Headline({ range, day, metric, focus }: { range: Range; day: DayData; m
   const topValue = Math.max(0, ...per.map((x) => valueOf(x.cell, metric.code)))
   const leaders = per.filter((x) => valueOf(x.cell, metric.code) === topValue).map((x) => x.m)
   const prev = [...range.days].reverse().find((d) => d.day < day.day && !d.empty)
-  const delta = prev ? total - dayTotal(prev, metric.code) : null
+  const delta = prev ? Math.round((total - dayTotal(prev, metric.code)) * 10) / 10 : null
   const focusCell = focus ? day.cells.get(focus) : undefined
 
   return (
     <div>
-      <p className="m-0 text-h2 font-semibold text-ink">
-        {dayLong(day.day)}: <span className="tabular-nums">{num(total)}</span> {metric.unit} na {n} {n === 1 ? 'přístroji' : 'přístrojích'}
+      <p className="m-0 text-h2 font-semibold text-ink tabular-nums">
+        {metricCount(metric, total)}
+        {/* „na 5 přístrojích“ only where every running machine contributes; „6 dětských pacientů na 5 přístrojích“ misleads. */}
+        {(metric.code === 'treatedPatients' || metric.code === 'operatingHours') && ` na ${n} ${n === 1 ? 'přístroji' : 'přístrojích'}`}
         {topValue > 0 && leaders.length < n && (
           <>
-            , nejvíc {leaders.length > 1 ? `${leaders.slice(0, -1).join(', ')} a ${leaders[leaders.length - 1]}` : leaders[0]} (<span className="tabular-nums">{num(topValue)}</span>)
+            , nejvíc {leaders.length > 1 ? `${leaders.slice(0, -1).join(', ')} a ${leaders[leaders.length - 1]}` : leaders[0]} ({amount(metric, topValue)})
           </>
         )}
         .
@@ -197,7 +166,7 @@ function Headline({ range, day, metric, focus }: { range: Range; day: DayData; m
       <p className="m-0 mt-0.5 text-small text-muted">
         {delta != null && prev && (
           <>
-            {delta === 0 ? 'Stejně jako' : `O ${num(Math.abs(delta))} ${delta > 0 ? 'víc' : 'méně'} než`} předchozí den s daty ({dayShort(prev.day)})
+            {delta === 0 ? 'Stejně jako' : `O ${amount(metric, Math.abs(delta))} ${delta > 0 ? 'víc' : 'méně'} než`} {dayShort(prev.day)}
             {' · '}
           </>
         )}
@@ -210,6 +179,52 @@ function Headline({ range, day, metric, focus }: { range: Range; day: DayData; m
         )}
       </p>
     </div>
+  )
+}
+
+/**
+ * The selected day per machine. For the patient count with the API's odzářeno / zbývá split it is the assignment's
+ * „Průběh ozařování“; otherwise (another indicator, or an older backend without the split) plain bars of the indicator.
+ */
+function DayBars({ range, day, metric, focus, stale }: { range: Range; day: DayData; metric: Metric; focus: string | null; stale: boolean }) {
+  const progress = showsProgress(range.machines, day, metric)
+  const t = progress ? progressTotals(range.machines, day) : null
+  const name = METRIC_SHORT[metric.code] ?? metric.displayName
+  return (
+    <ChartCard
+      title={`${progress ? 'Průběh ozařování' : `${name} podle přístroje`} · ${dayShort(day.day)}`}
+      subtitle={
+        t
+          ? t.rest === 0
+            ? `Odzářeno všech ${num(t.total)} pacientů`
+            : t.done === 0
+              ? `Naplánováno ${num(t.total)} pacientů`
+              : `Odzářeno ${num(t.done)} z ${num(t.total)} pacientů, zbývá ${num(t.rest)}`
+          : metric.code === 'operatingHours'
+            ? 'Od první do poslední ozařovací aktivity dne'
+            : `${metricLong(metric)} na přístroj`
+      }
+      hintLabel="Přístroje za vybraný den"
+      hint={
+        progress
+          ? 'Jeden pruh = jeden přístroj za vybraný den, celý pruh je denní plán. Černá část jsou už odzáření pacienti (dokončené termíny), světlá část pacienti, kteří ten den ještě čekají (otevřené a probíhající termíny).'
+          : 'Jeden pruh = jeden přístroj za vybraný den. Čárkovaná čára je průměr přístrojů, které ten den ozařovaly; „bez provozu“ znamená, že přístroj neměl žádnou ozařovací aktivitu.'
+      }
+      stale={stale}
+    >
+      {day.empty ? (
+        // As tall as the chart, so stepping onto an empty day moves nothing below it.
+        <div className="grid min-h-[15.5rem] place-items-center">
+          <EmptyState
+            icon={Activity}
+            title="Bez dat"
+            hint={isWeekend(day.day) ? 'O víkendu se neozařovalo.' : 'Žádný přístroj ten den neměl ozařovací aktivitu, nebo data z ARIA ještě nedorazila.'}
+          />
+        </div>
+      ) : (
+        <MachineBars machines={range.machines} day={day} metric={metric} focus={focus} />
+      )}
+    </ChartCard>
   )
 }
 
@@ -248,7 +263,8 @@ function Trend({ range, metric, selected, focus, stale }: { range: Range; metric
       subtitle={`${formatDateShort(from)}–${formatDateShort(to)} · pracovní dny · ${focus ? `${focus} proti průměru přístrojů` : 'součet LU1–LU5'}`}
       hintLabel="Vývoj po dnech"
       hint={`Každý bod je jeden den ze čtyř týdnů končících vybraným týdnem. ${focus ? `Plná čára je ${focus}, čárkovaná průměr přístrojů, které ten den ozařovaly.` : 'Hodnota je součet všech přístrojů.'} Prázdné víkendy jsou vynechané; den bez dat z ARIA přeruší čáru. Oranžový pruh je vybraný den.`}
-      legend={series.length > 1 ? series.map((s) => ({ kind: s.dashed ? ('dash' as const) : ('line' as const), color: s.color, label: s.label })) : undefined}
+      // Always a legend, also for the single total line, so choosing a machine (two lines) doesn't make the card taller.
+      legend={series.map((s) => ({ kind: s.dashed ? ('dash' as const) : ('line' as const), color: s.color, label: s.label }))}
       stale={stale}
     >
       {hasData ? (
@@ -279,7 +295,7 @@ function Trend({ range, metric, selected, focus, stale }: { range: Range; metric
 }
 
 /** The assignment's „Provoz ozařovacích přístrojů“: machines × Datum −2 … Datum +2 (working days) around the selected day. */
-function WindowHeatmap({
+function WindowTable({
   range,
   metric,
   selected,
@@ -295,23 +311,21 @@ function WindowHeatmap({
   onPick: (day: string, machine: string) => void
 }) {
   const days = workdayWindow(range, selected)
-  const values = days.flatMap((d) => range.machines.map((m) => d.cells.get(m)).filter(isActive).map((c) => valueOf(c, metric.code)))
   const empty = days.every((d) => d.empty)
-  const under = metric.code === 'operatingHours' ? 'počet ozařovaných pacientů' : 'provozní doba přístroje (od první do poslední ozařovací aktivity)'
+  const hours = metric.code === 'operatingHours'
 
   return (
     <ChartCard
       title="Provoz ozařovacích přístrojů"
-      subtitle={`${metricLong(metric)} · ${dayShort(days[0].day)} – ${dayShort(days[4].day)} · klik na buňku vybere den a přístroj`}
+      subtitle={`${metricLong(metric)} a ${hours ? 'počet pacientů' : 'provoz přístroje'} · ${dayShort(days[0].day)} – ${dayShort(days[4].day)}`}
       hintLabel="Provoz ozařovacích přístrojů"
-      hint={`Řádek = přístroj, sloupce = vybraný den uprostřed a dva pracovní dny před ním a po něm (víkendy se přeskakují). Velké číslo je zvolený ukazatel, pod ním ${under}. Čím tmavší modrá, tím vyšší hodnota; škála má až 4 stupně podle čtvrtin hodnot v těchto pěti dnech. „–“ = přístroj ten den neozařoval.`}
-      aside={!empty ? <HeatLegend values={values} /> : undefined}
+      hint={`${metricLong(metric)}: ${METRIC_HINTS[metric.code] ?? `jednotka ${metric.unit}.`} Řádek = přístroj, sloupce = vybraný den (zvýrazněný) a dva pracovní dny před ním a po něm; víkendy se přeskakují. Číslo je zvolený ukazatel, pod ním ${hours ? 'počet ozařovaných pacientů' : 'provoz přístroje od první do poslední ozařovací aktivity'}. „–“ = přístroj ten den neozařoval. Klik na buňku vybere den a přístroj.`}
       stale={stale}
     >
       {empty ? (
         <EmptyState icon={Activity} title="Bez dat" hint="Žádný přístroj v těchto pěti pracovních dnech neměl ozařovací aktivitu." />
       ) : (
-        <MachineHeatmap machines={range.machines} days={days} metric={metric} focus={focus} onPick={onPick} />
+        <MachineTable machines={range.machines} days={days} metric={metric} focus={focus} onPick={onPick} />
       )}
     </ChartCard>
   )
@@ -320,10 +334,10 @@ function WindowHeatmap({
 function DashboardSkeleton() {
   return (
     <>
+      <BlockSkeleton className="h-10 w-[58rem] max-w-full rounded-md" />
       <BlockSkeleton className="h-12 w-[36rem] max-w-full" />
-      <BlockSkeleton className="h-8 w-full" />
-      <BlockSkeleton className="h-96" />
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <BlockSkeleton className="h-[26rem]" />
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <BlockSkeleton className="h-80" />
         <BlockSkeleton className="h-80" />
       </div>

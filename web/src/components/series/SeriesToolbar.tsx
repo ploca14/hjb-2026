@@ -66,6 +66,8 @@ export type SeriesToolbarProps = {
   /** Fetch a count for every chip (one small request per filter). On by default. */
   fetchCounts?: boolean
   children?: ReactNode
+  /** At the right end of the machine/search row, after the result count, right above the list (the view switch). */
+  aside?: ReactNode
 }
 
 /**
@@ -73,7 +75,7 @@ export type SeriesToolbarProps = {
  * is applied („Aktivní filtry: … ✕ · Zrušit vše“) and how many series match („Nalezeno 14 z 85“), right above the
  * list. Anything applied is outlined in black. State lives in the URL (f, m, q).
  */
-export function SeriesToolbar({ counts, fetchCounts = true, children }: SeriesToolbarProps) {
+export function SeriesToolbar({ counts, fetchCounts = true, children, aside }: SeriesToolbarProps) {
   const { filter, machineId, search, set } = useSeriesFilters()
   const fetched = useFilterCounts(machineId, search, fetchCounts)
   const active = useActiveSeriesTotal()
@@ -167,7 +169,11 @@ export function SeriesToolbar({ counts, fetchCounts = true, children }: SeriesTo
             </Button>
           </div>
         )}
-        <ResultCount filter={filter} result={result} active={active} filtered={tokens.length > 0} />
+        {/* Always rendered with ml-auto, so the view switch keeps the right edge while the count is still loading. */}
+        <div className="ml-auto flex shrink-0 items-center gap-4">
+          <ResultCount filter={filter} result={result} active={active} filtered={tokens.length > 0} />
+          {aside}
+        </div>
       </div>
     </div>
   )
@@ -200,7 +206,7 @@ function ResultCount({ filter, result, active, filtered }: { filter: SeriesFilte
   else if (!filtered || active == null) text = `${result} aktivních sérií`
   else text = `Nalezeno ${result} z ${active}`
   return (
-    <p role="status" className="m-0 ml-auto text-small font-medium whitespace-nowrap text-ink tabular-nums">
+    <p role="status" className="m-0 text-small font-medium whitespace-nowrap text-ink tabular-nums">
       {text}
     </p>
   )

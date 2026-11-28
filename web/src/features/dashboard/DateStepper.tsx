@@ -22,15 +22,24 @@ const navButton = cn(
   focusRing,
 )
 
+/** Inner buttons of the 40 px field: 32 px, radius 10 − 1 (border) − 3 (padding) = 6 px, like a segmented control's. */
+const innerButton = 'size-8 rounded-[6px]'
+
 /**
- * ‹ [út 1. 12. 2026 📅] › — the day the page shows, always written out with its weekday. The middle is a real date
- * field (UI SDK Date Picker): type „1.12.2026“ and Enter, or open the calendar. The arrows step one day.
+ * [‹ út 01. 12. 2026 📅 ›] — the day the page shows, always written out with its weekday, in one 40 px field with the
+ * same border, radius and padding as the toolbar's select and segmented control. The middle is a real date field
+ * (UI SDK Date Picker): type „1.12.2026“ and Enter, or open the calendar. The arrows step one day.
  * No „Dnes / Včera“ badges: the date itself says which day it is.
  */
 export function DateStepper({ value, onChange, max }: { value: string; onChange: (day: string) => void; max?: string }) {
   return (
-    <div className="flex items-center gap-2">
-      <IconButton variant="secondary" icon={ChevronLeft} aria-label="Předchozí den" onClick={() => onChange(addDays(value, -1))} />
+    <div
+      className={cn(
+        'flex h-10 shrink-0 items-center rounded-md border border-line-strong bg-surface p-[3px] text-ink',
+        'outline-ink has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[[data-invalid]]:border-warn',
+      )}
+    >
+      <IconButton size="sm" icon={ChevronLeft} aria-label="Předchozí den" className={innerButton} onClick={() => onChange(addDays(value, -1))} />
       <DatePicker
         value={value}
         onValueChange={(next) => {
@@ -41,22 +50,20 @@ export function DateStepper({ value, onChange, max }: { value: string; onChange:
         max={max}
         fixedWeeks
         showOutsideDays
-        className={cn(
-          'flex h-10 items-center rounded-md border border-line-strong bg-surface pl-3 text-ink',
-          'outline-ink has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 data-invalid:border-warn',
-        )}
+        className="flex h-full items-center pl-1.5"
       >
-        <span aria-hidden className="w-5 text-body font-medium text-muted">
+        <span aria-hidden className="w-5 text-body text-muted">
           {WEEKDAY_SHORT[weekdayOf(value)]}
         </span>
         <DatePickerInput
           aria-label="Vybraný den"
-          className="h-full w-[6.5rem] min-w-0 border-0 bg-transparent p-0 text-body font-semibold text-ink tabular-nums outline-none"
+          className="h-full w-[5.5rem] min-w-0 border-0 bg-transparent p-0 text-body font-semibold text-ink tabular-nums outline-none"
         />
         <DatePickerTrigger
           aria-label="Vybrat den v kalendáři"
           className={cn(
-            'mr-1 grid size-8 cursor-pointer place-items-center rounded-sm text-ink-2 hover:bg-subtle hover:text-ink data-open:bg-subtle',
+            'grid cursor-pointer place-items-center text-ink-2 hover:bg-subtle hover:text-ink data-open:bg-subtle',
+            innerButton,
             focusRing,
           )}
         >
@@ -105,9 +112,10 @@ export function DateStepper({ value, onChange, max }: { value: string; onChange:
         </DatePickerContent>
       </DatePicker>
       <IconButton
-        variant="secondary"
+        size="sm"
         icon={ChevronRight}
         aria-label="Další den"
+        className={innerButton}
         disabled={max != null && value >= max}
         onClick={() => onChange(addDays(value, 1))}
       />

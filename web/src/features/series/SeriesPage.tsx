@@ -75,8 +75,6 @@ export function SeriesPage() {
         }
         actions={
           <>
-            {/* Figma: the view switch sits in the header left of the actions, apart from the filters it doesn't belong to. */}
-            <ViewSwitch className="mr-1" />
             {/* Shown on the board too (Figma), so nothing in the header moves when the view changes. */}
             <Button variant="secondary" icon={Download} onClick={exportCsv.run}>
               Export CSV
@@ -88,7 +86,11 @@ export function SeriesPage() {
       <NewSeriesDialog />
       <KpiRow kpis={data?.kpis} />
       {/* While a new filter loads, data is still the previous filter's list: don't lend its total to the new chip. */}
-      <SeriesToolbar counts={data && !isPlaceholderData ? { [filter]: data.total } : undefined} />
+      <SeriesToolbar
+        counts={data && !isPlaceholderData ? { [filter]: data.total } : undefined}
+        // Next to the list it switches (Milan, 28. 11.), not in the page header.
+        aside={<ViewSwitch caption={false} />}
+      />
       <div ref={content}>
         <div
           key={view}

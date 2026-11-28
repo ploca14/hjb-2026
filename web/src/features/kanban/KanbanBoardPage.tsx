@@ -14,10 +14,9 @@ export function KanbanBoardPage() {
       <PageHeader
         title="Kanban podle kroků"
         subtitle="Přetažením karty do dalšího sloupce dokončíte aktuální krok."
-        actions={<ViewSwitch current="kanban" />}
       />
       {/* While a new filter loads, data is still the previous filter's list: don't lend its total to the new chip. */}
-      <SeriesToolbar counts={data && !isPlaceholderData ? { [filter]: data.total } : undefined} />
+      <SeriesToolbar counts={data && !isPlaceholderData ? { [filter]: data.total } : undefined} aside={<ViewSwitch caption={false} />} />
       <SeriesKanban />
     </div>
   )

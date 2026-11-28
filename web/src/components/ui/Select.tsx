@@ -7,9 +7,16 @@ import {
   SelectValue,
 } from '@ui-sdk/react/select'
 import { Check, ChevronDown } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 
-export type SelectOption<T extends string = string> = { value: T; label: string; disabled?: boolean }
+export type SelectOption<T extends string = string> = {
+  value: T
+  label: string
+  disabled?: boolean
+  /** Muted text at the end of the item in the list (a count, a unit); the trigger shows only the label. */
+  detail?: string
+}
 
 export type SelectProps<T extends string> = {
   options: SelectOption<T>[]
@@ -23,6 +30,11 @@ export type SelectProps<T extends string> = {
   disabled?: boolean
   required?: boolean
   size?: 'sm' | 'md'
+  /**
+   * A short muted name inside the trigger, before the value („Ukazatel  Ozařovaní pacienti“), for a toolbar where a
+   * separate label above the control would not fit. Decorative: `label` stays the accessible name.
+   */
+  prefix?: ReactNode
   className?: string
 }
 
@@ -37,11 +49,12 @@ export function Select<T extends string>({
   disabled,
   required,
   size = 'sm',
+  prefix,
   className,
 }: SelectProps<T>) {
   return (
     <UiSelect
-      items={options}
+      items={options.map(({ value: v, label: l, disabled: d }) => ({ value: v, label: l, disabled: d }))}
       value={value}
       defaultValue={defaultValue}
       onValueChange={onValueChange ? (v) => onValueChange((v as T | null) ?? null) : undefined}
@@ -61,8 +74,13 @@ export function Select<T extends string>({
           className,
         )}
       >
+        {prefix ? (
+          <span aria-hidden className="shrink-0 text-muted">
+            {prefix}
+          </span>
+        ) : null}
         {/* Every label sits in the same grid cell, so the trigger is as wide as the longest option and never resizes on a change. */}
-        <span className="grid min-w-0 text-left">
+        <span className="grid min-w-0 flex-1 text-left">
           <SelectValue className="col-start-1 row-start-1 truncate data-placeholder:text-muted" />
           {[{ value: ' placeholder', label: placeholder }, ...options].map((o) =>
             o.label ? (
@@ -96,9 +114,21 @@ export function Select<T extends string>({
             className="flex h-8 cursor-pointer items-center gap-3 rounded-sm pr-2 pl-2.5 text-body whitespace-nowrap outline-none data-disabled:cursor-not-allowed data-disabled:opacity-45 data-highlighted:bg-subtle data-selected:font-medium"
           >
             {o.label}
-            <SelectItemIndicator className="ml-auto inline-flex">
-              <Check aria-hidden size={16} />
-            </SelectItemIndicator>
+            {o.detail ? (
+              <>
+                {/* The check gets a fixed slot, so the details line up whether or not the item is chosen. */}
+                <span className="ml-auto pl-3 text-small text-muted tabular-nums">{o.detail}</span>
+                <span className="inline-flex w-4 shrink-0">
+                  <SelectItemIndicator className="inline-flex">
+                    <Check aria-hidden size={16} />
+                  </SelectItemIndicator>
+                </span>
+              </>
+            ) : (
+              <SelectItemIndicator className="ml-auto inline-flex">
+                <Check aria-hidden size={16} />
+              </SelectItemIndicator>
+            )}
           </SelectItem>
         ))}
       </SelectContent>

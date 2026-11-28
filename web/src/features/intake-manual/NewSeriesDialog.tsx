@@ -1,16 +1,16 @@
-import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from '@ui-sdk/react/accordion'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { AlertTriangle, ArrowLeft, Check, Plus, UserCheck } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ChevronDown, Plus, Trash2, UserCheck } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, unwrap } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
-import { Button, buttonClass } from '../../components/ui/Button'
+import { Button, buttonClass, focusRing, IconButton } from '../../components/ui/Button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../../components/ui/Dialog'
-import { DateField, Field, FieldLabel, TextArea, TextInput } from '../../components/ui/Field'
+import { DateField, TextArea, TextInput } from '../../components/ui/Field'
 import { easeOut } from '../../components/ui/motion'
 import { Pill } from '../../components/ui/Pill'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
@@ -25,13 +25,27 @@ import { FormField } from './FormField'
 import { PatientBanner, type BannerPatient } from './PatientBanner'
 import { PatientPicker } from './PatientPicker'
 import { mapProblem, type SaveStage } from './problems'
-import { blank, emptyValues, newSeriesSchema, toId, type NewSeriesField, type NewSeriesValues, type PatientMode } from './schema'
+import {
+  blank,
+  courseFilled,
+  coursePath,
+  emptyValues,
+  newCourse,
+  newSeriesSchema,
+  toId,
+  type CourseValues,
+  type FieldPath,
+  type NewSeriesField,
+  type NewSeriesValues,
+  type PatientMode,
+} from './schema'
 import { SitePicker } from './SitePicker'
 import {
+  courseHasIssues,
   draftSummary,
+  firstCourseWithIssue,
   flowSteps,
   STEPS,
-  stepFields,
   stepHasIssues,
   stepOf,
   validationIssues,
@@ -45,8 +59,8 @@ const modeOptions: SelectOption<PatientMode>[] = [
   { value: 'new', label: 'Nový pacient' },
 ]
 
-// Switching the patient type or ticking „first course“ alone loses nothing worth a „discard?“ question.
-const draftFields = (Object.keys(emptyValues) as NewSeriesField[]).filter((k) => k !== 'mode' && k !== 'addCourse')
+// Switching the patient type, ticking „courses“ or adding an empty course loses nothing worth a „discard?“ question.
+const draftFields = (Object.keys(emptyValues) as NewSeriesField[]).filter((k) => k !== 'mode' && k !== 'addCourse' && k !== 'courses')
 
 const ORDER = STEPS.map((s) => s.id)
 
@@ -139,6 +153,10 @@ function StepHeading({ id }: { id: StepId }) {
 
 const plannedDays = (n: number) => `${n} ${n === 1 ? 'den' : n < 5 ? 'dny' : 'dní'}`
 
+/** The course's picks for its collapsed row: „Prs · VMAT · LU3“. */
+const courseLine = (c: CourseValues, lookups: Lookups | undefined) =>
+  [nameOf(lookups?.sites, c.siteId), nameOf(lookups?.techniques, c.techniqueId), nameOf(lookups?.machines, c.machineId)].filter(Boolean).join(' · ')
+
 function NewSeriesForm({
   onDirtyChange,
   asking,
@@ -163,6 +181,9 @@ function NewSeriesForm({
   const [reached, setReached] = useState(0)
   const [attempted, setAttempted] = useState<ReadonlySet<StepId>>(new Set())
   const [focusRequest, setFocusRequest] = useState<{ target: 'heading' | 'invalid'; n: number } | null>(null)
+  // Keys of the open course (one at a time) and of the course whose header should take focus (after add / remove).
+  const [openCourses, setOpenCourses] = useState<string[]>(() => emptyValues.courses.map((c) => c.key))
+  const [focusCourse, setFocusCourse] = useState<{ key: string; n: number } | null>(null)
   const keepEditing = useRef<HTMLButtonElement>(null)
   const body = useRef<HTMLDivElement>(null)
 
@@ -173,10 +194,10 @@ function NewSeriesForm({
   })
 
   const values = useStore(form.store, (s) => s.values)
-  const { mode, addCourse, birthNumber, lastName, firstName, techniqueId } = values
-  const dirty = draftFields.some((k) => values[k] !== emptyValues[k])
+  const { mode, addCourse, birthNumber, lastName, firstName, courses } = values
+  const dirty = draftFields.some((k) => values[k] !== emptyValues[k]) || courses.some(courseFilled)
   const issues = useMemo(() => validationIssues(values), [values])
-  const flow = flowSteps(addCourse)
+  const flow = flowSteps()
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
   useEffect(() => {
@@ -194,6 +215,10 @@ function NewSeriesForm({
     panel.querySelector<HTMLElement>('[data-step-heading]')?.focus({ preventScroll: true })
   }, [focusRequest, step])
 
+  useEffect(() => {
+    if (focusCourse) body.current?.querySelector<HTMLElement>(`[data-course-trigger="${focusCourse.key}"]`)?.focus()
+  }, [focusCourse])
+
   const rc = birthNumber.trim() ? checkBirthNumber(birthNumber) : null
   const existing = useExistingPatient(mode === 'new' && rc?.ok ? rc.digits : null)
 
@@ -204,10 +229,10 @@ function NewSeriesForm({
         ? { lastName, firstName, birthNumber: rc.digits }
         : null
 
-  const errorFor = (name: NewSeriesField, meta: { isBlurred: boolean }) =>
+  const errorFor = (name: FieldPath, meta: { isBlurred: boolean }) =>
     serverErrors[name] ?? (meta.isBlurred || attempted.has(stepOf(name)) ? issues[name] : undefined)
 
-  const clearServerError = (name: NewSeriesField) =>
+  const clearServerError = (name: FieldPath) =>
     setServerErrors((prev) => {
       if (!(name in prev)) return prev
       const next = { ...prev }
@@ -215,11 +240,20 @@ function NewSeriesForm({
       return next
     })
 
-  const show = (target: StepId, focus: 'heading' | 'invalid') => {
+  /** Opens the first course with an error, so its fields (and the error) are on screen. */
+  const revealCourse = (errors: FieldErrors) => {
+    const i = firstCourseWithIssue(errors)
+    if (i != null && courses[i]) setOpenCourses([courses[i].key])
+  }
+
+  const show = (target: StepId, focus: 'heading' | 'invalid', errors?: FieldErrors) => {
     const to = ORDER.indexOf(target)
     setDirection(to >= ORDER.indexOf(step) ? 1 : -1)
     setStep(target)
+    // Coming back to Kurz after „Přeskočit“ means the courses are wanted again.
+    if (target === 'course') form.setFieldValue('addCourse', true)
     setReached((r) => Math.max(r, to))
+    if (target === 'course' && errors) revealCourse(errors)
     if (body.current) body.current.scrollTop = 0
     setFocusRequest((prev) => ({ target: focus, n: (prev?.n ?? 0) + 1 }))
   }
@@ -234,7 +268,9 @@ function NewSeriesForm({
       const blocked = flow.find((s) => ORDER.indexOf(s) >= from && ORDER.indexOf(s) < to && stepHasIssues(s, issues))
       if (blocked) {
         markAttempted([blocked])
-        return blocked === step ? setFocusRequest((prev) => ({ target: 'invalid', n: (prev?.n ?? 0) + 1 })) : show(blocked, 'invalid')
+        if (blocked !== step) return show(blocked, 'invalid', issues)
+        if (blocked === 'course') revealCourse(issues)
+        return setFocusRequest((prev) => ({ target: 'invalid', n: (prev?.n ?? 0) + 1 }))
       }
     }
     show(target, 'heading')
@@ -245,13 +281,36 @@ function NewSeriesForm({
   const next = () => go(flow[Math.min(at + 1, flow.length - 1)])
   const back = () => at > 0 && go(flow[at - 1])
 
+  /** „Přeskočit“ on the Kurz step: no courses, straight to Souhrn. The filled-in courses stay for coming back. */
+  const skipCourses = () => {
+    form.setFieldValue('addCourse', false)
+    show('summary', 'heading')
+  }
+
   const submit = () => {
     const blocked = flow.find((s) => stepHasIssues(s, issues))
     if (blocked) {
       markAttempted(flow)
-      return show(blocked, 'invalid')
+      return show(blocked, 'invalid', issues)
     }
     return form.handleSubmit()
+  }
+
+  const addAnotherCourse = () => {
+    const course = newCourse()
+    form.pushFieldValue('courses', course)
+    setOpenCourses([course.key])
+    setFocusCourse((prev) => ({ key: course.key, n: (prev?.n ?? 0) + 1 }))
+  }
+
+  const removeCourse = (i: number) => {
+    const removed = courses[i].key
+    const neighbour = (courses[i - 1] ?? courses[i + 1]).key
+    void form.removeFieldValue('courses', i)
+    // Server errors are kept by index; after a removal they would point at the wrong course.
+    setServerErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith('courses.'))))
+    setOpenCourses((open) => (open.includes(removed) ? [neighbour] : open))
+    setFocusCourse((prev) => ({ key: neighbour, n: (prev?.n ?? 0) + 1 }))
   }
 
   const pickPatient = (p: Patient) => {
@@ -265,8 +324,8 @@ function NewSeriesForm({
     const mapped = mapProblem(error, status, stage)
     setServerErrors(mapped.fields)
     setFormError(mapped.form ? prefix + mapped.form : prefix ? prefix + 'Zkontrolujte zvýrazněná pole.' : null)
-    const first = Object.keys(mapped.fields)[0] as NewSeriesField | undefined
-    if (first) show(stepOf(first), 'invalid')
+    const first = Object.keys(mapped.fields)[0] as FieldPath | undefined
+    if (first) show(stepOf(first), 'invalid', mapped.fields)
   }
 
   async function save(v: NewSeriesValues) {
@@ -299,23 +358,44 @@ function NewSeriesForm({
       if (!series.data)
         return fail(series.error, series.response.status, 'series', createdPatient ? 'Pacient byl založen, ale sérii se nepodařilo uložit. ' : '')
 
+      // Courses go one by one, in order, so they get their numbers in the order shown. The first failure stops
+      // the rest (a later one would take its number); the series and the courses before it stay saved.
       let detail = series.data
-      let courseFailure: string | null = null
-      if (v.addCourse) {
+      let courseFailure: { title: string; description: string } | null = null
+      const planned = v.addCourse ? v.courses : []
+      for (const [i, c] of planned.entries()) {
         const course = await api.POST('/api/series/{id}/courses', {
           params: { path: { id: detail.id } },
-          body: { number: null, siteId: toId(v.siteId), techniqueId: toId(v.techniqueId), machineId: toId(v.machineId), note: blank(v.courseNote) },
+          body: { number: null, siteId: toId(c.siteId), techniqueId: toId(c.techniqueId), machineId: toId(c.machineId), note: blank(c.note) },
         })
-        if (course.data) detail = course.data
-        else {
-          const mapped = mapProblem(course.error, course.response.status, 'course')
-          courseFailure = mapped.form ?? Object.values(mapped.fields)[0] ?? 'Kurz se nepodařilo uložit.'
+        if (course.data) {
+          detail = course.data
+          continue
         }
+        const mapped = mapProblem(course.error, course.response.status, { course: i })
+        const reason = mapped.form ?? Object.values(mapped.fields)[0] ?? 'Kurz se nepodařilo uložit.'
+        const n = i + 1
+        const total = planned.length
+        const skipped = total - n
+        courseFailure =
+          total === 1
+            ? { title: 'Série založena bez kurzu', description: reason }
+            : {
+                title: `Série založena, kurz ${n} se neuložil`,
+                description: `${reason} ${
+                  skipped === 0
+                    ? 'Doplňte ho v detailu série.'
+                    : skipped === 1
+                      ? `Kurz ${total} se proto také neuložil. Doplňte je v detailu série.`
+                      : `Kurzy ${n + 1}–${total} se proto také neuložily. Doplňte je v detailu série.`
+                }`,
+              }
+        break
       }
 
       qc.setQueryData(['series', 'detail', detail.id], detail)
       void qc.invalidateQueries({ queryKey: ['series'] })
-      if (courseFailure) toast({ title: 'Série založena bez kurzu', description: courseFailure, tone: 'warn', duration: 10_000 })
+      if (courseFailure) toast({ ...courseFailure, tone: 'warn', duration: 10_000 })
       else toast({ title: 'Série založena', description: `${detail.code} · ${detail.patient.lastName} ${detail.patient.firstName}`, tone: 'ok' })
       await onCreated(detail.id)
     } catch {
@@ -325,21 +405,23 @@ function NewSeriesForm({
 
   const options = <T extends { id: number; name: string; isActive: boolean }>(items: T[] | undefined): SelectOption[] =>
     (items ?? []).filter((x) => x.isActive).map((x) => ({ value: String(x.id), label: x.name }))
-  const planningDays = lookups?.techniques.find((t) => String(t.id) === techniqueId)?.planningDays
+  const planningDaysOf = (techniqueId: string | null) => lookups?.techniques.find((t) => String(t.id) === techniqueId)?.planningDays
   const lookupPlaceholder = lookups ? 'Vyberte' : 'Načítám…'
 
-  const stepError = (s: StepId) => stepFields[s].some((f) => serverErrors[f]) || (attempted.has(s) && stepHasIssues(s, issues))
+  const stepError = (s: StepId) => stepHasIssues(s, serverErrors) || (attempted.has(s) && stepHasIssues(s, issues))
+  // What a collapsed course row may show: server errors always, checks once the step was attempted.
+  const courseErrors: FieldErrors = { ...(attempted.has('course') ? issues : {}), ...serverErrors }
   const here = ORDER.indexOf(step)
   const stepperSteps: WizardStep[] = STEPS.map((s, i) => {
-    const skipped = s.id === 'course' && !addCourse
+    const skipped = s.id === 'course' && !addCourse && here > i
     const current = i === here
     return {
       id: s.id,
       label: s.label,
       current,
       state: skipped ? 'skipped' : stepError(s.id) ? 'error' : current ? 'current' : i < here || i < reached ? 'done' : 'next',
-      clickable: !current && !skipped && i <= Math.max(reached, here),
-      note: s.id === 'course' && !addCourse ? 'nepovinný' : undefined,
+      clickable: !current && i <= Math.max(reached, here),
+      note: s.id === 'course' && !skipped ? 'nepovinný' : undefined,
     }
   })
 
@@ -549,108 +631,140 @@ function NewSeriesForm({
             </FormField>
           )}
         </form.Field>
-        <form.Field name="addCourse">
-          {(field) => (
-            <div className="border-t border-line pt-4 sm:col-span-2">
-              <Field className="flex-row items-center gap-2.5">
-                <Checkbox
-                  checked={field.state.value}
-                  onCheckedChange={(checked) => field.handleChange(checked === true)}
-                  className={cn(
-                    'grid size-[18px] shrink-0 cursor-pointer place-items-center rounded-sm border border-line-strong bg-surface text-on-strong',
-                    'transition-[background-color,border-color] duration-150 ease-out outline-none hover:border-muted',
-                    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink data-checked:border-action data-checked:bg-action',
-                  )}
-                >
-                  <CheckboxIndicator className="inline-flex">
-                    <Check aria-hidden size={14} strokeWidth={3} />
-                  </CheckboxIndicator>
-                </Checkbox>
-                <FieldLabel className="cursor-pointer">Založit i první kurz</FieldLabel>
-              </Field>
-              <p className="m-0 mt-1 pl-7 text-small text-muted">
-                {field.state.value
-                  ? 'Lokalitu, techniku a přístroj vyplníte v dalším kroku.'
-                  : 'Nepovinné. Kurz jde přidat i později v detailu série.'}
-              </p>
-            </div>
-          )}
-        </form.Field>
       </div>
     ),
 
     course: (
-      <form.Field name="siteId">
-        {(siteField) => (
-          <SitePicker
-            sites={lookups?.sites}
-            value={siteField.state.value}
-            onChange={(v) => {
-              siteField.handleChange(v)
-              if (v) siteField.handleBlur()
-              clearServerError('siteId')
-            }}
-            error={errorFor('siteId', siteField.state.meta)}
-            placeholder={lookupPlaceholder}
-          >
-            <form.Field name="techniqueId">
-              {(field) => (
-                <FormField
-                  label="Technika"
-                  error={errorFor('techniqueId', field.state.meta)}
-                  hint="Určuje počet pracovních dní na plánování a jestli je potřeba ověření (QA)."
-                  description={planningDays != null ? `Plánování trvá ${plannedDays(planningDays)}.` : undefined}
-                >
-                  <Select
-                    size="md"
-                    options={options(lookups?.techniques)}
-                    placeholder={lookupPlaceholder}
-                    value={field.state.value}
-                    onValueChange={(v) => {
-                      field.handleChange(v)
-                      field.handleBlur()
-                      clearServerError('techniqueId')
-                    }}
-                    className="w-full"
-                  />
-                </FormField>
-              )}
-            </form.Field>
-            <form.Field name="machineId">
-              {(field) => (
-                <FormField label="Přístroj" error={errorFor('machineId', field.state.meta)}>
-                  <Select
-                    size="md"
-                    options={options(lookups?.machines)}
-                    placeholder={lookupPlaceholder}
-                    value={field.state.value}
-                    onValueChange={(v) => {
-                      field.handleChange(v)
-                      field.handleBlur()
-                      clearServerError('machineId')
-                    }}
-                    className="w-full"
-                  />
-                </FormField>
-              )}
-            </form.Field>
-            <form.Field name="courseNote">
-              {(field) => (
-                <FormField label="Poznámka ke kurzu" error={errorFor('courseNote', field.state.meta)} className="sm:col-span-2">
-                  <TextInput
-                    value={field.state.value}
-                    onValueChange={(v) => {
-                      field.handleChange(v)
-                      clearServerError('courseNote')
-                    }}
-                    onBlur={field.handleBlur}
-                  />
-                </FormField>
-              )}
-            </form.Field>
-          </SitePicker>
-        )}
-      </form.Field>
+      <div className="flex flex-col items-start gap-3">
+        <Accordion
+          aria-label="Kurzy"
+          value={openCourses}
+          onValueChange={(next) => setOpenCourses(next)}
+          className="w-full rounded-lg border border-line bg-surface"
+        >
+          {courses.map((c, i) => {
+            const n = i + 1
+            const open = openCourses.includes(c.key)
+            const rowError = courseHasIssues(i, courseErrors)
+              ? Object.entries(courseErrors).find(([k]) => k.startsWith(`courses.${i}.`))?.[1]
+              : undefined
+            const line = courseLine(c, lookups)
+            const days = planningDaysOf(c.techniqueId)
+            return (
+              <AccordionItem key={c.key} value={c.key} className="border-t border-line first:border-t-0">
+                {/* 6px around the 40px row: the row's 10px corners sit concentric in the list's 16px ones. */}
+                <div className="flex items-center gap-1 p-1.5">
+                  <AccordionHeader render={<h4 />} className="m-0 min-w-0 flex-1">
+                    <AccordionTrigger
+                      data-course-trigger={c.key}
+                      className={cn(
+                        'group/course flex h-10 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-body',
+                        'transition-colors duration-150 ease-out hover:bg-subtle motion-reduce:transition-none',
+                        focusRing,
+                      )}
+                    >
+                      <span className="shrink-0 font-semibold text-ink">Kurz {n}</span>
+                      {!open &&
+                        (rowError ? (
+                          <span className="min-w-0 truncate font-normal text-warn">{rowError}</span>
+                        ) : (
+                          <span className={cn('min-w-0 truncate font-normal', line ? 'text-ink-2' : 'text-muted')}>{line || 'Nevyplněno'}</span>
+                        ))}
+                      <ChevronDown
+                        aria-hidden
+                        size={18}
+                        className="ml-auto shrink-0 text-muted transition-[rotate] duration-200 ease-out group-data-open/course:rotate-180 motion-reduce:transition-none"
+                      />
+                    </AccordionTrigger>
+                  </AccordionHeader>
+                  {courses.length > 1 && (
+                    <IconButton type="button" icon={Trash2} aria-label={`Odebrat kurz ${n}`} onClick={() => removeCourse(i)} />
+                  )}
+                </div>
+                <AccordionPanel className="h-(--accordion-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
+                  <div className="px-4 pt-2.5 pb-4">
+                    <form.Field name={`courses[${i}].siteId`}>
+                      {(siteField) => (
+                        <SitePicker
+                          sites={lookups?.sites}
+                          value={siteField.state.value}
+                          onChange={(v) => {
+                            siteField.handleChange(v)
+                            if (v) siteField.handleBlur()
+                            clearServerError(coursePath(i, 'siteId'))
+                          }}
+                          error={errorFor(coursePath(i, 'siteId'), siteField.state.meta)}
+                          placeholder={lookupPlaceholder}
+                          otherSiteIds={courses.filter((o) => o.key !== c.key).map((o) => o.siteId)}
+                        >
+                          <form.Field name={`courses[${i}].techniqueId`}>
+                            {(field) => (
+                              <FormField
+                                label="Technika"
+                                error={errorFor(coursePath(i, 'techniqueId'), field.state.meta)}
+                                hint="Určuje počet pracovních dní na plánování a jestli je potřeba ověření (QA)."
+                                description={days != null ? `Plánování trvá ${plannedDays(days)}.` : undefined}
+                              >
+                                <Select
+                                  size="md"
+                                  options={options(lookups?.techniques)}
+                                  placeholder={lookupPlaceholder}
+                                  value={field.state.value}
+                                  onValueChange={(v) => {
+                                    field.handleChange(v)
+                                    field.handleBlur()
+                                    clearServerError(coursePath(i, 'techniqueId'))
+                                  }}
+                                  className="w-full"
+                                />
+                              </FormField>
+                            )}
+                          </form.Field>
+                          <form.Field name={`courses[${i}].machineId`}>
+                            {(field) => (
+                              <FormField label="Přístroj" error={errorFor(coursePath(i, 'machineId'), field.state.meta)}>
+                                <Select
+                                  size="md"
+                                  options={options(lookups?.machines)}
+                                  placeholder={lookupPlaceholder}
+                                  value={field.state.value}
+                                  onValueChange={(v) => {
+                                    field.handleChange(v)
+                                    field.handleBlur()
+                                    clearServerError(coursePath(i, 'machineId'))
+                                  }}
+                                  className="w-full"
+                                />
+                              </FormField>
+                            )}
+                          </form.Field>
+                          <form.Field name={`courses[${i}].note`}>
+                            {(field) => (
+                              <FormField label="Poznámka ke kurzu" error={errorFor(coursePath(i, 'note'), field.state.meta)} className="sm:col-span-2">
+                                <TextInput
+                                  value={field.state.value}
+                                  onValueChange={(v) => {
+                                    field.handleChange(v)
+                                    clearServerError(coursePath(i, 'note'))
+                                  }}
+                                  onBlur={field.handleBlur}
+                                />
+                              </FormField>
+                            )}
+                          </form.Field>
+                        </SitePicker>
+                      )}
+                    </form.Field>
+                  </div>
+                </AccordionPanel>
+              </AccordionItem>
+            )
+          })}
+        </Accordion>
+        <Button type="button" variant="secondary" size="sm" icon={Plus} onClick={addAnotherCourse}>
+          Přidat další kurz
+        </Button>
+      </div>
     ),
 
     summary: (
@@ -659,8 +773,7 @@ function NewSeriesForm({
         patient={selectedPatient}
         birthDate={rc?.ok ? rc.birthDate : null}
         lookups={lookups}
-        planningDays={planningDays}
-        onEdit={(s) => go(s === 'course' && !addCourse ? 'series' : s)}
+        onEdit={go}
       />
     ),
   }
@@ -697,7 +810,7 @@ function NewSeriesForm({
         />
       )}
 
-      <div ref={body} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-6 py-5">
+      <div ref={body} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-6 py-5 [scrollbar-gutter:stable]">
         <AnimatePresence initial={false} mode="popLayout" custom={direction}>
           <motion.section
             key={step}
@@ -759,6 +872,11 @@ function NewSeriesForm({
             )}
             {/* Distinct keys: if React reused one <button> for both, a click on „Další“ in the last step before Souhrn
                 would turn it into the create button mid-click and the browser would submit (it created series unasked). */}
+            {step === 'course' && (
+              <Button key="skip" type="button" variant="ghost" onClick={skipCourses}>
+                Přeskočit
+              </Button>
+            )}
             {isLast ? (
               <Button key="create" type="button" pendingAnnouncement="Zakládám sérii" onClick={submit}>
                 Založit sérii
@@ -813,18 +931,15 @@ function Summary({
   patient,
   birthDate,
   lookups,
-  planningDays,
   onEdit,
 }: {
   values: NewSeriesValues
   patient: Patient | null
   birthDate: string | null
   lookups: Lookups | undefined
-  planningDays: number | null | undefined
   onEdit: (step: StepId) => void
 }) {
   const date = (iso: string | null) => (iso ? formatDate(iso) : none)
-  const technique = nameOf(lookups?.techniques, v.techniqueId)
 
   return (
     <div>
@@ -859,18 +974,29 @@ function Summary({
           ]}
         />
       </SummaryBlock>
-      <SummaryBlock title="První kurz" onEdit={() => onEdit('course')}>
+      <SummaryBlock title={v.addCourse && v.courses.length > 1 ? 'Kurzy' : 'Kurz'} onEdit={() => onEdit('course')}>
         {v.addCourse ? (
-          <Rows
-            rows={[
-              ['Lokalita', nameOf(lookups?.sites, v.siteId) ?? none],
-              ['Technika', technique ? (planningDays != null ? `${technique}, plánování ${plannedDays(planningDays)}` : technique) : none],
-              ['Přístroj', nameOf(lookups?.machines, v.machineId) ?? none],
-              ['Poznámka', v.courseNote.trim() || none],
-            ]}
-          />
+          <div className="flex flex-col gap-3.5">
+            {v.courses.map((c, i) => {
+              const technique = nameOf(lookups?.techniques, c.techniqueId)
+              const days = lookups?.techniques.find((t) => String(t.id) === c.techniqueId)?.planningDays
+              return (
+                <div key={c.key} className="flex flex-col gap-1.5">
+                  {v.courses.length > 1 && <h5 className="m-0 text-small font-medium text-ink-2">Kurz {i + 1}</h5>}
+                  <Rows
+                    rows={[
+                      ['Lokalita', nameOf(lookups?.sites, c.siteId) ?? none],
+                      ['Technika', technique ? (days != null ? `${technique}, plánování ${plannedDays(days)}` : technique) : none],
+                      ['Přístroj', nameOf(lookups?.machines, c.machineId) ?? none],
+                      ...(c.note.trim() ? [['Poznámka', c.note.trim()] as [string, ReactNode]] : []),
+                    ]}
+                  />
+                </div>
+              )
+            })}
+          </div>
         ) : (
-          <p className="m-0 text-body text-muted">Nezakládá se. Kurz jde přidat i později v detailu série.</p>
+          <p className="m-0 text-body text-muted">Nezakládají se. Kurzy jdou přidat i později v detailu série.</p>
         )}
       </SummaryBlock>
     </div>

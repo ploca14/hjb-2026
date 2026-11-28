@@ -243,7 +243,9 @@ export function LineChart({
       )}
 
       {/* The same numbers as a table for screen readers and agents; the chart itself is a picture. */}
-      <table className="sr-only">
+      {/* sr-only on a wrapper, not the table: a table ignores height: 1px and would stretch the page's scroll height. */}
+      <div className="sr-only">
+      <table>
         <caption>{label}</caption>
         <thead>
           <tr>
@@ -266,6 +268,7 @@ export function LineChart({
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   )
 }

@@ -20,6 +20,11 @@ export type SegmentedControlProps<T extends string> = {
   size?: 'sm' | 'md' | 'lg'
   /** `strong`: the chosen option is a black pill with white text, for the page's primary switch. */
   tone?: 'quiet' | 'strong'
+  /**
+   * `subtle`: a grey track (the view switch). `surface`: a white track, like a text field or a select, for a
+   * toolbar of mixed controls; pair it with `tone="strong"`, since a white pill would vanish on it.
+   */
+  track?: 'subtle' | 'surface'
   className?: string
 }
 
@@ -54,6 +59,7 @@ export function SegmentedControl<T extends string>({
   iconOnlyOnMobile,
   size = 'md',
   tone = 'quiet',
+  track = 'subtle',
   className,
 }: SegmentedControlProps<T>) {
   const [own, setOwn] = useState<T | null | undefined>(defaultValue)
@@ -83,7 +89,8 @@ export function SegmentedControl<T extends string>({
       className={cn(
         // Same face as the view switch: a bordered track, so it doesn't vanish on the canvas (subtle = canvas grey).
         // Concentric corners: segment radius = track radius − border − padding (10 − 1 − 3 = 6 px).
-        'relative isolate inline-grid auto-cols-fr grid-flow-col rounded-[10px] border border-line-strong bg-subtle p-[3px] data-disabled:opacity-45',
+        'relative isolate inline-grid auto-cols-fr grid-flow-col rounded-[10px] border border-line-strong p-[3px] data-disabled:opacity-45',
+        track === 'surface' ? 'bg-surface' : 'bg-subtle',
         'outline-offset-2 outline-ink has-[:focus-visible]:outline-2',
         className,
       )}
@@ -96,7 +103,8 @@ export function SegmentedControl<T extends string>({
           data-no-press={v === current ? '' : undefined}
           className={cn(
             'inline-flex cursor-pointer items-center justify-center rounded-[6px] font-medium whitespace-nowrap text-ink-2 select-none',
-            'data-unchecked:hover:bg-surface/70 data-checked:cursor-default',
+            track === 'surface' ? 'data-unchecked:hover:bg-subtle' : 'data-unchecked:hover:bg-surface/70',
+            'data-checked:cursor-default',
             'transition-colors duration-150 ease-(--ease-out) outline-none hover:text-ink motion-reduce:transition-none',
             'data-disabled:cursor-not-allowed data-disabled:text-muted',
             item,

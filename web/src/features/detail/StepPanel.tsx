@@ -70,7 +70,7 @@ function Fact({ label, children, className }: { label: string; children: ReactNo
   return (
     <div className={cn('flex min-w-0 flex-col gap-0.5', className)}>
       <dt className="text-caption text-muted">{label}</dt>
-      <dd className="m-0 flex min-h-9 items-center text-body text-ink tabular-nums">{children}</dd>
+      <dd className="m-0 flex min-h-10 items-center text-body text-ink tabular-nums">{children}</dd>
     </div>
   )
 }
@@ -204,7 +204,8 @@ function StepRow({
         </dl>
 
         {(contoursCourse || (st.status === 'Open' && st.responsibleRole)) && (
-          <div className="ml-auto flex items-center gap-2">
+          // self-end: the buttons sit on the line of the Termín and Řešitel fields, not between label and field.
+          <div className="ml-auto flex items-center gap-2 self-end">
             {contoursCourse && (
               <ContoursLink
                 courseId={contoursCourse.id}

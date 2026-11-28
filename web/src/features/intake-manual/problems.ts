@@ -1,12 +1,13 @@
-import type { NewSeriesField } from './schema'
+import { coursePath, type CourseField, type FieldErrors, type FieldPath } from './schema'
 
 type Problem = { title?: string; detail?: string; code?: string; errors?: Record<string, string[]> }
 
-export type MappedProblem = { fields: Partial<Record<NewSeriesField, string>>; form: string | null }
+export type MappedProblem = { fields: FieldErrors; form: string | null }
 
-export type SaveStage = 'patient' | 'series' | 'course'
+/** What was being saved. A course carries its index, so its errors land on that course's fields. */
+export type SaveStage = 'patient' | 'series' | { course: number }
 
-const serverFields: Record<string, NewSeriesField> = {
+const serverFields: Record<string, FieldPath> = {
   birthnumber: 'birthNumber',
   lastname: 'lastName',
   firstname: 'firstName',
@@ -15,24 +16,30 @@ const serverFields: Record<string, NewSeriesField> = {
   contouringdate: 'contouringDate',
   startdate: 'startDate',
   note: 'note',
+}
+
+const courseFields: Record<string, CourseField> = {
   siteid: 'siteId',
   techniqueid: 'techniqueId',
   machineid: 'machineId',
+  note: 'note',
 }
 
 /** Maps an API ProblemDetails (DomainException code or ASP.NET validation errors) to form fields where it can. */
 export function mapProblem(error: unknown, status: number, stage: SaveStage): MappedProblem {
   const p = (error && typeof error === 'object' ? error : {}) as Problem
   const message = p.title ?? p.detail ?? 'Uložení se nepodařilo.'
-  const fields: MappedProblem['fields'] = {}
+  const fields: FieldErrors = {}
+  const course = typeof stage === 'object' ? stage.course : null
+  const fieldOf = (name: string): FieldPath | undefined =>
+    course != null ? (courseFields[name] ? coursePath(course, courseFields[name]) : undefined) : serverFields[name]
 
   if (status === 401 || status === 403) return { fields, form: 'Na zakládání sérií nemáte oprávnění.' }
 
   if (p.errors) {
     const rest: string[] = []
     for (const [key, messages] of Object.entries(p.errors)) {
-      const name = key.replace(/^\$\./, '').replace(/^req\./i, '').toLowerCase()
-      const field = stage === 'course' && name === 'note' ? 'courseNote' : serverFields[name]
+      const field = fieldOf(key.replace(/^\$\./, '').replace(/^req\./i, '').toLowerCase())
       if (field) fields[field] = messages[0]
       else rest.push(...messages)
     }
@@ -53,12 +60,12 @@ export function mapProblem(error: unknown, status: number, stage: SaveStage): Ma
       if (stage === 'series') fields.number = message
       else return { fields, form: message }
       break
-    case 'InvalidReference':
-      if (/lokalit/i.test(message)) fields.siteId = message
-      else if (/technik/i.test(message)) fields.techniqueId = message
-      else if (/přístroj/i.test(message)) fields.machineId = message
+    case 'InvalidReference': {
+      const field = /lokalit/i.test(message) ? 'siteId' : /technik/i.test(message) ? 'techniqueId' : /přístroj/i.test(message) ? 'machineId' : null
+      if (field && course != null) fields[coursePath(course, field)] = message
       else return { fields, form: message }
       break
+    }
     default:
       return { fields, form: message }
   }
