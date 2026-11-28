@@ -38,7 +38,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `IntakeBatch` | `FileName` (original name), `Source` (`CsvFolder` \| `Upload`), `UploadedByUserId` (upload only), `ReceivedAt`, `Status`, `RowsRead`, `RowsAccepted`, `Error` | CSV folder files, manual uploads |
 | `EventRecord` (`Events`) | `OccurredAt`, `UserId`, `Actor`, `Type`, `EntityType`, `EntityId`, `SeriesId`, `PatientId`, `Payload` (JSON), `Reason` | – |
 | `OutboxMessage` | `Channel`, `MessageType`, `Payload` (JSON), `Status`, `Attempts`, `NextAttemptAt`, `SentAt`, `LastError`, `SeriesId`, `EventId` | – |
-| `Notification` | `UserId` (recipient), `Type` (`StepHandover` \| `DeadlineMissed`), `Title`, `Body`, `SeriesId`, `StepStateId`, `EventId`, `DedupeKey`, `CreatedAt`, `ReadAt` | – |
+| `Notification` | `UserId` (recipient), `Type` (`StepHandover` \| `DeadlineMissed` \| `MachineChanged`), `Title`, `Body`, `SeriesId`, `StepStateId`, `EventId`, `DedupeKey`, `CreatedAt`, `ReadAt` | – |
 | `DataIssue` | `EntityType`, `EntityId`, `Rule`, `Detail`, `Status`, `ResolvedAt`, `ResolvedByUserId`, `ResolutionNote` | – |
 | `LegacyImportRun` | `StartedAt`, `FinishedAt`, `Succeeded`, `Report` (JSON of `MigrationReportDto`) | – |
 
@@ -249,7 +249,7 @@ dates are next recalculated.
 | `POST /api/series/{id}/archive` | `ArchiveSeriesRequest` | `SeriesDetailDto` | `archive.manage` |
 | `GET /api/series/{id}/history` | – | `EventDto[]` (newest first) | `series.read` |
 | `POST /api/series/{id}/courses` | `CreateCourseRequest` | `SeriesDetailDto` 201 / 409 | `series.edit` |
-| `PUT /api/courses/{id}` | `UpdateCourseRequest` | `SeriesDetailDto` | `series.edit` |
+| `PUT /api/courses/{id}` | `UpdateCourseRequest` | `SeriesDetailDto`; a changed `machineId` notifies the planning physicist (§ 6) | `series.edit` |
 | `POST /api/steps/{id}/assign` | `AssignStepRequest` | `SeriesDetailDto` / 409 role mismatch | `series.assign` |
 | `POST /api/steps/{id}/complete` | `CompleteStepRequest` | `SeriesDetailDto` / 403 role / 409 not open | `step.complete` |
 | `POST /api/steps/{id}/reopen` | `ReopenStepRequest` (`reason` required) | `SeriesDetailDto` / 400 no reason / 403 role / 409 not the last done step | `step.complete` |
@@ -400,10 +400,27 @@ Delivery: a hosted service polls `Pending`/`Failed` messages with `NextAttemptAt
   opens with an assignee (once per step and assignee within 5 min), written by `IWorkflowNotifier` in the same
   transaction as the change – a `Notification` row and/or an `OutboxMessage` (`Channel = Email`,
   `MessageType = "StepHandover"`) with the series code and a link to the series detail.
+- **Machine change** (`MachineChanged`, added 2026-11-28): when `PUT /api/courses/{id}` changes a course's `machineId`
+  (moved, first set or cleared; any other field alone sends nothing). `SeriesService.UpdateCourseAsync` saves the
+  `CourseUpdated` event, then `IWorkflowNotifier.CourseMachineChangedAsync` adds the rows, one transaction. Recipient:
+  the assignee of the series' `Planning` step; if it has none, whoever completed it (`CompletedByUserId`); if neither,
+  nobody (no plan is being made yet, and whoever takes Planning sees the new machine). Never the user who made the
+  change; an inactive user gets nothing. A `Notification` and/or an `OutboxMessage` (`Channel = Email`,
+  `MessageType = "MachineChanged"`), as the recipient's channel says, once per change (`DedupeKey`
+  `machine:{courseId}:{eventId}`). Title `Změna přístroje – kurz C1.1`, e-mail subject
+  `RT-CareFlow: změna přístroje – kurz C1.1`, text `Kurz C1.1 přesunut z LU1 na LU3.` (or `má nově přístroj LU3.` /
+  `už nemá přístroj (byl LU1).`) + ` Změnil(a) {user}.` + ` Důvod: {reason}` (reason cut at 300 characters); the
+  e-mail adds the series link.
 - **Missed deadlines** (daily job 07:00, and `POST /api/admin/jobs/deadline-check`): in-app, one `DeadlineMissed`
   notification per late step (once per step per day); e-mail, **one summary per user per day**
   (`MessageType = "DailySummary"`) listing all their late steps with step, series code, due date, delay and link.
   There are no per-step deadline e-mails.
+
+**Machine changes send nothing to ARIA.** ARIA Access has no request that moves a course or plan to another
+machine: the course/plan requests are read-only (`GetPatientCoursesAndPlanSetupsRequest`, `GetPatientPlanTxFieldsRequest`
+… return `MachineId`), and `UpdateMachineAppointmentRequest` only reschedules an existing appointment on the same
+`MachineId` (`NewStartDateTime`/`NewEndDateTime`, no new machine) – reference guide, Appointment Handling and
+Radiation Therapy Data Handling. Moving would mean cancelling and re-creating appointments, which RT-CareFlow doesn't own.
 
 In-app notifications show in the bell in the app shell (polled every 15 s); a click marks one read and opens the
 series detail. Neither channel contains a birth number or a patient name.

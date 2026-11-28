@@ -169,6 +169,7 @@ public sealed class RecordingNotifier : IWorkflowNotifier
 {
     public ConcurrentQueue<StepAssignmentNotice> Assigned { get; } = new();
     public ConcurrentQueue<StepCompletionNotice> Completed { get; } = new();
+    public ConcurrentQueue<CourseMachineChangeNotice> MachineChanged { get; } = new();
 
     public Task StepAssignedAsync(StepAssignmentNotice notice, CancellationToken ct = default)
     {
@@ -179,6 +180,12 @@ public sealed class RecordingNotifier : IWorkflowNotifier
     public Task StepCompletedAsync(StepCompletionNotice notice, CancellationToken ct = default)
     {
         Completed.Enqueue(notice);
+        return Task.CompletedTask;
+    }
+
+    public Task CourseMachineChangedAsync(CourseMachineChangeNotice notice, CancellationToken ct = default)
+    {
+        MachineChanged.Enqueue(notice);
         return Task.CompletedTask;
     }
 }

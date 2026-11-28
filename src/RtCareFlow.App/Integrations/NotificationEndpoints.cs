@@ -75,7 +75,7 @@ public static class NotificationEndpoints
     }
 }
 
-/// <param name="Type">"StepHandover" | "DeadlineMissed".</param>
+/// <param name="Type">"StepHandover" | "DeadlineMissed" | "MachineChanged".</param>
 /// <param name="SeriesId">Series the notification is about; the UI links to /series/{id}.</param>
 public record NotificationDto(long Id, string Type, string Title, string Body, int? SeriesId, DateTime CreatedAt, DateTime? ReadAt);
 

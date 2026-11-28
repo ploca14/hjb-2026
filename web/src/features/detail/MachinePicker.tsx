@@ -1,21 +1,36 @@
 import { useState } from 'react'
 import type { Schemas } from '../../app/api'
+import { useMe } from '../../app/auth'
 import { Button, buttonClass } from '../../components/ui/Button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../../components/ui/Dialog'
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Select } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
 import { errorText } from '../../ui/errors'
-import { useLookups, useUpdateCourse } from '../series/queries'
+import { useLookups, useUpdateCourse, type SeriesDetail } from '../series/queries'
 
 type Course = Schemas['CourseDto']
 
 /**
- * The course's treatment machine, changeable while the series runs (a breakdown, a freed slot). Picking another machine
- * asks first, with an optional reason that goes into the series history with the change (CourseUpdated).
+ * Who the server notifies about the move (CONTRACTS.md § 6): the Planning assignee, else whoever completed Planning;
+ * never the person moving it. Null = nobody.
  */
-export function MachinePicker({ c }: { c: Course }) {
+function plannerToNotify(s: SeriesDetail, me: Schemas['MeDto'] | null | undefined): string | null {
+  const planning = s.steps.find((x) => x.step === 'Planning')
+  if (!planning) return null
+  if (planning.assigneeUserId !== null) return planning.assigneeUserId === me?.id ? null : planning.assigneeName
+  return planning.completedByName && planning.completedByName !== me?.displayName ? planning.completedByName : null
+}
+
+/**
+ * The course's treatment machine, changeable while the series runs (a breakdown, a freed slot). Picking another machine
+ * asks first, with an optional reason that goes into the series history with the change (CourseUpdated) and to the
+ * planning physicist's notification.
+ */
+export function MachinePicker({ c, s }: { c: Course; s: SeriesDetail }) {
   const { data: lookups } = useLookups()
+  const { data: me } = useMe()
+  const planner = plannerToNotify(s, me)
   const update = useUpdateCourse()
   const [target, setTarget] = useState<{ id: number; name: string } | null>(null)
   const [reason, setReason] = useState('')
@@ -78,7 +93,8 @@ export function MachinePicker({ c }: { c: Course }) {
             Přesunout kurz {c.code} na {target?.name}?
           </DialogTitle>
           <DialogDescription>
-            {c.machineName ? `Teď jde na ${c.machineName}. ` : ''}Změna se zapíše do historie série.
+            {c.machineName ? `Teď jde na ${c.machineName}. ` : ''}Změna se zapíše do historie série
+            {planner ? ` a plánující fyzik ${planner} dostane upozornění.` : '.'}
           </DialogDescription>
           <form
             className="mt-4 flex flex-col gap-4"

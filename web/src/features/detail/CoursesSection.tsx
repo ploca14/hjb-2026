@@ -85,7 +85,7 @@ export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; sel
             className="@container flex min-w-0 flex-col self-start"
           >
             {s.courses.map((c) => (
-              <CourseRow key={c.id} c={c} mapped={courseRegion(c) !== null} onSelect={() => onSelect(c.id)} />
+              <CourseRow key={c.id} c={c} s={s} mapped={courseRegion(c) !== null} onSelect={() => onSelect(c.id)} />
             ))}
           </ToggleGroup>
         )}
@@ -104,7 +104,7 @@ export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; sel
   )
 }
 
-function CourseRow({ c, mapped, onSelect }: { c: Course; mapped: boolean; onSelect: () => void }) {
+function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; mapped: boolean; onSelect: () => void }) {
   const has = useHasPermission()
   const canMove = has(P.seriesEdit)
   // With the picker in its own column the caption keeps only the technique; read-only users see the machine there.
@@ -136,7 +136,7 @@ function CourseRow({ c, mapped, onSelect }: { c: Course; mapped: boolean; onSele
         </span>
       </Toggle>
       <div className="col-span-full flex flex-wrap items-center gap-2 @3xl:contents">
-        {canMove ? <MachinePicker c={c} /> : <span className="max-@3xl:hidden" />}
+        {canMove ? <MachinePicker c={c} s={s} /> : <span className="max-@3xl:hidden" />}
         <span>{c.isPlanned ? <Badge tone="ok">Naplánováno</Badge> : <Badge tone="missing">Nenaplánováno</Badge>}</span>
         <span>
           {!c.requiresVerification ? (

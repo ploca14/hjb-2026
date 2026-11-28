@@ -7,8 +7,9 @@ namespace RtCareFlow.App.Integrations;
 
 /// <summary>
 /// Turns workflow changes into OutboxMessage rows on the caller's AppDbContext (saved by the caller, same
-/// transaction). ARIA: Physician → REST API, others → batch file. Hand-over to the new assignee: an in-app
-/// Notification row and/or an e-mail (OutboxChannel.Email), as the assignee's User.NotificationChannel says.
+/// transaction). ARIA: Physician → REST API, others → batch file. Hand-over to the new assignee, machine change to the
+/// planning physicist: an in-app Notification row and/or an e-mail (OutboxChannel.Email), as the recipient's
+/// User.NotificationChannel says.
 /// </summary>
 public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<EmailOptions> email) : IWorkflowNotifier
 {
@@ -59,6 +60,80 @@ public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<
         var assignee = await db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == assigneeId, ct);
         if (series is null || assignee is null) return;
         await AddHandoverAsync(series, next, assignee, notice.CompletedByUserId, notice.EventId, ct);
+    }
+
+    /// <summary>
+    /// Recipient: the assignee of the series' Planning step; if nobody is assigned there, whoever completed it. No
+    /// planner at all → nobody (the plan isn't being made yet; whoever takes Planning sees the new machine). Never the
+    /// person who made the change. Patient name and birth number stay out of the text (series/course code + link only).
+    /// </summary>
+    public async Task CourseMachineChangedAsync(CourseMachineChangeNotice notice, CancellationToken ct = default)
+    {
+        if (notice.PreviousMachineId == notice.MachineId) return;
+        var planning = await db.StepStates.Where(s => s.SeriesId == notice.SeriesId && s.Step == WorkflowStep.Planning)
+            .Select(s => new { s.Id, s.AssigneeUserId, s.CompletedByUserId }).FirstOrDefaultAsync(ct);
+        if ((planning?.AssigneeUserId ?? planning?.CompletedByUserId) is not { } recipientId) return;
+        if (recipientId == notice.ChangedByUserId) return;
+
+        var recipient = await db.Users.FirstOrDefaultAsync(u => u.Id == recipientId && u.IsActive, ct);
+        var series = await LoadSeriesAsync(notice.SeriesId, ct);
+        var course = series?.Courses.FirstOrDefault(c => c.Id == notice.CourseId);
+        if (recipient is null || series is null || course is null) return;
+
+        var ids = new[] { notice.PreviousMachineId, notice.MachineId }.OfType<int>().ToList();
+        var names = await db.Machines.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name, ct);
+        string? Name(int? id) => id is { } v ? names.GetValueOrDefault(v, "?") : null;
+        var actor = notice.ChangedByUserId is { } aid
+            ? await db.Users.Where(u => u.Id == aid).Select(u => u.LastName + " " + u.FirstName).FirstOrDefaultAsync(ct)
+            : null;
+
+        var courseCode = $"C{series.Number}.{course.Number}";
+        var text = MachineChangeText(courseCode, Name(notice.PreviousMachineId), Name(notice.MachineId), actor?.Trim(), notice.Reason);
+        var title = $"Změna přístroje – kurz {courseCode}";
+        var key = $"machine:{course.Id}:{notice.EventId}";
+
+        if (WantsInApp(recipient.NotificationChannel))
+            AddNotification(new Notification
+            {
+                UserId = recipient.Id,
+                Type = NotificationTypes.MachineChanged,
+                Title = title,
+                Body = text,
+                SeriesId = series.Id,
+                StepStateId = planning!.Id,
+                EventId = notice.EventId,
+                DedupeKey = key,
+            });
+
+        if (!WantsEmail(recipient.NotificationChannel)) return;
+        var link = SeriesLink(email.Value, series.Id);
+        AddEmail(new EmailMessage(
+            To: EmailAddress(recipient),
+            ToName: recipient.DisplayName,
+            Subject: $"RT-CareFlow: změna přístroje – kurz {courseCode}",
+            Body: $"Dobrý den,\n\n{text}\nDetail série: {link}\n\nTato zpráva byla odeslána automaticky systémem RT-CareFlow.",
+            SeriesId: series.Id, SeriesCode: series.Code, Link: link, DedupeKey: key),
+            OutboxMessageTypes.MachineChanged, series.Id, notice.EventId);
+    }
+
+    public const int MaxReasonInText = 300;
+
+    /// <summary>„Kurz C1.1 přesunut z LU1 na LU3. Změnil(a) Nová Eva. Důvod: porucha.“ (also set / cleared).</summary>
+    public static string MachineChangeText(string courseCode, string? from, string? to, string? actor, string? reason)
+    {
+        var text = (from, to) switch
+        {
+            (null, { } t) => $"Kurz {courseCode} má nově přístroj {t}.",
+            ({ } f, null) => $"Kurz {courseCode} už nemá přístroj (byl {f}).",
+            _ => $"Kurz {courseCode} přesunut z {from} na {to}.",
+        };
+        if (!string.IsNullOrWhiteSpace(actor)) text += $" Změnil(a) {actor}.";
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            var r = reason.Trim();
+            text += $" Důvod: {(r.Length > MaxReasonInText ? r[..MaxReasonInText] + "…" : r)}";
+        }
+        return text;
     }
 
     private Task<Series?> LoadSeriesAsync(int seriesId, CancellationToken ct) =>

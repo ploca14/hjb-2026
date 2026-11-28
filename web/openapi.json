@@ -1054,6 +1054,7 @@
           "Series"
         ],
         "summary": "Update a course (site, technique, machine, flags); returns the series detail",
+        "description": "Writes CourseUpdated. A changed machineId (moved, set or cleared) also notifies the series' planning physicist (MachineChanged: bell and/or e-mail) in the same transaction; nothing is sent to ARIA.",
         "parameters": [
           {
             "name": "id",
@@ -5997,7 +5998,7 @@
           },
           "type": {
             "type": "string",
-            "description": "\"StepHandover\" | \"DeadlineMissed\"."
+            "description": "\"StepHandover\" | \"DeadlineMissed\" | \"MachineChanged\"."
           },
           "title": {
             "type": "string"

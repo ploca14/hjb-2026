@@ -46,15 +46,22 @@ public static class OutboxMessageTypes
 {
     public const string AssignmentNotice = "AssignmentNotice";
     public const string StepHandover = NotificationTypes.StepHandover;
+    /// <summary>E-mail to the planning physicist when a course moves to another machine (same name as the notification).</summary>
+    public const string MachineChanged = NotificationTypes.MachineChanged;
     /// <summary>One e-mail per user per day listing all their late steps (replaced per-step "DeadlineMissed" e-mails).</summary>
     public const string DailySummary = "DailySummary";
 }
 
-/// <summary>Notification.Type values. The hand-over e-mail uses the same MessageType; late steps are e-mailed as a DailySummary.</summary>
+/// <summary>
+/// Notification.Type values. The hand-over and machine-change e-mails use the same MessageType; late steps are e-mailed
+/// as a DailySummary.
+/// </summary>
 public static class NotificationTypes
 {
     public const string StepHandover = "StepHandover";
     public const string DeadlineMissed = "DeadlineMissed";
+    /// <summary>A course's treatment machine changed; for the series' planning physicist.</summary>
+    public const string MachineChanged = "MachineChanged";
 }
 
 /// <summary>Our outbound ARIA message (CONTRACTS.md § 6). Stored as OutboxMessage.Payload.</summary>
