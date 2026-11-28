@@ -3131,7 +3131,7 @@ export interface components {
              */
             ctSimDate: string;
         };
-        /** @description A switchable indicator ("ukazatel"). Code matches a MachineDayCellDto property name. */
+        /** @description A switchable indicator ("ukazatel"). Code = the camelCase JSON property name in MachineDayCellDto (e.g. "treatedPatients"). */
         DashboardMetricDto: {
             code: string;
             displayName: string;
