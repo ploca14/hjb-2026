@@ -248,7 +248,7 @@ re-checked at confirm: no patient → `NewPatientAndSeries`; patient exists, ser
 Confirm creates the patient (if new) and the series with that number via `IWorkflowService.CreateSeriesAsync`
 (`CtSimulationDate` set → `CtSimulation` Done, `DataDownload` Open), plus course `c` via `AddCourseAsync`.
 CSV folder: `Intake:Folder` (default `./data/intake`), files `*.csv` with header
-`PatientId;LastName;FirstName;CourseId;CtSimDate` (`dd.MM.yyyy`), UTF-8; processed files move to `processed/`,
+`PatientId,LastName,FirstName,CourseId,CtSimDate` (`dd.MM.yyyy`), UTF-8, **comma-separated only** (a `;` file fails with a header error); processed files move to `processed/`,
 failed ones to `failed/` (retry moves them back).
 
 ### Integrations, dashboard (lane D)

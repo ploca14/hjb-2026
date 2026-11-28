@@ -26,7 +26,9 @@ public sealed class IntakeFolderProcessor(
     ILogger<IntakeFolderProcessor> log)
 {
     public const string SourceSystem = "csv-folder";
-    public const string ExpectedHeader = "PatientId;LastName;FirstName;CourseId;CtSimDate";
+    /// <summary>Comma-separated only; a file using ';' fails on the header and goes to failed/.</summary>
+    public const char Separator = ',';
+    public const string ExpectedHeader = "PatientId,LastName,FirstName,CourseId,CtSimDate";
     private IntakeOptions Options => options.Value;
 
     /// <summary>Picks up every *.csv in the folder. Returns the number of files handled.</summary>
@@ -80,7 +82,11 @@ public sealed class IntakeFolderProcessor(
             var lines = (await File.ReadAllLinesAsync(path, Encoding.UTF8, ct))
                 .Select(l => l.TrimStart('﻿').TrimEnd('\r')).ToList();
             var header = lines.FirstOrDefault()?.Trim();
-            if (!string.Equals(header, ExpectedHeader, StringComparison.OrdinalIgnoreCase))
+            if (header is not null && header.Contains(';'))
+            {
+                errors.Add($"Soubor je oddělený středníky; použijte čárky. Očekávaná hlavička: {ExpectedHeader}");
+            }
+            else if (!string.Equals(header, ExpectedHeader, StringComparison.OrdinalIgnoreCase))
             {
                 errors.Add($"Neplatná hlavička, očekáváno: {ExpectedHeader}");
             }
@@ -90,10 +96,10 @@ public sealed class IntakeFolderProcessor(
                 {
                     if (string.IsNullOrWhiteSpace(lines[i])) continue;
                     batch.RowsRead++;
-                    var cols = lines[i].Split(';');
+                    var cols = lines[i].Split(Separator);
                     if (cols.Length < 5)
                     {
-                        errors.Add($"Řádek {i + 1}: očekáváno 5 sloupců.");
+                        errors.Add($"Řádek {i + 1}: očekáváno 5 sloupců oddělených čárkou.");
                         continue;
                     }
                     var valid = IntakeRules.Validate(new IntakeRow(cols[0], cols[1], cols[2], cols[3], cols[4]), out var fieldErrors);
