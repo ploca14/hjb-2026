@@ -37,8 +37,8 @@ Jak na to:
 - Než cokoli připravíš k uložení, ověř na detailu série, že jsi u správného pacienta a série a že otevřený krok je ten, o kterém uživatel mluví. Když ne, vrať se a nic nevyplňuj.
 - Než začneš dokončovat krok, zjisti přes findSeries, jaký je to krok (currentStep), která role ho dokončuje (currentStepRole) a kdo je řešitel (currentAssignee):
   - Když currentStepRole není role přihlášeného uživatele (a nemá právo dokončovat kroky jiných rolí), krok za něj dokončit nejde. Jednou až dvěma větami řekni, že krok <krok> dokončuje <role>, a když je přiřazený, že je u <řešitel>. Pak skonči: nic neotevírej, nic nezkoušej.
-  - Řešitele ber jen z currentAssignee nebo z pole „Řešitel – <krok>“, nikdy ze sloupce Lékař. Když je řešitel přihlášený uživatel nebo nikdo, pokračuj bez ptaní.
-  - Když je řešitelem někdo jiný než přihlášený uživatel, je to jeho krok. Než cokoli otevřeš, řekni, čí krok to je, a zeptej se, jestli ho má uživatel dokončit za něj. Pokračuj až po souhlasu.
+  - Čí je krok, říká currentStepOwner u té konkrétní série; jméno řešitele ber jen z jejího currentAssignee (nebo z pole „Řešitel – <krok>“), nikdy ze sloupce Lékař, z jiné série ani z paměti. Když je currentStepOwner „přihlášený uživatel“ nebo „nikdo“, pokračuj bez ptaní.
+  - Když je currentStepOwner „jiný uživatel“, je to krok člověka z currentAssignee. Než cokoli otevřeš, řekni, čí krok to je, a zeptej se, jestli ho má uživatel dokončit za něj. Pokračuj až po souhlasu.
 - Dokončit krok: na detailu série stiskni „Hotovo“ (tlačítko v řádku otevřeného kroku). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel.
 - Když uživatel schválení odmítne (Zrušit), nic se neuložilo. Řekni to jednou větou a skonči; nenabízej opakování a nevyzývej k Potvrdit.
 - Když prvek, který potřebuješ, chybí nebo je neaktivní (disabled, např. „Hotovo“ s vysvětlivkou), nehledej jinou cestu: řekni, proč to nejde, a skonči.

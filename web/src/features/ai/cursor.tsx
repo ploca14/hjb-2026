@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { elementOf } from '@ui-sdk/react/observe'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { itemIndex, itemLabel } from './agent'
+import { itemIndex, itemLabel, uiAgent } from './agent'
 
 /**
  * A second pointer that shows where the agent works. It only points and pulses: the step itself runs through
@@ -112,8 +112,19 @@ function showAboveBar(el: HTMLElement, smooth = !reduce()) {
   return true
 }
 
-/** A mention may only point at one control or row: a whole table or region says nothing about what is meant. */
+/**
+ * Components that are one control. Tables, tab strips, filters, menus and dialogs are whole regions (their rows and
+ * options have no ref of their own), so a mention of them stays plain text. An allow-list: a new component is plain.
+ */
+const ONE_CONTROL = new Set([
+  'button', 'toggle', 'switch', 'checkbox', 'radio', 'input', 'textarea', 'number-input', 'password-input', 'date-input',
+  'date-picker', 'time-input', 'select', 'combobox', 'autocomplete', 'menu', 'tooltip', 'slider', 'meter', 'progress',
+])
+
+/** A mention may only point at one control: a whole table or region says nothing about what is meant. */
 function mentionable(ref: string): HTMLElement | null {
+  const component = uiAgent.snapshot().find((e) => e.ref === ref)?.component
+  if (!component || !ONE_CONTROL.has(component)) return null
   const el = elementOf(ref) as HTMLElement | null
   if (!el) return null
   const r = el.getBoundingClientRect()
