@@ -1,27 +1,40 @@
+import type { ReactNode } from 'react'
+import { Link, Navigate, useLocation } from 'react-router'
+import { viewPath } from '../features/series/views'
 import { Card } from '../ui/Card'
-import { useMe } from './auth'
+import { useHasPermission, useMe } from './auth'
 
-/** Phase-0 placeholder; lane C replaces it with Přehled sérií. */
-export function HomePage() {
-  const { data: me } = useMe()
-  return (
-    <div>
-      <h1 className="mb-4 text-2xl font-bold">Hello, {me?.displayName}</h1>
+export function RequirePermission({ permission, children }: { permission: string; children: ReactNode }) {
+  const has = useHasPermission()
+  if (!has(permission))
+    return (
       <Card>
-        <p className="text-muted">RT-CareFlow v1 – kostra aplikace. Role: {me?.roleDisplayName}</p>
-        <p className="mt-2 text-sm text-muted">Oprávnění: {me?.permissions.join(', ')}</p>
+        <h1 className="mb-1 text-xl font-bold">Nemáte oprávnění</h1>
+        <p className="text-sm text-muted">
+          Tato stránka vyžaduje oprávnění <code>{permission}</code>. Požádejte administrátora o úpravu role.
+        </p>
       </Card>
-    </div>
+    )
+  return <>{children}</>
+}
+
+export function NotFoundPage() {
+  return (
+    <Card>
+      <h1 className="mb-1 text-xl font-bold">Stránka nenalezena</h1>
+      <Link to="/" className="text-sm text-action hover:underline">
+        Zpět na přehled sérií
+      </Link>
+    </Card>
   )
 }
 
-export function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <div>
-      <h1 className="mb-4 text-2xl font-bold">{title}</h1>
-      <Card>
-        <p className="text-muted">Připravujeme.</p>
-      </Card>
-    </div>
-  )
+/** Landing on "/" (after login or a fresh load) opens the user's preferred view; explicit visits to Přehled don't. */
+export function PreferredView({ children }: { children: ReactNode }) {
+  const { data: me } = useMe()
+  const location = useLocation()
+  const target = viewPath(me?.preferredView)
+  const explicit = (location.state as { explicit?: boolean } | null)?.explicit
+  if (!explicit && target !== '/') return <Navigate to={target + location.search} replace />
+  return <>{children}</>
 }

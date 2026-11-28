@@ -1,0 +1,115 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, unwrap, type Schemas } from '../../app/api'
+
+export type SeriesFilter = NonNullable<Schemas['SeriesFilter']>
+export type SeriesListItem = Schemas['SeriesListItemDto']
+export type SeriesDetail = Schemas['SeriesDetailDto']
+export type WorkflowStep = Schemas['WorkflowStep']
+
+export type SeriesQuery = {
+  filter: SeriesFilter
+  machineId?: number
+  search?: string
+  page?: number
+  pageSize?: number
+  sort?: NonNullable<Schemas['SeriesSort']>
+}
+
+export function useSeriesList(q: SeriesQuery) {
+  return useQuery({
+    queryKey: ['series', 'list', q],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/series', {
+          params: {
+            query: {
+              filter: q.filter,
+              machineId: q.machineId,
+              search: q.search || undefined,
+              page: q.page ?? 1,
+              pageSize: q.pageSize ?? 50,
+              sort: q.sort ?? 'StartDate',
+            },
+          },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useLookups() {
+  return useQuery({
+    queryKey: ['lookups'],
+    queryFn: () => unwrap(api.GET('/api/lookups')),
+    staleTime: 5 * 60_000,
+  })
+}
+
+export function useSeriesDetail(id: number) {
+  return useQuery({
+    queryKey: ['series', 'detail', id],
+    queryFn: () => unwrap(api.GET('/api/series/{id}', { params: { path: { id } } })),
+  })
+}
+
+/** After any series change: refresh lists, KPIs, history and the integration log. */
+function useSeriesChanged() {
+  const qc = useQueryClient()
+  return (detail?: SeriesDetail) => {
+    if (detail) qc.setQueryData(['series', 'detail', detail.id], detail)
+    qc.invalidateQueries({ queryKey: ['series'] })
+    qc.invalidateQueries({ queryKey: ['history'] })
+    qc.invalidateQueries({ queryKey: ['integration-log'] })
+    qc.invalidateQueries({ queryKey: ['outbox'] })
+  }
+}
+
+export function useAssignStep() {
+  const changed = useSeriesChanged()
+  return useMutation({
+    mutationFn: ({ stepId, assigneeUserId }: { stepId: number; assigneeUserId: number | null }) =>
+      unwrap(api.POST('/api/steps/{id}/assign', { params: { path: { id: stepId } }, body: { assigneeUserId, reason: null } })),
+    onSuccess: changed,
+  })
+}
+
+export function useCompleteStep() {
+  const changed = useSeriesChanged()
+  return useMutation({
+    mutationFn: ({ stepId, nextAssigneeUserId }: { stepId: number; nextAssigneeUserId?: number | null }) =>
+      unwrap(
+        api.POST('/api/steps/{id}/complete', {
+          params: { path: { id: stepId } },
+          body: { nextAssigneeUserId: nextAssigneeUserId ?? null, reason: null },
+        }),
+      ),
+    onSuccess: changed,
+  })
+}
+
+export function useUpdateSeries() {
+  const changed = useSeriesChanged()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Schemas['UpdateSeriesRequest'] }) =>
+      unwrap(api.PUT('/api/series/{id}', { params: { path: { id } }, body })),
+    onSuccess: changed,
+  })
+}
+
+export function useAddCourse() {
+  const changed = useSeriesChanged()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Schemas['CreateCourseRequest'] }) =>
+      unwrap(api.POST('/api/series/{id}/courses', { params: { path: { id } }, body })),
+    onSuccess: changed,
+  })
+}
+
+export function useArchiveSeries() {
+  const changed = useSeriesChanged()
+  return useMutation({
+    mutationFn: ({ id, isArchived }: { id: number; isArchived: boolean }) =>
+      unwrap(api.POST('/api/series/{id}/archive', { params: { path: { id } }, body: { isArchived, reason: null } })),
+    onSuccess: changed,
+  })
+}
