@@ -5,7 +5,7 @@ import type { FindSeriesInput, FindSeriesOutput } from './tools'
 
 export type SeriesResult = { input: FindSeriesInput; output: FindSeriesOutput }
 
-const FILTER_LABEL: Record<string, string> = {
+export const FILTER_LABEL: Record<string, string> = {
   StartingWithin3Days: 'Zahájení do 3 dnů',
   ReadyForPlanning: 'Čeká na plánování',
   IncompleteRecords: 'Neúplné záznamy',
