@@ -54,6 +54,8 @@ public static class DataModule
         await SeedReferenceDataAsync(db);
         await SeedDemoUsersAsync(scope.ServiceProvider, db, app.Configuration);
         await scope.ServiceProvider.GetRequiredService<ILegacyImporter>().ImportIfEmptyAsync();
+        var filled = await MachineExternalIds.BackfillAsync(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+        if (filled > 0) log.LogInformation("Filled the ARIA id of {Count} machines", filled);
         log.LogInformation("Database ready");
     }
 

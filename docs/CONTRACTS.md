@@ -28,7 +28,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `Course` (`Courses`) | `SeriesId` FK, `Number` int ≥ 1, `LegacyCode`, `SiteId`, `TechniqueId`, `MachineId` (all nullable FKs), `IsPlanned`, `IsVerified`, `IsActive`, `Note`, `HasOpenDataIssue` | `Kurz` (`Nazev`, `LokalitaID`, `TechnikaID`, `UrychlovacID`, `Naplanovano`, `Overeno`, `Aktivni`) |
 | `Site` (`Sites`) | `Name`, `Note`, `ExternalId`, `IsActive` | `Lokalita` |
 | `Technique` (`Techniques`) | `Name`, `Note`, `ExternalId`, `PlanningDays`, `RequiresVerification`, `IsActive` | `Technika` (`PocetDnuPlanovani`, `VyzadujeOvereni`) |
-| `Machine` (`Machines`) | `Name` (e.g. `LU1`), `Note`, `ExternalId`, `IsActive` | `Urychlovac` |
+| `Machine` (`Machines`) | `Name` (e.g. `LU1`, not unique: two `LU2`), `Note`, `ExternalId` (ARIA machine id, e.g. `TrueBeam_LU1`), `IsActive` | `Urychlovac` (the pack seeds no `ExternalID`; the import sets `TrueBeam_LU1…5` on the active TrueBeams, ids from `PatientActivity.csv`) |
 | `User` (`Users`, ASP.NET Identity) | `UserName`/`PasswordHash` (null = no login), `FirstName`, `LastName`, `ExternalId` (ARIA DoctorId), `RoleId` FK, `IsActive`, `PreferredView`, `NotificationChannel` (`Both` \| `InApp` \| `Email`, default `Both`), `LegacyKey` (`"Lekar:7"`, `"Fyzik:30"`) | `Lekar` + `Fyzik` → `Uzivatel` |
 | `Role` (`Roles`) | `Name` (code, unique ignoring case; letters and single hyphens `^[A-Za-z]+(-[A-Za-z]+)*$`, max 50, case kept as typed; fixed for system roles), `DisplayName` (Czech), `Description`, `IsSystem` | – |
 | `RolePermission` (`RolePermissions`) | PK (`RoleId`, `Permission`) | – |

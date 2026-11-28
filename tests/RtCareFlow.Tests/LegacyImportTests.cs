@@ -91,6 +91,52 @@ public class LegacyImportTests(DataTestDatabase database)
     }
 
     [Fact]
+    public async Task Active_truebeams_get_their_aria_id_and_the_backfill_never_overrides_an_admin()
+    {
+        if (!database.HasPack) return;
+        await using var scope = database.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var time = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+
+        // The import: the ids of PatientActivity.csv on the active TrueBeams, none on the inactive Clinac "LU2" or elsewhere.
+        var withId = await db.Machines.AsNoTracking().Where(m => m.ExternalId != null).OrderBy(m => m.Name).ToListAsync();
+        Assert.Equal(["TrueBeam_LU1", "TrueBeam_LU2", "TrueBeam_LU3", "TrueBeam_LU4", "TrueBeam_LU5"], withId.Select(m => m.ExternalId));
+        Assert.All(withId, m => Assert.True(m.IsActive && m.Note == "TrueBeam" && m.ExternalId == "TrueBeam_" + m.Name));
+        Assert.Null((await db.Machines.SingleAsync(m => m.Name == "LU2" && !m.IsActive)).ExternalId);
+        Assert.False(await db.Sites.AnyAsync(s => s.ExternalId != null));
+        Assert.False(await db.Techniques.AnyAsync(t => t.ExternalId != null));
+        Assert.Equal(0, await MachineExternalIds.BackfillAsync(db, time));
+
+        // A database imported before the ids existed: LU1 and LU3 without one; LU3 was then edited by an admin.
+        var lu1 = await db.Machines.SingleAsync(m => m.ExternalId == "TrueBeam_LU1");
+        var lu3 = await db.Machines.SingleAsync(m => m.ExternalId == "TrueBeam_LU3");
+        lu1.ExternalId = null;
+        lu3.ExternalId = null;
+        db.Events.Add(new EventRecord { OccurredAt = DateTime.UtcNow, Actor = "admin", Type = EventTypes.LookupUpdated, EntityType = nameof(Machine), EntityId = lu3.Id, Payload = "{}" });
+        await db.SaveChangesAsync();
+        try
+        {
+            Assert.Equal(1, await MachineExternalIds.BackfillAsync(db, time));
+            Assert.Equal("TrueBeam_LU1", (await db.Machines.AsNoTracking().SingleAsync(m => m.Id == lu1.Id)).ExternalId);
+            Assert.Null((await db.Machines.AsNoTracking().SingleAsync(m => m.Id == lu3.Id)).ExternalId);
+            var evt = await db.Events.SingleAsync(e => e.EntityType == nameof(Machine) && e.EntityId == lu1.Id);
+            Assert.Equal((EventTypes.LookupUpdated, LegacyImporter.Actor), (evt.Type, evt.Actor));
+            Assert.Contains("TrueBeam_LU1", evt.Payload);
+
+            // Filled once: if an admin clears it afterwards, it stays cleared.
+            lu1.ExternalId = null;
+            await db.SaveChangesAsync();
+            Assert.Equal(0, await MachineExternalIds.BackfillAsync(db, time));
+            Assert.Null((await db.Machines.AsNoTracking().SingleAsync(m => m.Id == lu1.Id)).ExternalId);
+        }
+        finally
+        {
+            await db.Machines.Where(m => m.Id == lu1.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.ExternalId, "TrueBeam_LU1"));
+            await db.Machines.Where(m => m.Id == lu3.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.ExternalId, "TrueBeam_LU3"));
+        }
+    }
+
+    [Fact]
     public async Task Step_states_follow_the_access_columns()
     {
         if (!database.HasPack) return;
