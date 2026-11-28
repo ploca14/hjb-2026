@@ -3,6 +3,7 @@ import { $api, type Schemas } from '../../app/api'
 import { buttonClass } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../../components/ui/Dialog'
+import { cn } from '../../lib/cn'
 import { formatDateShort } from '../../ui/format'
 import { BlockSkeleton, ErrorNotice } from '../admin/pageKit'
 import { pct } from './forecast'
@@ -15,7 +16,10 @@ export function RebalanceDialog({ group, from, days }: { group: string; from: st
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger className={buttonClass({ variant: 'secondary', size: 'sm' })} aria-label={`Vyrovnat vytížení skupiny ${group}`}>
+      <DialogTrigger
+        className={cn(buttonClass({ variant: 'secondary', size: 'sm' }), 'border-brand bg-brand text-ink hover:bg-brand-bg')}
+        aria-label={`Vyrovnat vytížení skupiny ${group}`}
+      >
         Vyrovnat vytížení
       </DialogTrigger>
       <DialogContent size="lg" className="z-60">
