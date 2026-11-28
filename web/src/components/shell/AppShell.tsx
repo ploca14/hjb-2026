@@ -75,7 +75,7 @@ export function AppShell() {
           </div>
         </header>
 
-        <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col gap-6 border-r border-line bg-surface py-5 md:flex">
+        <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col gap-6 border-r border-line bg-surface pt-5 pb-3 md:flex">
           <div className="px-5">
             <Logo className="min-w-0 whitespace-nowrap" />
           </div>
