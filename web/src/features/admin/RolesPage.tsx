@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, RotateCcw, Save } from 'lucide-react'
-import { useState } from 'react'
+import { Pencil, Plus, RotateCcw, Save, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { Button, IconButton, buttonClass } from '../../components/ui/Button'
@@ -20,6 +20,19 @@ const roleCol = 'w-40 min-w-40 pr-2 pl-4 xl:w-56 xl:min-w-56'
 
 const userCount = (n: number) => `${n} ${n === 1 ? 'uživatel' : n >= 2 && n <= 4 ? 'uživatelé' : 'uživatelů'}`
 
+/** Why the role can't be deleted (same rules as DELETE /api/roles/{id}), or null when it can. */
+function deleteBlocker(r: Role): string | null {
+  if (r.isSystem) return 'Systémová role. Aplikace ji používá podle kódu, proto nejde smazat.'
+  const n = r.userCount
+  if (n === 1) return 'Má přiřazeného 1 uživatele. Nejdřív ho přesuňte do jiné role.'
+  if (n >= 2 && n <= 4) return `Má přiřazené ${n} uživatele. Nejdřív je přesuňte do jiné role.`
+  if (n > 4) return `Má přiřazených ${n} uživatelů. Nejdřív je přesuňte do jiné role.`
+  return null
+}
+
+/** Quiet danger action: ghost button in the warning colour; muted while disabled. */
+const dangerGhost = 'text-warn hover:bg-warn-bg data-disabled:text-muted data-disabled:hover:bg-transparent'
+
 /** Permission matrix: rows = permissions (grouped), columns = roles. Changes are saved per role. */
 export function RolesPage() {
   const qc = useQueryClient()
@@ -27,7 +40,10 @@ export function RolesPage() {
   const perms = useQuery({ queryKey: ['permissions'], queryFn: () => unwrap(api.GET('/api/permissions')) })
   const [draft, setDraft] = useState<Record<number, string[]>>({})
   const [creating, setCreating] = useState(false)
+  // The last edited role stays mounted while the dialog animates out (no collapse to an empty panel).
   const [editing, setEditing] = useState<Role | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
+  const [editRun, setEditRun] = useState(0) // a fresh form on every open, even for the same role
 
   const drop = (id: number) => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => Number(k) !== id)))
   const save = useMutation({
@@ -87,7 +103,11 @@ export function RolesPage() {
                             type="description"
                             content="Upravit roli"
                             aria-label={`Upravit roli ${r.displayName}`}
-                            onClick={() => setEditing(r)}
+                            onClick={() => {
+                              setEditing(r)
+                              setEditRun((n) => n + 1)
+                              setEditOpen(true)
+                            }}
                             className={cn(buttonClass({ variant: 'ghost', size: 'sm' }), '-my-[3px] size-7 px-0 text-muted hover:text-ink')}
                           >
                             <Pencil aria-hidden size={15} />
@@ -143,8 +163,10 @@ export function RolesPage() {
         <Dialog open={creating} onOpenChange={(open) => setCreating(open)}>
           <DialogContent size="sm">{creating && <RoleForm role={null} onDone={() => setCreating(false)} />}</DialogContent>
         </Dialog>
-        <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-          <DialogContent size="sm">{editing && <RoleForm key={editing.id} role={editing} onDone={() => setEditing(null)} />}</DialogContent>
+        <Dialog open={editOpen} onOpenChange={(open) => setEditOpen(open)}>
+          <DialogContent size="sm">
+            {editing && <RoleForm key={editRun} role={editing} onDone={() => setEditOpen(false)} onDeleted={drop} />}
+          </DialogContent>
         </Dialog>
       </div>
     </>
@@ -207,7 +229,7 @@ function roleCodeError(code: string): string | null {
 }
 
 /** New role (starts with series.read) or the name, code and description of an existing one. Permissions stay in the table. */
-function RoleForm({ role, onDone }: { role: Role | null; onDone: () => void }) {
+function RoleForm({ role, onDone, onDeleted }: { role: Role | null; onDone: () => void; onDeleted?: (id: number) => void }) {
   const qc = useQueryClient()
   const [displayName, setDisplayName] = useState(role?.displayName ?? '')
   const [name, setName] = useState(role?.name ?? '')
@@ -216,6 +238,20 @@ function RoleForm({ role, onDone }: { role: Role | null; onDone: () => void }) {
   const codeLocked = !!role?.isSystem
   const codeError = codeLocked ? null : roleCodeError(name)
   const showCodeError = touched && !!codeError
+  const blocker = role ? deleteBlocker(role) : null
+  const [confirming, setConfirming] = useState(false)
+  // Focus follows the swap: „Ponechat“ when the question appears, „Smazat roli“ when it goes away.
+  const keepRef = useRef<HTMLButtonElement>(null)
+  const deleteRef = useRef<HTMLButtonElement>(null)
+  const swapped = useRef(false)
+  useEffect(() => {
+    if (!swapped.current) return
+    ;(confirming ? keepRef : deleteRef).current?.focus()
+  }, [confirming])
+  const askDelete = (on: boolean) => {
+    swapped.current = true
+    setConfirming(on)
+  }
 
   const save = useMutation({
     mutationFn: () => {
@@ -236,6 +272,19 @@ function RoleForm({ role, onDone }: { role: Role | null; onDone: () => void }) {
       onDone()
     },
   })
+  const remove = useMutation({
+    mutationFn: (r: Role) => unwrap(api.DELETE('/api/roles/{id}', { params: { path: { id: r.id } } })),
+    onSuccess: (_, r) => {
+      // Drop the column now, while the dialog closes; the refetch confirms it.
+      qc.setQueryData<Role[]>(['roles'], (rs) => rs?.filter((x) => x.id !== r.id))
+      qc.invalidateQueries({ queryKey: ['roles'] })
+      onDeleted?.(r.id)
+      toast({ title: `Role „${r.displayName}“ smazána`, tone: 'ok' })
+      onDone()
+    },
+    onError: () => askDelete(false),
+  })
+  const error = save.error ?? remove.error
   return (
     <>
       <DialogTitle>{role ? `Upravit roli: ${role.displayName}` : 'Nová role'}</DialogTitle>
@@ -245,6 +294,7 @@ function RoleForm({ role, onDone }: { role: Role | null; onDone: () => void }) {
         className="mt-5 flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
+          if (confirming) return
           setTouched(true)
           if (!codeError && displayName.trim()) save.mutate()
         }}
@@ -269,12 +319,55 @@ function RoleForm({ role, onDone }: { role: Role | null; onDone: () => void }) {
           <FieldLabel>Popis</FieldLabel>
           <TextArea value={description} onValueChange={(v) => setDescription(v)} placeholder="nepovinné" />
         </Field>
-        {save.error && <ErrorNotice error={save.error} />}
-        <DialogFooter>
-          <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-          <Button type="submit" icon={role ? Save : Plus} disabled={save.isPending}>
-            {role ? 'Uložit' : 'Vytvořit'}
-          </Button>
+        {error && <ErrorNotice error={error} />}
+        <DialogFooter className={cn(role && 'flex-nowrap justify-between')}>
+          {role && confirming ? (
+            <>
+              <p key="delete-question" role="alert" className="m-0 min-w-0 text-small text-ink-2">
+                Smazat roli „{role.displayName}“? Tohle nejde vrátit.
+              </p>
+              <div key="delete-actions" className="flex shrink-0 items-center gap-2">
+                <Button key="delete-keep" ref={keepRef} type="button" variant="ghost" onClick={() => askDelete(false)}>
+                  Ponechat
+                </Button>
+                <Button
+                  key="delete-confirm"
+                  type="button"
+                  variant="secondary"
+                  icon={Trash2}
+                  className="text-warn hover:bg-warn-bg"
+                  aria-label={`Smazat roli ${role.displayName}`}
+                  onClick={() => remove.mutateAsync(role).catch(() => undefined)}
+                >
+                  Smazat
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              {role &&
+                (blocker ? (
+                  <Tooltip
+                    key="delete-blocked"
+                    type="description"
+                    content={blocker}
+                    render={<Button type="button" variant="ghost" icon={Trash2} disabled focusableWhenDisabled className={dangerGhost} />}
+                  >
+                    Smazat roli
+                  </Tooltip>
+                ) : (
+                  <Button key="delete-ask" ref={deleteRef} type="button" variant="ghost" icon={Trash2} className={dangerGhost} onClick={() => askDelete(true)}>
+                    Smazat roli
+                  </Button>
+                ))}
+              <div key="form-actions" className="flex items-center gap-2">
+                <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
+                <Button type="submit" icon={role ? Save : Plus} disabled={save.isPending}>
+                  {role ? 'Uložit' : 'Vytvořit'}
+                </Button>
+              </div>
+            </>
+          )}
         </DialogFooter>
       </form>
     </>
