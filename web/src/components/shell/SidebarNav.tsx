@@ -7,13 +7,15 @@ import {
   NavigationMenuLinkIcon,
   NavigationMenuList,
 } from '@ui-sdk/react/navigation-menu'
-import { Activity, LayoutDashboard, Mail, Shield, TriangleAlert, Upload, Users, type LucideIcon } from 'lucide-react'
-import { useHasPermission } from '../../app/auth'
+import { Activity, Crosshair, LayoutDashboard, Mail, Shield, TriangleAlert, Upload, UserRound, Users, type LucideIcon } from 'lucide-react'
+import { useHasPermission, useMe } from '../../app/auth'
 import { menu, type MenuItem } from '../../app/menu'
 import { cn } from '../../lib/cn'
 import { Tooltip } from '../ui/Tooltip'
 
 const icons: Partial<Record<MenuItem['to'], LucideIcon>> = {
+  '/my/tasks': Crosshair,
+  '/my/patients': UserRound,
   '/': LayoutDashboard,
   '/import': Upload,
   '/dashboard': Activity,
@@ -62,6 +64,7 @@ const isSeriesPath = (path: string) => path === '/' || path.startsWith('/series/
 export function SidebarNav({ counts, onNavigate }: { counts?: NavCounts; onNavigate?: () => void }) {
   const uid = useId()
   const has = useHasPermission()
+  const { data: me } = useMe()
   const matchRoute = useMatchRoute()
   const pathname = useLocation({ select: (l) => l.pathname })
   const items = menu.filter((m) => !m.permission || has(m.permission))
@@ -104,7 +107,7 @@ export function SidebarNav({ counts, onNavigate }: { counts?: NavCounts; onNavig
                           <NavigationMenuLinkIcon className="flex text-muted transition-colors duration-150 group-data-current/nav:text-ink">
                             <Icon size={16} strokeWidth={1.75} />
                           </NavigationMenuLinkIcon>
-                          <span className="min-w-0 flex-1 truncate">{m.label}</span>
+                          <span className="min-w-0 flex-1 truncate">{(me && m.roleLabels?.[me.roleName]) ?? m.label}</span>
                           {count != null && <CountBadge count={count} />}
                         </NavigationMenuLink>
                       </NavigationMenuItem>

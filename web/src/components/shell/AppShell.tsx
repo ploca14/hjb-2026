@@ -7,6 +7,7 @@ import { AiMount } from '../../app/ai-mount'
 import { NotificationBell } from '../../app/NotificationBell'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
+import { useMyTasks } from '../../features/my/myWork'
 import { useSeriesKpis } from '../../features/overview/useSeriesKpis'
 import { Logo } from '../brand/Logo'
 import { Toaster } from '../ui/toast'
@@ -19,8 +20,19 @@ const iconButton =
 function useNavCounts(): NavCounts {
   const has = useHasPermission()
   const { data: kpis } = useSeriesKpis(has(P.seriesRead))
-  if (!kpis?.contouringOverdue) return {}
-  return { '/': { value: kpis.contouringOverdue, label: 'nezakresleno včas', tone: 'warn' } }
+  const { tasks } = useMyTasks()
+  const counts: NavCounts = {}
+  if (kpis?.contouringOverdue) counts['/'] = { value: kpis.contouringOverdue, label: 'nezakresleno včas', tone: 'warn' }
+  if (tasks?.length && has(P.stepComplete)) {
+    const late = tasks.filter((t) => t.step.isLate).length
+    counts['/my/tasks'] = {
+      value: tasks.length,
+      label: tasks.length === 1 ? 'otevřený krok' : 'otevřených kroků',
+      tone: late ? 'warn' : 'neutral',
+      hint: late ? `${late} z nich po termínu.` : 'Kroky přiřazené vám, které čekají na dokončení.',
+    }
+  }
+  return counts
 }
 
 /** Fixed 264 px sidebar from 768 px up, a drawer below. Every page gets the same padding and full width. */

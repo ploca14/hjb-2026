@@ -1,10 +1,19 @@
 import type { LinkProps } from '@tanstack/react-router'
 import { P } from './permissions'
 
-export type MenuItem = { to: NonNullable<LinkProps['to']>; label: string; permission?: string; group: string }
+export type MenuItem = {
+  to: NonNullable<LinkProps['to']>
+  label: string
+  /** Label for a role (roleName), e.g. Moje úkoly are Moje konturace for a physician. */
+  roleLabels?: Record<string, string>
+  permission?: string
+  group: string
+}
 
 /** Side menu; an item shows only when the user has its permission. */
 export const menu: MenuItem[] = [
+  { to: '/my/tasks', label: 'Moje úkoly', roleLabels: { Physician: 'Moje konturace' }, permission: P.stepComplete, group: 'Moje práce' },
+  { to: '/my/patients', label: 'Moji pacienti', permission: P.stepComplete, group: 'Moje práce' },
   // Tabulka and Kanban are views of this one page (?v=), not menu items.
   { to: '/', label: 'Přehled sérií', permission: P.seriesRead, group: 'Série' },
   { to: '/import', label: 'Import z CT', permission: P.intakeRead, group: 'Série' },

@@ -15,8 +15,9 @@ export type SeriesQuery = {
   sort?: NonNullable<Schemas['SeriesSort']>
 }
 
-export function useSeriesList(q: SeriesQuery) {
+export function useSeriesList(q: SeriesQuery, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['series', 'list', q],
     queryFn: () =>
       unwrap(
@@ -56,7 +57,7 @@ export function useSeriesDetail(id: number) {
 }
 
 /** After any series change: refresh lists, KPIs, history and the integration log. */
-function useSeriesChanged() {
+export function useSeriesChanged() {
   const qc = useQueryClient()
   return (detail?: SeriesDetail) => {
     if (detail) qc.setQueryData(['series', 'detail', detail.id], detail)

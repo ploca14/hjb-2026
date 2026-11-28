@@ -21,6 +21,8 @@ import { Route as AppAdminOutboxRouteImport } from './routes/_app/admin/outbox'
 import { Route as AppAdminRolesRouteImport } from './routes/_app/admin/roles'
 import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
 import { Route as AppDevUiRouteImport } from './routes/_app/dev.ui'
+import { Route as AppMyPatientsRouteImport } from './routes/_app/my.patients'
+import { Route as AppMyTasksRouteImport } from './routes/_app/my.tasks'
 import { Route as AppSeriesIdRouteImport } from './routes/_app/series.$id'
 import { Route as AppSeriesNewRouteImport } from './routes/_app/series.new'
 
@@ -83,6 +85,16 @@ const AppDevUiRoute = AppDevUiRouteImport.update({
   path: '/dev/ui',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMyPatientsRoute = AppMyPatientsRouteImport.update({
+  id: '/my/patients',
+  path: '/my/patients',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMyTasksRoute = AppMyTasksRouteImport.update({
+  id: '/my/tasks',
+  path: '/my/tasks',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSeriesIdRoute = AppSeriesIdRouteImport.update({
   id: '/series/$id',
   path: '/series/$id',
@@ -106,6 +118,8 @@ export interface FileRoutesByFullPath {
   '/admin/roles': typeof AppAdminRolesRoute
   '/admin/users': typeof AppAdminUsersRoute
   '/dev/ui': typeof AppDevUiRoute
+  '/my/patients': typeof AppMyPatientsRoute
+  '/my/tasks': typeof AppMyTasksRoute
   '/series/$id': typeof AppSeriesIdRoute
   '/series/new': typeof AppSeriesNewRoute
 }
@@ -121,6 +135,8 @@ export interface FileRoutesByTo {
   '/admin/roles': typeof AppAdminRolesRoute
   '/admin/users': typeof AppAdminUsersRoute
   '/dev/ui': typeof AppDevUiRoute
+  '/my/patients': typeof AppMyPatientsRoute
+  '/my/tasks': typeof AppMyTasksRoute
   '/series/$id': typeof AppSeriesIdRoute
   '/series/new': typeof AppSeriesNewRoute
 }
@@ -138,6 +154,8 @@ export interface FileRoutesById {
   '/_app/admin/roles': typeof AppAdminRolesRoute
   '/_app/admin/users': typeof AppAdminUsersRoute
   '/_app/dev/ui': typeof AppDevUiRoute
+  '/_app/my/patients': typeof AppMyPatientsRoute
+  '/_app/my/tasks': typeof AppMyTasksRoute
   '/_app/series/$id': typeof AppSeriesIdRoute
   '/_app/series/new': typeof AppSeriesNewRoute
 }
@@ -155,6 +173,8 @@ export interface FileRouteTypes {
     | '/admin/roles'
     | '/admin/users'
     | '/dev/ui'
+    | '/my/patients'
+    | '/my/tasks'
     | '/series/$id'
     | '/series/new'
   fileRoutesByTo: FileRoutesByTo
@@ -170,6 +190,8 @@ export interface FileRouteTypes {
     | '/admin/roles'
     | '/admin/users'
     | '/dev/ui'
+    | '/my/patients'
+    | '/my/tasks'
     | '/series/$id'
     | '/series/new'
   id:
@@ -186,6 +208,8 @@ export interface FileRouteTypes {
     | '/_app/admin/roles'
     | '/_app/admin/users'
     | '/_app/dev/ui'
+    | '/_app/my/patients'
+    | '/_app/my/tasks'
     | '/_app/series/$id'
     | '/_app/series/new'
   fileRoutesById: FileRoutesById
@@ -281,6 +305,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDevUiRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/my/patients': {
+      id: '/_app/my/patients'
+      path: '/my/patients'
+      fullPath: '/my/patients'
+      preLoaderRoute: typeof AppMyPatientsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/my/tasks': {
+      id: '/_app/my/tasks'
+      path: '/my/tasks'
+      fullPath: '/my/tasks'
+      preLoaderRoute: typeof AppMyTasksRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/series/$id': {
       id: '/_app/series/$id'
       path: '/series/$id'
@@ -309,6 +347,8 @@ interface AppRouteChildren {
   AppAdminRolesRoute: typeof AppAdminRolesRoute
   AppAdminUsersRoute: typeof AppAdminUsersRoute
   AppDevUiRoute: typeof AppDevUiRoute
+  AppMyPatientsRoute: typeof AppMyPatientsRoute
+  AppMyTasksRoute: typeof AppMyTasksRoute
   AppSeriesIdRoute: typeof AppSeriesIdRoute
   AppSeriesNewRoute: typeof AppSeriesNewRoute
 }
@@ -324,6 +364,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppAdminRolesRoute: AppAdminRolesRoute,
   AppAdminUsersRoute: AppAdminUsersRoute,
   AppDevUiRoute: AppDevUiRoute,
+  AppMyPatientsRoute: AppMyPatientsRoute,
+  AppMyTasksRoute: AppMyTasksRoute,
   AppSeriesIdRoute: AppSeriesIdRoute,
   AppSeriesNewRoute: AppSeriesNewRoute,
 }
