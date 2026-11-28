@@ -185,6 +185,9 @@ export function MyPatientsPage() {
           <>
             {data && <span>{activeSeries(all.length)}, </span>}
             <span>{physician ? 'u kterých jste ošetřující lékař' : 'na kterých jste měli nebo máte krok'} · řazeno podle zahájení</span>
+            {data && data.total > data.items.length && (
+              <span className="font-medium text-ink"> · načteno prvních {data.items.length} z {data.total} sérií</span>
+            )}
             {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}
           </>
         }

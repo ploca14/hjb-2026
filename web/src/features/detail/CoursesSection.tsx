@@ -90,7 +90,7 @@ export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; sel
             ))}
           </ToggleGroup>
         )}
-        <div className="flex justify-center border-line px-4 py-4 @max-xl:border-t @xl:border-l">
+        <div className="flex flex-col items-center justify-center border-line px-4 py-4 @max-xl:border-t @xl:border-l">
           <BodyMap
             label="Lokalita kurzů na mapě těla"
             value={currentRegion ? [currentRegion] : []}
@@ -99,6 +99,9 @@ export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; sel
             markers={[...new Map(mapped.map((m) => [m.region, { region: m.region, active: m.region === currentRegion }])).values()]}
             className="w-full [&_svg]:max-w-[78px]"
           />
+          {currentRegion === ASSUMED_BREAST_SIDE && (
+            <p className="m-0 mt-1 text-center text-caption text-muted">strana v datech není</p>
+          )}
         </div>
       </div>
     </div>

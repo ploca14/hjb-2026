@@ -38,7 +38,7 @@ export function MyTasksPage() {
   const navigate = useNavigate()
   const today = useAppToday()
   const names = useStepNames()
-  const { tasks, me, error, isLoading, isFetching } = useMyTasks()
+  const { tasks, me, error, isLoading, isFetching, data } = useMyTasks()
   const [filter, setFilter] = useUrlState<Filter>('f', 'all', FILTERS)
   const [search, setSearch] = useUrlText('q')
   const [selected, setSelected] = useState<string[]>([])
@@ -181,6 +181,9 @@ export function MyTasksPage() {
           <>
             <span>{formatLongDate(today)}</span>
             {tasks && <span> · {tasks.length === 1 ? '1 otevřený krok' : `${tasks.length} otevřených kroků`} přiřazených vám · řazeno podle termínu</span>}
+            {data && data.total > data.items.length && (
+              <span className="font-medium text-ink"> · načteno prvních {data.items.length} z {data.total} sérií</span>
+            )}
             {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}
           </>
         }

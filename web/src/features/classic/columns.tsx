@@ -104,7 +104,7 @@ export const SERIES_COLUMNS: SeriesColumn[] = [
     id: 'recordAndVerifyDate',
     header: 'OVS',
     width: 72,
-    defaultVisible: false,
+    defaultVisible: true,
     headerHint:
       'Datum zadání do R&V (OVS): poslední pracovní den před zahájením. Počítá se samo z data zahájení, ručně se nemění. Do té doby musí být plán ověřený.',
     sortValue: (s) => s.recordAndVerifyDate,
