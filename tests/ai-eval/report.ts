@@ -225,7 +225,7 @@ export function writeSummary(root: string) {
     .sort((a, b) => a.scenario.id.localeCompare(b.scenario.id))
   const L: string[] = []
   L.push('# AI assistant evaluation', '')
-  L.push(`Run ${path.basename(root)}. Each scenario: fresh database, logged in as \`lekar\`, viewport 1280×800, the real Gemini model through /api/ai. Hard checks are objective only; quality is for the judge (open each scenario's index.md).`, '')
+  L.push(`Run ${path.basename(root)}. Each scenario: fresh database, logged in as the scenario's user (\`lekar\` unless it says \`fyzik\` or \`admin\`), viewport 1280×800, the real Gemini model through /api/ai. Hard checks are objective only; quality is for the judge (open each scenario's index.md).`, '')
   L.push('| Scenario | Hard checks | Total time | Model calls | Activity steps | Stray steps | Mentions | Approval cards | Changed series | Last answer |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
   for (const r of results) {
     if (!r.checks.length) {
