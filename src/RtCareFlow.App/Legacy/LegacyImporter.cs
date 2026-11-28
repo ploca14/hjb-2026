@@ -218,7 +218,11 @@ public sealed partial class LegacyImporter(
             Name = x.Name, Note = x.Note, IsActive = x.IsActive, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, LegacyId = x.Id,
             PlanningDays = x.PlanningDays, RequiresVerification = x.RequiresVerification,
         }));
-        var machines = src.Machines.ToDictionary(x => x.Id, x => Add(new Machine { Name = x.Name, Note = x.Note, IsActive = x.IsActive, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, LegacyId = x.Id }));
+        var machines = src.Machines.ToDictionary(x => x.Id, x => Add(new Machine
+        {
+            Name = x.Name, Note = x.Note, IsActive = x.IsActive, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, LegacyId = x.Id,
+            ExternalId = MachineExternalIds.ByLegacyId.GetValueOrDefault(x.Id), // ARIA id (the pack seeds none)
+        }));
 
         // Patients.
         var patients = src.Patients.ToDictionary(x => x.Id, x => Add(new Patient

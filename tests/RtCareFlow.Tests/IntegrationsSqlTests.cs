@@ -197,7 +197,7 @@ public class IntegrationsSqlTests
     }
 
     [SqlFact]
-    public async Task Csv_folder_accepts_comma_files_and_rejects_semicolon_files()
+    public async Task Csv_folder_accepts_comma_and_semicolon_files()
     {
         var folder = Path.Combine(Path.GetTempPath(), "rtcf-intake-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -213,21 +213,26 @@ public class IntegrationsSqlTests
         await File.WriteAllTextAsync(Path.Combine(folder, "a-comma.csv"),
             $"PatientId,LastName,FirstName,CourseId,CtSimDate\n{bn},Test,Pacient,C1.1,17.09.2026\n");
         await File.WriteAllTextAsync(Path.Combine(folder, "b-semicolon.csv"),
-            $"PatientId;LastName;FirstName;CourseId;CtSimDate\n{RandomBirthNumber()};Test;Pacient;C1.1;17.09.2026\n");
+            $"﻿PatientId;LastName;FirstName;CourseId;CtSimDate\r\n{RandomBirthNumber()};Test;Pacient;C1.1;17.09.2026\r\n");
+        await File.WriteAllTextAsync(Path.Combine(folder, "c-tab.csv"),
+            $"PatientId\tLastName\tFirstName\tCourseId\tCtSimDate\n{RandomBirthNumber()}\tTest\tPacient\tC1.1\t17.09.2026\n");
 
-        Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<IntakeFolderProcessor>().ScanAsync());
+        Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<IntakeFolderProcessor>().ScanAsync());
 
-        var ok = await db.IntakeBatches.AsNoTracking().Where(b => b.FileName == "a-comma.csv").OrderByDescending(b => b.Id).FirstAsync();
-        Assert.Equal(IntakeBatchStatus.Processed, ok.Status);
-        Assert.Equal(1, ok.RowsAccepted);
-        Assert.True(await db.IntakeRecords.AnyAsync(r => r.BatchId == ok.Id && r.CourseCode == "C1.1"));
-        Assert.True(File.Exists(Path.Combine(folder, "processed", "a-comma.csv")));
+        foreach (var name in new[] { "a-comma.csv", "b-semicolon.csv" })
+        {
+            var ok = await db.IntakeBatches.AsNoTracking().Where(b => b.FileName == name).OrderByDescending(b => b.Id).FirstAsync();
+            Assert.Equal(IntakeBatchStatus.Processed, ok.Status);
+            Assert.Equal(1, ok.RowsAccepted);
+            Assert.True(await db.IntakeRecords.AnyAsync(r => r.BatchId == ok.Id && r.CourseCode == "C1.1"));
+            Assert.True(File.Exists(Path.Combine(folder, "processed", name)));
+        }
 
-        var bad = await db.IntakeBatches.AsNoTracking().Where(b => b.FileName == "b-semicolon.csv").OrderByDescending(b => b.Id).FirstAsync();
+        var bad = await db.IntakeBatches.AsNoTracking().Where(b => b.FileName == "c-tab.csv").OrderByDescending(b => b.Id).FirstAsync();
         Assert.Equal(IntakeBatchStatus.Failed, bad.Status);
         Assert.Equal(0, bad.RowsAccepted);
-        Assert.Contains("středník", bad.Error);
-        Assert.True(File.Exists(Path.Combine(folder, "failed", "b-semicolon.csv")));
+        Assert.Contains("oddělovač čárka nebo středník", bad.Error);
+        Assert.True(File.Exists(Path.Combine(folder, "failed", "c-tab.csv")));
         Directory.Delete(folder, true);
     }
 

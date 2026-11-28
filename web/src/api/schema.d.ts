@@ -4914,11 +4914,13 @@ export interface components {
              */
             date: string;
             days: string[];
+            /** @description Machine names (the columns): the active machines with an ARIA id plus any machine in the data. */
             machines: string[];
             metrics: components["schemas"]["DashboardMetricDto"][];
             cells: components["schemas"]["MachineDayCellDto"][];
         };
         MachineDayCellDto: {
+            /** @description Machine name, one of MachineDashboardDto.Machines (ARIA MachineId resolved via Machine.ExternalId). */
             machine: string;
             /** Format: date */
             day: string;

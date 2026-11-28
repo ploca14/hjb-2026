@@ -114,9 +114,10 @@ public class Technique
 public class Machine
 {
     public int Id { get; set; }
-    /// <summary>E.g. "LU1". Matches the suffix of PatientActivity.MachineId ("TrueBeam_LU1").</summary>
+    /// <summary>E.g. "LU1". Not unique: an inactive and an active machine may share it (two "LU2" in the pack).</summary>
     public string Name { get; set; } = "";
     public string? Note { get; set; }
+    /// <summary>ARIA machine id, e.g. "TrueBeam_LU1" (PatientActivity.MachineId); the LU dashboard matches on it.</summary>
     public string? ExternalId { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }

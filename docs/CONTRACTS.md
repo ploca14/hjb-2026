@@ -28,7 +28,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `Course` (`Courses`) | `SeriesId` FK, `Number` int ≥ 1, `LegacyCode`, `SiteId`, `TechniqueId`, `MachineId` (all nullable FKs), `IsPlanned`, `IsVerified`, `IsActive`, `Note`, `HasOpenDataIssue` | `Kurz` (`Nazev`, `LokalitaID`, `TechnikaID`, `UrychlovacID`, `Naplanovano`, `Overeno`, `Aktivni`) |
 | `Site` (`Sites`) | `Name`, `Note`, `ExternalId`, `IsActive` | `Lokalita` |
 | `Technique` (`Techniques`) | `Name`, `Note`, `ExternalId`, `PlanningDays`, `RequiresVerification`, `IsActive` | `Technika` (`PocetDnuPlanovani`, `VyzadujeOvereni`) |
-| `Machine` (`Machines`) | `Name` (e.g. `LU1`), `Note`, `ExternalId`, `IsActive` | `Urychlovac` |
+| `Machine` (`Machines`) | `Name` (e.g. `LU1`, not unique: two `LU2`), `Note`, `ExternalId` (ARIA machine id, e.g. `TrueBeam_LU1`), `IsActive` | `Urychlovac` (the pack seeds no `ExternalID`; the import sets `TrueBeam_LU1…5` on the active TrueBeams, ids from `PatientActivity.csv`) |
 | `User` (`Users`, ASP.NET Identity) | `UserName`/`PasswordHash` (null = no login), `FirstName`, `LastName`, `ExternalId` (ARIA DoctorId), `RoleId` FK, `IsActive`, `PreferredView`, `NotificationChannel` (`Both` \| `InApp` \| `Email`, default `Both`), `LegacyKey` (`"Lekar:7"`, `"Fyzik:30"`) | `Lekar` + `Fyzik` → `Uzivatel` |
 | `Role` (`Roles`) | `Name` (code, unique ignoring case; letters and single hyphens `^[A-Za-z]+(-[A-Za-z]+)*$`, max 50, case kept as typed; fixed for system roles), `DisplayName` (Czech), `Description`, `IsSystem` | – |
 | `RolePermission` (`RolePermissions`) | PK (`RoleId`, `Permission`) | – |
@@ -292,12 +292,13 @@ re-checked at confirm: no patient → `NewPatientAndSeries`; patient exists, ser
 Confirm creates the patient (if new) and the series with that number via `IWorkflowService.CreateSeriesAsync`
 (`CtSimulationDate` set → `CtSimulation` Done, `DataDownload` Open), plus course `c` via `AddCourseAsync`.
 CSV folder: `Intake:Folder` (default `./data/intake`), files `*.csv` with header
-`PatientId,LastName,FirstName,CourseId,CtSimDate` (`dd.MM.yyyy`), UTF-8, **comma-separated only** (a `;` file fails with a header error); processed files move to `processed/`,
+`PatientId,LastName,FirstName,CourseId,CtSimDate` (`dd.MM.yyyy`), UTF-8, separated by `,` or `;` (taken from the header line;
+the pack's sample files and Czech Excel use `;`, and row errors name the detected separator); processed files move to `processed/`,
 failed ones to `failed/` (retry moves them back).
 Manual upload (`POST /api/intake/upload`, Import page "Nahrát CSV"): the same format and the same code path as the
 folder (`IntakeCsv` + `IntakeFolderProcessor.ImportAsync`), records `Source = Upload`, `SourceSystem = csv-upload`,
 `RequestId` = file name. Limits: `.csv` only, at most 1 MB, UTF-8 with or without BOM (other encodings are refused,
-in the folder too). A file-level problem (encoding, `;` separator, missing columns, empty, no rows) is a 400 and records
+in the folder too). A file-level problem (encoding, a header that is neither `,`- nor `;`-separated, missing columns, empty, no rows) is a 400 and records
 nothing; otherwise a batch is recorded, valid rows are queued (idempotent: a row already in the queue is `Duplicate`)
 and any rejected row marks the batch `Failed`, as in the folder. The file itself is not stored. Permission
 `intake.confirm`, because uploading writes to the queue (`intake.read` only shows it).
@@ -316,6 +317,10 @@ and any rejected row marks the batch `Failed`, as in the folder. The file itself
 | `GET /api/notifications/settings` | – | `NotificationSettingsDto` (`channel`) – own | logged in |
 | `PUT /api/notifications/settings` | `NotificationSettingsDto` | `NotificationSettingsDto`; 400 for an unknown channel | logged in |
 | `GET /api/dashboard/machines?date=` | – | `MachineDashboardDto` (machines LU1–LU5 × days `date ± 2`; default `date` = `Today`) | `dashboard.read` |
+
+Dashboard machines: a `PatientActivity.csv` `MachineId` (`TrueBeam_LU1`) is matched to `Machine.ExternalId` (ignoring case;
+an active machine wins a tie) and shown under that machine's `Name`; with no match, the part after the last `_` is the
+name. Columns = the active machines with an `ExternalId` (none → `LU1`–`LU5`) plus any machine found in the data.
 
 ### Data issues, migration (lane A)
 

@@ -140,9 +140,9 @@ public sealed class IntakeFolderProcessor(
                 var cols = line.Columns;
                 if (cols.Length < IntakeCsv.Columns.Count)
                 {
-                    errors.Add($"Řádek {line.LineNumber}: očekáváno 5 sloupců oddělených čárkou.");
+                    errors.Add($"Řádek {line.LineNumber}: očekáváno 5 sloupců oddělených {file.SeparatorInstrumental}.");
                     rows.Add(new IntakeCsvRowResult(line.LineNumber, IntakeCsvRowOutcome.Rejected, null,
-                        ["Řádek nemá 5 sloupců oddělených čárkou."]));
+                        [$"Řádek nemá 5 sloupců oddělených {file.SeparatorInstrumental}."]));
                     continue;
                 }
                 var valid = IntakeRules.Validate(new IntakeRow(cols[0], cols[1], cols[2], cols[3], cols[4]), out var fieldErrors);

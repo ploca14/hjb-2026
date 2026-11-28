@@ -5642,7 +5642,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Machine names (the columns): the active machines with an ARIA id plus any machine in the data."
           },
           "metrics": {
             "type": "array",
@@ -5676,7 +5677,8 @@
         "type": "object",
         "properties": {
           "machine": {
-            "type": "string"
+            "type": "string",
+            "description": "Machine name, one of MachineDashboardDto.Machines (ARIA MachineId resolved via Machine.ExternalId)."
           },
           "day": {
             "type": "string",

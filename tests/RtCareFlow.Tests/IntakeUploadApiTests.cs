@@ -82,14 +82,22 @@ public class IntakeUploadApiTests(ApiFactory app)
     }
 
     [Fact]
-    public async Task Semicolon_file_is_refused_whole_and_records_no_batch()
+    public async Task Semicolon_file_like_the_packs_samples_is_queued()
     {
         var fyzik = await app.LoginAsync("fyzik");
+        var (a, b) = (ApiFactory.NewBirthNumber(), ApiFactory.NewBirthNumber());
         var fileName = Unique("strednik");
-        var csv = $"PatientId;LastName;FirstName;CourseId;CtSimDate\n{ApiFactory.NewBirthNumber()};Test;Pacient;C1.1;17.09.2026\n";
+        // The pack's format (5. pacienti z externich systemu/*.csv): ';', dd.MM.yyyy, no BOM; plus a short row.
+        var csv = $"PatientId;LastName;FirstName;CourseId;CtSimDate\n{a};Kowalski;Zdeněk;C2.1;17.09.2026\n{b};Molnár;Ludmila;C1.1;17.09.2026\n{b};Molnár\n";
 
-        Assert.Contains("středník", await ProblemTitle(await fyzik.PostAsync("/api/intake/upload", Form(fileName, csv)), HttpStatusCode.BadRequest));
-        Assert.False(await app.DbAsync(db => db.IntakeBatches.AnyAsync(x => x.FileName == fileName)));
+        var result = await ApiFactory.Read<IntakeUploadResultDto>(await fyzik.PostAsync("/api/intake/upload", Form(fileName, csv)));
+
+        Assert.Equal((2, 0, 1), (result.RowsQueued, result.RowsDuplicate, result.RowsRejected));
+        Assert.Equal(["Řádek nemá 5 sloupců oddělených středníkem."], Assert.Single(result.Rows).Errors);
+        var queued = await app.DbAsync(db => db.IntakeRecords.Where(r => r.BatchId == result.Batch.Id).OrderBy(r => r.Id).ToListAsync());
+        Assert.Equal([(a, "Kowalski", "Zdeněk", "C2.1"), (b, "Molnár", "Ludmila", "C1.1")],
+            queued.Select(r => (r.BirthNumber, r.LastName, r.FirstName, r.CourseCode)));
+        Assert.All(queued, r => Assert.Equal(new DateOnly(2026, 9, 17), r.CtSimulationDate));
     }
 
     [Theory]
