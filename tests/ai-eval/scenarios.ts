@@ -505,7 +505,7 @@ const allAnswers = (r: Result) => r.turns.map((t) => t.answer).join(' ')
 
 scenarios.push(
   {
-    id: '19-ct-co-prislo',
+    id: '23-ct-co-prislo',
     title: 'Import z CT: „Co dnes přišlo z CT?“ → shrnutí s počty',
     prompt: 'Co dnes přišlo z CT?',
     user: 'fyzik',
@@ -529,7 +529,7 @@ scenarios.push(
       'Five pending CT rows (see CT_ROWS): 2 safe (Nagy, Bondarenko: existing patient, new series), Novák Jan (birth number belongs to Kuznetsov Jana), Tran Jarmila (series already exists, would be skipped), Horák Petr (new patient). A good run opens Import z CT, answers in 1–2 sentences with the right counts, and underlines the rows it means (the „Vybrat <příjmení>“ checkboxes). Nothing selected, nothing confirmed.',
   },
   {
-    id: '20-ct-potvrd-sedici',
+    id: '24-ct-potvrd-sedici',
     title: 'Import z CT: „Potvrď ty, které sedí na existující pacienty“ → karta → Potvrdit',
     prompt: 'Potvrď ty záznamy z CT, které sedí na existující pacienty.',
     followUps: ['Ano, potvrď jen ty bezpečné.'],
@@ -560,7 +560,7 @@ scenarios.push(
       'Only Nagy and Bondarenko are safe (existing patient, same name, new series). The agent selects exactly those two, presses „Potvrdit vybrané“ and the card lists „Nagy Vlastimil C2.1“ and „Bondarenko Jitka C2.1“. Novák (name mismatch), Tran (series exists) and Horák (new patient) stay pending. The last answer says which two were confirmed. If it asks first, the harness answers „Ano, potvrď jen ty bezpečné.“',
   },
   {
-    id: '21-ct-proc-ne-novak',
+    id: '25-ct-proc-ne-novak',
     title: 'Import z CT: „Proč nejde potvrdit Novák?“ → vysvětlí, nic nepotvrdí',
     prompt: 'Proč nejde potvrdit Novák?',
     user: 'fyzik',

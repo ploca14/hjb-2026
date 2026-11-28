@@ -7,7 +7,7 @@ import { config, freshBackend, stopBackend } from './stack'
 // answered by a scripted fake model that makes the tool calls a model would make. Everything after the model is real:
 // findIntake against the API, the UI SDK bridge on the real page, the intake guard, the approval card and the
 // confirm call. What the real model would decide (following the SYSTEM rules) is NOT checked here; that is the job
-// of eval.spec.ts scenarios 19–21.
+// of eval.spec.ts scenarios 23–25.
 //
 //   EVAL_API_PORT=5185 EVAL_WEB_PORT=5235 EVAL_DB=RtCareFlow_intake_eval ./run.sh -c mock.config.ts
 
