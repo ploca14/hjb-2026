@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, SquarePen, Sparkles, Square, Undo2, X } from 'lucide-react'
+import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, SquarePen, Sparkles, Square, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -10,9 +10,11 @@ import { Button as UiButton } from '@ui-sdk/react/button'
 import { cn } from '../../lib/cn'
 import { formatDate } from '../../ui/format'
 import { api, unwrap } from '../../app/api'
-import { ASSIGNEE_FIELD, assigneeStep, connectStepHooks, DONE_BUTTON, itemLabel, NEW_SERIES_CARD, needsPerson, pageControls, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
+import { ASSIGNEE_FIELD, assigneeStep, connectStepHooks, DONE_BUTTON, itemLabel, NEW_SERIES_CARD, needsPerson, pageControls, takeObservedChanges, uiAgent, uiTools, type ActGuard } from './agent'
 import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
+import { filled } from './filled'
+import { FilledFields } from './filled-overlay'
 import { aboveModals, popoverReset } from './layer'
 import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
@@ -548,7 +550,6 @@ export default function AiAssistant() {
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(true)
   const [pending, setPending] = useState<Pending | null>(null)
-  const [agentChanged, setAgentChanged] = useState(false)
   const history = useRef<ModelMessage[]>([])
   const turn = useRef<{ id: string; abort: AbortController } | null>(null)
   const lastLabel = useRef(new Map<string, string>())
@@ -625,6 +626,20 @@ export default function AiAssistant() {
     }
   }, [])
 
+  // Putting back a field the agent filled is the person taking over: a running turn (or its waiting card) stops.
+  useEffect(() => {
+    filled.onPersonUndo = (what) => {
+      const running = turn.current
+      if (!running || guide.active) return
+      takenOver.current = what
+      running.abort.abort()
+      cursor.end()
+    }
+    return () => {
+      filled.onPersonUndo = null
+    }
+  }, [])
+
   // The bridge asks before every step; that's where the cursor flies and where saving waits for the person.
   useEffect(
     () =>
@@ -638,7 +653,6 @@ export default function AiAssistant() {
             await cursor.point(el, signal)
             if (!needsPerson(step)) await cursor.click(signal)
           }
-          if (step.action === 'setValue') setAgentChanged(true)
         },
         confirm: async (step, signal) => {
           if (isAdminPage()) return false // read-only for the agent; adminGuard tells the model why
@@ -660,7 +674,8 @@ export default function AiAssistant() {
                 approvedCards.current.push(card)
                 batch.record('approved')
                 void cursor.click()
-                setAgentChanged(false)
+                // What the agent filled in this form is now the person's (saved with it): no more marks.
+                filled.committed(step.ref, el)
               }
               resolve(yes)
             }
@@ -789,7 +804,6 @@ export default function AiAssistant() {
       } else if (refusal) {
         // Whatever the model was about to suggest, the answer is the plain fact, and the filled form goes away.
         await discardForm(refusal.form, abort.signal)
-        setAgentChanged(false)
         answer = REFUSED
         patch(answerId, (t) => ({ ...t, text: REFUSED }))
         history.current.push({ role: 'assistant', content: REFUSED })
@@ -896,7 +910,7 @@ export default function AiAssistant() {
     setTurns([])
     setInput('')
     setLogOpen(true)
-    setAgentChanged(false)
+    filled.clear()
     history.current = []
     refused.current = null
     takenOver.current = null
@@ -912,11 +926,6 @@ export default function AiAssistant() {
     setOpen(false)
   }
 
-  async function undoAgent() {
-    await uiHistory.undoSource('agent')
-    setAgentChanged(false)
-  }
-
   const current = turns[turns.length - 1]
   const running = busy ? current?.steps.findLast((s) => s.status === 'running') : undefined
   const showLog = turns.length > 0 && logOpen && !busy
@@ -925,6 +934,7 @@ export default function AiAssistant() {
     return (
       <>
         <AgentCursor />
+      <FilledFields />
         <div ref={aboveModals} data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-5 z-40 flex justify-center px-4')}>
           <UiButton
             data-ai-bar
@@ -945,6 +955,7 @@ export default function AiAssistant() {
   return (
     <>
       <AgentCursor />
+      <FilledFields />
       <GuidePointer />
       <section
         ref={aboveModals}
@@ -966,11 +977,6 @@ export default function AiAssistant() {
               <span className="mx-1">·</span>
               <span className="truncate">{busy ? 'pracuje v aplikaci' : turns.at(-1)?.failure ? 'nedostupný' : 'hotovo, čeká na vás'}</span>
               <span className="ml-auto flex items-center">
-                {agentChanged && !busy && (
-                  <Button size="sm" variant="ghost" icon={Undo2} onClick={undoAgent} className="text-muted">
-                    Vrátit vyplněné
-                  </Button>
-                )}
                 <IconButton icon={SquarePen} size="sm" aria-label="Nová konverzace" title="Nová konverzace" onClick={newConversation} className="text-muted" />
                 <IconButton
                   icon={ChevronDown}
