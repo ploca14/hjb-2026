@@ -336,6 +336,24 @@
         }
       }
     },
+    "/fhir/r4/metadata": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "FHIR R4 capability statement",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/fhir+json": {
+                "schema": { }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
@@ -2983,6 +3001,249 @@
           }
         }
       }
+    },
+    "/fhir/r4/Patient": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Search patients",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/fhir+json": {
+                "schema": { }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fhir/r4/Patient/{id}": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Read patient",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/fhir+json": {
+                "schema": { }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/fhir/r4/EpisodeOfCare": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Search radiotherapy series as episodes of care",
+        "parameters": [
+          {
+            "name": "patient",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/fhir+json": {
+                "schema": { }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fhir/r4/EpisodeOfCare/{id}": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Read radiotherapy series",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/fhir+json": {
+                "schema": { }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/fhir/r4/Task": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Search workflow steps as tasks",
+        "parameters": [
+          {
+            "name": "patient",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/fhir+json": {
+                "schema": { }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fhir/r4/Task/{id}": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Read workflow step",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/fhir+json": {
+                "schema": { }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5546,6 +5807,9 @@
     },
     {
       "name": "Dashboard"
+    },
+    {
+      "name": "FHIR R4"
     },
     {
       "name": "Auth"
