@@ -85,6 +85,7 @@ public static class EventTypes
     public const string DataIssueResolved = "DataIssueResolved";
     public const string RoleCreated = "RoleCreated";
     public const string RoleUpdated = "RoleUpdated";
+    public const string RoleDeleted = "RoleDeleted";
     public const string UserCreated = "UserCreated";
     public const string UserUpdated = "UserUpdated";
     /// <summary>A site, technique or machine added in Správa → Číselníky (EntityType = Site | Technique | Machine).</summary>

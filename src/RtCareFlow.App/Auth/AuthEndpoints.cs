@@ -88,6 +88,15 @@ internal static class AuthEndpoints
         roles.MapPut("/{id:int}", (int id, SaveRoleRequest req, UserAdminService svc, CancellationToken ct) => svc.UpdateRoleAsync(id, req, ct))
             .WithSummary("Update a role; the permission list replaces the old one (applies immediately, no re-login)")
             .Produces<RoleDto>().ProducesProblem(409).WithStandardErrors();
+        roles.MapDelete("/{id:int}", async (int id, UserAdminService svc, CancellationToken ct) =>
+            {
+                await svc.DeleteRoleAsync(id, ct);
+                return Results.NoContent();
+            })
+            .WithSummary("Delete a custom role and its permissions")
+            .WithDescription("409 SystemRole for a system role; 409 RoleInUse while any user (active or not) has the role " +
+                             "or a workflow step is its responsibility. Writes RoleDeleted.")
+            .Produces(204).ProducesProblem(409).WithStandardErrors();
 
         app.MapGet("/api/permissions", () =>
                 Permissions.All.Select(p => new PermissionDto(p.Code, p.Group, p.DisplayName)).ToList())

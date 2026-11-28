@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using RtCareFlow.App.Auth;
 using RtCareFlow.App.Events;
 using RtCareFlow.App.Features.Patients;
@@ -98,6 +99,90 @@ public class ApiAuthTests(ApiFactory app)
         Assert.Equal(HttpStatusCode.Forbidden, (await lekar.GetAsync("/api/permissions")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await lekar.PostAsJsonAsync("/api/roles", new SaveRoleRequest("X", "X", null, []))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await lekar.PutAsJsonAsync("/api/roles/1", new SaveRoleRequest("X", "X", null, []))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lekar.DeleteAsync($"/api/roles/{app.Ids.NoPermRole}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Unused_custom_role_is_deleted_with_its_permissions_and_an_event()
+    {
+        var admin = await app.LoginAsync("admin");
+        var code = "Temp" + Letters(6);
+        var role = await ApiFactory.Read<RoleDto>(await admin.PostAsJsonAsync("/api/roles",
+            new SaveRoleRequest(code, "Dočasná", "Na smazání", [Permissions.SeriesRead, Permissions.SeriesEdit])), HttpStatusCode.Created);
+        Assert.Equal(0, role.UserCount);
+
+        var res = await admin.DeleteAsync($"/api/roles/{role.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+
+        var roles = await ApiFactory.Read<List<RoleDto>>(await admin.GetAsync("/api/roles"));
+        Assert.DoesNotContain(roles, r => r.Id == role.Id);
+        Assert.Equal(0, await app.DbAsync(db => db.RolePermissions.CountAsync(p => p.RoleId == role.Id)));
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"/api/roles/{role.Id}")).StatusCode);
+
+        var events = await app.EventsAsync(q => q.Where(e => e.EntityType == "Role" && e.EntityId == role.Id));
+        Assert.Equal([EventTypes.RoleCreated, EventTypes.RoleDeleted], events.Select(e => e.Type));
+        Assert.Contains(code, events[1].Payload);
+        Assert.Contains("Dočasná", events[1].Payload);
+        Assert.Contains(Permissions.SeriesEdit, events[1].Payload);
+        Assert.Equal(app.Ids.Admin, events[1].UserId);
+    }
+
+    [Fact]
+    public async Task System_role_cannot_be_deleted()
+    {
+        var admin = await app.LoginAsync("admin");
+        var roles = await ApiFactory.Read<List<RoleDto>>(await admin.GetAsync("/api/roles"));
+        foreach (var system in roles.Where(r => r.IsSystem))
+        {
+            var res = await admin.DeleteAsync($"/api/roles/{system.Id}");
+            Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
+            var body = await res.Content.ReadAsStringAsync();
+            Assert.Contains("SystemRole", body);
+            Assert.Contains("Systémovou roli nelze smazat.", body);
+        }
+        Assert.Equal(roles.Count(r => r.IsSystem),
+            (await ApiFactory.Read<List<RoleDto>>(await admin.GetAsync("/api/roles"))).Count(r => r.IsSystem));
+    }
+
+    [Fact]
+    public async Task Role_with_users_cannot_be_deleted_even_when_they_are_inactive()
+    {
+        var admin = await app.LoginAsync("admin");
+        var role = await ApiFactory.Read<RoleDto>(await admin.PostAsJsonAsync("/api/roles",
+            new SaveRoleRequest("Busy" + Letters(6), "Obsazená", null, [])), HttpStatusCode.Created);
+        var users = new List<UserDto>();
+        for (var i = 0; i < 3; i++)
+            users.Add(await ApiFactory.Read<UserDto>(await admin.PostAsJsonAsync("/api/users",
+                new CreateUserRequest("Test", $"Uživatel{i}", role.Id, null, null, null, null)), HttpStatusCode.Created));
+
+        var res = await admin.DeleteAsync($"/api/roles/{role.Id}");
+        Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.Contains("RoleInUse", body);
+        Assert.Contains("Roli má přiřazené 3 uživatele. Nejdřív je přesuňte do jiné role.", body);
+
+        // deactivated users still hold the role
+        foreach (var u in users)
+            await ApiFactory.Read<UserDto>(await admin.PutAsJsonAsync($"/api/users/{u.Id}",
+                new UpdateUserRequest(u.FirstName, u.LastName, role.Id, null, null, false, null)));
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/roles/{role.Id}")).StatusCode);
+
+        // moved to another role → deletable
+        foreach (var u in users)
+            await ApiFactory.Read<UserDto>(await admin.PutAsJsonAsync($"/api/users/{u.Id}",
+                new UpdateUserRequest(u.FirstName, u.LastName, app.Ids.NoPermRole, null, null, false, null)));
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/roles/{role.Id}")).StatusCode);
+        var events = await app.EventsAsync(q => q.Where(e => e.EntityType == "Role" && e.EntityId == role.Id && e.Type == EventTypes.RoleDeleted));
+        Assert.Single(events);
+    }
+
+    [Fact]
+    public async Task Deleting_an_unknown_role_is_404()
+    {
+        var admin = await app.LoginAsync("admin");
+        var res = await admin.DeleteAsync("/api/roles/999999");
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+        Assert.Contains("Role neexistuje.", await res.Content.ReadAsStringAsync());
     }
 
     [Fact]
