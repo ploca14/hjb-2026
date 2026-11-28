@@ -56,7 +56,7 @@ public class IntegrationsSqlTests
     private static string RandomBirthNumber() => Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString();
 
     [SqlFact]
-    public async Task Intake_confirm_then_assignments_reach_aria_batch_file_and_email_with_retries()
+    public async Task Intake_confirm_then_assignments_reach_aria_batch_file_email_and_bell_with_retries()
     {
         int seriesId, physician, physicist;
         string birthNumber = RandomBirthNumber();
@@ -117,6 +117,14 @@ public class IntegrationsSqlTests
             var outbox = await db.OutboxMessages.Where(m => m.SeriesId == seriesId).OrderBy(m => m.Id).ToListAsync();
             Assert.Equal([OutboxChannel.AriaBatchFile, OutboxChannel.Email, OutboxChannel.AriaApi, OutboxChannel.Email], outbox.Select(m => m.Channel));
             Assert.All(outbox.Where(m => m.Channel == OutboxChannel.Email), m => Assert.DoesNotContain(birthNumber, m.Payload));
+
+            // ...and the same hand-overs in the bell of both assignees, no birth number.
+            var notes = await db.Notifications.Where(n => n.SeriesId == seriesId).OrderBy(n => n.Id).ToListAsync();
+            Assert.Equal([physicist, physician], notes.Select(n => n.UserId));
+            Assert.All(notes, n => Assert.Equal(NotificationTypes.StepHandover, n.Type));
+            Assert.All(notes, n => Assert.Null(n.ReadAt));
+            Assert.All(notes, n => Assert.DoesNotContain(birthNumber, n.Title + n.Body));
+            Assert.Contains("Konturace", notes[1].Title);
         }
 
         // 3. Deliver with ARIA down → Failed + backoff; then up → Sent.
@@ -158,7 +166,7 @@ public class IntegrationsSqlTests
     }
 
     [SqlFact]
-    public async Task Completion_with_next_assignee_sends_one_handover_email_and_deadline_check_dedupes()
+    public async Task Completion_with_next_assignee_notifies_once_by_bell_and_email_and_deadline_check_dedupes()
     {
         await using var sp = LaneDServices.Build(Cs, new TestActor(null, "test"));
         using var scope = sp.CreateScope();
@@ -169,20 +177,104 @@ public class IntegrationsSqlTests
         var r = await intake.ReceiveAsync(IntakeRules.Validate(new IntakeRow(RandomBirthNumber(), "T", "P", "C1.1", "2026-09-14"), out _)!, IntakeSource.Api, "ct-sim", null, null);
         var seriesId = Assert.Single(await intake.ConfirmAsync([r.Record.Id])).SeriesId!.Value;
 
-        // Completion notice + StepAssigned for the same next step/assignee → one hand-over e-mail.
+        // Completion notice + StepAssigned for the same next step/assignee → one hand-over (bell + e-mail).
         var notifier = scope.ServiceProvider.GetRequiredService<IWorkflowNotifier>();
         var state = await db.StepStates.FirstAsync(s => s.SeriesId == seriesId && s.Step == WorkflowStep.DataDownload);
         await notifier.StepCompletedAsync(new StepCompletionNotice(0, seriesId, state.Id, WorkflowStep.DataDownload, null, WorkflowStep.Contouring, physician, DateTime.UtcNow));
         await db.SaveChangesAsync();
         await LaneDServices.AssignAsync(scope.ServiceProvider, seriesId, WorkflowStep.Contouring, physician);
+        Assert.Equal(1, await db.Notifications.CountAsync(n => n.SeriesId == seriesId && n.Type == NotificationTypes.StepHandover));
         Assert.Equal(1, await db.OutboxMessages.CountAsync(m => m.SeriesId == seriesId && m.MessageType == OutboxMessageTypes.StepHandover));
 
-        // DataDownload due 15. 9., App:Today = 21. 9. → late; assign it, run the job twice → one e-mail.
+        // DataDownload due 15. 9., App:Today = 21. 9. → late; assign it, run the job twice → one notification + one summary e-mail.
         state.AssigneeUserId = physician;
         await db.SaveChangesAsync();
         var job = scope.ServiceProvider.GetRequiredService<DeadlineCheckJob>();
         await job.RunAsync();
         await job.RunAsync();
-        Assert.Equal(1, await db.OutboxMessages.CountAsync(m => m.SeriesId == seriesId && m.MessageType == OutboxMessageTypes.DeadlineMissed));
+        Assert.Equal(1, await db.Notifications.CountAsync(n => n.SeriesId == seriesId && n.Type == NotificationTypes.DeadlineMissed && n.UserId == physician));
+        Assert.Equal(1, await SummaryEmailsAsync(db, physician));
+    }
+
+    [SqlFact]
+    public async Task Csv_folder_accepts_comma_files_and_rejects_semicolon_files()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "rtcf-intake-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await using var sp = LaneDServices.Build(Cs, new TestActor(null, "test"), s =>
+        {
+            s.Configure<IntakeOptions>(o => o.Folder = folder);
+            s.AddScoped<IntakeFolderProcessor>();
+        });
+        using var scope = sp.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await LaneDServices.PrepareAsync(db);
+        var bn = RandomBirthNumber();
+        await File.WriteAllTextAsync(Path.Combine(folder, "a-comma.csv"),
+            $"PatientId,LastName,FirstName,CourseId,CtSimDate\n{bn},Test,Pacient,C1.1,17.09.2026\n");
+        await File.WriteAllTextAsync(Path.Combine(folder, "b-semicolon.csv"),
+            $"PatientId;LastName;FirstName;CourseId;CtSimDate\n{RandomBirthNumber()};Test;Pacient;C1.1;17.09.2026\n");
+
+        Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<IntakeFolderProcessor>().ScanAsync());
+
+        var ok = await db.IntakeBatches.AsNoTracking().Where(b => b.FileName == "a-comma.csv").OrderByDescending(b => b.Id).FirstAsync();
+        Assert.Equal(IntakeBatchStatus.Processed, ok.Status);
+        Assert.Equal(1, ok.RowsAccepted);
+        Assert.True(await db.IntakeRecords.AnyAsync(r => r.BatchId == ok.Id && r.CourseCode == "C1.1"));
+        Assert.True(File.Exists(Path.Combine(folder, "processed", "a-comma.csv")));
+
+        var bad = await db.IntakeBatches.AsNoTracking().Where(b => b.FileName == "b-semicolon.csv").OrderByDescending(b => b.Id).FirstAsync();
+        Assert.Equal(IntakeBatchStatus.Failed, bad.Status);
+        Assert.Equal(0, bad.RowsAccepted);
+        Assert.Contains("středník", bad.Error);
+        Assert.True(File.Exists(Path.Combine(folder, "failed", "b-semicolon.csv")));
+        Directory.Delete(folder, true);
+    }
+
+    private static Task<int> SummaryEmailsAsync(AppDbContext db, int userId)
+    {
+        var needle = $"\"dedupeKey\":\"daily-summary:{userId}:";
+        return db.OutboxMessages.CountAsync(m => m.MessageType == OutboxMessageTypes.DailySummary && m.Payload.Contains(needle));
+    }
+
+    [SqlFact]
+    public async Task Channel_preference_is_respected_and_late_steps_are_one_summary_email_per_user()
+    {
+        await using var sp = LaneDServices.Build(Cs, new TestActor(null, "test"));
+        using var scope = sp.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await LaneDServices.PrepareAsync(db);
+        var (physician, physicist, _) = await UsersAsync(db);
+        (await db.Users.FindAsync(physician))!.NotificationChannel = NotificationChannel.InApp;
+        (await db.Users.FindAsync(physicist))!.NotificationChannel = NotificationChannel.Email;
+        await db.SaveChangesAsync();
+
+        var intake = scope.ServiceProvider.GetRequiredService<IIntakeService>();
+        var seriesIds = new List<int>();
+        foreach (var bn in new[] { RandomBirthNumber(), RandomBirthNumber() })
+        {
+            var r = await intake.ReceiveAsync(IntakeRules.Validate(new IntakeRow(bn, "T", "P", "C1.1", "2026-09-14"), out _)!, IntakeSource.Api, "ct-sim", null, null);
+            seriesIds.Add(Assert.Single(await intake.ConfirmAsync([r.Record.Id])).SeriesId!.Value);
+        }
+
+        // Hand-overs: bell-only physician gets no e-mail, e-mail-only physicist gets no bell entry.
+        await LaneDServices.AssignAsync(scope.ServiceProvider, seriesIds[0], WorkflowStep.Contouring, physician);
+        foreach (var id in seriesIds) await LaneDServices.AssignAsync(scope.ServiceProvider, id, WorkflowStep.DataDownload, physicist);
+        Assert.Equal(1, await db.Notifications.CountAsync(n => n.UserId == physician && n.Type == NotificationTypes.StepHandover));
+        Assert.Equal(0, await db.Notifications.CountAsync(n => n.UserId == physicist));
+        var handovers = await db.OutboxMessages.Where(m => seriesIds.Contains(m.SeriesId!.Value) && m.Channel == OutboxChannel.Email).ToListAsync();
+        Assert.Equal(2, handovers.Count);
+        Assert.All(handovers, m => Assert.Contains($"handover:{m.SeriesId}:DataDownload:{physicist}", m.Payload));
+
+        // Both DataDownloads are late (due 15. 9., today 21. 9.): one summary listing both, no per-step bell entries.
+        var result = await scope.ServiceProvider.GetRequiredService<DeadlineCheckJob>().RunAsync();
+        Assert.True(result.LateSteps >= 2);
+        Assert.Equal(1, await SummaryEmailsAsync(db, physicist));
+        Assert.Equal(0, await db.Notifications.CountAsync(n => n.UserId == physicist && n.Type == NotificationTypes.DeadlineMissed));
+        var summary = OutboxJson.Deserialize<EmailMessage>((await db.OutboxMessages
+            .FirstAsync(m => m.MessageType == OutboxMessageTypes.DailySummary && m.Payload.Contains($"daily-summary:{physicist}:"))).Payload);
+        Assert.Contains("(2)", summary.Subject);
+        foreach (var id in seriesIds) Assert.Contains($"/series/{id}", summary.Body);
+        Assert.Equal(0, await SummaryEmailsAsync(db, physician)); // nothing late for the physician, and bell-only anyway
     }
 }

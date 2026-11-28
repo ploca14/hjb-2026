@@ -26,7 +26,7 @@ export function InfoHint({ label, children, side = 'top', align, tone = 'default
   return (
     <Tooltip
       toggleable
-      render={<button type="button" />}
+      interactive
       aria-label={`Nápověda: ${label}`}
       content={children}
       side={side}

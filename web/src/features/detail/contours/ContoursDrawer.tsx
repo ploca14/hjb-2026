@@ -177,7 +177,7 @@ function ContoursBody({ s, course, onClose }: { s: SeriesDetail; course: Course;
           {refusal ? (
             <Tooltip
               content={refusal}
-              render={<button type="button" />}
+              interactive
               aria-disabled="true"
               className={cn(buttonClass(), 'aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:active:scale-100')}
             >

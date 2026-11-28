@@ -1,7 +1,7 @@
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from '@ui-sdk/react/accordion'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { AlertTriangle, ArrowLeft, ChevronDown, Plus, Trash2, UserCheck } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -9,6 +9,7 @@ import { api, unwrap } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, buttonClass, focusRing, IconButton } from '../../components/ui/Button'
+import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../../components/ui/Dialog'
 import { DateField, TextArea, TextInput } from '../../components/ui/Field'
 import { easeOut } from '../../components/ui/motion'
@@ -69,9 +70,9 @@ export function NewSeriesButton() {
   const has = useHasPermission()
   if (!has(P.seriesEdit)) return null
   return (
-    <Button icon={Plus} aria-haspopup="dialog" render={<Link to="." search={(prev) => ({ ...prev, new: 1 })} replace />}>
+    <ButtonLink variant="primary" icon={Plus} aria-haspopup="dialog" to="." search={(prev) => ({ ...prev, new: 1 })} replace>
       Nová série
-    </Button>
+    </ButtonLink>
   )
 }
 

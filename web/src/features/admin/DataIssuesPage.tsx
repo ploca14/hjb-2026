@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { ArrowRight, CircleCheck, Database } from 'lucide-react'
 import { useState } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
-import { Button, buttonClass } from '../../components/ui/Button'
+import { Button } from '../../components/ui/Button'
+import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { FilterChips } from '../../components/ui/FilterChips'
 import { InfoHint } from '../../components/ui/InfoHint'
@@ -172,10 +172,10 @@ function IssueDetail({ d, onResolved }: { d: Issue; onResolved: () => void }) {
           </form>
         )}
         {d.seriesId && (
-          <Link className={buttonClass({ variant: 'secondary' })} to="/series/$id" params={{ id: String(d.seriesId) }}>
+          <ButtonLink to="/series/$id" params={{ id: String(d.seriesId) }}>
             Otevřít sérii
             <ArrowRight aria-hidden size={16} />
-          </Link>
+          </ButtonLink>
         )}
       </div>
     </div>

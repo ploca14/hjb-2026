@@ -10,3 +10,6 @@ const google = createGoogleGenerativeAI({
 })
 
 export const assistantModel = google('gemini-flash-latest')
+
+/** Low thinking: ~4 s per call instead of ~10 s on gemini-3.8-flash (measured 28. 11.), still good at UI steps. */
+export const assistantProviderOptions = { google: { thinkingConfig: { thinkingLevel: 'low' } } }

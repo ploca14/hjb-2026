@@ -48,7 +48,7 @@ The MOÚ challenge pack is committed in `07-rt-careflow/`, so every worktree has
 | Entities, DbContext, migrations, numbering, R&V date, event log, legacy import, data issues | `src/RtCareFlow.App/{Data,Domain,Events,Legacy}` | A – Data |
 | Login, permissions, roles, users, REST endpoints for patients/series/courses/steps/lookups | `src/RtCareFlow.App/{Auth,Features}` | B – API |
 | React screens | `web/` | C – Frontend |
-| CT intake, ARIA, e-mail, LU dashboard, fake ARIA | `src/RtCareFlow.App/{Intake,Integrations,Dashboard}`, `src/RtCareFlow.FakeAria` | D – Integrations |
+| CT intake, ARIA, e-mail + in-app notifications, LU dashboard, fake ARIA | `src/RtCareFlow.App/{Intake,Integrations,Dashboard}`, `src/RtCareFlow.FakeAria` | D – Integrations |
 | Playwright demo test | `tests/e2e/` | orchestrator |
 
 `Program.cs` is the composition root; each lane has its own `Add…()`/`Map…()` already wired.
@@ -62,6 +62,10 @@ Don't edit another lane's folder; ask its owner (or the orchestrator) instead.
 - **An event for every change:** state changes go through a service, append via `IEventLog` and save in the same
   `SaveChangesAsync`/transaction. The log is append-only.
 - **Series/courses/steps change only through `IWorkflowService`** (numbering, R&V date, statuses, due dates).
+- **Every control is a UI SDK component.** No plain `<button>`, `<input>`, `<textarea>`, `<select>`, `<a>` or router
+  `<Link>` outside `web/src/components/` (oxlint `react/forbid-elements` fails the build). Use the kit: `Button`,
+  `IconButton`, `ButtonLink` (a router link), `Select`, the UI SDK fields; `Tooltip interactive` for a button trigger.
+  That is what lets screen readers and the agent bridge find every control by name.
 - **Frontend uses the generated client** (`src/app/api.ts` over `src/api/schema.d.ts`); never hand-write fetch calls
   or DTO copies. Colours only from the MOÚ tokens in `web/src/index.css`; warnings use `warn`/`warn-bg`, never the
   brand orange.
@@ -71,7 +75,7 @@ Don't edit another lane's folder; ask its owner (or the orchestrator) instead.
   skill if installed and read `web/node_modules/@ui-sdk/react/docs/llms.txt` (for custom primitives search
   `docs/core.md` by heading). Routing: TanStack Router (`web/src/routes`), server state: TanStack Query, forms:
   TanStack Form + zod, UI state: zustand, motion: CSS transitions + Motion for React, icons: lucide-react.
-- **No patient data in logs** (no birth numbers or names in log messages, e-mails or exceptions). Only the pack's
+- **No patient data in logs** (no birth numbers or names in log messages, e-mails, notifications or exceptions). Only the pack's
   anonymized data. The AI features may send it to the AI model provider through `/api/ai`; no other external
   services.
 - **Contracts are frozen.** Need a change to `docs/CONTRACTS.md`, an entity or an API shape? Stop and raise a change

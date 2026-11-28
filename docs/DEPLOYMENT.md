@@ -62,7 +62,7 @@ curl -X POST http://localhost:8080/api/v1/ct-simulations -H 'X-Api-Key: demo-ct-
 # → 202 {"intakeId":1,"status":"Pending","proposal":"NewPatientAndSeries","replayed":false}
 ```
 
-CSV batch: header `PatientId;LastName;FirstName;CourseId;CtSimDate`, dates `dd.MM.yyyy`, UTF-8. Nothing is created
+CSV batch: header `PatientId,LastName,FirstName,CourseId,CtSimDate` (comma-separated; `;` is rejected), dates `dd.MM.yyyy`, UTF-8. Nothing is created
 until a user confirms the record in the Import screen. Repeated data is idempotent (SHA-256 of birth number,
 course code and CT date).
 
@@ -87,7 +87,7 @@ patient IDs are created on first update, as the CT simulator would), `FakeAria__
 `FakeAria__DepartmentName` (`Radioterapie`). Fail mode: button on the console, or
 `curl -X POST 'http://localhost:8090/api/fail-mode?enabled=true'` (`GET` shows the state).
 
-### Outbox, e-mail, jobs (lane D)
+### Outbox, e-mail, notifications, jobs (lane D)
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -102,8 +102,10 @@ patient IDs are created on first update, as the CT simulator would), `FakeAria__
 | `Jobs__Enabled` | `true` | Daily deadline check |
 | `Jobs__DeadlineCheckTime` | `07:00` | Local time of the daily check; manual run: `POST /api/admin/jobs/deadline-check` |
 
-E-mails carry the series code and a link, never a birth number or a patient name. Recipients are `User.Email`
-(fallback `{userName}@rtcareflow.local`), so set real addresses in the user admin.
+Hand-overs go out as an e-mail and/or an in-app notification (bell in the app shell); each user chooses in the bell
+panel (default both). Missed deadlines show in the bell per step and arrive by e-mail as one summary per user each
+morning (`Jobs__DeadlineCheckTime`). Neither carries a birth number or a patient name. E-mail
+recipients are `User.Email` (fallback `{userName}@rtcareflow.local`), so set real addresses in the user admin.
 
 ### LU dashboard (lane D)
 

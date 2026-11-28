@@ -1,6 +1,5 @@
-import { Link } from '@tanstack/react-router'
 import { Layers } from 'lucide-react'
-import { Button } from '../../../components/ui/Button'
+import { ButtonLink } from '../../../components/ui/ButtonLink'
 import { cn } from '../../../lib/cn'
 
 /** Opens the contours drawer of a course by putting `?kontury=<courseId>` in the URL. */
@@ -21,7 +20,7 @@ export function ContoursLink({
   className?: string
 }) {
   return (
-    <Button
+    <ButtonLink
       variant="secondary"
       size={size}
       icon={Layers}
@@ -29,9 +28,11 @@ export function ContoursLink({
       aria-label={code ? `Kontury kurzu ${code}` : 'Kontury'}
       className={cn(size === 'sm' && 'h-7 px-2.5', 'ml-2 font-medium', className)}
       onClick={onOpen}
-      render={<Link from="/series/$id" to="." search={(prev) => ({ ...prev, kontury: courseId })} />}
+      from="/series/$id"
+      to="."
+      search={(prev) => ({ ...prev, kontury: courseId })}
     >
       {label}
-    </Button>
+    </ButtonLink>
   )
 }

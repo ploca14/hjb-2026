@@ -29,7 +29,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `Site` (`Sites`) | `Name`, `Note`, `ExternalId`, `IsActive` | `Lokalita` |
 | `Technique` (`Techniques`) | `Name`, `Note`, `ExternalId`, `PlanningDays`, `RequiresVerification`, `IsActive` | `Technika` (`PocetDnuPlanovani`, `VyzadujeOvereni`) |
 | `Machine` (`Machines`) | `Name` (e.g. `LU1`), `Note`, `ExternalId`, `IsActive` | `Urychlovac` |
-| `User` (`Users`, ASP.NET Identity) | `UserName`/`PasswordHash` (null = no login), `FirstName`, `LastName`, `ExternalId` (ARIA DoctorId), `RoleId` FK, `IsActive`, `PreferredView`, `LegacyKey` (`"Lekar:7"`, `"Fyzik:30"`) | `Lekar` + `Fyzik` → `Uzivatel` |
+| `User` (`Users`, ASP.NET Identity) | `UserName`/`PasswordHash` (null = no login), `FirstName`, `LastName`, `ExternalId` (ARIA DoctorId), `RoleId` FK, `IsActive`, `PreferredView`, `NotificationChannel` (`Both` \| `InApp` \| `Email`, default `Both`), `LegacyKey` (`"Lekar:7"`, `"Fyzik:30"`) | `Lekar` + `Fyzik` → `Uzivatel` |
 | `Role` (`Roles`) | `Name` (code, unique), `DisplayName` (Czech), `Description`, `IsSystem` | – |
 | `RolePermission` (`RolePermissions`) | PK (`RoleId`, `Permission`) | – |
 | `WorkflowStepDefinition` | PK `Step`, `Order`, `DisplayName`, `ShortCode`, `ResponsibleRole`, `Scope`, `IsReportedToAria`, `DeadlineRule` | – |
@@ -38,6 +38,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `IntakeBatch` | `FileName`, `ReceivedAt`, `Status`, `RowsRead`, `RowsAccepted`, `Error` | CSV folder files |
 | `EventRecord` (`Events`) | `OccurredAt`, `UserId`, `Actor`, `Type`, `EntityType`, `EntityId`, `SeriesId`, `PatientId`, `Payload` (JSON), `Reason` | – |
 | `OutboxMessage` | `Channel`, `MessageType`, `Payload` (JSON), `Status`, `Attempts`, `NextAttemptAt`, `SentAt`, `LastError`, `SeriesId`, `EventId` | – |
+| `Notification` | `UserId` (recipient), `Type` (`StepHandover` \| `DeadlineMissed`), `Title`, `Body`, `SeriesId`, `StepStateId`, `EventId`, `DedupeKey`, `CreatedAt`, `ReadAt` | – |
 | `DataIssue` | `EntityType`, `EntityId`, `Rule`, `Detail`, `Status`, `ResolvedAt`, `ResolvedByUserId`, `ResolutionNote` | – |
 | `LegacyImportRun` | `StartedAt`, `FinishedAt`, `Succeeded`, `Report` (JSON of `MigrationReportDto`) | – |
 
@@ -247,7 +248,7 @@ re-checked at confirm: no patient → `NewPatientAndSeries`; patient exists, ser
 Confirm creates the patient (if new) and the series with that number via `IWorkflowService.CreateSeriesAsync`
 (`CtSimulationDate` set → `CtSimulation` Done, `DataDownload` Open), plus course `c` via `AddCourseAsync`.
 CSV folder: `Intake:Folder` (default `./data/intake`), files `*.csv` with header
-`PatientId;LastName;FirstName;CourseId;CtSimDate` (`dd.MM.yyyy`), UTF-8; processed files move to `processed/`,
+`PatientId,LastName,FirstName,CourseId,CtSimDate` (`dd.MM.yyyy`), UTF-8, **comma-separated only** (a `;` file fails with a header error); processed files move to `processed/`,
 failed ones to `failed/` (retry moves them back).
 
 ### Integrations, dashboard (lane D)
@@ -257,7 +258,12 @@ failed ones to `failed/` (retry moves them back).
 | `GET /api/outbox?status=&channel=&take=` | – | `OutboxMessageDto[]` (newest first) | `outbox.read` |
 | `POST /api/outbox/{id}/retry` | – | `OutboxMessageDto` | `outbox.manage` |
 | `GET /api/series/{id}/integration-log` | – | `OutboxMessageDto[]` for that series | `series.read` |
-| `POST /api/admin/jobs/deadline-check` | – | `JobResultDto` | `jobs.run` |
+| `POST /api/admin/jobs/deadline-check` | – | `JobResultDto` (`lateSteps`, `notificationsCreated`, `emailsQueued`) | `jobs.run` |
+| `GET /api/notifications?unreadOnly=&take=` | – | `NotificationListDto` (`unreadCount`, `items` newest first) – own only | logged in |
+| `POST /api/notifications/{id}/read` | – | `NotificationDto` (404 for someone else's) | logged in |
+| `POST /api/notifications/read-all` | – | `MarkReadResultDto` | logged in |
+| `GET /api/notifications/settings` | – | `NotificationSettingsDto` (`channel`) – own | logged in |
+| `PUT /api/notifications/settings` | `NotificationSettingsDto` | `NotificationSettingsDto`; 400 for an unknown channel | logged in |
 | `GET /api/dashboard/machines?date=` | – | `MachineDashboardDto` (machines LU1–LU5 × days `date ± 2`; default `date` = `Today`) | `dashboard.read` |
 
 ### Data issues, migration (lane A)
@@ -326,10 +332,19 @@ Delivery: a hosted service polls `Pending`/`Failed` messages with `NextAttemptAt
 `Attempts++`, `LastError`, `NextAttemptAt = now + 2^attempts × 5 s` (max 5 min); after 10 attempts → `Dead`.
 `POST /api/outbox/{id}/retry` resets it to `Pending`.
 
-**E-mail** (`Channel = Email`, SMTP → Mailpit): `MessageType = "StepHandover"` when a step's assignee is set by
-someone else or the next step opens with an assignee; `"DeadlineMissed"` from the daily job (07:00, and
-`POST /api/admin/jobs/deadline-check`) for each late step, once per step per day. E-mails contain the series
-code and a link to the series detail, **no birth number**.
+**Notifications – e-mail and in-app** (in-app added 2026-11-28). Each user picks the channel in the bell panel
+(`User.NotificationChannel`: `Both` default, `InApp`, `Email`).
+- **Hand-over** (`StepHandover`): for the new assignee when a step's assignee is set by someone else or the next step
+  opens with an assignee (once per step and assignee within 5 min), written by `IWorkflowNotifier` in the same
+  transaction as the change – a `Notification` row and/or an `OutboxMessage` (`Channel = Email`,
+  `MessageType = "StepHandover"`) with the series code and a link to the series detail.
+- **Missed deadlines** (daily job 07:00, and `POST /api/admin/jobs/deadline-check`): in-app, one `DeadlineMissed`
+  notification per late step (once per step per day); e-mail, **one summary per user per day**
+  (`MessageType = "DailySummary"`) listing all their late steps with step, series code, due date, delay and link.
+  There are no per-step deadline e-mails.
+
+In-app notifications show in the bell in the app shell (polled every 15 s); a click marks one read and opens the
+series detail. Neither channel contains a birth number or a patient name.
 
 **Fake ARIA** (`RtCareFlow.FakeAria`) accepts the same URL, headers and JSON for
 `UpdateDoctorAssignedToPatientRequest`, `GetDoctorsAssignedToPatientRequest`,

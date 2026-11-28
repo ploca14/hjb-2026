@@ -18,7 +18,7 @@ src/RtCareFlow.App/           the monolith
   Auth/                       Identity, permissions, roles, users, login endpoints                  lane B
   Features/<Feature>/         vertical slices: endpoints + queries + DTOs                           lane B
   Intake/                     CT intake API, CSV folder watcher                                     lane D
-  Integrations/               IWorkflowNotifier; Aria/ (client, outbox sender); Email/              lane D
+  Integrations/               IWorkflowNotifier, e-mail + in-app notifications; Aria/ (client)      lane D
   Dashboard/                  LU1–LU5 dashboard from PatientActivity.csv                            lane D
 src/RtCareFlow.FakeAria/      simulated ARIA Access server                                          lane D
 web/                          React SPA (Vite)                                                      lane C
@@ -40,11 +40,12 @@ Browser (SPA) ──cookie──▶ /api/* minimal-API endpoint
                             ▼
                          feature service (lane B) ──▶ IWorkflowService (lane A: numbering, R&V date, statuses)
                             │                     ──▶ IEventLog.Append (same DbContext)
-                            │                     ──▶ IWorkflowNotifier (lane D: adds OutboxMessage rows)
+                            │                     ──▶ IWorkflowNotifier (lane D: adds OutboxMessage + Notification rows)
                             ▼
-                         AppDbContext.SaveChangesAsync  → one transaction: state + event + outbox
+                         AppDbContext.SaveChangesAsync  → one transaction: state + event + outbox + notifications
                             ▼
               hosted services (lane D): outbox sender → fake ARIA (REST) / batch CSV / SMTP → Mailpit
+              SPA bell polls GET /api/notifications (hand-over, missed deadline)
 
 CT system ──X-Api-Key──▶ POST /api/v1/ct-simulations ─▶ IntakeRecord (Pending) ─▶ user confirms ─▶ Patient + Series
 CSV files in data/intake ─▶ folder watcher ─────────────▶ same IntakeRecord queue

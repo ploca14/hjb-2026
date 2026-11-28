@@ -63,7 +63,7 @@ export function Button({ variant = 'primary', size = 'md', icon: Icon, className
     <UiButton {...props} className={cn(buttonClass({ variant, size }), !Icon && 'relative', className)}>
       {Icon ? <Icon aria-hidden size={iconSize} className="shrink-0 in-data-pending:hidden" /> : null}
       <Spinner size={iconSize} overlay={!Icon} />
-      {Icon ? children : <span className="in-data-pending:opacity-0">{children}</span>}
+      {Icon ? children : <span className="inline-flex items-center gap-1.5 in-data-pending:opacity-0">{children}</span>}
     </UiButton>
   )
 }
