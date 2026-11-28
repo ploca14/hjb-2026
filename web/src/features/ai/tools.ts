@@ -79,7 +79,24 @@ export const FILTER_LABEL: Record<string, string> = {
   All: 'Všechny série',
 }
 
-export const assistantTools = { findSeries }
+/** Who works here and in which role, so the agent can say „David is a physicist, Konturace is a doctor's step“. */
+const findPeople = tool({
+  description:
+    'Najde pracovníky podle jména nebo příjmení a vrátí jejich roli. Použij, když uživatel chce kroku přiřadit ' +
+    'člověka, který mezi možnostmi pole „Řešitel – <krok>“ není, abys mohl říct proč (jiná role).',
+  inputSchema: z.object({ name: z.string().describe('Jméno nebo příjmení, stačí část.') }),
+  execute: async ({ name }) => {
+    const l = await unwrap(api.GET('/api/lookups'))
+    const plain = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    const want = plain(name.trim())
+    return l.users
+      .filter((u) => plain(u.displayName).includes(want))
+      .slice(0, 10)
+      .map((u) => ({ name: u.displayName, role: roleLabel[u.roleName] ?? u.roleDisplayName }))
+  },
+})
+
+export const assistantTools = { findSeries, findPeople }
 
 export type FindSeriesInput = { search?: string; filter?: string }
 export type FindSeriesOutput = { total: number; items: ReturnType<typeof compact>[] }
