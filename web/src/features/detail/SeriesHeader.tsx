@@ -1,8 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Menu, MenuContent, MenuItem, MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { Archive, ArchiveRestore, Check, ChevronDown, Ellipsis } from 'lucide-react'
-import { api, unwrap } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { buttonClass } from '../../components/ui/Button'
@@ -11,40 +9,19 @@ import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { ageOn, birthFacts, birthNumberDigits, formatBirthNumber } from '../intake-manual/birthNumber'
 import { useArchiveSeries, useLookups, type SeriesDetail, type SeriesListItem } from '../series/queries'
+import { menuContent, menuItem, usePatientSeries } from './shared'
 import { STEP_LABELS } from '../series/steps'
-import { DatesDialog } from './DatesDialog'
-
-const menuContent = cn(
-  'm-0 min-w-56 rounded-md border border-line bg-surface p-1 text-ink shadow-pop',
-  'origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-out',
-  'data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-100',
-  'motion-reduce:transition-opacity',
-)
-
-const menuItem = cn(
-  'flex min-h-8 cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-3 pl-2 text-body text-ink outline-none select-none',
-  'data-highlighted:bg-subtle data-disabled:cursor-not-allowed data-disabled:text-muted',
-)
-
-const NO_SERIES: SeriesListItem[] = []
-
-/** The patient's series, archived ones too. */
-function usePatientSeries(patientId: number) {
-  const { data } = useQuery({
-    queryKey: ['series', 'patient', patientId],
-    queryFn: () => unwrap(api.GET('/api/patients/{id}', { params: { path: { id: patientId } } })),
-    staleTime: 30_000,
-  })
-  return data?.series ?? NO_SERIES
-}
 
 function useStepName() {
   const { data: lookups } = useLookups()
   return (step: SeriesDetail['currentStep']) => (step ? (lookups?.steps.find((x) => x.step === step)?.displayName ?? STEP_LABELS[step]) : null)
 }
 
-/** „Série C1 ▾“ next to the patient's name: the patient's other series, archived ones marked. Picking one opens it. */
-export function SeriesSwitcher({ s }: { s: SeriesDetail }) {
+/**
+ * „Série C1 ▾“ next to the patient's name: the patient's other series, archived ones marked. Picking one opens it.
+ * Only where the patient tree doesn't fit; the tree does the same job on wide screens.
+ */
+export function SeriesSwitcher({ s, className }: { s: SeriesDetail; className?: string }) {
   const navigate = useNavigate()
   const stepName = useStepName()
   const loaded = usePatientSeries(s.patient.id)
@@ -55,7 +32,7 @@ export function SeriesSwitcher({ s }: { s: SeriesDetail }) {
     <Menu>
       <MenuTrigger
         aria-label={`Série ${s.code}${s.isArchived ? ', archivovaná' : ''}. Přepnout na jinou sérii pacienta`}
-        className={cn(buttonClass({ variant: 'secondary', size: 'sm' }), 'group shrink-0 pr-2 text-body')}
+        className={cn(buttonClass({ variant: 'secondary', size: 'sm' }), 'group shrink-0 pr-2 text-body', className)}
       >
         Série {s.code}
         {s.isArchived && <span className="text-small font-normal text-muted">archiv</span>}
@@ -113,7 +90,7 @@ export function SeriesSubtitle({ s }: { s: SeriesDetail }) {
   )
 }
 
-/** Upravit data, and the rarer actions (archive) behind ⋯. */
+/** The rare series actions (archive) behind ⋯. Dates are edited on the Přehled tab, next to them. */
 export function SeriesActions({ s }: { s: SeriesDetail }) {
   const has = useHasPermission()
   const archive = useArchiveSeries()
@@ -126,7 +103,6 @@ export function SeriesActions({ s }: { s: SeriesDetail }) {
 
   return (
     <>
-      {has(P.seriesEdit) && <DatesDialog s={s} />}
       {has(P.archiveManage) && (
         <Menu>
           <MenuTrigger aria-label="Další akce série" className={cn(buttonClass({ variant: 'secondary' }), 'w-10 px-0')}>

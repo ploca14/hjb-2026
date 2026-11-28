@@ -15,10 +15,11 @@ import { Tooltip } from '../../components/ui/Tooltip'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { formatDate, formatDateTime, roleLabel } from '../../ui/format'
-import { useAssignStep, useCompleteStep, useLookups, useReopenStep, type SeriesDetail } from '../series/queries'
+import { useAssignStep, useCompleteStep, useReopenStep, type SeriesDetail } from '../series/queries'
 import { ReopenStepDialog } from '../series/ReopenStepDialog'
 import { completeRefusal, isReopenable, reopenRefusal } from '../series/steps'
 import { ContoursLink } from './contours/ContoursLink'
+import { useCandidates } from './shared'
 
 type Step = Schemas['StepDto']
 
@@ -26,11 +27,6 @@ const NONE = 'none'
 
 /** The step that opens after `st` is completed and gets a hand-over: the next pending step with a role. */
 const nextStep = (s: SeriesDetail, st: Step) => s.steps.find((x) => x.order > st.order && x.status === 'Pending' && x.responsibleRole)
-
-function useCandidates() {
-  const { data: lookups } = useLookups()
-  return (role: string | null) => lookups?.users.filter((u) => u.roleName === role) ?? []
-}
 
 /**
  * The steps of one stage of the stepper, the only place with step actions. Usually one step; Ověření (QA) has one
@@ -41,12 +37,15 @@ export function StepPanel({
   steps,
   contoursCourse,
   onCompleted,
+  withComplete = true,
 }: {
   s: SeriesDetail
   steps: Step[]
   /** The course whose contours the Konturace step opens. */
   contoursCourse: Schemas['CourseDto'] | null
   onCompleted: () => void
+  /** False where „Teď na řadě“ already offers Hotovo for the open step, so the page has one place to complete it. */
+  withComplete?: boolean
 }) {
   const [completing, setCompleting] = useState<number | null>(null)
   return (
@@ -61,6 +60,7 @@ export function StepPanel({
           onCompleted={onCompleted}
           contoursCourse={st.step === 'Contouring' ? contoursCourse : null}
           multiple={s.courses.length > 1}
+          withComplete={withComplete}
         />
       ))}
     </ul>
@@ -95,6 +95,7 @@ function StepRow({
   onCompleted,
   contoursCourse,
   multiple,
+  withComplete,
 }: {
   s: SeriesDetail
   st: Step
@@ -103,6 +104,7 @@ function StepRow({
   onCompleted: () => void
   contoursCourse: Schemas['CourseDto'] | null
   multiple: boolean
+  withComplete: boolean
 }) {
   const { data: me } = useMe()
   const has = useHasPermission()
@@ -118,7 +120,7 @@ function StepRow({
   const editable = st.status === 'Open' || st.status === 'Pending'
   const canAssign = has(P.seriesAssign) && !!st.responsibleRole && editable
   const refusal = completeRefusal(me, st.responsibleRole, st.displayName)
-  const canComplete = st.status === 'Open' && !!st.responsibleRole
+  const canComplete = withComplete && st.status === 'Open' && !!st.responsibleRole
   // Only the last done step goes back (a mistaken Hotovo); the API refuses any other.
   const canReopen = isReopenable(s.steps, st)
   const reopenBlock = canReopen ? reopenRefusal(me, st.responsibleRole, st.displayName) : null
@@ -306,7 +308,7 @@ function StepRow({
   )
 }
 
-function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st: Step; onCancel: () => void; onDone: () => void }) {
+export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st: Step; onCancel: () => void; onDone: () => void }) {
   const candidates = useCandidates()
   const complete = useCompleteStep()
   const [nextAssignee, setNextAssignee] = useState<string>(NONE)
@@ -335,7 +337,7 @@ function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st: Step; 
       {next && (
         <span className="flex items-center gap-2">
           <span className="text-muted">Předat krok {next.displayName}:</span>
-          <Select label={`Předat – ${next.displayName}`} options={options} value={nextAssignee} onValueChange={(v) => setNextAssignee(v ?? NONE)} className="w-52" />
+          <Select label={`Předat – ${next.displayName}`} options={options} value={nextAssignee} onValueChange={(v) => setNextAssignee(v ?? NONE)} className="w-48" />
         </span>
       )}
       <span className="ml-auto flex gap-2">

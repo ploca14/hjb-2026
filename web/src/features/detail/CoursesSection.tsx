@@ -13,7 +13,6 @@ import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { useAddCourse, useLookups, type SeriesDetail } from '../series/queries'
 import { Badge } from './Badge'
-import { Card, CardHeader } from './Card'
 import { ContoursLink } from './contours/ContoursLink'
 import { ASSUMED_BREAST_SIDE } from './contours/fixture'
 
@@ -26,14 +25,15 @@ export function courseRegion(c: Course): BodyRegion | null {
 }
 
 const row = cn(
-  'grid grid-cols-1 items-center gap-x-4 gap-y-2 border-t border-line px-5 py-2.5 first:border-t-0',
+  'grid grid-cols-1 items-center gap-x-4 gap-y-2 border-t border-line px-6 py-3 first:border-t-0',
   '@2xl:grid-cols-[minmax(0,1fr)_9.5rem_8.5rem_auto]',
   'transition-colors duration-150 ease-out motion-reduce:transition-none has-[[data-pressed]]:bg-brand-bg/60',
 )
 
 /**
- * Courses as compact rows beside a small body map. The chosen course (row or map) is the one the contours open for.
- * No dose columns: the API has no dose or fractions yet, and a column of „Nezadáno“ says nothing.
+ * The Kurzy tab: courses as compact rows beside a small body map. The chosen course (row, map or the patient tree) is
+ * the one the contours open for. No dose columns: the API has no dose or fractions yet, and a column of „Nezadáno“
+ * says nothing.
  */
 export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; selected: number | null; onSelect: (courseId: number) => void }) {
   const has = useHasPermission()
@@ -54,28 +54,26 @@ export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; sel
   }
 
   return (
-    <Card aria-labelledby="courses-title" className="@container">
-      <CardHeader
-        id="courses-title"
-        title="Kurzy"
-        meta={`${s.courses.filter((c) => c.isActive).length} aktivní`}
-        actions={
-          has(P.seriesEdit) &&
-          !adding && (
-            <Button variant="secondary" size="sm" icon={Plus} onClick={() => setAdding(true)}>
-              Přidat kurz
-            </Button>
-          )
-        }
-      />
+    <div className="@container">
+      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-6 py-3">
+        <p className="m-0 text-body text-muted tabular-nums">
+          {s.courses.length === 1 ? '1 kurz' : `${s.courses.length} ${s.courses.length < 5 && s.courses.length > 0 ? 'kurzy' : 'kurzů'}`}
+          {s.courses.some((c) => !c.isActive) && `, ${s.courses.filter((c) => c.isActive).length} aktivní`}
+        </p>
+        {has(P.seriesEdit) && !adding && (
+          <Button key="add-course" type="button" variant="secondary" size="sm" icon={Plus} onClick={() => setAdding(true)}>
+            Přidat kurz
+          </Button>
+        )}
+      </div>
       {adding && (
-        <div className="px-5 pb-4">
+        <div className="border-b border-line p-6">
           <AddCourseForm s={s} onDone={() => setAdding(false)} />
         </div>
       )}
-      <div className="grid border-t border-line @xl:grid-cols-[minmax(0,1fr)_12rem]">
+      <div className="grid @xl:grid-cols-[minmax(0,1fr)_12rem]">
         {s.courses.length === 0 ? (
-          <p className="m-0 self-center px-5 py-6 text-center text-body text-muted">Série zatím nemá žádný kurz.</p>
+          <p className="m-0 self-center px-6 py-6 text-center text-body text-muted">Série zatím nemá žádný kurz.</p>
         ) : (
           <ToggleGroup<string>
             aria-label="Kurzy série"
@@ -89,7 +87,7 @@ export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; sel
             ))}
           </ToggleGroup>
         )}
-        <div className="flex justify-center border-line px-4 py-3 @max-xl:border-t @xl:border-l">
+        <div className="flex justify-center border-line px-4 py-4 @max-xl:border-t @xl:border-l">
           <BodyMap
             label="Lokalita kurzů na mapě těla"
             value={currentRegion ? [currentRegion] : []}
@@ -100,14 +98,14 @@ export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; sel
           />
         </div>
       </div>
-    </Card>
+    </div>
   )
 }
 
 function CourseRow({ c, mapped, onSelect }: { c: Course; mapped: boolean; onSelect: () => void }) {
   const gear = [c.techniqueName, c.machineName].filter(Boolean).join(' · ')
   return (
-    <div className={cn(row, !c.isActive && 'text-muted')} onClick={onSelect}>
+    <div id={`course-${c.id}`} className={cn(row, !c.isActive && 'text-muted')} onClick={onSelect}>
       <Toggle
         value={String(c.id)}
         aria-label={`Kurz ${c.code}, ${c.siteName ?? 'lokalita nezadána'}`}
