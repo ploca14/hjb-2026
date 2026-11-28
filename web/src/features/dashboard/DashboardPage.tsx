@@ -101,7 +101,7 @@ export function DashboardPage() {
         {shownDay ? `Vybraný den ${dayFull(shownDay)}` : ''}
       </p>
       {/* Stacked up to 1535 px (the whole page fits 1440 × 820); from 2xl the chart stands beside the table. */}
-      <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {error && <ErrorNotice error={error} />}
         {loading && <DashboardSkeleton />}
         {range && shownDay && !metric && <EmptyState icon={Activity} title="Žádné ukazatele" hint="Server nevrátil žádné ukazatele provozu." />}
@@ -171,7 +171,7 @@ function OperationsCard({
                 value={m.code}
                 data-no-press=""
                 className={cn(
-                  'group @container relative flex min-w-0 cursor-pointer flex-col items-start gap-0.5 border-0 border-l border-line bg-surface px-4 py-2 text-left first:border-l-0',
+                  'group @container relative flex min-w-0 cursor-pointer flex-col items-start border-0 border-l border-line bg-surface px-5 py-2 text-left first:border-l-0',
                   'transition-colors duration-150 ease-out hover:bg-ink/[0.025] data-selected:hover:bg-surface motion-reduce:transition-none',
                   'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
                 )}
@@ -213,7 +213,7 @@ function OperationsCard({
               <>
                 {/* the key goes beside the title only when the card is wide enough for the longest indicator name, so a tab
                     switch never re-wraps it */}
-                <div className="flex flex-col items-start gap-2 px-5 pt-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
+                <div className="flex flex-col items-start gap-2 px-5 pt-4 @4xl:min-h-6 @4xl:flex-row @4xl:items-center @4xl:justify-between">
                   <h2 className="m-0 flex items-center gap-1.5 text-h3 font-semibold text-ink">
                     {metricTab(m)} podle přístroje
                     <InfoHint label={`${metricTab(m)} podle přístroje`} wide>
@@ -225,7 +225,7 @@ function OperationsCard({
                   </h2>
                   <TableKey />
                 </div>
-                <div className={cn('px-5 pt-2 pb-2.5', dim(stale))}>
+                <div className={cn('px-5 pt-1 pb-3', dim(stale))}>
                   <MachineTable machines={range.machines} models={models} days={days} metric={m} latest={range.latest} onDay={onDay} source={source} />
                 </div>
               </>
@@ -242,7 +242,7 @@ function ProgressCard({ range, day, stale }: { range: Range; day: string; stale:
   const d = range.days.get(day) ?? { day, cells: new Map(), empty: true }
   return (
     <ChartCard
-      className="px-5 py-3.5"
+      className="px-5 py-4"
       title={
         <>
           Průběh ozařování <span className="font-normal text-muted">· {dayLong(day)}</span>
