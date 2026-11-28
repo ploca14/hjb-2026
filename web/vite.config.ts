@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
+import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -19,7 +20,7 @@ const dropMockWorker = (): Plugin => ({
 })
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), dropMockWorker()],
+  plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), tailwindcss(), dropMockWorker()],
   server: {
     port: Number(process.env.VITE_PORT ?? 5173),
     strictPort: true,

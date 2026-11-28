@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from '@tanstack/react-router'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
@@ -170,7 +170,7 @@ export function ImportPage() {
                         </div>
                       )}
                       {r.seriesId && (
-                        <Link className="text-xs text-action hover:underline" to={`/series/${r.seriesId}`}>
+                        <Link className="text-xs text-action hover:underline" to="/series/$id" params={{ id: String(r.seriesId) }}>
                           otevřít sérii →
                         </Link>
                       )}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, NavLink, Outlet } from 'react-router'
+import { Link, Navigate, Outlet } from '@tanstack/react-router'
 import { EXPLICIT } from '../features/series/views'
 import { useHasPermission, useLogout, useMe } from './auth'
 import { menu } from './menu'
@@ -42,18 +42,18 @@ export function Layout() {
               {items
                 .filter((m) => m.group === g)
                 .map((m) => (
-                  <NavLink
+                  <Link
                     key={m.to}
                     to={m.to}
-                    end={m.to === '/'}
+                    activeOptions={{ exact: m.to === '/' }}
                     state={m.to === '/' ? EXPLICIT : undefined}
                     onClick={() => setOpen(false)}
-                    className={({ isActive }) =>
-                      `block rounded-md px-3 py-2 text-sm ${isActive ? 'bg-action/10 font-bold text-action' : 'text-ink hover:bg-canvas'}`
-                    }
+                    className="block rounded-md px-3 py-2 text-sm"
+                    activeProps={{ className: 'bg-action/10 font-bold text-action' }}
+                    inactiveProps={{ className: 'text-ink hover:bg-canvas' }}
                   >
                     {m.label}
-                  </NavLink>
+                  </Link>
                 ))}
             </div>
           ))}

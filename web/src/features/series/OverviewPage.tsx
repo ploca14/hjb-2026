@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { Button } from '../../ui/Button'
 import { Badge } from '../../ui/Badge'
 import { formatDate, formatDateShort, relativeDays } from '../../ui/format'
@@ -119,10 +119,10 @@ function SeriesRow({ s }: { s: SeriesListItem }) {
       className={`grid cursor-pointer grid-cols-1 gap-2 border-b border-line px-3 py-2.5 last:border-b-0 hover:bg-canvas sm:grid-cols-2 lg:grid-cols-[minmax(9rem,1.2fr)_minmax(5.5rem,0.7fr)_minmax(8rem,1fr)_9.5rem_minmax(10rem,0.9fr)_minmax(9rem,1fr)] lg:items-center lg:gap-3 ${
         late ? 'border-l-4 border-l-warn' : 'border-l-4 border-l-transparent'
       }`}
-      onClick={() => navigate(`/series/${s.id}`)}
+      onClick={() => navigate({ to: '/series/$id', params: { id: String(s.id) } })}
     >
       <div className="min-w-0">
-        <Link to={`/series/${s.id}`} className="font-bold text-ink hover:text-action" onClick={(e) => e.stopPropagation()}>
+        <Link to="/series/$id" params={{ id: String(s.id) }} className="font-bold text-ink hover:text-action" onClick={(e) => e.stopPropagation()}>
           {s.lastName} {s.firstName}
         </Link>
         <div className="text-xs text-muted tabular-nums">{s.birthNumber}</div>
