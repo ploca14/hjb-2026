@@ -15,8 +15,8 @@ const look: Record<BadgeTone, { icon: LucideIcon; box: string; mark: string }> =
   none: { icon: Check, box: 'border-line bg-surface text-ink-2', mark: 'text-ink-2' },
 }
 
-export function Badge({ tone, children, className }: { tone: BadgeTone; children: ReactNode; className?: string }) {
-  const Icon = look[tone].icon
+export function Badge({ tone, icon, children, className }: { tone: BadgeTone; icon?: LucideIcon; children: ReactNode; className?: string }) {
+  const Icon = icon ?? look[tone].icon
   return (
     <span
       className={cn(
