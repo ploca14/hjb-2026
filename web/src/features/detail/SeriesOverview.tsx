@@ -9,10 +9,10 @@ import { stepState, stepStateLabel, type StepState } from '../../components/deta
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { InfoHint } from '../../components/ui/InfoHint'
 import { cn } from '../../lib/cn'
-import { formatDate, formatDateShort, relativeDays } from '../../ui/format'
+import { relativeDays } from '../../ui/format'
 import type { SeriesDetail } from '../series/queries'
 import { DatesDialog } from './DatesDialog'
-import { seriesToday } from './shared'
+import { formatDay, seriesToday } from './shared'
 import { StepPanel } from './StepPanel'
 
 type Step = Schemas['StepDto']
@@ -45,20 +45,29 @@ function stages(steps: Step[]): Stage[] {
 const issuesLabel = (n: number) => `${n} ${n === 1 ? 'datová chyba' : n < 5 ? 'datové chyby' : 'datových chyb'}`
 
 /**
- * Přehled: the steps as a strip (pick one to see who did it, assign it ahead or return it), then the series dates,
- * the note and open data issues. Completing the open step happens in „Teď na řadě“ above, not here.
+ * The series at a glance, always on screen: the steps as a strip (pick one to see who did it, assign it ahead or
+ * return it), then the series dates, the note and open data issues. Completing the open step happens in „Teď na řadě“.
  */
-export function OverviewTab({ s, contoursCourse }: { s: SeriesDetail; contoursCourse: Schemas['CourseDto'] | null }) {
+export function SeriesOverview({
+  s,
+  contoursCourse,
+  className,
+}: {
+  s: SeriesDetail
+  contoursCourse: Schemas['CourseDto'] | null
+  className?: string
+}) {
   const has = useHasPermission()
   const reduce = useReducedMotion()
   const list = stages(s.steps)
   const [picked, setPicked] = useState<WorkflowStep | null>(null)
   const stage = list.find((x) => x.step === picked) ?? null
   const openIssues = s.dataIssues.filter((d) => d.status === 'Open')
-  const year = seriesToday(s).slice(0, 4)
+  const today = seriesToday(s)
+  const fmt = (iso: string) => formatDay(iso, today)
 
   return (
-    <div className="flex flex-col gap-5 p-6">
+    <div className={cn('flex flex-col gap-5', className)}>
       <ToggleGroup<string>
         aria-label="Kroky série. Vyberte krok pro podrobnosti."
         value={stage ? [stage.step] : []}
@@ -104,18 +113,18 @@ export function OverviewTab({ s, contoursCourse }: { s: SeriesDetail; contoursCo
 
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-5">
         <dl className="m-0 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <DateFact label="CT simulace" date={s.ctSimulationDate} year={year} />
-          <DateFact label="Zakreslení" date={s.contouringDate} year={year} hint="Termín konturace (krok K); od něj se počítá termín plánování." />
+          <DateFact label="CT simulace" date={s.ctSimulationDate} fmt={fmt} />
+          <DateFact label="Zakreslení" date={s.contouringDate} fmt={fmt} hint="Termín konturace (krok K); od něj se počítá termín plánování." />
           <DateFact
             label="Zahájení"
             date={s.startDate}
-            year={year}
+            fmt={fmt}
             extra={s.startDate && s.daysToStart !== null ? relativeDays(s.daysToStart) : undefined}
           />
           <DateFact
             label="R&V"
             date={s.recordAndVerifyDate}
-            year={year}
+            fmt={fmt}
             hint="Datum zadání do R&V (OVS): poslední pracovní den před zahájením (bez víkendů a svátků). Počítá se samo z data zahájení."
           />
         </dl>
@@ -180,8 +189,19 @@ function StageIcon({ state }: { state: StepState }) {
   )
 }
 
-/** A date of this year without the year (21. 9.), as in Figma; any other year in full. */
-function DateFact({ label, date, year, hint, extra }: { label: string; date: string | null; year: string; hint?: string; extra?: ReactNode }) {
+function DateFact({
+  label,
+  date,
+  fmt,
+  hint,
+  extra,
+}: {
+  label: string
+  date: string | null
+  fmt: (iso: string) => string
+  hint?: string
+  extra?: ReactNode
+}) {
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-body">
       <dt className="flex items-center gap-1 text-muted">
@@ -189,7 +209,7 @@ function DateFact({ label, date, year, hint, extra }: { label: string; date: str
         {hint && <InfoHint label={label}>{hint}</InfoHint>}
       </dt>
       <dd className="m-0 flex items-baseline gap-x-1.5 tabular-nums">
-        {date ? <span className="font-medium text-ink">{date.startsWith(year) ? formatDateShort(date) : formatDate(date)}</span> : <span className="text-muted">nezadáno</span>}
+        {date ? <span className="font-medium text-ink">{fmt(date)}</span> : <span className="text-muted">nezadáno</span>}
         {extra && <span className="text-small text-muted">{extra}</span>}
       </dd>
     </div>

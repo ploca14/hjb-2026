@@ -9,17 +9,18 @@ import { CoursesSection } from './CoursesSection'
 import { DetailTabs, type DetailTab } from './DetailTabs'
 import { DetailTree } from './DetailTree'
 import { NowCard } from './NowCard'
-import { OverviewTab } from './OverviewTab'
 import { ContoursDrawer } from './contours/ContoursDrawer'
 import { useContoursParam } from './contours/useContoursParam'
 import { SeriesActions, SeriesSubtitle, SeriesSwitcher } from './SeriesHeader'
+import { SeriesOverview } from './SeriesOverview'
 import { treeValue } from './shared'
 
 type View = { id: number; tab: DetailTab; courseId: number | null }
 
 /**
  * Series detail, „Co teď + záložky“: the patient tree on the left (wide screens), then who and which series, then
- * „Teď na řadě“ (the open step and the one action that finishes it), then everything else behind tabs.
+ * „Teď na řadě“ (the open step and the one action that finishes it) over the series overview (steps, dates, note),
+ * both always on screen, then Kurzy, Historie and the log behind tabs.
  */
 export function SeriesDetailPage() {
   const id = Number(useParams({ from: '/_app/series/$id' }).id)
@@ -32,8 +33,8 @@ export function SeriesDetailPage() {
   if (s && s !== last) setLast(s)
   const treeSeries = s ?? last
 
-  const [stored, setView] = useState<View>({ id, tab: 'overview', courseId: null })
-  const view: View = stored.id === id ? stored : { id, tab: 'overview', courseId: null }
+  const [stored, setView] = useState<View>({ id, tab: 'courses', courseId: null })
+  const view: View = stored.id === id ? stored : { id, tab: 'courses', courseId: null }
   const course = s
     ? (s.courses.find((c) => c.id === (view.courseId ?? openContours)) ?? s.courses.find((c) => c.isActive) ?? s.courses[0] ?? null)
     : null
@@ -62,9 +63,12 @@ export function SeriesDetailPage() {
           {treeSeries && (
             <DetailTree
               s={treeSeries}
-              value={view.tab === 'courses' && course ? treeValue.course(course.id) : treeValue.series(treeSeries.id)}
+              value={view.tab === 'courses' && view.courseId !== null ? treeValue.course(view.courseId) : treeValue.series(treeSeries.id)}
               onCourse={openCourse}
-              onSeries={() => setView({ ...view, tab: 'overview' })}
+              onSeries={() => {
+                setView({ ...view, courseId: null })
+                window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+              }}
             />
           )}
         </aside>
@@ -88,11 +92,13 @@ export function SeriesDetailPage() {
           {s && (
             <div key={s.id} className="flex min-w-0 flex-col gap-5">
               <NowCard s={s} contoursCourse={course} />
+              <Card aria-label="Průběh série" className="p-6">
+                <SeriesOverview s={s} contoursCourse={course} />
+              </Card>
               <DetailTabs
                 s={s}
                 tab={view.tab}
                 onTabChange={(tab) => setView({ ...view, tab })}
-                overview={<OverviewTab s={s} contoursCourse={course} />}
                 courses={<CoursesSection s={s} selected={course?.id ?? null} onSelect={(courseId) => setView({ ...view, courseId })} />}
               />
               <ContoursDrawer s={s} />

@@ -48,8 +48,13 @@ export function checkBirthNumber(value: string, today = new Date()): BirthNumber
 
 export type BirthFacts = { birthDate: Date | null; sex: 'female' | 'male' | null }
 
-/** Birth date and sex read from the digits alone (no check digit), so it works for legacy and anonymized numbers too. */
-export function birthFacts(value: string): BirthFacts {
+/**
+ * Birth date and sex read from the digits alone (no check digit), so it works for legacy and anonymized numbers too.
+ * Month +50 for women, +20 or +70 for numbers issued since 2004. A 9-digit number is before 1954 (19yy); a 10-digit
+ * one is 20yy below 54, else 19yy, but never after `today`: an older or anonymized number can break the rule, and a
+ * birth in the future would show a negative age.
+ */
+export function birthFacts(value: string, today = new Date()): BirthFacts {
   const digits = birthNumberDigits(value)
   if (!/^\d{9,10}$/.test(digits)) return { birthDate: null, sex: null }
   const yy = Number(digits.slice(0, 2))
@@ -57,7 +62,8 @@ export function birthFacts(value: string): BirthFacts {
   const day = Number(digits.slice(4, 6))
   const sex = rawMonth > 50 ? 'female' : 'male'
   const month = rawMonth > 70 ? rawMonth - 70 : rawMonth > 50 ? rawMonth - 50 : rawMonth > 20 ? rawMonth - 20 : rawMonth
-  const year = digits.length === 9 || yy >= 54 ? 1900 + yy : 2000 + yy
+  let year = digits.length === 9 || yy >= 54 ? 1900 + yy : 2000 + yy
+  if (new Date(year, month - 1, day).getTime() > today.getTime()) year -= 100
   const date = new Date(year, month - 1, day)
   const valid = month >= 1 && month <= 12 && date.getMonth() === month - 1 && date.getDate() === day
   return { birthDate: valid ? date : null, sex }
