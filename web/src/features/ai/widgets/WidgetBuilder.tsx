@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
 import { BarChart3, Check, ChevronRight, Database, List, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
 import { Button as UiButton } from '@ui-sdk/react/button'
@@ -490,6 +490,11 @@ function Composer({
   // under it shows meanwhile, so nothing blinks. 1: the copy is shown. 0: it grows into the box.
   const [stage, setStage] = useState<0 | 1 | 2>(() => (!reduce && !running ? 2 : 0))
   const entering = stage > 0
+  // The real pill sits above the dialog. Once the copy is drawn, the real one goes, or it would stay inside the growing
+  // box until the dialog reports it's open.
+  useLayoutEffect(() => {
+    if (stage < 2) assistantPill(false)
+  }, [stage])
   useEffect(() => {
     if (!entering) return
     // A frame per step: the click's effects run before the first paint, so switching sooner would start the spring
