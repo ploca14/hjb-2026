@@ -26,6 +26,7 @@ import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
 import { AiTimeoutError, describeAiError, type AiFailure } from './errors'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput, type MachineDayInput } from './tools'
 import { TAKEN_OVER, watchTakeover } from './takeover'
+import { BLOCKED, guardAgentTurn } from './write-gate'
 import { datesConfirm, todayContext } from './dates'
 import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
 import { GUIDE_RULES, GuideCard, GuidePointer, guide, guideGuard, guideTools, useGuiding } from './guide'
@@ -714,13 +715,15 @@ export default function AiAssistant() {
           abort.abort(new AiTimeoutError())
         }, MODEL_IDLE_MS)
     }
+    // During the turn a write goes out only inside a step the person approved, or once the person has the page.
+    const endWriteGuard = guardAgentTurn(() => guide.active || takenOver.current !== null)
     try {
       alive()
       const result = streamText({
         model: assistantModel,
         system: `${SYSTEM}\n\n${GUIDE_RULES}`,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(adminGuard, ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0)), ...guideTools(abort.signal) },
+        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(adminGuard, ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0), () => patch(answerId, (t) => ({ ...t, error: BLOCKED }))), ...guideTools(abort.signal) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
         // A guided task waits for the person at every step, so it gets more model steps; „Ukončit průvodce“ ends it.
         // A typed correction ends it too; the correction is the next turn. A batch gets steps for each of its series.
@@ -803,6 +806,7 @@ export default function AiAssistant() {
         retry: failure ? text : undefined,
       }))
     } finally {
+      endWriteGuard()
       unwatch()
       clearTimeout(idle)
       cursor.end()
