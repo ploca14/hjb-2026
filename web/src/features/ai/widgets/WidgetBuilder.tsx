@@ -530,7 +530,7 @@ function Composer({
         <motion.div
           layout
           className={cn('relative w-full border border-line bg-surface text-ink shadow-pop', morphing && 'overflow-hidden')}
-          style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16, opacity: stage === 2 ? 0 : undefined }}
+          style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16, opacity: stage === 2 ? 0 : 1 }}
           transition={reduce ? { duration: 0 } : MORPH[closing ? 'fold' : shape]}
           onLayoutAnimationComplete={() => {
             setSettled(shape)
