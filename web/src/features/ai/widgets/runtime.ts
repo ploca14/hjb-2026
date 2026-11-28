@@ -5,8 +5,10 @@
  *    the assistant see them.
  * 2. UI SDK's default look (web.css), scoped to `.ai-widget`: it styles `[data-slot]` selectors that our React UI SDK
  *    parts share, so unscoped it would restyle the app. Its `--ui-*` tokens are mapped to the MOÚ tokens.
- * 3. The Tailwind browser runtime, for the classes Gemini writes (the build only knows classes in our source). Pinned
- *    to the app's Tailwind version, with our `@theme` tokens and without a second Preflight.
+ * 3. CSS for the Tailwind classes Gemini writes (the app's build only knows classes in our source). Tailwind's own
+ *    compiler, the app's version and our `@theme` tokens, without a second Preflight. It runs only for the HTML of a
+ *    widget when it is shown (`styleWidgetHtml`), not over the whole page: the CDN browser runtime we had before
+ *    watched every DOM change in the document (dragging, resizing, typing) and rescanned it.
  */
 import '@ui-sdk/web/tabs'
 import '@ui-sdk/web/tooltip'
@@ -20,8 +22,7 @@ import '@ui-sdk/web/avatar'
 import '@ui-sdk/web/agent'
 import webCss from '../../../../node_modules/@ui-sdk/web/browser/web.css?raw'
 import appCss from '../../../index.css?raw'
-
-const TAILWIND_BROWSER = 'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5'
+import twThemeCss from '../../../../node_modules/tailwindcss/theme.css?raw'
 
 /** The `@theme { … }` block of index.css, so widget classes use the same tokens as the app. */
 export function themeBlock(): string {
@@ -66,6 +67,7 @@ function scopedWebCss(): string {
 }
 
 let loaded = false
+let sheet: HTMLStyleElement | null = null
 
 export function loadWidgetRuntime() {
   if (loaded || typeof document === 'undefined') return
@@ -76,15 +78,63 @@ export function loadWidgetRuntime() {
   ui.textContent = scopedWebCss()
   document.head.appendChild(ui)
 
-  // Read by the Tailwind runtime. An explicit @import means it does not add Preflight on top of the app's own.
-  const tw = document.createElement('style')
-  tw.type = 'text/tailwindcss'
-  tw.dataset.aiWidgets = 'tailwind'
-  tw.textContent = `@import "tailwindcss/theme.css" layer(theme);\n@import "tailwindcss/utilities.css" layer(utilities);\n${themeBlock()}`
-  document.head.appendChild(tw)
+  sheet = document.createElement('style')
+  sheet.dataset.aiWidgets = 'tailwind'
+  document.head.appendChild(sheet)
+  // Start loading the compiler now, so the first widget doesn't wait for it.
+  void tailwind()
+}
 
-  const script = document.createElement('script')
-  script.src = TAILWIND_BROWSER
-  script.dataset.aiWidgets = 'tailwind'
-  document.head.appendChild(script)
+let compiler: Promise<(candidates: string[]) => string> | null = null
+
+/** Tailwind's compiler with our theme. An explicit @import means it does not add Preflight on top of the app's own. */
+function tailwind() {
+  const input = [
+    '@import "tailwindcss/theme.css" layer(theme);',
+    '@import "tailwindcss/utilities.css" layer(utilities);',
+    themeBlock(),
+  ].join('\n')
+  compiler ??= import('tailwindcss')
+    .then(({ compile }) =>
+      compile(input, {
+        loadStylesheet: async (id, base) => ({
+          path: id,
+          base,
+          content: id === 'tailwindcss/theme.css' ? twThemeCss : '@tailwind utilities;',
+        }),
+      }),
+    )
+    .then((c) => (candidates: string[]) => c.build(candidates))
+    .catch((e) => {
+      compiler = null
+      throw e
+    })
+  return compiler
+}
+
+/** Every token of every class attribute in the HTML. */
+function classesIn(html: string): string[] {
+  const out: string[] = []
+  for (const m of html.matchAll(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')/gi))
+    for (const c of (m[1] ?? m[2]).split(/\s+/)) if (c) out.push(c)
+  return out
+}
+
+const seen = new Set<string>()
+
+/**
+ * Adds CSS for the classes in this widget's HTML that no widget on the page has used yet. Tailwind's build is
+ * incremental: it remembers every class it was given and returns the CSS for all of them, so one sheet is enough.
+ */
+export async function styleWidgetHtml(html: string) {
+  const fresh = classesIn(html).filter((c) => !seen.has(c))
+  if (fresh.length === 0) return
+  for (const c of fresh) seen.add(c)
+  try {
+    const build = await tailwind()
+    if (sheet) sheet.textContent = build(fresh)
+  } catch {
+    // Without the compiler the widget still shows, unstyled; the next widget tries again.
+    for (const c of fresh) seen.delete(c)
+  }
 }

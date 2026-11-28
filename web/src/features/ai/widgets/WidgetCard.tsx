@@ -13,11 +13,13 @@ import {
   MenuTrigger,
 } from '@ui-sdk/react/menu'
 import { Check, GripVertical, MoreHorizontal } from 'lucide-react'
-import type { MouseEvent } from 'react'
+import { useLayoutEffect, type MouseEvent } from 'react'
 import { Button, buttonClass } from '../../../components/ui/Button'
 import { cn } from '../../../lib/cn'
 import { widgetApi, widgetQueryKey } from './api'
 import { parseCardId, SIZES } from './layout'
+import { useLiveSize } from './liveSize'
+import { styleWidgetHtml } from './runtime'
 
 export type CardActions = {
   onRemove: () => void
@@ -34,10 +36,14 @@ const itemClass = cn(
 
 /**
  * Widget HTML from the backend (already sanitized there), inside `.ai-widget`, where the UI SDK web components and
- * the Tailwind runtime style it. The only links a widget can hold are series details; they open in the router.
+ * the Tailwind classes it uses get their CSS (before paint, so it doesn't flash unstyled once the compiler is loaded).
+ * The only links a widget can hold are series details; they open in the router.
  */
 export function WidgetHtml({ html, className }: { html: string; className?: string }) {
   const navigate = useNavigate()
+  useLayoutEffect(() => {
+    void styleWidgetHtml(html)
+  }, [html])
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     const a = (e.target as HTMLElement).closest('a[href^="/series/"]')
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
@@ -87,7 +93,7 @@ function WidgetBody({ cardId }: { cardId: string }) {
 export type CardSize = { w: number; h: number; cols: number }
 
 /**
- * One card of the dashboard. Only in edit mode: the header is the drag handle, the corner resizes, the size shows in
+ * One card of the dashboard. Only in edit mode: the header is the drag handle, the corner and the right and bottom edges resize, the size shows in
  * grid cells and the menu moves and resizes by keyboard.
  */
 export function WidgetCard({
@@ -105,6 +111,9 @@ export function WidgetCard({
   editMode: boolean
   actions: CardActions
 }) {
+  // While this card is being resized, the badge shows the size under the pointer.
+  const live = useLiveSize(cardId)
+  const badge = live ?? size
   return (
     <section
       aria-label={title}
@@ -135,10 +144,10 @@ export function WidgetCard({
         </div>
         {editMode && (
           <span
-            title={`Šířka ${size.w} z ${size.cols} sloupců, výška ${size.h} ${size.h < 5 ? 'řádky' : 'řádků'}`}
+            title={`Šířka ${badge.w} z ${size.cols} sloupců, výška ${badge.h} ${badge.h < 5 ? 'řádky' : 'řádků'}`}
             className="mt-0.5 shrink-0 rounded-sm bg-subtle px-1.5 py-0.5 text-caption font-medium text-ink-2 tabular-nums"
           >
-            {size.w} × {size.h}
+            {badge.w} × {badge.h}
           </span>
         )}
         <Menu>
