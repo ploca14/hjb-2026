@@ -39,7 +39,7 @@ checkout share `src/RtCareFlow.App/bin`, so build once and start the second with
 
 ## What a scenario does
 
-Logs in as the scenario's `user` (`lekar` by default; `fyzik` and `admin` for the role scenarios 23–25), opens Přehled sérií at 1280×800 (or the scenario's `startPath`, e.g. `/series/70` in 16–18, which
+Logs in as the scenario's `user` (`lekar` by default; `fyzik` and `admin` for the role scenarios 41–43), opens Přehled sérií at 1280×800 (or the scenario's `startPath`, e.g. `/series/70` in 16–18, which
 check that the assistant goes straight back through the main menu instead of searching other pages), opens the bar and types the prompt. While the turn runs it polls
 the bar every ~120 ms:
 
@@ -91,7 +91,9 @@ Scenario-specific checks (`checks` in `scenarios.ts`):
   errors, notes for the judge.
 - `<scenario>/result.json`, `<scenario>/backend.log`, `vite.log`.
 
-Scenarios and the seed facts they rely on are in `scenarios.ts`.
+Scenarios and the seed facts they rely on are in `scenarios.ts`. Every id and its number must be unique (`38-nagy-pridat-kurz`):
+loading `scenarios.ts` throws on a clash, and `scenarios-mock.spec.ts` checks it with the mocked suites. Take the next
+free number for a new scenario.
 
 ## "The user always wins" (mocked model)
 
