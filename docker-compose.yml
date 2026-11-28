@@ -1,0 +1,76 @@
+# RT-CareFlow: `docker compose up --build` → app on http://localhost:8080
+# Host ports are overridable (APP_PORT, ARIA_PORT, MAILPIT_PORT, DB_PORT) so several checkouts can coexist.
+name: rtcareflow
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64 # x64-only image; runs under emulation on Apple Silicon
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:-RtCareFlow!2026}
+      MSSQL_PID: Developer
+    ports:
+      - "${DB_PORT:-1433}:1433"
+    volumes:
+      - db-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      dockerfile: src/RtCareFlow.App/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD:-RtCareFlow!2026};TrustServerCertificate=True;Encrypt=False
+      App__Today: ${APP_TODAY:-}
+      Seed__DemoPassword: ${DEMO_PASSWORD:-Demo123!}
+      # Legacy import reads the pack's T-SQL fill scripts from here (lane A).
+      Legacy__ScriptsPath: /pack/2. migrace do mssql
+      # CT intake (lane D)
+      Intake__Folder: /data/intake
+      Intake__ApiKeys__ct-sim: ${INTAKE_API_KEY:-demo-ct-key}
+      # ARIA (lane D)
+      Aria__BaseUrl: http://fake-aria:8080
+      Aria__ApiKey: ${ARIA_API_KEY:-demo-aria-key}
+      Aria__UserName: ${ARIA_USER:-rtcareflow}
+      Aria__Password: ${ARIA_PASSWORD:-rtcareflow}
+      Aria__BatchFolder: /data/aria-out
+      # E-mail (lane D)
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__From: rtcareflow@mou.local
+      # LU dashboard (lane D)
+      Dashboard__PatientActivityPath: /pack/6. pacienti LU/PatientActivity.csv
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - ./data:/data
+      - ./07-rt-careflow:/pack:ro
+
+  fake-aria:
+    build:
+      context: .
+      dockerfile: src/RtCareFlow.FakeAria/Dockerfile
+    environment:
+      Aria__ApiKey: ${ARIA_API_KEY:-demo-aria-key}
+      Aria__UserName: ${ARIA_USER:-rtcareflow}
+      Aria__Password: ${ARIA_PASSWORD:-rtcareflow}
+    ports:
+      - "${ARIA_PORT:-8090}:8080"
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025" # web UI; SMTP 1025 stays internal
+
+volumes:
+  db-data:

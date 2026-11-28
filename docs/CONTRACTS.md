@@ -1,0 +1,337 @@
+# RT-CareFlow v1 – contracts
+
+The single source of truth for everything shared between lanes. **Frozen**: a lane that needs a change
+stops and sends a change request to the orchestrator; it does not work around a contract.
+
+The code is the precise form of each contract, and this document is the map:
+
+| Contract | Code (source of truth for exact shapes) |
+| --- | --- |
+| Entities, columns, indexes | `src/RtCareFlow.App/Domain/Entities.cs`, `Domain/Enums.cs`, `Data/EntityConfigurations.cs`, `Data/Migrations/` |
+| Workflow steps | `Domain/WorkflowSteps.cs` (seeded into `WorkflowStepDefinitions`) |
+| Domain services | `Domain/WorkflowService.cs` (`IWorkflowService`, `IAppClock`, `DomainException`), `Domain/WorkingCalendar.cs` |
+| Event log | `Events/EventLog.cs` (`IEventLog`, `EventTypes`, `ICurrentActor`) |
+| Permissions + seed roles | `Auth/Permissions.cs` |
+| Notifications hook | `Integrations/IWorkflowNotifier.cs` |
+| REST API + DTOs | the endpoint stubs + DTO records in each lane folder → `web/openapi.json` → `web/src/api/schema.d.ts` |
+
+## 1. Entities
+
+All names English. Legacy (Czech) names appear only in the mapping column. Every table has
+`CreatedAt` / `UpdatedAt` (UTC) where it makes sense, and migrated rows keep their legacy id in `LegacyId`
+(`LegacyKey` for users, because physicians and physicists came from two tables).
+
+| Entity (table) | Key columns | Legacy source |
+| --- | --- | --- |
+| `Patient` (`Patients`) | `BirthNumber` char(10) **unique**, `LastName`, `FirstName` | `Pacient` (`RodneCislo`, `Prijmeni`, `Jmeno`) |
+| `Series` (`Series`) | `PatientId` FK, `Number` int ≥ 1, `LegacyCode`, `CtSimulationDate`, `ContouringDate`, `RecordAndVerifyDate` (derived, stored), `StartDate`, `IsArchived` (default false), `IsDeleted` (default false), `Note`, `HasOpenDataIssue` | `Serie` (`Nazev`→`Number`+`LegacyCode`, `CtSimDatum`, `ZakresleniDatum`, `OVSDatum`, `ZahajeniDatum`, `Archivovano`, `Odstraneno`, `Poznamka`) |
+| `Course` (`Courses`) | `SeriesId` FK, `Number` int ≥ 1, `LegacyCode`, `SiteId`, `TechniqueId`, `MachineId` (all nullable FKs), `IsPlanned`, `IsVerified`, `IsActive`, `Note`, `HasOpenDataIssue` | `Kurz` (`Nazev`, `LokalitaID`, `TechnikaID`, `UrychlovacID`, `Naplanovano`, `Overeno`, `Aktivni`) |
+| `Site` (`Sites`) | `Name`, `Note`, `ExternalId`, `IsActive` | `Lokalita` |
+| `Technique` (`Techniques`) | `Name`, `Note`, `ExternalId`, `PlanningDays`, `RequiresVerification`, `IsActive` | `Technika` (`PocetDnuPlanovani`, `VyzadujeOvereni`) |
+| `Machine` (`Machines`) | `Name` (e.g. `LU1`), `Note`, `ExternalId`, `IsActive` | `Urychlovac` |
+| `User` (`Users`, ASP.NET Identity) | `UserName`/`PasswordHash` (null = no login), `FirstName`, `LastName`, `ExternalId` (ARIA DoctorId), `RoleId` FK, `IsActive`, `PreferredView`, `LegacyKey` (`"Lekar:7"`, `"Fyzik:30"`) | `Lekar` + `Fyzik` → `Uzivatel` |
+| `Role` (`Roles`) | `Name` (code, unique), `DisplayName` (Czech), `Description`, `IsSystem` | – |
+| `RolePermission` (`RolePermissions`) | PK (`RoleId`, `Permission`) | – |
+| `WorkflowStepDefinition` | PK `Step`, `Order`, `DisplayName`, `ShortCode`, `ResponsibleRole`, `Scope`, `IsReportedToAria`, `DeadlineRule` | – |
+| `WorkflowStepState` | `SeriesId`, `CourseId` (course-scoped steps only), `Step`, `Status`, `AssigneeUserId`, `DueDate`, `CompletedAt`, `CompletedByUserId` | `FyzikStazeniID`/`StazenoDatumCas`, `LekarKonturaceID`/`KonturaceDatumCas`, `FyzikPlanovaniID`/`PlanovaniDatumCas`, `Kurz.Overeno` |
+| `IntakeRecord` | `Source`, `SourceSystem`, `RequestId`, `BatchId`, `IdempotencyKey` (**unique**), `ReceivedAt`, `BirthNumber`, `LastName`, `FirstName`, `CourseCode`, `CtSimulationDate`, `Status`, `Proposal`, `Error`, `ResolvedAt`, `ResolvedByUserId`, `PatientId`, `SeriesId` | `5. pacienti z externich systemu/` |
+| `IntakeBatch` | `FileName`, `ReceivedAt`, `Status`, `RowsRead`, `RowsAccepted`, `Error` | CSV folder files |
+| `EventRecord` (`Events`) | `OccurredAt`, `UserId`, `Actor`, `Type`, `EntityType`, `EntityId`, `SeriesId`, `PatientId`, `Payload` (JSON), `Reason` | – |
+| `OutboxMessage` | `Channel`, `MessageType`, `Payload` (JSON), `Status`, `Attempts`, `NextAttemptAt`, `SentAt`, `LastError`, `SeriesId`, `EventId` | – |
+| `DataIssue` | `EntityType`, `EntityId`, `Rule`, `Detail`, `Status`, `ResolvedAt`, `ResolvedByUserId`, `ResolutionNote` | – |
+| `LegacyImportRun` | `StartedAt`, `FinishedAt`, `Succeeded`, `Report` (JSON of `MigrationReportDto`) | – |
+
+Enums are stored and serialised as their names (`WorkflowStep`, `StepStatus`, `StepScope`, `DeadlineRule`,
+`IntakeSource`, `IntakeStatus`, `IntakeProposal`, `IntakeBatchStatus`, `OutboxChannel`, `OutboxStatus`,
+`DataIssueStatus`).
+
+### Constraints
+
+- **Hard (database):** FKs, unique `Patients.BirthNumber`, `Number >= 1` checks, unique `RolePermissions` PK,
+  unique `IntakeRecords.IdempotencyKey`, unique `Users.LegacyKey` (filtered, non-null).
+- **Filtered unique indexes:** `Series (PatientId, Number) WHERE HasOpenDataIssue = 0` and
+  `Courses (SeriesId, Number) WHERE HasOpenDataIssue = 0`. A legacy duplicate gets a `DataIssue` and
+  `HasOpenDataIssue = 1`, so it loads. Resolving the issue sets the flag back to 0 only if the row no longer
+  collides (otherwise the resolve endpoint returns 409).
+- **Soft (app validation, highlights, data issues):** dates in order, planner after contouring, a course per series.
+
+### Numbering
+
+- `Series.Number` and `Course.Number` are integers. Display codes are computed: `C{series}` and
+  `C{series}.{course}` (e.g. `C1`, `C1.2`). Never store or parse a free-text name except `LegacyCode`.
+- Default: the next free number = `max(existing) + 1` (1 when none).
+- Override: the user may enter any **unused** number ≥ 1 (higher is the normal case, e.g. a series whose first
+  course is `C1.2`). No gaps check. A used number → `DomainException("NumberTaken")` → **409**.
+- Migrated rows keep their Access name in `LegacyCode`; a course whose code doesn't match its series
+  (`C2.1` under `C1`) keeps `LegacyCode = "C2.1"`, gets `Number = 1` and a `CourseSeriesMismatch` data issue.
+
+### Dates
+
+- `RecordAndVerifyDate` (UI "OVS", "R&V") = `IWorkingCalendar.PreviousWorkingDay(StartDate)`: the nearest working
+  day (Mon–Fri, not a Czech public holiday incl. Good Friday and Easter Monday) strictly before `StartDate`.
+  Always derived in `IWorkflowService.Recalculate`, never edited.
+- "Today" = `IAppClock.Today`, overridable with `App:Today` (env `App__Today=2026-09-14`) because the pack data is
+  from September 2026. Every "late", "within 3 days" and "N days to start" calculation uses it.
+
+## 2. Workflow steps
+
+| Order | `WorkflowStep` | UI label | Strip | Responsible role | Scope | ARIA | Due date (`DeadlineRule`) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `CtSimulation` | CT simulace | – | system | Series | – | – (done when the series is created with a CT date) |
+| 2 | `DataDownload` | Stažení dat | S | `MedicalPhysicist` | Series | **yes** | CT date + 1 working day |
+| 3 | `Contouring` | Konturace | K | `Physician` | Series | **yes** | `ContouringDate` |
+| 4 | `Planning` | Plánování | P | `MedicalPhysicist` | Series | **yes** | `ContouringDate` + max `Technique.PlanningDays` working days, capped by the R&V date |
+| 5 | `Verification` | Ověření (QA) | O | `MedicalPhysicist` | **Course** | – | R&V date. `NotApplicable` when the course's technique has `RequiresVerification = false` |
+| 6 | `RecordAndVerify` | Zadání do R&V (OVS) | V | `MedicalPhysicist` | Series | – | R&V date |
+| 7 | `Start` | Zahájení | Z | `MedicalPhysicist` | Series | – | `StartDate` |
+
+Statuses (`StepStatus`): `Pending` (not reachable yet), `Open` (current), `Done`, `NotApplicable`.
+`IWorkflowService.Recalculate` walks the order: the first order level with an unfinished step is `Open`
+(all course-scoped Verification states open together), later ones are `Pending`.
+**Late** is computed, not stored: `Status = Open && DueDate < Today`.
+The **current step** of a series is the lowest-order `Open` step; "who has the series now" is its assignee.
+
+Rules for the step endpoints (lane B, through `IWorkflowService`):
+- **Assign:** the assignee's role must equal the step's `ResponsibleRole` (else 409). Writes `StepAssigned`, calls
+  `IWorkflowNotifier.StepAssignedAsync` for every assignment change (also re-assignments).
+- **Complete:** only an `Open` step. The caller's role must equal `ResponsibleRole` unless they have
+  `step.override` (else 403). Sets `Done`, `CompletedAt`, `CompletedByUserId`; recalculates; writes
+  `StepCompleted`; optional `nextAssigneeUserId` assigns the newly opened step (a second `StepAssigned`).
+  Completing `Verification` sets `Course.IsVerified = true`; completing `Planning` sets `IsPlanned = true` on all
+  active courses.
+- Kanban drag to the next column = complete the current step. Dragging further than one column is refused in the UI.
+
+## 3. Permissions and seed roles
+
+Permissions are code constants (`Auth/Permissions.cs`). A role is a set of permissions stored in the database.
+Every endpoint checks a permission via `.RequirePermission(Permissions.X)`, never a role name.
+
+| Permission | Meaning | Physician | MedicalPhysicist | Admin |
+| --- | --- | :-: | :-: | :-: |
+| `series.read` | see patients, series, lookups, history, statistics | ✓ | ✓ | ✓ |
+| `series.edit` | create/edit patients, series, courses | ✓ | ✓ | ✓ |
+| `series.assign` | assign people to steps | ✓ | ✓ | ✓ |
+| `step.complete` | complete steps of one's own role | ✓ | ✓ | ✓ |
+| `step.override` | complete steps of any role | | | ✓ |
+| `archive.manage` | archive / unarchive series | | ✓ | ✓ |
+| `intake.read` | see the CT intake queue | ✓ | ✓ | ✓ |
+| `intake.confirm` | confirm / reject intake records | | ✓ | ✓ |
+| `dashboard.read` | LU1–LU5 dashboard | ✓ | ✓ | ✓ |
+| `users.manage` | users | | | ✓ |
+| `roles.manage` | roles and their permissions | | | ✓ |
+| `dataissues.manage` | data issues, migration report | | | ✓ |
+| `outbox.read` | outbox (ARIA, e-mail) | | ✓ | ✓ |
+| `outbox.manage` | retry outbox messages | | | ✓ |
+| `jobs.run` | run background jobs by hand | | | ✓ |
+
+### Seed users
+
+Password for all: `Demo123!` (`Seed:DemoPassword`).
+
+| Login | Role | Lane A maps to legacy person |
+| --- | --- | --- |
+| `fyzik` | MedicalPhysicist | a legacy physicist (`Fyzik:*`) – the demo user takes over that person's row |
+| `lekar` | Physician | a legacy physician (`Lekar:*`) |
+| `admin` | Admin | – |
+
+Machine clients (CT simulation system) authenticate with `X-Api-Key` (config `Intake:ApiKeys:<system>`), never a user login.
+
+## 4. Event types
+
+Every state change appends exactly one event per entity change, in the same transaction (`IEventLog.Append`
+then the caller's `SaveChangesAsync`). Payload JSON: `{ "changes": [{ "field", "old", "new" }], "data": {…} }`.
+Nothing is ever updated or deleted; corrections are new events.
+
+| Type | Entity | Payload `data` / `changes` |
+| --- | --- | --- |
+| `PatientCreated` | Patient | `data: { birthNumber, lastName, firstName, source }` |
+| `PatientUpdated` | Patient | `changes` |
+| `SeriesCreated` | Series | `data: { number, ctSimulationDate, contouringDate, startDate, intakeId? }` |
+| `SeriesUpdated` | Series | `changes` (dates, note; R&V change included) |
+| `SeriesArchived` / `SeriesUnarchived` | Series | `reason` |
+| `CourseAdded` | Course | `data: { number, siteId, techniqueId, machineId }` |
+| `CourseUpdated` | Course | `changes` |
+| `StepAssigned` | WorkflowStepState | `data: { step, courseId?, previousAssigneeUserId, assigneeUserId, assigneeName }` |
+| `StepCompleted` | WorkflowStepState | `data: { step, courseId?, completedByUserId, nextStep?, nextAssigneeUserId? }` |
+| `StepReopened` | WorkflowStepState | `data: { step }`, `reason` (compensating event) |
+| `IntakeReceived` | IntakeRecord | `data: { source, sourceSystem, requestId, proposal }` (no names) |
+| `IntakeConfirmed` | IntakeRecord | `data: { patientId, seriesId, proposal }` |
+| `IntakeRejected` | IntakeRecord | `reason` |
+| `DataIssueResolved` | DataIssue | `data: { rule }`, `reason` |
+| `RoleCreated` / `RoleUpdated` | Role | `changes` (permissions added/removed) |
+| `UserCreated` / `UserUpdated` | User | `changes` (never passwords) |
+| `LegacyImported` | LegacyImportRun | `data: { runId, counts }` |
+
+`Actor` is the user's name, or `system:intake`, `system:migration`, `system:jobs`.
+
+## 5. REST API
+
+All paths under `/api`; JSON with camelCase; enums as strings; dates `yyyy-MM-dd`; timestamps UTC ISO-8601.
+Errors are RFC 7807 problem details (`400` validation, `401` not logged in, `403` missing permission,
+`404`, `409` business-rule conflict, `501` stub). The OpenAPI document is at `/openapi/v1.json` and the explorer
+at **`/api/docs`** (Scalar). DTO field lists: see `web/openapi.json` or the C# records named below.
+
+### Auth, users, roles (lane B)
+
+| Verb + path | Request | Response | Permission |
+| --- | --- | --- | --- |
+| `POST /api/auth/login` | `LoginRequest` | `MeDto` (sets cookie) | anonymous |
+| `POST /api/auth/logout` | – | 204 | anonymous |
+| `GET /api/auth/me` | – | `MeDto` (incl. `permissions[]`, `preferredView`) | logged in |
+| `PUT /api/auth/me/preferences` | `UpdatePreferencesRequest` | 204 | logged in |
+| `GET /api/users` | – | `UserDto[]` | `users.manage` |
+| `POST /api/users` | `CreateUserRequest` | `UserDto` 201 | `users.manage` |
+| `PUT /api/users/{id}` | `UpdateUserRequest` | `UserDto` | `users.manage` |
+| `GET /api/roles` | – | `RoleDto[]` | `roles.manage` |
+| `POST /api/roles` | `SaveRoleRequest` | `RoleDto` 201 | `roles.manage` |
+| `PUT /api/roles/{id}` | `SaveRoleRequest` | `RoleDto` | `roles.manage` |
+| `GET /api/permissions` | – | `PermissionDto[]` | `roles.manage` |
+
+### Patients, series, courses, steps (lane B)
+
+| Verb + path | Request | Response | Permission |
+| --- | --- | --- | --- |
+| `GET /api/lookups` | – | `LookupsDto` (sites, techniques, machines, assignable users, step definitions) | `series.read` |
+| `GET /api/patients?search=` | – | `PatientDto[]` | `series.read` |
+| `GET /api/patients/{id}` | – | `PatientDetailDto` | `series.read` |
+| `POST /api/patients` | `CreatePatientRequest` | `PatientDto` 201 / 409 birth number exists | `series.edit` |
+| `PUT /api/patients/{id}` | `UpdatePatientRequest` | `PatientDto` | `series.edit` |
+| `POST /api/patients/{id}/series` | `CreateSeriesRequest` | `SeriesDetailDto` 201 / 409 number taken | `series.edit` |
+| `GET /api/series?filter=&machineId=&search=&sort=&page=&pageSize=` | – | `SeriesListResponse` (items + total + `kpis`) | `series.read` |
+| `GET /api/series/export.csv?…same…` | – | `text/csv` (UTF-8 BOM, `;`, Czech headers = classic table columns) | `series.read` |
+| `GET /api/series/{id}` | – | `SeriesDetailDto` | `series.read` |
+| `PUT /api/series/{id}` | `UpdateSeriesRequest` | `SeriesDetailDto` | `series.edit` |
+| `POST /api/series/{id}/archive` | `ArchiveSeriesRequest` | `SeriesDetailDto` | `archive.manage` |
+| `GET /api/series/{id}/history` | – | `EventDto[]` (newest first) | `series.read` |
+| `POST /api/series/{id}/courses` | `CreateCourseRequest` | `SeriesDetailDto` 201 / 409 | `series.edit` |
+| `PUT /api/courses/{id}` | `UpdateCourseRequest` | `SeriesDetailDto` | `series.edit` |
+| `POST /api/steps/{id}/assign` | `AssignStepRequest` | `SeriesDetailDto` / 409 role mismatch | `series.assign` |
+| `POST /api/steps/{id}/complete` | `CompleteStepRequest` | `SeriesDetailDto` / 403 role / 409 not open | `step.complete` |
+| `GET /api/statistics?groupBy=Machine\|Site\|Technique\|Physician\|Physicist` | – | `StatisticsRowDto[]` | `series.read` |
+
+#### Series filters (`SeriesFilter`, the Access toolbar)
+
+Default list (`All`) = not archived, not deleted. Every filter except `Archived` also excludes archived rows.
+
+| `filter` | UI chip | Meaning |
+| --- | --- | --- |
+| `All` | Vše | all active series |
+| `Mine` | Moje | an `Open` step is assigned to the caller |
+| `StartingWithin3Days` | Méně než 3 dny | `Today <= StartDate <= Today + 3` |
+| `ReadyForPlanning` | K plánování | `Contouring` done and `Planning` not done |
+| `IncompleteRecords` | Neúplné záznamy | no `ContouringDate`, or `ContouringDate` set but no Planning assignee, or no course |
+| `ContouringOverdue` | Nezakresleno včas | `Contouring` not done and `ContouringDate < Today` |
+| `Archived` | Archiv | `IsArchived = true` |
+
+`machineId` (chip "Přístroj") = any course on that machine. `search` matches birth number, last name or first name.
+KPIs: `contouringOverdue` (= filter above), `waitingForPlanner` (ContouringDate set, no Planning assignee),
+`startingWithin3Days`, `awaitingVerification` (any `Verification` step `Open`).
+Highlights per row: `missingContouringDate`, `missingPlanner` (ContouringDate set, no Planning assignee),
+`hasOverdueStep` (any late step).
+
+### Intake (lane D)
+
+| Verb + path | Request | Response | Auth |
+| --- | --- | --- | --- |
+| `POST /api/v1/ct-simulations` | `CtSimulationRequest` (`patientId`, `lastName`, `firstName`, `courseId`, `ctSimDate` – as `pacient.json`); optional header `X-Request-Id` | **202** `IntakeAcceptedDto` (`intakeId`, `status`, `proposal`, `replayed`); **400** validation problem with field errors; **401** bad key | header `X-Api-Key` |
+| `GET /api/intake?status=` | – | `IntakeRecordDto[]` | `intake.read` |
+| `POST /api/intake/confirm` | `IntakeDecisionRequest` (`ids[]`) | `IntakeDecisionResultDto[]` | `intake.confirm` |
+| `POST /api/intake/reject` | `RejectIntakeRequest` | `IntakeDecisionResultDto[]` | `intake.confirm` |
+| `GET /api/intake/batches` | – | `IntakeBatchDto[]` | `intake.read` |
+| `POST /api/intake/batches/{id}/retry` | – | `IntakeBatchDto` | `intake.confirm` |
+
+Rules: idempotency key = SHA-256 of (birth number, course code, CT date); a replay returns the existing record with
+`replayed = true` and creates nothing. `courseId` `C{s}.{c}` → series `s`. `Proposal` is computed at receipt and
+re-checked at confirm: no patient → `NewPatientAndSeries`; patient exists, series `s` missing →
+`ExistingPatientNewSeries`; series `s` exists → `SeriesExists` (confirm marks it `Skipped`, creates nothing).
+Confirm creates the patient (if new) and the series with that number via `IWorkflowService.CreateSeriesAsync`
+(`CtSimulationDate` set → `CtSimulation` Done, `DataDownload` Open), plus course `c` via `AddCourseAsync`.
+CSV folder: `Intake:Folder` (default `./data/intake`), files `*.csv` with header
+`PatientId;LastName;FirstName;CourseId;CtSimDate` (`dd.MM.yyyy`), UTF-8; processed files move to `processed/`,
+failed ones to `failed/` (retry moves them back).
+
+### Integrations, dashboard (lane D)
+
+| Verb + path | Request | Response | Permission |
+| --- | --- | --- | --- |
+| `GET /api/outbox?status=&channel=&take=` | – | `OutboxMessageDto[]` (newest first) | `outbox.read` |
+| `POST /api/outbox/{id}/retry` | – | `OutboxMessageDto` | `outbox.manage` |
+| `GET /api/series/{id}/integration-log` | – | `OutboxMessageDto[]` for that series | `series.read` |
+| `POST /api/admin/jobs/deadline-check` | – | `JobResultDto` | `jobs.run` |
+| `GET /api/dashboard/machines?date=` | – | `MachineDashboardDto` (machines LU1–LU5 × days `date ± 2`; default `date` = `Today`) | `dashboard.read` |
+
+### Data issues, migration (lane A)
+
+| Verb + path | Request | Response | Permission |
+| --- | --- | --- | --- |
+| `GET /api/data-issues?status=&rule=` | – | `DataIssueDto[]` | `dataissues.manage` |
+| `POST /api/data-issues/{id}/resolve` | `ResolveDataIssueRequest` | `DataIssueDto` / 409 still collides | `dataissues.manage` |
+| `GET /api/admin/migration-report` | – | `MigrationReportDto` (last run) | `dataissues.manage` |
+
+Data issue rules (`Legacy/DataIssueRules.cs`): `DuplicateCourseNumber`, `CourseSeriesMismatch`,
+`DuplicateSeriesNumber`, `UnparsableCode`, `MissingReference`. Expected for the pack: 4 series with a duplicate
+course number, 1 course/series mismatch. Allowed patterns are reported as `observations`, not issues: series
+numbered above 1 without a C1 (12), series without a course (26), start date without contouring date (31).
+
+### Health and docs
+
+`GET /health` (anonymous), `GET /openapi/v1.json`, `GET /api/docs`.
+
+## 6. ARIA message contract (lane D)
+
+`IWorkflowNotifier.StepAssignedAsync` runs for every assignee change of a step with `IsReportedToAria`
+(`DataDownload`, `Contouring`, `Planning`), first assignment and every re-assignment. It adds one
+`OutboxMessage` in the same transaction. Our outbound message (`OutboxMessage.Payload`, `MessageType =
+"AssignmentNotice"`):
+
+```json
+{
+  "action": "Contouring",              // DataDownload ("staženo") | Contouring ("lékař") | Planning ("plánuje")
+  "patient": { "birthNumber": "8611156316", "lastName": "Bondarenko", "firstName": "Jitka" },
+  "series": { "id": 123, "code": "C2" },
+  "courses": ["C2.1"],
+  "worker": { "userId": 17, "externalId": "DR017", "name": "Novák Jan", "role": "Physician" },
+  "actionAt": "2026-09-17T08:15:00Z",  // when the assignment happened (event time)
+  "eventId": 4711
+}
+```
+
+`sentAt` is set when delivered (`OutboxMessage.SentAt`, and written into the batch file / ARIA `Comment`).
+
+**Channel by role** (from `Zadání.txt`: REST or batch file, whichever the target supports):
+
+- **Physician** (`Contouring`) → `Channel = AriaApi`: ARIA Access REST gateway
+  `POST {Aria:BaseUrl}/Gateway/Service.svc/interop/rest/Process`, headers `ApiKey: {Aria:ApiKey}`,
+  `Authorization: Basic base64({Aria:UserName}:{Aria:Password})`, body `UpdateDoctorAssignedToPatientRequest`:
+
+  ```json
+  {"__type":"UpdateDoctorAssignedToPatientRequest:http:\/\/services.varian.com\/AriaWebConnect\/Link",
+   "Attributes":null,
+   "AreaName":{"Value":"RT-CareFlow"},
+   "Comment":{"Value":"RT-CareFlow Contouring C2/C2.1 at 2026-09-17T08:15:00Z, sent 2026-09-17T08:15:02Z"},
+   "DoctorId":{"Value":"DR017"},          // User.ExternalId (≤16 chars); fallback "RTCF" + userId
+   "IsOncologist":{"Value":true},          // role == Physician
+   "IsPrimary":{"Value":true},
+   "IsTimeStampCheckRequired":{"Value":false},
+   "PatientId":{"Value":"8611156316"},     // Patient.BirthNumber (≤25 chars)
+   "TimeStamp":null}
+  ```
+
+- **Medical physicist** (`DataDownload`, `Planning`) → `Channel = AriaBatchFile`: one CSV per message in
+  `Aria:BatchFolder` (default `./data/aria-out`), name `rtcf-assignment-{yyyyMMddHHmmss}-{outboxId}.csv`,
+  UTF-8, `;`, header
+  `Action;PatientId;LastName;FirstName;SeriesCode;CourseCodes;WorkerId;WorkerName;WorkerRole;ActionAt;SentAt`.
+
+Delivery: a hosted service polls `Pending`/`Failed` messages with `NextAttemptAt <= now`; on failure
+`Attempts++`, `LastError`, `NextAttemptAt = now + 2^attempts × 5 s` (max 5 min); after 10 attempts → `Dead`.
+`POST /api/outbox/{id}/retry` resets it to `Pending`.
+
+**E-mail** (`Channel = Email`, SMTP → Mailpit): `MessageType = "StepHandover"` when a step's assignee is set by
+someone else or the next step opens with an assignee; `"DeadlineMissed"` from the daily job (07:00, and
+`POST /api/admin/jobs/deadline-check`) for each late step, once per step per day. E-mails contain the series
+code and a link to the series detail, **no birth number**.
+
+**Fake ARIA** (`RtCareFlow.FakeAria`) accepts the same URL, headers and JSON for
+`UpdateDoctorAssignedToPatientRequest`, `GetDoctorsAssignedToPatientRequest`,
+`GetPatientCoursesAndPlanSetupsRequest`, `GetMachineAppointmentsRequest`; validation and error texts as in the
+reference guide; `GET/POST /api/fail-mode` toggles failures; `/` is the live request console.

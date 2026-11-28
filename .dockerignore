@@ -1,0 +1,8 @@
+**/bin
+**/obj
+**/node_modules
+src/RtCareFlow.App/wwwroot
+07-rt-careflow
+data
+.git
+tests/e2e

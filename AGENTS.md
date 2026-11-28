@@ -1,0 +1,94 @@
+# AGENTS.md
+
+RT-CareFlow – Hack jak Brno 2026 (healthcare, 27–29 Nov 2026) for Masarykův onkologický ústav. Replaces an Access
+app that tracks radiotherapy series. Speed matters more than polish, but the demo must work end to end.
+
+Read first: `docs/ARCHITECTURE.md` (layout, request flow), `docs/CONTRACTS.md` (entities, API, permissions,
+events, ARIA – frozen), `docs/LANES.md` (who owns what), `docs/PROGRESS.md` (current state).
+
+## Commands
+
+The .NET 10 SDK is in `~/.dotnet` and not on the default PATH. Prefix every `dotnet` command:
+
+```sh
+export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
+```
+
+| What | Command |
+| --- | --- |
+| Everything in Docker | `docker compose up --build` → app http://localhost:8080, fake ARIA :8090, Mailpit :8025 |
+| Only the database (for local dev) | `docker compose up -d db mailpit` |
+| Backend | `dotnet run --project src/RtCareFlow.App` → http://localhost:5080 (also serves the last `npm run build`) |
+| Frontend dev server | `cd web && npm install && npm run dev` → http://localhost:5173 (proxies `/api` to :5080) |
+| Build | `dotnet build` (also writes `web/openapi.json`) · `cd web && npm run build` |
+| Regenerate the TS client | `dotnet build src/RtCareFlow.App && cd web && npm run gen:api` |
+| Tests | `dotnet test` · `cd web && npm run lint` |
+| New migration (lane A) | `dotnet tool restore && dotnet ef migrations add <Name> -p src/RtCareFlow.App -o Data/Migrations` |
+| API explorer | http://localhost:5080/api/docs |
+
+Seed logins (password `Demo123!`): `fyzik` (radiologický fyzik), `lekar` (lékař), `admin`.
+
+**Several worktrees at once:** share one SQL Server and give each checkout its own database and ports:
+`ConnectionStrings__Default="Server=localhost,1433;Database=RtCareFlow_<lane>;User Id=sa;Password=RtCareFlow!2026;TrustServerCertificate=True;Encrypt=False"`,
+`ASPNETCORE_URLS=http://localhost:51<NN>` and `VITE_PORT=51<NN+50> VITE_API_TARGET=http://localhost:51<NN>`.
+Lane ports: A 5110, B 5120, C 5130 (Vite 5180), D 5140 (fake ARIA 5145).
+
+## Where things go
+
+| Area | Folder | Lane |
+| --- | --- | --- |
+| Entities, DbContext, migrations, numbering, R&V date, event log, legacy import, data issues | `src/RtCareFlow.App/{Data,Domain,Events,Legacy}` | A – Data |
+| Login, permissions, roles, users, REST endpoints for patients/series/courses/steps/lookups | `src/RtCareFlow.App/{Auth,Features}` | B – API |
+| React screens | `web/` | C – Frontend |
+| CT intake, ARIA, e-mail, LU dashboard, fake ARIA | `src/RtCareFlow.App/{Intake,Integrations,Dashboard}`, `src/RtCareFlow.FakeAria` | D – Integrations |
+| Playwright demo test | `tests/e2e/` | orchestrator |
+
+`Program.cs` is the composition root; each lane has its own `Add…()`/`Map…()` already wired.
+Don't edit another lane's folder; ask its owner (or the orchestrator) instead.
+
+## Conventions
+
+- **English names** for every table, column, class, endpoint, DTO, enum and comment. **Czech** only for UI labels
+  and the legacy mapping (`docs/CONTRACTS.md` § 1).
+- **Permissions on every endpoint:** `.RequirePermission(Permissions.X)`; never check role names.
+- **An event for every change:** state changes go through a service, append via `IEventLog` and save in the same
+  `SaveChangesAsync`/transaction. The log is append-only.
+- **Series/courses/steps change only through `IWorkflowService`** (numbering, R&V date, statuses, due dates).
+- **Frontend uses the generated client** (`src/app/api.ts` over `src/api/schema.d.ts`); never hand-write fetch calls
+  or DTO copies. Colours only from the MOÚ tokens in `web/src/index.css`; warnings use `warn`/`warn-bg`, never the
+  brand orange.
+- **No patient data in logs** (no birth numbers or names in log messages, e-mails or exceptions). Only the pack's
+  anonymized data; never send it to external services.
+- **Contracts are frozen.** Need a change to `docs/CONTRACTS.md`, an entity or an API shape? Stop and raise a change
+  request.
+
+## Definition of done
+
+1. `dotnet build` and `dotnet test` pass.
+2. `npm run build` and `npm run lint` pass in `web/`.
+3. You exercised the feature: curl for API work, the browser for UI work (below).
+4. Small commits with clear messages on your branch.
+
+## Verify UI changes in the browser
+
+Use your browser/preview tools (in T3 Code: the built-in preview); nobody reads the code, so this check is the review.
+
+1. Start the app (`docker compose up`, or `dotnet run` + `npm run dev` in `web/`) on your worktree's port.
+2. Click through what you changed, plus the home page, so you notice if you broke something else.
+3. Check the browser console and the server output. Any error, blank page or stuck loader means you are not done.
+4. Close the tab and stop the processes you started.
+
+For API-only changes, calling the endpoint with curl is enough.
+
+## Final report: proof, not code
+
+The team does not read the code; your final message must **show** the work is done.
+
+- **Screenshots** embedded inline as `![what it shows](/absolute/path.png)`: one per changed screen or state, with
+  real data, not an empty state.
+- **A recording for flows** (form submit, multi-step flow) via `preview_recording_start` / `preview_recording_stop`.
+- **API changes:** the curl command and the relevant part of the response.
+- **Checks**, one line: `dotnet build ✅ · dotnet test ✅ · npm run build ✅ · lint ✅ · console: no errors`.
+- **What is not done or not verified**, stated plainly. Never claim something works that you did not see working.
+
+Keep the prose short: what changed for the user, then the proof. No code or diffs unless asked.
