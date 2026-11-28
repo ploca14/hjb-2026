@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, ShieldAlert, SquarePen, Sparkles, Square, X } from 'lucide-react'
+import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, ShieldAlert, SquarePen, Square, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -21,9 +21,10 @@ import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
 import { Suggestion, Suggestions } from './elements/suggestion'
 import { Trace, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
+import { VoiceBeam } from './elements/voice-beam'
 import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
-import { useEscapeToClose } from './escape'
+import { useClickOutsideToClose, useEscapeToClose } from './escape'
 import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
 import { AiTimeoutError, describeAiError, type AiFailure } from './errors'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput, type MachineDayInput } from './tools'
@@ -33,6 +34,7 @@ import { datesConfirm, todayContext } from './dates'
 import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
 import { GUIDE_RULES, GuideCard, GuidePointer, guide, guideGuard, guideTools, useGuiding } from './guide'
 import { batch, planBatch } from './batch'
+import { Bot } from './Bot'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
@@ -60,7 +62,7 @@ Mapa aplikace (jiné stránky nepotřebuješ):
 - Na začátku každé zprávy je seznam „Prvky na stránce“ (ref, popisek, druh). Ber prvky z něj; snapshot dělej jen po změně stránky nebo když něco chybí.
 - Přejít na jinou stránku: act { ref: „Hlavní menu“, action: „setValue“, args: [„Přehled sérií“] } (další položky: „Moje konturace“/„Moje úkoly“, „Moji pacienti“, „Import“, „Provoz LU1–LU5“). Detail série nemá odkaz zpět, na přehled vede jen tohle.
 - Přehled sérií (/): dlaždice (např. „Nezakresleno včas“, „Zahájení do 3 dnů“, „Čeká na plánujícího“; zapínají se setPressed), „Filtr sérií“ (hodnoty jako „K plánování“), „Přístroj“, „Hledat“ (příjmení pacienta), tabulka „Série“ (řádek otevřeš akcí openRow), „Stránky sérií“.
-- Detail série (/series/<id>): nahoře „Teď na řadě“ s aktuálním krokem: tlačítko dokončení pojmenované podle kroku („CT simulace je hotová“, „Data jsou stažená“, „Konturace je hotová“, „Plán je hotový“, „Ověření je hotové“, „Zadáno do R&V“, „Léčba zahájena“; u víc kurzů s „: <kurz>“), pole „Řešitel kroku <krok>“ (jeho popisek končí jménem současného řešitele, např. „Řešitel kroku Konturace: K-anonym Aleš“) a „Kontury kurzu …“. Tlačítko dokončení jen otevře formulář s „Předat – <další krok>“ a „Potvrdit“/„Zrušit“. Pod tím „Kroky série“: přepínač pro každý krok („Konturace : aktuální“, „Plánování : čeká“; zapíná se setPressed true), který ukáže podrobnosti kroku včetně pole „Řešitel – <krok>“. Dále „Upravit termíny“, „Přidat kurz“, „Kurzy série“, „Celá historie“ a záložky „Série C<n>“.
+- Detail série (/series/<id>): nahoře „Teď na řadě“ s aktuálním krokem: tlačítko dokončení pojmenované podle kroku („CT simulace je hotová“, „Data jsou stažená“, „Konturace je hotová“, „Plán je hotový“, „Ověření je hotové“, „Zadáno do R&V“, „Léčba zahájena“; u víc kurzů s „: <kurz>“), pole „Řešitel kroku <krok>“ (jeho popisek končí jménem současného řešitele, např. „Řešitel kroku Konturace: K-anonym Aleš“). Tlačítko dokončení jen otevře formulář s „Předat – <další krok>“ a „Potvrdit“/„Zrušit“. Pod tím „Kroky série“: přepínač pro každý krok („Konturace : aktuální“, „Plánování : čeká“; zapíná se setPressed true), který ukáže podrobnosti kroku včetně pole „Řešitel – <krok>“. Dále „Upravit termíny“, „Přidat kurz“, „Kurzy série“, „Celá historie“ a záložky „Série C<n>“.
 - Kolik sérií čeká na plánování: to je hodnota „K plánování“ ve „Filtr sérií“ (konturace hotová, plánování ještě ne); zapni ji a řekni její číslo. Dlaždice „Čeká na plánujícího“ je něco jiného: série se zadaným datem zakreslení, u kterých plánování ještě nemá přiřazeného fyzika (to není podmnožina „K plánování“, neříkej „z toho“). Rozdíl vysvětli jednou krátkou větou, např. „Na plánování čeká 43 sérií; dlaždice Čeká na plánujícího (2) počítá série se zadaným zakreslením, které ještě nemají přiřazeného plánujícího fyzika.“ Čísla vezmi ze stránky.
 - Prvek, který na této stránce není, nikdy nehledej po jiných stránkách, menu ani záložkách: nejdřív přejdi na stránku, kde je (podle mapy), pak ho použij. Záložku nebo položku menu otevírej, jen když ji úkol opravdu potřebuje.
 
@@ -97,13 +99,10 @@ Schopnost: přiřazení řešitele (např. „Plánování u Nagye dej Davidovi�
 - Když pole u kroku není (krok je hotový nebo ho dělá systém), řekni to a skonči.
 - Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.
 
-Schopnost: kurzy a kontury (např. „Přidej Nagymu kurz na LU3, hlava – mozek, technika RA“, „Schval kontury kurzu C1.1 u Pham“, „Vrať kontury u Kuznetsové k úpravě, chybí PTV“):
+Schopnost: kurzy (např. „Přidej Nagymu kurz na LU3, hlava – mozek, technika RA“):
 - Přidat kurz: otevři sérii pacienta (u kurzu stačí ověřit pacienta a sérii, na kroku nezáleží) a stiskni „Přidat kurz“ (záložka „Kurzy“ pod přehledem série, když není vybraná, vyber ji). Otevře se formulář, nic se tím neukládá. Lokalitu, techniku a přístroj vyber v polích „Lokalita“, „Technika“ a „Přístroj“, vždy jen z jejich možností (zjistíš přes query within to pole); pomlčky a mezery nerozhodují („hlava – mozek“ je „hlava - mozek“). „Číslo kurzu“ nech prázdné, doplní se další.
 - Když uživatel lokalitu, techniku nebo přístroj neuvedl, nebo jeho hodnota v možnostech pole není či odpovídá víc možnostem, nehádej: zeptej se a vyjmenuj nejbližší možnosti (např. VMAT v nabídce techniky není, nejbližší je RA). Formulář nech otevřený, po odpovědi ho dovyplň. Pak stiskni „Uložit kurz“; uložení schvaluje uživatel.
-- Kontury: na detailu série stiskni „Kontury kurzu <kód>“ u kurzu, o kterém uživatel mluví (když má série víc kurzů a kurz neuvedl, zeptej se). Otevře se panel kontur, nic se tím neukládá.
-- Schválit kontury: v panelu stiskni „Schválit kontury“; schvaluje uživatel. Schválením se dokončí krok Konturace, takže pro něj platí stejná pravidla jako pro dokončení kroku (findSeries: currentStep musí být Konturace, role, čí je krok). Když je „Schválit kontury“ neaktivní, řekni důvod z jeho vysvětlivky a skonči; nehledej jinou cestu (nedokončuj krok jiným tlačítkem).
-- Vrátit kontury k úpravě: v panelu stiskni „Vrátit k úpravě“ (otevře formulář), do pole „Důvod“ napiš důvod uživatele a stiskni „Vrátit“; vrácení schvaluje uživatel. Když uživatel důvod neuvedl, zeptej se na něj dřív, než cokoli vyplníš.
-- Netvrď, že je kurz přidaný nebo kontury schválené či vrácené, dokud act nevrátí úspěch u „Uložit kurz“, „Schválit kontury“ nebo „Vrátit“.
+- Netvrď, že je kurz přidaný, dokud act nevrátí úspěch u „Uložit kurz“.
 
 Změna dat série (CT simulace, zakreslení, zahájení):
 - Data se mění v dialogu „Upravit termíny“ na detailu série (tlačítko u termínů série): najdi a otevři správnou sérii, stiskni „Upravit termíny“, do pole „CT simulace“, „Zakreslení“ nebo „Zahájení“ nastav datum (setValue jen ve tvaru RRRR-MM-DD, např. 2026-09-18) a stiskni „Uložit data“. Uložení schvaluje uživatel na kartě se starým a novým datem. Měň jen pole, o která uživatel žádal, ostatní nech být.
@@ -241,13 +240,6 @@ async function seriesDetailOnPage() {
   }
 }
 
-/** The course whose contours drawer is open (`?kontury=<courseId>`), as "kurz C1.1 (hlava - mozek)". */
-function contoursCourse(s: Awaited<ReturnType<typeof seriesDetailOnPage>>) {
-  const id = Number(new URLSearchParams(window.location.search).get('kontury'))
-  const c = s?.courses.find((x) => x.id === id)
-  return c ? `kurz ${c.code}${c.siteName ? ` (${c.siteName})` : ''}` : null
-}
-
 /** Text a control shows, without its aria-hidden parts (a select's sizer lists every option there). */
 function shownText(node: HTMLElement) {
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
@@ -283,7 +275,7 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
   const withWhose = (detail: string) => [whose, detail].filter(Boolean).join(' · ')
   const form = el?.closest('form')
   if (form && s.action === 'press' && text(s) === NEW_SERIES_CARD) return newSeriesText(form)
-  // Courses and contours: the card names patient, series, course and what happens, not the form's labels.
+  // Courses: the card names patient, series, course and what happens, not the form's labels.
   const pressed = s.action === 'press' ? String(s.args[0] ?? s.label ?? '') : ''
   if (s.confirm) {
     // The mark is the title; several marks in one step arrive joined by semicolons, each shown once.
@@ -295,11 +287,6 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
       return { title, detail: withWhose(`nový řešitel: ${to}`) }
     }
     if (pressed === 'Uložit kurz' && form) return { title, detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
-    if (pressed === 'Schválit kontury') return { title, detail: withWhose(contoursCourse(series) ?? '') }
-    if (pressed === 'Vrátit' && form) {
-      const reason = form.querySelector('textarea')?.value.trim()
-      return { title, detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
-    }
     // Dates: the dialog's changes, the R&V recalculation and the app-rule warnings stay on the card.
     const dated = s.action === 'press' ? await datesConfirm(form ?? null, pressed) : null
     if (dated) return { title, detail: dated.detail }
@@ -311,12 +298,6 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
     return { title, detail: withWhose('') }
   }
   if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
-  if (pressed === 'Schválit kontury')
-    return { title: 'Schválit kontury', detail: withWhose([contoursCourse(series), 'krok Konturace bude hotový'].filter(Boolean).join(' · ')) }
-  if (pressed === 'Vrátit' && form) {
-    const reason = form.querySelector('textarea')?.value.trim()
-    return { title: 'Vrátit kontury k úpravě', detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
-  }
   const dates = s.action === 'press' ? await datesConfirm(form ?? null, String(s.args[0] ?? s.label ?? '')) : null
   if (dates) return dates
   if (form) {
@@ -600,6 +581,12 @@ export default function AiAssistant() {
   useEscapeToClose({
     enabled: open && !busy && !pending,
     onEscape: () => (voice.listening ? voice.stop() : setOpen(false)),
+  })
+  // A click outside closes it the same way, but never mid-dictation, mid-work or while it waits for a confirmation;
+  // the conversation stays and is there again when the pill is opened.
+  useClickOutsideToClose({
+    enabled: open && !busy && !pending && !voice.listening,
+    onOutside: () => setOpen(false),
   })
   // The field takes focus once the bar is there, so Enter sends what was dictated.
   useEffect(() => {
@@ -964,9 +951,9 @@ export default function AiAssistant() {
               setOpen(true)
               requestAnimationFrame(() => inputRef.current?.focus())
             }}
-            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface pr-5 pl-4 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
+            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2.5 rounded-full border border-line bg-surface pr-5 pl-2.5 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none in-data-widget-builder:invisible"
           >
-            <Sparkles size={16} aria-hidden className="text-ink" />
+            <Bot calm size={26} />
             Zeptejte se asistenta nebo řekněte, co je hotové…
           </UiButton>
         </div>
@@ -984,154 +971,169 @@ export default function AiAssistant() {
         aria-label="Asistent"
         className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-4 z-40 flex justify-center px-4')}
       >
-        <div
-          data-ai-bar
+        <VoiceBeam
+          active={voice.listening}
           className={cn(
-            'pointer-events-auto flex max-h-[calc(100dvh-2rem)] w-full animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop transition-[max-width] duration-300 ease-(--ease-out) motion-reduce:animate-none motion-reduce:transition-none',
+            'pointer-events-auto w-full transition-[max-width] duration-300 ease-(--ease-out) motion-reduce:transition-none',
             busy ? 'max-w-[440px]' : 'max-w-[680px]',
           )}
         >
-          {turns.length > 0 && !busy && (
-            <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-4 text-small text-muted">
-              <Sparkles size={14} aria-hidden className="text-ink" />
-              <span className="font-medium text-ink">Asistent</span>
-              <span className="mx-1">·</span>
-              <span className="truncate">{busy ? 'pracuje v aplikaci' : turns.at(-1)?.failure ? 'nedostupný' : 'hotovo, čeká na vás'}</span>
-              <span className="ml-auto flex items-center">
-                <IconButton icon={SquarePen} size="sm" aria-label="Nová konverzace" title="Nová konverzace" onClick={newConversation} className="text-muted" />
-                <IconButton
-                  icon={ChevronDown}
-                  size="sm"
-                  aria-label={logOpen ? 'Skrýt konverzaci' : 'Zobrazit konverzaci'}
-                  aria-expanded={logOpen}
-                  onClick={() => setLogOpen((v) => !v)}
-                  className={cn('text-muted transition-[rotate] duration-150', !logOpen && 'rotate-180')}
-                />
-                <IconButton icon={X} size="sm" aria-label="Zavřít asistenta" onClick={close} className="text-muted" />
-              </span>
-            </div>
-          )}
-
-          {showLog && (
-            <Conversation label="Konverzace s asistentem" className="max-h-[min(42vh,380px)]">
-              {turns.map((t) => (
-                <Message key={t.id} from={t.role}>
-                  {t.role === 'user' ? (
-                    <MessageContent from="user">{t.text}</MessageContent>
-                  ) : (
+          <div
+            data-ai-bar
+            className="flex max-h-[calc(100dvh-2rem)] w-full animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop motion-reduce:animate-none"
+          >
+            {!busy && (
+              <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-3 text-small text-muted">
+                <span className="mr-1 inline-flex">
+                  <Bot size={22} />
+                </span>
+                <span className="font-medium text-ink">Asistent</span>
+                {turns.length > 0 && (
+                  <>
+                    <span className="mx-1">·</span>
+                    <span className="truncate">{turns.at(-1)?.failure ? 'nedostupný' : 'hotovo, čeká na vás'}</span>
+                  </>
+                )}
+                <span className="ml-auto flex items-center">
+                  {turns.length > 0 && (
                     <>
-                      {t.steps.length > 0 && (
-                        <Trace>
-                          <TraceGroup
-                            running={t.ms === undefined}
-                            summary={t.ms === undefined ? 'Pracuji…' : `${stepCount(t.steps.length)} · ${seconds(t.ms)}`}
-                          >
-                            {t.steps.map((s) => (
-                              <TraceLine
-                                key={s.id}
-                                icon={s.kind === 'ui' ? MousePointerClick : s.kind === 'look' ? Eye : Search}
-                                status={s.status}
-                                title={s.text}
-                              />
-                            ))}
-                          </TraceGroup>
-                        </Trace>
-                      )}
-                      {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
-                      {t.failure ? (
-                        <FailureNotice failure={t.failure} onRetry={t.retry && t.id === current?.id && !busy ? () => retry(t.id, t.retry!) : undefined} />
-                      ) : t.error === BLOCKED ? (
-                        <BlockedNotice />
-                      ) : (
-                        t.error && <p className="m-0 text-small text-muted">{t.error}</p>
-                      )}
+                      <IconButton icon={SquarePen} size="sm" aria-label="Nová konverzace" title="Nová konverzace" onClick={newConversation} className="text-muted" />
+                      <IconButton
+                        icon={ChevronDown}
+                        size="sm"
+                        aria-label={logOpen ? 'Skrýt konverzaci' : 'Zobrazit konverzaci'}
+                        aria-expanded={logOpen}
+                        onClick={() => setLogOpen((v) => !v)}
+                        className={cn('text-muted transition-[rotate] duration-150', !logOpen && 'rotate-180')}
+                      />
                     </>
                   )}
-                </Message>
-              ))}
-            </Conversation>
-          )}
-
-          {pending && (
-            <div role="alertdialog" aria-label="Potvrďte změnu" className="flex shrink-0 flex-col gap-3 px-4 py-3">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-small text-muted">Asistent čeká na vaše potvrzení{pending.tally ? ` · ${pending.tally}` : ''}</span>
-                <span className="leading-5 font-medium">{pending.title}</span>
-                {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
-                {pending.scope && <span className="text-small leading-5 text-muted">{pending.scope}</span>}
+                  <IconButton icon={X} size="sm" aria-label="Zavřít asistenta" onClick={close} className="text-muted" />
+                </span>
               </div>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  autoFocus={!pending.keepFocus}
-                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
-                  onClick={() => pending.answer(true)}
-                >
-                  Potvrdit
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
-                  onClick={() => pending.answer(false)}
-                >
-                  Zrušit
-                </Button>
-              </div>
-            </div>
-          )}
+            )}
 
-          {busy && <GuideCard />}
-
-          {busy && !pending && !guiding && (
-            <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2 pr-1.5 pl-4 text-small text-muted">
-              <MousePointerClick size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
-              <span className="ai-shimmer min-w-0 flex-1 truncate">{running?.text ?? 'Přemýšlím…'}</span>
-              <IconButton type="button" icon={SquarePen} aria-label="Nová konverzace" title="Nová konverzace" variant="ghost" size="sm" onClick={newConversation} className="rounded-full text-muted" />
-              <IconButton type="button" icon={Square} aria-label="Zastavit" variant="ghost" size="sm" onClick={stop} className="rounded-full text-muted" />
-            </div>
-          )}
-
-          {turns.length === 0 && (
-            <div className="shrink-0 px-3 pt-3">
-              <Suggestions>
-                {SUGGESTIONS.map((s) => (
-                  <Suggestion key={s} suggestion={s} onPick={(q) => void ask(q)} />
+            {showLog && (
+              <Conversation label="Konverzace s asistentem" className="max-h-[min(42vh,380px)]">
+                {turns.map((t) => (
+                  <Message key={t.id} from={t.role}>
+                    {t.role === 'user' ? (
+                      <MessageContent from="user">{t.text}</MessageContent>
+                    ) : (
+                      <>
+                        {t.steps.length > 0 && (
+                          <Trace>
+                            <TraceGroup
+                              running={t.ms === undefined}
+                              summary={t.ms === undefined ? 'Pracuji…' : `${stepCount(t.steps.length)} · ${seconds(t.ms)}`}
+                            >
+                              {t.steps.map((s) => (
+                                <TraceLine
+                                  key={s.id}
+                                  icon={s.kind === 'ui' ? MousePointerClick : s.kind === 'look' ? Eye : Search}
+                                  status={s.status}
+                                  title={s.text}
+                                />
+                              ))}
+                            </TraceGroup>
+                          </Trace>
+                        )}
+                        {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
+                        {t.failure ? (
+                          <FailureNotice failure={t.failure} onRetry={t.retry && t.id === current?.id && !busy ? () => retry(t.id, t.retry!) : undefined} />
+                        ) : t.error === BLOCKED ? (
+                          <BlockedNotice />
+                        ) : (
+                          t.error && <p className="m-0 text-small text-muted">{t.error}</p>
+                        )}
+                      </>
+                    )}
+                  </Message>
                 ))}
-              </Suggestions>
-            </div>
-          )}
+              </Conversation>
+            )}
 
-          <form
-            hidden={busy && !pending}
-            className="shrink-0 p-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (pending) correct(input)
-              else void ask(input)
-            }}
-          >
-            <div className="flex flex-col rounded-xl bg-subtle p-1.5">
-              <PromptInputTextarea
-                id="ai-input"
-                inputRef={inputRef}
-                value={input}
-                onValueChange={setInput}
-                onSubmit={() => (pending ? correct(input) : void ask(input))}
-                placeholder={voice.listening ? 'Poslouchám…' : pending ? 'Nebo napište opravu, např. „ne, Petrovi“…' : 'Napište nebo nadiktujte, co potřebujete…'}
-                label="Zpráva asistentovi"
-              />
-              <div className="flex items-center justify-between gap-2 pl-2.5">
-                <VoiceInputButton
-                  voice={voice}
-                  hint={voice.supported ? `Enter odešle · ${pushToTalkHint}` : 'Enter odešle'}
-                  locked={pttMode === 'lock' ? `Nahrávám – ukončíte klepnutím na ${optionKey}` : undefined}
-                />
-                <PromptInputSubmit disabled={!input.trim()} />
+            {pending && (
+              <div role="alertdialog" aria-label="Potvrďte změnu" className="flex shrink-0 flex-col gap-3 px-4 py-3">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-small text-muted">Asistent čeká na vaše potvrzení{pending.tally ? ` · ${pending.tally}` : ''}</span>
+                  <span className="leading-5 font-medium">{pending.title}</span>
+                  {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
+                  {pending.scope && <span className="text-small leading-5 text-muted">{pending.scope}</span>}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    autoFocus={!pending.keepFocus}
+                    onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                    onClick={() => pending.answer(true)}
+                  >
+                    Potvrdit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                    onClick={() => pending.answer(false)}
+                  >
+                    Zrušit
+                  </Button>
+                </div>
               </div>
-            </div>
-          </form>
-        </div>
+            )}
+
+            {busy && <GuideCard />}
+
+            {busy && !pending && !guiding && (
+              <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2.5 pr-1.5 pl-2.5 text-small text-muted">
+                <Bot state="working" size={26} />
+                <span className="ai-shimmer min-w-0 flex-1 truncate">{running?.text ?? 'Přemýšlím…'}</span>
+                <IconButton type="button" icon={SquarePen} aria-label="Nová konverzace" title="Nová konverzace" variant="ghost" size="sm" onClick={newConversation} className="rounded-full text-muted" />
+                <IconButton type="button" icon={Square} aria-label="Zastavit" variant="ghost" size="sm" onClick={stop} className="rounded-full text-muted" />
+              </div>
+            )}
+
+            {turns.length === 0 && (
+              <div className="shrink-0 px-3 pt-3">
+                <Suggestions>
+                  {SUGGESTIONS.map((s) => (
+                    <Suggestion key={s} suggestion={s} onPick={(q) => void ask(q)} />
+                  ))}
+                </Suggestions>
+              </div>
+            )}
+
+            <form
+              hidden={busy && !pending}
+              className="shrink-0 p-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (pending) correct(input)
+                else void ask(input)
+              }}
+            >
+              <div className="flex flex-col rounded-xl bg-subtle p-1.5">
+                <PromptInputTextarea
+                  id="ai-input"
+                  inputRef={inputRef}
+                  value={input}
+                  onValueChange={setInput}
+                  onSubmit={() => (pending ? correct(input) : void ask(input))}
+                  placeholder={voice.listening ? 'Poslouchám…' : pending ? 'Nebo napište opravu, např. „ne, Petrovi“…' : 'Napište nebo nadiktujte, co potřebujete…'}
+                  label="Zpráva asistentovi"
+                />
+                <div className="flex items-center justify-between gap-2 pl-2.5">
+                  <VoiceInputButton
+                    voice={voice}
+                    hint={voice.supported ? `Enter odešle · ${pushToTalkHint}` : 'Enter odešle'}
+                    locked={pttMode === 'lock' ? `Nahrávám – ukončíte klepnutím na ${optionKey}` : undefined}
+                  />
+                  <PromptInputSubmit disabled={!input.trim()} />
+                </div>
+              </div>
+            </form>
+          </div>
+        </VoiceBeam>
       </section>
     </>
   )

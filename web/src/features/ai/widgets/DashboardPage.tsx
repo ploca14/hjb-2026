@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Responsive, useContainerWidth, type Layout, type ResizeHandleAxis, type ResponsiveLayouts } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
@@ -10,7 +10,8 @@ import { GlimmScope, type GlimmScopeHandle } from 'glimm/react'
 import { PageHeader } from '../../../components/shell/PageHeader'
 import { Button } from '../../../components/ui/Button'
 import { ErrorNotice } from '../../admin/pageKit'
-import { Bot, WidgetBuilder, type Available, type StageRect } from './WidgetBuilder'
+import { Bot } from '../Bot'
+import { WidgetBuilder, type Available, type StageRect } from './WidgetBuilder'
 import { widgetApi, widgetQueryKey, type Breakpoint, type LayoutItem, type SavedLayout, type WidgetDto } from './api'
 import {
   BREAKPOINTS,
@@ -93,7 +94,8 @@ export function DashboardPage() {
   const ready = builtins.isSuccess && widgets.isSuccess && saved.isSuccess
   // Until the first change the layout comes from the server; after that the page holds it.
   const [edited, setEdited] = useState<SavedLayout | null>(null)
-  const layout = edited ?? (ready ? normalize(saved.data, (id) => cards.has(id)) : null)
+  const serverLayout = useMemo(() => (ready ? normalize(saved.data, (id) => cards.has(id)) : null), [ready, saved.data, cards])
+  const layout = edited ?? serverLayout
 
   // Edit mode keeps the layout from before it, for „Zrušit“. Changes made in it are saved once, on „Hotovo“.
   const [before, setBefore] = useState<SavedLayout | null>(null)
@@ -101,15 +103,21 @@ export function DashboardPage() {
 
   // Outside edit mode (adding or removing a card) save 600 ms after the last change.
   const timer = useRef<number | undefined>(undefined)
-  const save = (next: SavedLayout) => {
-    qc.setQueryData(['ai-widgets', 'layout'], next)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => void widgetApi.saveLayout(next).catch(() => {}), 600)
-  }
-  const update = (next: SavedLayout) => {
-    setEdited(next)
-    if (!editMode) save(next)
-  }
+  const save = useCallback(
+    (next: SavedLayout) => {
+      qc.setQueryData(['ai-widgets', 'layout'], next)
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => void widgetApi.saveLayout(next).catch(() => {}), 600)
+    },
+    [qc],
+  )
+  const update = useCallback(
+    (next: SavedLayout) => {
+      setEdited(next)
+      if (!editMode) save(next)
+    },
+    [editMode, save],
+  )
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   const startEdit = () => layout && setBefore(layout)
@@ -131,6 +139,30 @@ export function DashboardPage() {
     open: boolean
     editing: WidgetDto | null
   }>({ open: false, editing: null })
+
+  // The grid with its charts is the heavy part of the page. Opening the builder changes none of it, so it keeps the
+  // same element and doesn't render again: the click that opens the builder stays one cheap frame.
+  const onLanded = useCallback((id: string) => {
+    setArrival((a) => (a?.id === id ? { ...a, from: null } : a))
+    setLanded((l) => ({ id, n: (l?.n ?? 0) + 1 }))
+  }, [])
+  const onEdit = useCallback((w: WidgetDto) => setDialog({ open: true, editing: w }), [])
+  const grid = useMemo(
+    () =>
+      layout && (
+        <Grid
+          layout={layout}
+          cards={cards}
+          editMode={editMode}
+          arrival={arrival}
+          onLanded={onLanded}
+          onWidth={setGridWidth}
+          onChange={update}
+          onEdit={onEdit}
+        />
+      ),
+    [layout, cards, editMode, arrival, onLanded, update, onEdit],
+  )
 
   const error = builtins.error ?? widgets.error ?? saved.error
   const available: Available[] = layout
@@ -191,19 +223,7 @@ export function DashboardPage() {
           </Button>
         </div>
       ) : (
-        <Grid
-          layout={layout}
-          cards={cards}
-          editMode={editMode}
-          arrival={arrival}
-          onLanded={(id) => {
-            setArrival((a) => (a?.id === id ? { ...a, from: null } : a))
-            setLanded((l) => ({ id, n: (l?.n ?? 0) + 1 }))
-          }}
-          onWidth={setGridWidth}
-          onChange={update}
-          onEdit={(w) => setDialog({ open: true, editing: w })}
-        />
+        grid
       )}
 
       <WidgetBuilder
