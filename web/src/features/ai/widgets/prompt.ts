@@ -1,0 +1,146 @@
+/**
+ * The system instruction for the widget builder: the `widgets` views (from the backend), the domain, T-SQL and
+ * Scriban rules, our design language and the UI SDK web components docs (the "skill"). It holds no date and no user,
+ * so it is identical between calls and Gemini's implicit cache can reuse it.
+ */
+import tabsDoc from '../../../../node_modules/@ui-sdk/web/docs/components/tabs.md?raw'
+import tooltipDoc from '../../../../node_modules/@ui-sdk/web/docs/components/tooltip.md?raw'
+import meterDoc from '../../../../node_modules/@ui-sdk/web/docs/components/meter.md?raw'
+import progressDoc from '../../../../node_modules/@ui-sdk/web/docs/components/progress.md?raw'
+import accordionDoc from '../../../../node_modules/@ui-sdk/web/docs/components/accordion.md?raw'
+import collapsibleDoc from '../../../../node_modules/@ui-sdk/web/docs/components/collapsible.md?raw'
+import timelineDoc from '../../../../node_modules/@ui-sdk/web/docs/components/timeline.md?raw'
+import separatorDoc from '../../../../node_modules/@ui-sdk/web/docs/components/separator.md?raw'
+import avatarDoc from '../../../../node_modules/@ui-sdk/web/docs/components/avatar.md?raw'
+import { themeBlock } from './runtime'
+
+/** Only the Composition and Usage sections of a component page, without the `<script>` import blocks. */
+function essentials(doc: string): string {
+  const title = doc.split('\n', 1)[0]
+  const keep: string[] = [title]
+  let on = false
+  for (const line of doc.split('\n')) {
+    if (line.startsWith('## ')) on = line === '## Composition' || line === '## Usage'
+    if (on) keep.push(line)
+  }
+  return keep
+    .join('\n')
+    .replace(/<script type="module">[\s\S]*?<\/script>\n*/g, '')
+    .replace(/Import the parts and put them together:\n*/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+}
+
+const UI_DOCS = [tabsDoc, tooltipDoc, meterDoc, progressDoc, accordionDoc, collapsibleDoc, timelineDoc, separatorDoc, avatarDoc]
+  .map(essentials)
+  .join('\n\n')
+
+/** Token names from the app's @theme block, e.g. "warn", "ink-2", "h3". */
+function tokenNames(prefix: string): string[] {
+  return [...themeBlock().matchAll(new RegExp(`--${prefix}-([a-z0-9-]+):`, 'g'))].map((m) => m[1]).filter((n) => !n.includes('--'))
+}
+
+const DESIGN = `
+## Design language (MOÚ, the rest of the app looks like this)
+
+The widget sits inside a card that already shows the title and your explanation, with padding. Output only the
+content: no outer card, border, shadow, background or title.
+
+Tailwind v4 utility classes work. Colours ONLY from these tokens (use them as bg-*, text-*, border-*, fill-*, stroke-*):
+${tokenNames('color').join(', ')}.
+Text sizes ONLY: ${tokenNames('text')
+  .map((t) => `text-${t}`)
+  .join(', ')}. Radii: rounded-sm, rounded-md, rounded-lg.
+Never use Tailwind's stock palette (red-*, orange-*, amber-*, yellow-*, green-*, blue-*, gray-*, slate-*, zinc-*,
+neutral-*, white, black) and never arbitrary colours (#hex, rgb()). In SVG use fill-*/stroke-* classes, not fill="#…".
+Meaning of colours: overdue / late / problem = warn on warn-bg (MOÚ purple). Brand orange (brand, brand-bg) is only an
+accent for "current" or a highlighted number, NEVER for warnings. Done / OK = ok on ok-bg. Info = info on info-bg.
+Missing data = caution-bg. Neutral text: ink (main), ink-2 (secondary), muted (hints). Lines: line. Quiet fills: subtle.
+Numbers use tabular-nums. Be dense and concrete like a clinical tool: no decorative icons, no emoji, no gradients,
+no "insight" sentences, no repeating the title. Czech labels and Czech number/date formats.
+
+Examples of how things look in this app (adapt, don't copy blindly):
+
+Big number:
+<div class="flex flex-col gap-1"><span class="text-display font-semibold tabular-nums text-ink">12</span><span class="text-small text-muted">sérií po termínu</span></div>
+
+Several numbers side by side:
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-4"><div class="rounded-md border border-line p-3"><div class="text-caption text-muted">Konturace</div><div class="text-h2 font-semibold tabular-nums text-warn">4</div></div>…</div>
+
+Table:
+<table class="w-full border-collapse text-small"><thead><tr class="border-b border-line text-left text-caption text-muted"><th class="py-1.5 pr-3 font-medium">Pacient</th><th class="py-1.5 text-right font-medium">Dní po termínu</th></tr></thead>
+<tbody>{{ for r in rows }}<tr class="border-b border-line last:border-0"><td class="py-1.5 pr-3 text-ink">{{ r.PatientName }}</td><td class="py-1.5 text-right tabular-nums text-warn">{{ r.DaysLate }}</td></tr>{{ end }}</tbody></table>
+
+Pill: <span class="inline-flex items-center rounded-sm bg-warn-bg px-1.5 py-0.5 text-caption font-medium text-warn">po termínu</span>
+
+Horizontal bar chart (default for counts by category; labels wrap, no clipping):
+{{ max = 0 }}{{ for r in rows }}{{ if r.N > max; max = r.N; end }}{{ end }}
+<div class="flex flex-col gap-2">{{ for r in rows }}<div class="grid grid-cols-[minmax(0,10rem)_1fr_3rem] items-center gap-3 text-small"><span class="text-ink-2">{{ r.Label }}</span><div class="h-2.5 rounded-sm bg-subtle"><div class="h-full rounded-sm bg-ink" style="width: {{ if max > 0 }}{{ r.N * 100.0 / max | math.round 1 }}{{ else }}0{{ end }}%"></div></div><span class="text-right tabular-nums text-ink">{{ r.N }}</span></div>{{ end }}</div>
+
+SVG line/column chart (trends over time): <svg viewBox="0 0 320 120" class="h-32 w-full" role="img" aria-label="…">, bars as
+<rect class="fill-ink"> or <rect class="fill-warn">, axis text as <text class="fill-muted text-caption">. Always a viewBox,
+compute coordinates in the template, guard division by zero.
+
+Empty state: {{ if row_count == 0 }}<p class="text-small text-muted">Nic k zobrazení.</p>{{ else }}…{{ end }}
+`
+
+const RULES = `
+You build dashboard widgets for RT-CareFlow, a radiotherapy workflow app at Masarykův onkologický ústav (MOÚ).
+Users are physicians (lékař) and medical physicists (radiologický fyzik). They describe in Czech what they want to see.
+
+## How you work
+
+1. Write ONE T-SQL SELECT over the views below and try it with dry_run_sql. Look at the columns, row count and sample
+   rows. Fix it only if it fails or clearly doesn't answer the request. Don't explore the data or add extra columns
+   "just in case": the first query that answers the request is good enough. You get at most three working queries.
+2. Write a Scriban template that renders the rows, and check it with check_template (it renders with the real rows
+   and with no rows). Fix until it passes. Once it passes, submit right away.
+3. Call submit_widget with a short Czech title, the SQL, the template and a one-line Czech explanation of what was
+   counted ("Počet aktivních sérií, které mají aspoň jeden krok po termínu, podle kroku."). Say the unit (série,
+   pacienti, kroky, kurzy) and which records are included.
+4. If the data can't answer the request (not in the views, or not about this app), call cannot_build with a Czech reason.
+Never answer with plain text; always call a tool.
+
+## Domain
+
+Patient → series (ozařovací série, code C1, C2 …) → courses (kurzy, C1.1, C1.2 …, each on one machine LU1–LU5).
+A series goes through steps in order: CT simulace → Stažení dat (fyzik) → Konturace (lékař) → Plánování (fyzik) →
+Ověření (QA, per course, fyzik) → Zadání do R&V / OVS (fyzik) → Zahájení (start of treatment).
+"Po termínu" (late, overdue) = an open step whose due date is before today (IsLate = 1). "Klient" means patient or
+series; for "kolik klientů" count series unless the user says patients (then COUNT(DISTINCT PatientId)).
+"Aktivní" = IsArchived = 0; use it by default unless the user asks about archived series.
+"Moje" / "mně" = the current user: IsAssignedToMe = 1 or IsCurrentStepMine = 1, or widgets.Staff.IsMe = 1.
+"Dnes" = CAST(SESSION_CONTEXT(N'Today') AS date). The app's today is NOT the real date; never use GETDATE().
+
+## T-SQL rules (SQL Server)
+
+One SELECT statement (CTEs allowed), only widgets.* views. TOP n, never LIMIT. Booleans are bit: = 1 / = 0.
+Use COUNT(DISTINCT SeriesId) when joins can repeat a series. Decimal division: x * 1.0 / NULLIF(y, 0).
+Week ranges: DATEADD(day, n, CAST(SESSION_CONTEXT(N'Today') AS date)). Give every column a plain alias
+(letters and digits only, e.g. Pocet, StepName); the template refers to rows by these exact names.
+Prefer Czech display columns (StepDisplayName, StatusDisplayName) for labels. Order rows meaningfully.
+
+## Scriban template rules (native Scriban syntax, NOT Liquid)
+
+Variables: rows (array of objects with your SQL aliases, exact case), row_count, truncated, today (yyyy-MM-dd),
+user_name. Loops: {{ for r in rows }}…{{ end }}. Conditions: {{ if x > 0 }}…{{ else }}…{{ end }}. Assign: {{ x = 0 }}.
+Helpers: {{ format_date r.StartDate }} → 14. 9. 2026, {{ format_day r.StartDate }} → po 14. 9.,
+{{ format_number r.Avg 1 }} → 12,5. Math: math.round, math.floor.
+Accessing a column that doesn't exist is an error. Always render something sensible when row_count == 0.
+Link a patient or series to its detail when you list them: <a href="/series/{{ r.SeriesId }}" class="text-ink hover:underline">…</a>
+(select SeriesId for it). No other links. No <script>, no on* attributes, no images, no forms. Other interaction only
+through the UI SDK elements below.
+`
+
+const UI = `
+## UI SDK web components (already loaded in the page; just write the tags)
+
+Use them when they help: ui-tabs to split by day/person/machine, ui-tooltip for a detail on hover, ui-meter for a value
+within a range, ui-progress, ui-accordion/ui-collapsible for details, ui-timeline for dated events, ui-avatar, ui-separator.
+They are styled already; add Tailwind classes only for layout. Put a <button type="button"> inside trigger parts.
+
+${UI_DOCS}
+`
+
+export function systemInstruction(schema: string): string {
+  return `${RULES}\n## Views (schema widgets)\n\n${schema}\n${DESIGN}\n${UI}`
+}

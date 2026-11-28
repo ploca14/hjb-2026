@@ -21,6 +21,7 @@ import { Route as AppAdminLookupsRouteImport } from './routes/_app/admin/lookups
 import { Route as AppAdminOutboxRouteImport } from './routes/_app/admin/outbox'
 import { Route as AppAdminRolesRouteImport } from './routes/_app/admin/roles'
 import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
+import { Route as AppAiDashboardRouteImport } from './routes/_app/ai.dashboard'
 import { Route as AppDevUiRouteImport } from './routes/_app/dev.ui'
 import { Route as AppMyPatientsRouteImport } from './routes/_app/my.patients'
 import { Route as AppMyTasksRouteImport } from './routes/_app/my.tasks'
@@ -86,6 +87,11 @@ const AppAdminUsersRoute = AppAdminUsersRouteImport.update({
   path: '/admin/users',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAiDashboardRoute = AppAiDashboardRouteImport.update({
+  id: '/ai/dashboard',
+  path: '/ai/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDevUiRoute = AppDevUiRouteImport.update({
   id: '/dev/ui',
   path: '/dev/ui',
@@ -124,6 +130,7 @@ export interface FileRoutesByFullPath {
   '/admin/outbox': typeof AppAdminOutboxRoute
   '/admin/roles': typeof AppAdminRolesRoute
   '/admin/users': typeof AppAdminUsersRoute
+  '/ai/dashboard': typeof AppAiDashboardRoute
   '/dev/ui': typeof AppDevUiRoute
   '/my/patients': typeof AppMyPatientsRoute
   '/my/tasks': typeof AppMyTasksRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByTo {
   '/admin/outbox': typeof AppAdminOutboxRoute
   '/admin/roles': typeof AppAdminRolesRoute
   '/admin/users': typeof AppAdminUsersRoute
+  '/ai/dashboard': typeof AppAiDashboardRoute
   '/dev/ui': typeof AppDevUiRoute
   '/my/patients': typeof AppMyPatientsRoute
   '/my/tasks': typeof AppMyTasksRoute
@@ -162,6 +170,7 @@ export interface FileRoutesById {
   '/_app/admin/outbox': typeof AppAdminOutboxRoute
   '/_app/admin/roles': typeof AppAdminRolesRoute
   '/_app/admin/users': typeof AppAdminUsersRoute
+  '/_app/ai/dashboard': typeof AppAiDashboardRoute
   '/_app/dev/ui': typeof AppDevUiRoute
   '/_app/my/patients': typeof AppMyPatientsRoute
   '/_app/my/tasks': typeof AppMyTasksRoute
@@ -182,6 +191,7 @@ export interface FileRouteTypes {
     | '/admin/outbox'
     | '/admin/roles'
     | '/admin/users'
+    | '/ai/dashboard'
     | '/dev/ui'
     | '/my/patients'
     | '/my/tasks'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/admin/outbox'
     | '/admin/roles'
     | '/admin/users'
+    | '/ai/dashboard'
     | '/dev/ui'
     | '/my/patients'
     | '/my/tasks'
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/_app/admin/outbox'
     | '/_app/admin/roles'
     | '/_app/admin/users'
+    | '/_app/ai/dashboard'
     | '/_app/dev/ui'
     | '/_app/my/patients'
     | '/_app/my/tasks'
@@ -317,6 +329,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminUsersRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/ai/dashboard': {
+      id: '/_app/ai/dashboard'
+      path: '/ai/dashboard'
+      fullPath: '/ai/dashboard'
+      preLoaderRoute: typeof AppAiDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/dev/ui': {
       id: '/_app/dev/ui'
       path: '/dev/ui'
@@ -366,6 +385,7 @@ interface AppRouteChildren {
   AppAdminOutboxRoute: typeof AppAdminOutboxRoute
   AppAdminRolesRoute: typeof AppAdminRolesRoute
   AppAdminUsersRoute: typeof AppAdminUsersRoute
+  AppAiDashboardRoute: typeof AppAiDashboardRoute
   AppDevUiRoute: typeof AppDevUiRoute
   AppMyPatientsRoute: typeof AppMyPatientsRoute
   AppMyTasksRoute: typeof AppMyTasksRoute
@@ -384,6 +404,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAdminOutboxRoute: AppAdminOutboxRoute,
   AppAdminRolesRoute: AppAdminRolesRoute,
   AppAdminUsersRoute: AppAdminUsersRoute,
+  AppAiDashboardRoute: AppAiDashboardRoute,
   AppDevUiRoute: AppDevUiRoute,
   AppMyPatientsRoute: AppMyPatientsRoute,
   AppMyTasksRoute: AppMyTasksRoute,

@@ -7,7 +7,8 @@ import {
   NavigationMenuLinkIcon,
   NavigationMenuList,
 } from '@ui-sdk/react/navigation-menu'
-import { Activity, Crosshair, LayoutDashboard, ListTree, Mail, Shield, TriangleAlert, Upload, UserRound, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Crosshair, LayoutDashboard, LayoutGrid, ListTree, Mail, Shield, TriangleAlert, Upload, UserRound, Users, type LucideIcon } from 'lucide-react'
+import { aiMenu } from '../../app/ai-mount'
 import { useHasPermission, useMe } from '../../app/auth'
 import { menu, type MenuItem } from '../../app/menu'
 import { cn } from '../../lib/cn'
@@ -16,6 +17,7 @@ import { Tooltip } from '../ui/Tooltip'
 const icons: Partial<Record<MenuItem['to'], LucideIcon>> = {
   '/my/tasks': Crosshair,
   '/my/patients': UserRound,
+  '/ai/dashboard': LayoutGrid,
   '/': LayoutDashboard,
   '/import': Upload,
   '/dashboard': Activity,
@@ -69,7 +71,8 @@ export function SidebarNav({ counts, onNavigate, lead }: { counts?: NavCounts; o
   const { data: me } = useMe()
   const matchRoute = useMatchRoute()
   const pathname = useLocation({ select: (l) => l.pathname })
-  const items = menu.filter((m) => !m.permission || has(m.permission))
+  // AI pages after the core items, so the groups keep the core menu's order.
+  const items = [...menu, ...aiMenu].filter((m) => !m.permission || has(m.permission))
   const groups = [...new Set(items.map((m) => m.group))]
   const isCurrent = (to: MenuItem['to']) => (to === '/' ? isSeriesPath(pathname) : !!matchRoute({ to, fuzzy: true }))
 

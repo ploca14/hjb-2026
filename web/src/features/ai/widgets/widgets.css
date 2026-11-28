@@ -1,0 +1,116 @@
+/*
+ * react-grid-layout in the app's look. In edit mode the cards wiggle a little (they can move), the one being dragged
+ * lifts, the place it will land shows in MOÚ orange, and a ripple marks where it landed.
+ */
+
+/* Cards making room glide instead of jumping. */
+.ai-grid .react-grid-item.cssTransforms {
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-out);
+}
+
+/* Where the card will land: whole grid cells, clearly marked. */
+.ai-grid .react-grid-item.react-grid-placeholder {
+  background: var(--color-brand-bg);
+  border: 2px dashed var(--color-brand);
+  border-radius: var(--radius-lg);
+  opacity: 1;
+  transition-duration: 120ms;
+  transition-timing-function: var(--ease-out);
+}
+
+/* Edit mode: each card wiggles on its own beat; the one under the pointer holds still so it's easy to grab. */
+@keyframes ai-wiggle {
+  0%,
+  100% {
+    rotate: -0.3deg;
+  }
+  50% {
+    rotate: 0.3deg;
+  }
+}
+.ai-grid-editing .react-grid-item > .ai-card {
+  animation: ai-wiggle calc(520ms + var(--card-index, 0) * 40ms) ease-in-out infinite;
+  animation-delay: calc(var(--card-index, 0) * -170ms);
+  transition:
+    scale 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+.ai-grid-editing .react-grid-item:hover > .ai-card,
+.ai-grid-editing .react-grid-item.resizing > .ai-card {
+  animation: none;
+}
+
+/* The card being dragged lifts above the rest and lets the landing place show through. */
+.ai-grid .react-grid-item.react-draggable-dragging {
+  z-index: 3;
+  transition: none;
+}
+.ai-grid .react-grid-item.react-draggable-dragging > .ai-card {
+  animation: none;
+  scale: 1.02;
+  rotate: 0.6deg;
+  opacity: 0.92;
+  box-shadow: var(--shadow-pop);
+}
+
+/* Landed: one ring spreads out from the card. */
+@keyframes ai-ripple {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand) 50%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 16px color-mix(in srgb, var(--color-brand) 0%, transparent);
+  }
+}
+.ai-drop-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+  pointer-events: none;
+  animation: ai-ripple 600ms var(--ease-out);
+}
+
+/* Resize corner, only shown in edit mode. */
+.ai-grid .react-grid-item > .react-resizable-handle {
+  width: 24px;
+  height: 24px;
+}
+.ai-grid .react-grid-item > .react-resizable-handle::after {
+  right: 7px;
+  bottom: 7px;
+  width: 9px;
+  height: 9px;
+  border-right-width: 2px;
+  border-bottom-width: 2px;
+  border-color: var(--color-muted);
+}
+.ai-grid .react-grid-item > .react-resizable-handle:hover::after {
+  border-color: var(--color-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-grid .react-grid-item,
+  .ai-grid .react-grid-item.react-grid-placeholder {
+    transition: none;
+  }
+  .ai-grid-editing .react-grid-item > .ai-card {
+    animation: none;
+  }
+  .ai-grid .react-grid-item.react-draggable-dragging > .ai-card {
+    scale: none;
+    rotate: none;
+  }
+  /* The landing still shows, as a ring that fades instead of spreading. */
+  @keyframes ai-ripple-fade {
+    from {
+      box-shadow: 0 0 0 3px var(--color-brand);
+    }
+    to {
+      box-shadow: 0 0 0 3px transparent;
+    }
+  }
+  .ai-drop-ripple {
+    animation-name: ai-ripple-fade;
+  }
+}
