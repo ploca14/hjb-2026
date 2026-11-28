@@ -63,6 +63,37 @@ public class DashboardTests
     }
 
     [Fact]
+    public void Machines_are_matched_by_their_aria_id()
+    {
+        // As in the pack: two "LU2" rows, the inactive Clinac without an ARIA id and the active TrueBeam with one.
+        DashboardMachine[] machines =
+        [
+            new("TrueBeam_LU1", "LU1 (bunkr A)", true),
+            new("truebeam_lu2", "LU2", true),
+            new("TrueBeam_LU3", "LU3", true),
+            new("TrueBeam_LU2", "LU2 starý", false),
+        ];
+        var csv = Csv.Append("11/10/2026 7:00:00 AM,,,2_Daily Treatment,8,H,Open,Open,Halcyon_LU9,1").ToArray();
+        var dto = MachineDashboardCalculator.Compute(MachineDashboardCalculator.Parse(csv), new DateOnly(2026, 11, 10), Known, machines);
+
+        // Active machines with an ARIA id, plus LU9 from the data (no machine has its id → the suffix rule).
+        Assert.Equal(["LU1 (bunkr A)", "LU2", "LU3", "LU9"], dto.Machines);
+        Assert.Equal(4, dto.Cells.Single(c => c.Machine == "LU1 (bunkr A)" && c.Day == new DateOnly(2026, 11, 10)).TreatedPatients);
+        Assert.Equal(2, dto.Cells.Single(c => c.Machine == "LU2" && c.Day == new DateOnly(2026, 11, 12)).TreatedPatients); // case-insensitive, active wins
+        Assert.Equal(1, dto.Cells.Single(c => c.Machine == "LU9" && c.Day == new DateOnly(2026, 11, 10)).TreatedPatients);
+        Assert.DoesNotContain(dto.Cells, c => c.Machine == "LU1" || c.Machine == "LU2 starý");
+    }
+
+    [Fact]
+    public void Without_aria_ids_the_suffix_names_the_machine()
+    {
+        Assert.Equal("LU1", MachineDashboardCalculator.SuffixName("TrueBeam_LU1"));
+        Assert.Equal("LU4", MachineDashboardCalculator.SuffixName(" LU4 "));
+        var dto = MachineDashboardCalculator.Compute(MachineDashboardCalculator.Parse(Csv), new DateOnly(2026, 11, 10), Known);
+        Assert.Equal(MachineDashboardCalculator.DefaultMachines, dto.Machines);
+    }
+
+    [Fact]
     public void Default_date_is_today_when_data_is_near_else_latest()
     {
         var rows = MachineDashboardCalculator.Parse(Csv);

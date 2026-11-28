@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using RtCareFlow.App.Auth;
+using RtCareFlow.App.Dashboard;
 using RtCareFlow.App.Events;
 using RtCareFlow.App.Features.Lookups;
 using RtCareFlow.App.Features.SeriesFeature;
@@ -38,6 +39,28 @@ public class ApiLookupsAdminTests(ApiFactory app)
         var admin = await app.LoginAsync("admin");
         var me = await ApiFactory.Read<RtCareFlow.App.Auth.MeDto>(await admin.GetAsync("/api/auth/me"));
         Assert.Contains(Permissions.LookupsManage, me.Permissions);
+    }
+
+    [Fact]
+    public async Task The_lu_dashboard_names_a_machine_by_its_aria_id()
+    {
+        var admin = await app.LoginAsync("admin");
+        var name = Unique("Ozařovna");
+        var created = await ApiFactory.Read<LookupAdminItemDto>(await admin.PostAsJsonAsync("/api/admin/machines",
+            new SaveLookupItemRequest(name, "TrueBeam", "TrueBeam_LU5")), HttpStatusCode.Created);
+        try
+        {
+            // PatientActivity.csv (the pack) has MachineId TrueBeam_LU5 rows on 10. 11. 2026.
+            var dto = await ApiFactory.Read<MachineDashboardDto>(await admin.GetAsync("/api/dashboard/machines?date=2026-11-10"));
+            Assert.Contains(name, dto.Machines);
+            Assert.DoesNotContain("LU5", dto.Machines); // the seeded "LU5" has no ARIA id, so it is not a column
+            Assert.Contains("LU1", dto.Machines);       // no machine has TrueBeam_LU1 → the suffix rule
+            Assert.True(dto.Cells.Single(c => c.Machine == name && c.Day == new DateOnly(2026, 11, 10)).TreatedPatients > 0);
+        }
+        finally
+        {
+            await admin.PutAsJsonAsync($"/api/admin/machines/{created.Id}", new SaveLookupItemRequest(name, "TrueBeam", null, IsActive: false));
+        }
     }
 
     [Fact]

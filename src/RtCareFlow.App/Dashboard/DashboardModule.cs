@@ -20,7 +20,8 @@ public static class DashboardModule
 
     public static IEndpointRouteBuilder MapDashboardEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/dashboard/machines", (DateOnly? date, MachineDashboardService svc) => Results.Ok(svc.Get(date)))
+        app.MapGet("/api/dashboard/machines", async (DateOnly? date, MachineDashboardService svc, CancellationToken ct) =>
+                Results.Ok(await svc.GetAsync(date, ct)))
             .WithTags("Dashboard").RequirePermission(Permissions.DashboardRead)
             .Produces<MachineDashboardDto>().WithStandardErrors();
         return app;
@@ -28,6 +29,7 @@ public static class DashboardModule
 }
 
 /// <param name="Date">Centre day; Days = Date ± 2.</param>
+/// <param name="Machines">Machine names (the columns): the active machines with an ARIA id plus any machine in the data.</param>
 public record MachineDashboardDto(
     DateOnly Date,
     IReadOnlyList<DateOnly> Days,
@@ -42,6 +44,7 @@ public record DashboardMetricDto(string Code, string DisplayName, string Unit);
 /// <param name="RemainingPatients">Treated patients still to go that day (Open / In Progress): TreatedPatients − CompletedPatients.</param>
 /// <param name="FirstStart">Start of the machine's day (first treatment start), null when the machine didn't run.</param>
 /// <param name="LastEnd">End of the machine's day (last treatment end), null when the machine didn't run.</param>
+/// <param name="Machine">Machine name, one of MachineDashboardDto.Machines (ARIA MachineId resolved via Machine.ExternalId).</param>
 public record MachineDayCellDto(
     string Machine,
     DateOnly Day,

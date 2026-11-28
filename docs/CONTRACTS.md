@@ -318,6 +318,10 @@ and any rejected row marks the batch `Failed`, as in the folder. The file itself
 | `PUT /api/notifications/settings` | `NotificationSettingsDto` | `NotificationSettingsDto`; 400 for an unknown channel | logged in |
 | `GET /api/dashboard/machines?date=` | – | `MachineDashboardDto` (machines LU1–LU5 × days `date ± 2`; default `date` = `Today`) | `dashboard.read` |
 
+Dashboard machines: a `PatientActivity.csv` `MachineId` (`TrueBeam_LU1`) is matched to `Machine.ExternalId` (ignoring case;
+an active machine wins a tie) and shown under that machine's `Name`; with no match, the part after the last `_` is the
+name. Columns = the active machines with an `ExternalId` (none → `LU1`–`LU5`) plus any machine found in the data.
+
 ### Data issues, migration (lane A)
 
 | Verb + path | Request | Response | Permission |

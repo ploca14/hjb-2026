@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
 
 namespace RtCareFlow.App.Dashboard;
@@ -12,14 +14,18 @@ public sealed class DashboardOptions
     public string? ActivityLookupPath { get; set; }
 }
 
-/// <summary>One row of PatientActivity.csv (ARIA machine appointment export).</summary>
+/// <summary>One row of PatientActivity.csv (ARIA machine appointment export). Machine = ARIA MachineId ("TrueBeam_LU1").</summary>
 public sealed record PatientActivity(DateTime Appointment, DateTime? Start, DateTime? End, string Activity, string PatientId,
     string Status, string Machine);
+
+/// <summary>A machine with an ARIA id (Machine.ExternalId, Správa → Číselníky).</summary>
+public sealed record DashboardMachine(string ExternalId, string Name, bool IsActive);
 
 /// <summary>LU1–LU5 indicators per machine and day (definitions from "ActivityNameENU - popis.docx").</summary>
 public static class MachineDashboardCalculator
 {
-    public static readonly string[] Machines = ["LU1", "LU2", "LU3", "LU4", "LU5"];
+    /// <summary>Columns when no machine has an ARIA id yet (plus any machine found in the data).</summary>
+    public static readonly string[] DefaultMachines = ["LU1", "LU2", "LU3", "LU4", "LU5"];
 
     public static readonly IReadOnlyList<DashboardMetricDto> Metrics =
     [
@@ -43,14 +49,22 @@ public static class MachineDashboardCalculator
     /// <summary>Appointment statuses that mean the treatment already happened; the rest (Open, In Progress) are still to go.</summary>
     public static readonly HashSet<string> Done = ["Completed", "Pt. CompltFinish"];
 
-    public static MachineDashboardDto Compute(IReadOnlyList<PatientActivity> rows, DateOnly date, ISet<string>? knownActivities = null)
+    /// <param name="machines">Machines with an ARIA id. A row's MachineId is matched to Machine.ExternalId (ignoring case) and
+    /// shown under that machine's name; without a match the part after the last '_' is the name ("TrueBeam_LU1" → "LU1").
+    /// Columns: the active machines with an ARIA id (else <see cref="DefaultMachines"/>) plus every machine in the data.</param>
+    public static MachineDashboardDto Compute(IReadOnlyList<PatientActivity> rows, DateOnly date, ISet<string>? knownActivities = null,
+        IReadOnlyList<DashboardMachine>? machines = null)
     {
+        var nameOf = MachineNames(machines ?? []);
         var days = Enumerable.Range(-2, 5).Select(date.AddDays).ToList();
         var relevant = rows.Where(r => r.Status != "Cancelled" && (knownActivities is null || knownActivities.Contains(r.Activity)))
-            .ToLookup(r => (r.Machine, DateOnly.FromDateTime(r.Appointment)));
+            .ToLookup(r => (nameOf(r.Machine), DateOnly.FromDateTime(r.Appointment)));
+        var columns = (machines is { Count: > 0 } ? machines.Where(m => m.IsActive).Select(m => m.Name) : DefaultMachines)
+            .Concat(rows.Select(r => nameOf(r.Machine)))
+            .Where(n => n.Length > 0).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
 
         var cells = new List<MachineDayCellDto>();
-        foreach (var machine in Machines)
+        foreach (var machine in columns)
         foreach (var day in days)
         {
             var list = relevant[(machine, day)].ToList();
@@ -72,7 +86,30 @@ public static class MachineDashboardCalculator
                 FirstStart: window is { } a ? TimeOnly.FromDateTime(a.From) : null,
                 LastEnd: window is { } b ? TimeOnly.FromDateTime(b.To) : null));
         }
-        return new MachineDashboardDto(date, days, Machines, Metrics, cells);
+        return new MachineDashboardDto(date, days, columns, Metrics, cells);
+    }
+
+    /// <summary>ARIA MachineId → machine name: by Machine.ExternalId (active machines win a tie), else the MachineId's suffix.</summary>
+    public static Func<string, string> MachineNames(IEnumerable<DashboardMachine> machines)
+    {
+        var byExternalId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in machines.OrderByDescending(m => m.IsActive)) byExternalId.TryAdd(m.ExternalId.Trim(), m.Name);
+        var cache = new Dictionary<string, string>();
+        return id =>
+        {
+            if (cache.TryGetValue(id, out var name)) return name;
+            name = byExternalId.TryGetValue(id.Trim(), out var n) ? n : SuffixName(id);
+            cache[id] = name;
+            return name;
+        };
+    }
+
+    /// <summary>"TrueBeam_LU1" → "LU1": the fallback when no machine has that ARIA id.</summary>
+    public static string SuffixName(string machineId)
+    {
+        var id = machineId.Trim();
+        var us = id.LastIndexOf('_');
+        return us >= 0 ? id[(us + 1)..] : id;
     }
 
     /// <summary>
@@ -121,13 +158,10 @@ public static class MachineDashboardCalculator
             if (header is null) { header = cols.Select(c => c.Trim()).ToArray(); continue; }
             string Col(string name) { var i = Array.IndexOf(header, name); return i >= 0 && i < cols.Length ? cols[i].Trim() : ""; }
             if (!TryDate(Col("AppointmentDateTime"), out var appt)) continue;
-            var machine = Col("MachineId");
-            var us = machine.LastIndexOf('_');
             result.Add(new PatientActivity(appt,
                 TryDate(Col("ActivityStartDateTime"), out var s) ? s : null,
                 TryDate(Col("ActivityEndDateTime"), out var e) ? e : null,
-                Col("ActivityNameENU"), Col("DimPatientID"), Col("AppointmentStatus"),
-                us >= 0 ? machine[(us + 1)..] : machine));
+                Col("ActivityNameENU"), Col("DimPatientID"), Col("AppointmentStatus"), Col("MachineId")));
         }
         return result;
     }
@@ -136,16 +170,29 @@ public static class MachineDashboardCalculator
         DateTime.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
 }
 
-/// <summary>Loads PatientActivity.csv (cached until the file changes) and computes the dashboard.</summary>
-public sealed class MachineDashboardService(IOptions<DashboardOptions> options, IAppClock clock, ILogger<MachineDashboardService> log)
+/// <summary>
+/// Loads PatientActivity.csv (cached until the file changes) and computes the dashboard, naming the machines by their
+/// ARIA id (Machine.ExternalId), read on every call so an edit in Správa → Číselníky shows at once.
+/// </summary>
+public sealed class MachineDashboardService(
+    IOptions<DashboardOptions> options, IAppClock clock, IServiceScopeFactory scopes, ILogger<MachineDashboardService> log)
 {
     private readonly Lock _lock = new();
     private (DateTime Stamp, List<PatientActivity> Rows, HashSet<string>? Known)? _cache;
 
-    public MachineDashboardDto Get(DateOnly? date)
+    public async Task<MachineDashboardDto> GetAsync(DateOnly? date, CancellationToken ct = default)
     {
         var (rows, known) = Load();
-        return MachineDashboardCalculator.Compute(rows, date ?? MachineDashboardCalculator.DefaultDate(rows, clock.Today), known);
+        var machines = await MachinesAsync(ct);
+        return MachineDashboardCalculator.Compute(rows, date ?? MachineDashboardCalculator.DefaultDate(rows, clock.Today), known, machines);
+    }
+
+    private async Task<List<DashboardMachine>> MachinesAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Machines.AsNoTracking().Where(m => m.ExternalId != null).OrderBy(m => m.Id)
+            .Select(m => new DashboardMachine(m.ExternalId!, m.Name, m.IsActive)).ToListAsync(ct);
     }
 
     private (List<PatientActivity>, HashSet<string>?) Load()
