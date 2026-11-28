@@ -213,7 +213,11 @@ function courseFormFields(form: HTMLFormElement, lastLabel: Map<string, string>)
     .join(', ')
 }
 
-/** What the person is asked to approve: the patient and series, then the form's own sentence ("Dokončit „Konturace“. Předat krok Plánování: …"). */
+/**
+ * What the person is asked to approve. The control's own `data-agent-confirm` sentence comes first when it has one
+ * („Dokončí krok Konturace a předá krok Plánování: …“), then the patient and series. Unmarked controls fall back to
+ * the form's own text or a description of the step.
+ */
 async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
   const series = await seriesDetailOnPage()
   const whose = series ? `${series.patient.lastName} ${series.patient.firstName} · série ${series.code}` : null
@@ -221,6 +225,21 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
   const form = el?.closest('form')
   // Courses and contours: the card names patient, series, course and what happens, not the form's labels.
   const pressed = s.action === 'press' ? String(s.args[0] ?? s.label ?? '') : ''
+  if (s.confirm) {
+    // The mark is the title; several marks in one step arrive joined by semicolons, each shown once.
+    const title = [...new Set(s.confirm.split(/;\s*/).filter(Boolean))].join(' ')
+    if ((s.action === 'setValue' || s.action === 'clear') && /^Řešitel/.test(s.label ?? '')) {
+      const change = await assigneeText(s, lastLabel)
+      return { title, detail: change.title }
+    }
+    if (pressed === 'Uložit kurz' && form) return { title, detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
+    if (pressed === 'Schválit kontury') return { title, detail: withWhose(contoursCourse(series) ?? '') }
+    if (pressed === 'Vrátit' && form) {
+      const reason = form.querySelector('textarea')?.value.trim()
+      return { title, detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
+    }
+    return { title, detail: withWhose('') }
+  }
   if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
   if (pressed === 'Schválit kontury')
     return { title: 'Schválit kontury', detail: withWhose([contoursCourse(series), 'krok Konturace bude hotový'].filter(Boolean).join(' · ')) }
