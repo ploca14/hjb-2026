@@ -63,9 +63,9 @@ export function needsPerson(s: AgentAction): boolean {
       // opens the completion form. „Přidat kurz“ and „Kontury kurzu …“ only open a form or the contours drawer;
       // „Uložit kurz“, „Schválit kontury“ and „Vrátit“ save and stay with the person.
       // „Upravit termíny“ only opens the dates dialog; its „Uložit data“ stays with the person. „Celá historie“ opens the
-      // history tab, „Otevřít kontury“ the contours drawer.
+      // history tab, „Otevřít kontury“ the contours drawer. The dashboard's day controls only move the shown day.
       if (DONE_BUTTON.test(t)) return false
-      return !/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Kontury C\d|Otevřít kontury$|Zavřít kontury$|Upravit termíny$|Celá historie$)/.test(t)
+      return !/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Kontury C\d|Otevřít kontury$|Zavřít kontury$|Upravit termíny$|Celá historie$|Dnes$|Předchozí pracovní den$|Další pracovní den$|Vybrat (po|út|st|čt|pá) \d)/.test(t)
     }
     case 'moveCard':
       // A kanban move completes or reopens a step.
