@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* MOÚ visual identity. Orange is a BRAND accent only – warnings use the warning tokens. */
+@theme {
+  --font-sans: Arial, Helvetica, sans-serif;
+
+  --color-action: #007fc8;        /* primary actions, links, focus */
+  --color-action-dark: #00659f;
+  --color-sky: #53c0d7;           /* secondary accent */
+  --color-brand: #f26b43;         /* MOÚ orange: brand accents only, never warnings */
+
+  --color-ink: #0f172a;           /* text */
+  --color-muted: #475569;         /* secondary text */
+  --color-line: #e2e8f0;          /* borders */
+  --color-canvas: #f7f8fa;        /* page background */
+
+  --color-warn: #c2410c;          /* overdue / highlight text + borders */
+  --color-warn-bg: #ffedd5;       /* overdue / highlight background */
+  --color-ok: #15803d;
+  --color-ok-bg: #dcfce7;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}

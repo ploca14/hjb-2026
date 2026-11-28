@@ -1,0 +1,94 @@
+using System.Text.Json;
+using RtCareFlow.App.Data;
+using RtCareFlow.App.Domain;
+
+namespace RtCareFlow.App.Events;
+
+/// <summary>Who is acting right now: the logged-in user, or a named system actor.</summary>
+public interface ICurrentActor
+{
+    int? UserId { get; }
+    /// <summary>User display name, or "system:intake", "system:migration", …</summary>
+    string Name { get; }
+}
+
+/// <summary>A single field change in an event payload.</summary>
+public record FieldChange(string Field, object? Old, object? New);
+
+/// <summary>
+/// Appends events to the append-only log. Append only ADDS the record to the current AppDbContext;
+/// it is persisted by the caller's SaveChangesAsync, so it commits in the same transaction as the change.
+/// </summary>
+public interface IEventLog
+{
+    EventRecord Append(
+        string type,
+        string entityType,
+        int entityId,
+        int? seriesId = null,
+        int? patientId = null,
+        IEnumerable<FieldChange>? changes = null,
+        object? data = null,
+        string? reason = null);
+}
+
+public sealed class EventLog(AppDbContext db, ICurrentActor actor, TimeProvider clock) : IEventLog
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public EventRecord Append(string type, string entityType, int entityId, int? seriesId = null, int? patientId = null,
+        IEnumerable<FieldChange>? changes = null, object? data = null, string? reason = null)
+    {
+        var payload = new Dictionary<string, object?>();
+        if (changes is not null) payload["changes"] = changes.ToList();
+        if (data is not null) payload["data"] = data;
+
+        var record = new EventRecord
+        {
+            OccurredAt = clock.GetUtcNow().UtcDateTime,
+            UserId = actor.UserId,
+            Actor = actor.Name,
+            Type = type,
+            EntityType = entityType,
+            EntityId = entityId,
+            SeriesId = seriesId,
+            PatientId = patientId,
+            Payload = JsonSerializer.Serialize(payload, Json),
+            Reason = reason,
+        };
+        db.Events.Add(record);
+        return record;
+    }
+}
+
+/// <summary>Event type names (contract: docs/CONTRACTS.md § Event types).</summary>
+public static class EventTypes
+{
+    public const string PatientCreated = "PatientCreated";
+    public const string PatientUpdated = "PatientUpdated";
+    public const string SeriesCreated = "SeriesCreated";
+    public const string SeriesUpdated = "SeriesUpdated";
+    public const string SeriesArchived = "SeriesArchived";
+    public const string SeriesUnarchived = "SeriesUnarchived";
+    public const string CourseAdded = "CourseAdded";
+    public const string CourseUpdated = "CourseUpdated";
+    public const string StepAssigned = "StepAssigned";
+    public const string StepCompleted = "StepCompleted";
+    public const string StepReopened = "StepReopened";
+    public const string IntakeReceived = "IntakeReceived";
+    public const string IntakeConfirmed = "IntakeConfirmed";
+    public const string IntakeRejected = "IntakeRejected";
+    public const string DataIssueResolved = "DataIssueResolved";
+    public const string RoleCreated = "RoleCreated";
+    public const string RoleUpdated = "RoleUpdated";
+    public const string UserCreated = "UserCreated";
+    public const string UserUpdated = "UserUpdated";
+    public const string LegacyImported = "LegacyImported";
+}
+
+/// <summary>Fixed actor for background work (intake watcher, migration, jobs).</summary>
+public sealed class SystemActor(string name) : ICurrentActor
+{
+    public int? UserId => null;
+    public string Name { get; } = name;
+}

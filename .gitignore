@@ -1,12 +1,26 @@
 node_modules
 .DS_Store
 dist
-.output
-.nitro
-.tanstack
-.vinxi
 *.local
 .env
-data/*.db
-data/*.db-*
 .turbo
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# SPA build output (served by the monolith)
+src/RtCareFlow.App/wwwroot/
+
+# Runtime folders (intake CSVs, ARIA batch files)
+data/
+
+# Playwright
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+
+# MOÚ challenge pack (anonymized, not ours to publish)
+07-rt-careflow/
