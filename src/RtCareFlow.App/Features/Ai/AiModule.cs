@@ -35,6 +35,7 @@ public static partial class AiModule
         app.MapPost("/api/ai/google/{**path}", ForwardAsync)
             .RequirePermission(Permissions.SeriesRead)
             .ExcludeFromDescription(); // not part of the REST contract / generated client
+        app.MapLiveRelay(); // GET /api/ai/google/live: WebSocket relay for live dictation
         return app;
     }
 
