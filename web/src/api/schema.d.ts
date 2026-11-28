@@ -3114,6 +3114,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/steps/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return the last done step to Open (undo a mistaken completion); a reason is required
+         * @description Only the last done step of the series (highest order; any done Verification course of that level), else 409 StepNotLastDone. Not Done → 409 StepNotDone; the system step CtSimulation → 409 StepNotReopenable; no reason → 400. Same role rule as complete (403 unless the caller's role is responsibleRole or they hold step.override). Steps opened after it go back to Pending and keep their assignees; completedAt/completedBy are cleared (kept in the StepReopened event); Verification clears the course's isVerified, Planning clears isPlanned. Nothing is sent to ARIA (assignments don't change).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "reason": "Hotovo kliknuto omylem"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ReopenStepRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeriesDetailDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data-issues": {
         parameters: {
             query?: never;
@@ -5002,6 +5097,10 @@ export interface components {
         RejectIntakeRequest: {
             ids: number[];
             reason: null | string;
+        };
+        /** @description Reason is required (max 500 characters); it goes into the StepReopened event and the series history. */
+        ReopenStepRequest: {
+            reason: string;
         };
         ResolveDataIssueRequest: {
             note: null | string;

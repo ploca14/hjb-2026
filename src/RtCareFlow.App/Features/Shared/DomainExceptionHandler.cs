@@ -54,6 +54,9 @@ public static class ErrorCodes
     public const string RoleMismatch = "RoleMismatch";
     public const string StepNotOpen = "StepNotOpen";
     public const string StepClosed = "StepClosed";
+    public const string StepNotDone = "StepNotDone";
+    public const string StepNotLastDone = "StepNotLastDone";
+    public const string StepNotReopenable = "StepNotReopenable";
 
     public static DomainException NotFoundError(string what) => new(NotFound, $"{what} neexistuje.");
 }

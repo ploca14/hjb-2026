@@ -66,6 +66,19 @@ public static class FeaturesModule
             .WithRequestExample(new { nextAssigneeUserId = 3, reason = (string?)null })
             .Produces<SeriesDetailDto>().ProducesProblem(409).WithStandardErrors();
 
+        steps.MapPost("/{id:int}/reopen", async (int id, ReopenStepRequest req, StepService svc, SeriesQueries q, CancellationToken ct) =>
+                await q.GetDetailAsync(await svc.ReopenAsync(id, req, ct), ct))
+            .RequirePermission(Permissions.StepComplete)
+            .WithSummary("Return the last done step to Open (undo a mistaken completion); a reason is required")
+            .WithDescription("Only the last done step of the series (highest order; any done Verification course of that level), else 409 " +
+                             "StepNotLastDone. Not Done → 409 StepNotDone; the system step CtSimulation → 409 StepNotReopenable; no reason → 400. " +
+                             "Same role rule as complete (403 unless the caller's role is responsibleRole or they hold step.override). " +
+                             "Steps opened after it go back to Pending and keep their assignees; completedAt/completedBy are cleared " +
+                             "(kept in the StepReopened event); Verification clears the course's isVerified, Planning clears isPlanned. " +
+                             "Nothing is sent to ARIA (assignments don't change).")
+            .WithRequestExample(new { reason = "Hotovo kliknuto omylem" })
+            .Produces<SeriesDetailDto>().ProducesProblem(409).WithStandardErrors();
+
         api.MapGet("/statistics", (StatisticsGroupBy groupBy, StatisticsService svc, CancellationToken ct) => svc.GetAsync(groupBy, ct))
             .WithTags("Statistics").RequirePermission(Permissions.SeriesRead)
             .WithSummary("Series and course counts grouped by machine, site, technique, physician or physicist")

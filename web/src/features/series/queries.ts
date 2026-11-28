@@ -91,6 +91,21 @@ export function useCompleteStep() {
   })
 }
 
+/** Returns done step(s) to Open (undo a mistaken Hotovo), one after another; resolves with the last detail. */
+export async function reopenSteps(stepIds: number[], reason: string) {
+  let detail: SeriesDetail | undefined
+  for (const id of stepIds) detail = await unwrap(api.POST('/api/steps/{id}/reopen', { params: { path: { id } }, body: { reason } }))
+  return detail
+}
+
+export function useReopenStep() {
+  const changed = useSeriesChanged()
+  return useMutation({
+    mutationFn: ({ stepId, reason }: { stepId: number; reason: string }) => reopenSteps([stepId], reason),
+    onSuccess: changed,
+  })
+}
+
 export function useUpdateSeries() {
   const changed = useSeriesChanged()
   return useMutation({

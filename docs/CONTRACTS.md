@@ -100,7 +100,20 @@ Rules for the step endpoints (lane B, through `IWorkflowService`):
   `StepCompleted`; optional `nextAssigneeUserId` assigns the newly opened step (a second `StepAssigned`).
   Completing `Verification` sets `Course.IsVerified = true`; completing `Planning` sets `IsPlanned = true` on all
   active courses.
-- Kanban drag to the next column = complete the current step. Dragging further than one column is refused in the UI.
+- **Reopen** (undo a mistaken completion, added 2026-11-28): only the **last done step** of the series, i.e. a `Done`
+  step with no `Done` step of a higher order (`CtSimulation` never, it is the system's: 409 `StepNotReopenable`). With
+  Verification, any done course state of that level qualifies; Planning can't go back while any course is verified.
+  Not `Done` → 409 `StepNotDone`; a later step done → 409 `StepNotLastDone` (the Czech message names it). A reason is
+  required (400 without one, max 500 characters). Same role rule as complete (403 unless the role matches or
+  `step.override`). The step goes back to `Open` (`Recalculate` decides; `Pending` only if odd legacy data has an
+  earlier step unfinished), the steps that were `Open` after it go back to `Pending` and **keep their assignees** (and
+  due dates). `CompletedAt` / `CompletedByUserId` are **cleared** on the state; the old values stay in the
+  `StepReopened` event. Reopening `Verification` sets that course's `IsVerified = false`, reopening `Planning` sets
+  `IsPlanned = false` on the active courses (a `CourseUpdated` event each). No `IWorkflowNotifier` call: nothing goes to
+  ARIA or e-mail (§ 6).
+- Kanban drag to the next column = complete the current step. Drag one column back (to the column of the last done
+  step, so a not-applicable QA column is skipped) = reopen it after a dialog asking for the reason. Dragging further
+  is refused in the UI.
 
 ## 3. Permissions and seed roles
 
@@ -112,8 +125,8 @@ Every endpoint checks a permission via `.RequirePermission(Permissions.X)`, neve
 | `series.read` | see patients, series, lookups, history, statistics | ✓ | ✓ | ✓ |
 | `series.edit` | create/edit patients, series, courses | ✓ | ✓ | ✓ |
 | `series.assign` | assign people to steps | ✓ | ✓ | ✓ |
-| `step.complete` | complete steps of one's own role | ✓ | ✓ | ✓ |
-| `step.override` | complete steps of any role | | | ✓ |
+| `step.complete` | complete and reopen steps of one's own role | ✓ | ✓ | ✓ |
+| `step.override` | complete and reopen steps of any role | | | ✓ |
 | `archive.manage` | archive / unarchive series | | ✓ | ✓ |
 | `intake.read` | see the CT intake queue | ✓ | ✓ | ✓ |
 | `intake.confirm` | confirm / reject intake records | | ✓ | ✓ |
@@ -158,7 +171,7 @@ Nothing is ever updated or deleted; corrections are new events.
 | `CourseUpdated` | Course | `changes` |
 | `StepAssigned` | WorkflowStepState | `data: { step, courseId?, previousAssigneeUserId, assigneeUserId, assigneeName }` |
 | `StepCompleted` | WorkflowStepState | `data: { step, courseId?, completedByUserId, nextStep?, nextAssigneeUserId? }` |
-| `StepReopened` | WorkflowStepState | `data: { step }`, `reason` (compensating event) |
+| `StepReopened` | WorkflowStepState | `data: { step, courseId?, previousCompletedAt, previousCompletedByUserId, pendingSteps: [{ step, courseId? }] }`, `reason` (required; compensating event) |
 | `IntakeReceived` | IntakeRecord | `data: { source, sourceSystem, requestId, proposal }` (no names); actor `system:intake`, or the uploading user for `source = Upload` |
 | `IntakeConfirmed` | IntakeRecord | `data: { patientId, seriesId, proposal }` |
 | `IntakeRejected` | IntakeRecord | `reason` |
@@ -237,6 +250,7 @@ dates are next recalculated.
 | `PUT /api/courses/{id}` | `UpdateCourseRequest` | `SeriesDetailDto` | `series.edit` |
 | `POST /api/steps/{id}/assign` | `AssignStepRequest` | `SeriesDetailDto` / 409 role mismatch | `series.assign` |
 | `POST /api/steps/{id}/complete` | `CompleteStepRequest` | `SeriesDetailDto` / 403 role / 409 not open | `step.complete` |
+| `POST /api/steps/{id}/reopen` | `ReopenStepRequest` (`reason` required) | `SeriesDetailDto` / 400 no reason / 403 role / 409 not the last done step | `step.complete` |
 | `GET /api/statistics?groupBy=Machine\|Site\|Technique\|Physician\|Physicist` | – | `StatisticsRowDto[]` | `series.read` |
 
 #### Series filters (`SeriesFilter`, the Access toolbar)
@@ -340,6 +354,10 @@ numbered above 1 without a C1 (12), series without a course (26), start date wit
 ```
 
 `sentAt` is set when delivered (`OutboxMessage.SentAt`, and written into the batch file / ARIA `Comment`).
+
+**Reopened steps send nothing.** ARIA only hears who is assigned to a step, never that a step is done, so a reopen
+(§ 2) changes nothing ARIA knows: the assignees stay. There is no correction or "un-complete" message in this contract.
+A hand-over notification or e-mail already sent for the step that opened after it is not withdrawn.
 
 **Channel by role** (from `Zadání.txt`: REST or batch file, whichever the target supports):
 

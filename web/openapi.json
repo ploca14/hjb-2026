@@ -3053,6 +3053,101 @@
         }
       }
     },
+    "/api/steps/{id}/reopen": {
+      "post": {
+        "tags": [
+          "Steps"
+        ],
+        "summary": "Return the last done step to Open (undo a mistaken completion); a reason is required",
+        "description": "Only the last done step of the series (highest order; any done Verification course of that level), else 409 StepNotLastDone. Not Done → 409 StepNotDone; the system step CtSimulation → 409 StepNotReopenable; no reason → 400. Same role rule as complete (403 unless the caller's role is responsibleRole or they hold step.override). Steps opened after it go back to Pending and keep their assignees; completedAt/completedBy are cleared (kept in the StepReopened event); Verification clears the course's isVerified, Planning clears isPlanned. Nothing is sent to ARIA (assignments don't change).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenStepRequest"
+              },
+              "example": {
+                "reason": "Hotovo kliknuto omylem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesDetailDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/data-issues": {
       "get": {
         "tags": [
@@ -6136,6 +6231,18 @@
             ]
           }
         }
+      },
+      "ReopenStepRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "description": "Reason is required (max 500 characters); it goes into the StepReopened event and the series history."
       },
       "ResolveDataIssueRequest": {
         "required": [

@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Undo2 } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import type { Schemas } from '../../app/api'
@@ -15,8 +15,9 @@ import { Tooltip } from '../../components/ui/Tooltip'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { formatDate, formatDateTime, roleLabel } from '../../ui/format'
-import { useAssignStep, useCompleteStep, useLookups, type SeriesDetail } from '../series/queries'
-import { completeRefusal } from '../series/steps'
+import { useAssignStep, useCompleteStep, useLookups, useReopenStep, type SeriesDetail } from '../series/queries'
+import { ReopenStepDialog } from '../series/ReopenStepDialog'
+import { completeRefusal, isReopenable, reopenRefusal } from '../series/steps'
 import { ContoursLink } from './contours/ContoursLink'
 
 type Step = Schemas['StepDto']
@@ -107,7 +108,9 @@ function StepRow({
   const has = useHasPermission()
   const candidates = useCandidates()
   const assign = useAssignStep()
+  const reopen = useReopenStep()
   const [optimistic, setOptimistic] = useState<string | null>(null)
+  const [reopening, setReopening] = useState(false)
   const reduce = useReducedMotion()
 
   const state = stepState(st)
@@ -115,6 +118,10 @@ function StepRow({
   const editable = st.status === 'Open' || st.status === 'Pending'
   const canAssign = has(P.seriesAssign) && !!st.responsibleRole && editable
   const refusal = completeRefusal(me, st.responsibleRole, st.displayName)
+  const canComplete = st.status === 'Open' && !!st.responsibleRole
+  // Only the last done step goes back (a mistaken Hotovo); the API refuses any other.
+  const canReopen = isReopenable(s.steps, st)
+  const reopenBlock = canReopen ? reopenRefusal(me, st.responsibleRole, st.displayName) : null
   const assignee = optimistic ?? (st.assigneeUserId ? String(st.assigneeUserId) : NONE)
 
   const people = candidates(st.responsibleRole).map((u) => ({ value: String(u.id), label: u.displayName }))
@@ -137,6 +144,19 @@ function StepRow({
   }
 
   const role = st.responsibleRole ? (roleLabel[st.responsibleRole] ?? st.responsibleRole) : 'systém'
+
+  const confirmReopen = (reason: string) =>
+    reopen.mutateAsync({ stepId: st.id, reason }).then(
+      () => {
+        toast({ title: 'Krok vrácen', description: `Krok ${label} je znovu otevřený.`, tone: 'ok' })
+        setReopening(false)
+        onCompleted()
+      },
+      (e) => {
+        toast({ title: 'Krok se nepodařilo vrátit', description: errorText(e), tone: 'warn' })
+        setReopening(false)
+      },
+    )
 
   return (
     <li id={`step-${st.id}`} data-step={st.step} data-state={state} className="border-t border-line first:border-t-0">
@@ -203,7 +223,7 @@ function StepRow({
           )}
         </dl>
 
-        {(contoursCourse || (st.status === 'Open' && st.responsibleRole)) && (
+        {(contoursCourse || canComplete || canReopen) && (
           // self-end: the buttons sit on the line of the Termín and Řešitel fields, not between label and field.
           <div className="ml-auto flex items-center gap-2 self-end">
             {contoursCourse && (
@@ -215,10 +235,10 @@ function StepRow({
                 className="ml-0"
               />
             )}
-            {st.status === 'Open' &&
-              st.responsibleRole &&
+            {canComplete &&
               (refusal ? (
                 <Tooltip
+                  key="complete-blocked"
                   content={refusal}
                   interactive
                   aria-disabled="true"
@@ -228,8 +248,25 @@ function StepRow({
                   Hotovo
                 </Tooltip>
               ) : (
-                <Button variant={open ? 'secondary' : 'primary'} icon={Check} aria-expanded={open} onClick={() => onOpenChange(!open)}>
+                <Button key="complete" type="button" variant={open ? 'secondary' : 'primary'} icon={Check} aria-expanded={open} onClick={() => onOpenChange(!open)}>
                   Hotovo
+                </Button>
+              ))}
+            {canReopen &&
+              (reopenBlock ? (
+                <Tooltip
+                  key="reopen-blocked"
+                  content={reopenBlock}
+                  interactive
+                  aria-disabled="true"
+                  className={cn(buttonClass({ variant: 'secondary' }), 'aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:active:scale-100')}
+                >
+                  <Undo2 aria-hidden size={18} />
+                  Vrátit zpět
+                </Tooltip>
+              ) : (
+                <Button key="reopen" type="button" variant="secondary" icon={Undo2} aria-haspopup="dialog" onClick={() => setReopening(true)}>
+                  Vrátit zpět
                 </Button>
               ))}
           </div>
@@ -257,6 +294,14 @@ function StepRow({
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Always mounted: after a reopen the step is no longer done, and the dialog still has to play its exit. */}
+      <ReopenStepDialog
+        open={reopening}
+        onOpenChange={setReopening}
+        stepLabel={label}
+        seriesLabel={`${s.patient.lastName} ${s.patient.firstName} · ${s.code}`}
+        onConfirm={confirmReopen}
+      />
     </li>
   )
 }
