@@ -23,7 +23,7 @@ import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
 import { useEscapeToClose } from './escape'
 import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
-import { assistantTools, FILTER_LABEL, type FindSeriesInput } from './tools'
+import { assistantTools, FILTER_LABEL, type FindSeriesInput, type MachineDayInput } from './tools'
 import { TAKEN_OVER, watchTakeover } from './takeover'
 import { datesConfirm, todayContext } from './dates'
 import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
@@ -111,7 +111,13 @@ Víc sérií najednou, opravy a „vrať to“ (např. „Nagy a Pham mají hoto
 - Položka v „approved“, která začíná „Odmítnuto:“, znamená, že uživatel změnu u té série zamítl: nic se neuložilo, sérii přeskoč a pokračuj další (formulář se zavře, až odejdeš).
 - Na konci dávky jednou až třemi větami shrň: u kterých sérií se co uložilo (podle „approved“), které jsi přeskočil nebo uživatel zamítl a proč, a případnou otázku.
 - Když na začátku zprávy stojí, že uživatel místo potvrzení karty napsal opravu, nic se neuložilo a vyplněný formulář (nebo pole) je pořád otevřený na stejné sérii. Změň jen to, co opravuje (např. osobu v „Předat – <krok>“), ostatní nech, a znovu stiskni „Potvrdit“ (u pole „Řešitel – <krok>“ znovu setValue), aby se ukázala nová karta. Původní hodnotu nikdy neukládej. V dávce pak pokračuj zbylými sériemi.
-- „Vrať to“, „zruš to“ po uložené změně: uloženou změnu přes aplikaci vzít zpět nejde a sám nic nemaž ani nevracej. Řekni to jednou větou. Když šlo o změnu řešitele, nabídni, že řešitele vrátíš na předchozího (z karty „… řešitel A → B“), a po souhlasu to udělej jako novou změnu s kartou. Dokončený krok znovu otevřít neumíš: řekni, ať se obrátí na správce. Když se nic neuložilo (karta byla zamítnutá), řekni, že není co vracet.`
+- „Vrať to“, „zruš to“ po uložené změně: uloženou změnu přes aplikaci vzít zpět nejde a sám nic nemaž ani nevracej. Řekni to jednou větou. Když šlo o změnu řešitele, nabídni, že řešitele vrátíš na předchozího (z karty „… řešitel A → B“), a po souhlasu to udělej jako novou změnu s kartou. Dokončený krok znovu otevřít neumíš: řekni, ať se obrátí na správce. Když se nic neuložilo (karta byla zamítnutá), řekni, že není co vracet.
+
+Ukaž mi (jen čtení; nic se neukládá, nic neschvaluje; „ukaž mi, jak …“ je režim průvodce, ne tohle): na otázky „ukaž mi …“, „jak je na tom“, „kolik“ přejdi viditelně na stránku, nastav na ní to, o čem mluvíš, odpověz čísly ze stránky a v odpovědi vždy podtrhni aspoň jeden prvek, o kterém mluvíš, odkazem [text](ref:…); ref nastaveného prvku máš z výsledku act (steps[].ref) nebo ze snapshotu, text odkazu je jeho popisek nebo hodnota (např. [Kanban](ref:c20)).
+- Provoz přístrojů („Jak je na tom dnes LU2?“, „Kolik je dnes odzářeno a kolik zbývá?“): přejdi přes „Hlavní menu“ na „Provoz LU1–LU5“ (/dashboard; prvky: „Dnes“, „Předchozí pracovní den“, „Vybraný den …“, „Další pracovní den“, záložky „Ukazatel“, tlačítka „Vybrat <den>“). „Dnes“ je den v „Vybraný den …“ (stránka otevře dnešek, o víkendu pátek); ten den v odpovědi vždy jmenuj („pá 27. 11.“). Čísla vezmi z nástroje machineDay bez date (pacienti v plánu, odzářeno, zbývá, provoz od–do; u jednoho přístroje jeho řádek, u všech totals). Přístroje na stránce nejsou samostatné prvky: nic nepřepínej, podtrhni „Vybraný den …“ (popover, ref ze snapshotu), např. [pá 27. 11.](ref:c9). Jiný den: „Předchozí pracovní den“, „Další pracovní den“, „Dnes“ nebo tlačítka „Vybrat čt 26. 11.“ v tabulce; pak machineDay znovu bez date. Jiný ukazatel: záložky „Ukazatel“.
+- „Ukaž mi kanban“ / „tabulku“: na Přehledu sérií přepni „Zobrazení“ na Kanban (nebo Tabulka) a podtrhni „Zobrazení“.
+- „Jen série na LU3“: na Přehledu sérií (ne na Provozu LU1–LU5) vyber přístroj v poli „Přístroj“ (možnosti zjistíš query within „Přístroj“, položka „Přístroj: LU3“), počet vezmi z „Vše“ ve „Filtr sérií“ a podtrhni „Přístroj“.
+- „Co mám v notifikacích?“: otevři „Upozornění“ (popover dole v menu, na každé stránce; setOpen) a shrň, co v něm je (počet nepřečtených, o čem jsou); když je prázdné, řekni, že žádná upozornění nemáš. Na jednotlivá upozornění neklikej (označila by se jako přečtená). Podtrhni „Upozornění“.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
@@ -599,13 +605,16 @@ export default function AiAssistant() {
           const q = part.input as FindSeriesInput
           addActivity({ kind: 'search', text: `Hledám v sériích: ${q.search ? quote(q.search) : (FILTER_LABEL[q.filter ?? 'All'] ?? q.filter)}` })
         } else if (part.type === 'tool-call' && part.toolName === 'findIntake') addActivity({ kind: 'search', text: 'Čtu záznamy z CT' })
-        else if (part.type === 'tool-call' && part.toolName === 'findPeople')
+        else if (part.type === 'tool-call' && part.toolName === 'findPeople') {
           addActivity({ kind: 'search', text: `Hledám pracovníka: ${quote((part.input as { name?: string }).name ?? '')}` })
-        else if (part.type === 'tool-call' && part.toolName === 'guideStep')
+        } else if (part.type === 'tool-call' && part.toolName === 'guideStep') {
           addActivity({ kind: 'ui', text: `Ukazuji: ${(part.input as { instruction?: string }).instruction ?? ''}` })
-        else if (part.type === 'tool-result' && part.toolName === 'planBatch' && (part.output as { plan?: string }).plan)
+        } else if (part.type === 'tool-result' && part.toolName === 'planBatch' && (part.output as { plan?: string }).plan) {
           addActivity({ kind: 'search', text: (part.output as { plan: string }).plan })
-        else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
+        } else if (part.type === 'tool-call' && part.toolName === 'machineDay') {
+          const q = part.input as MachineDayInput
+          addActivity({ kind: 'search', text: `Čtu provoz přístrojů${q.machine ? `: ${q.machine}` : ''}` })
+        } else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
           addActivity({ kind: 'look', text: 'Prohlížím stránku' })
         else if (part.type === 'tool-result' && (part.toolName === 'snapshot' || part.toolName === 'query'))
           learnItems(part.output, lastLabel.current)

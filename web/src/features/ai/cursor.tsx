@@ -121,7 +121,11 @@ export function showAboveBar(el: HTMLElement, smooth = !reduce()) {
 const ONE_CONTROL = new Set([
   'button', 'toggle', 'switch', 'checkbox', 'radio', 'input', 'textarea', 'number-input', 'password-input', 'date-input',
   'date-picker', 'time-input', 'select', 'combobox', 'autocomplete', 'menu', 'tooltip', 'slider', 'meter', 'progress',
+  // A popover is its trigger („Upozornění“); a segmented control only while it is a small switch (see SWITCH_MAX).
+  'popover', 'segmented-control',
 ])
+/** A segmented control this narrow is one switch („Zobrazení“); a wider one („Filtr sérií“) is a filter row. */
+const SWITCH_MAX = 480
 
 /** A mention may only point at one control: a whole table or region says nothing about what is meant. */
 function mentionable(ref: string): HTMLElement | null {
@@ -130,6 +134,7 @@ function mentionable(ref: string): HTMLElement | null {
   const el = elementOf(ref) as HTMLElement | null
   if (!el) return null
   const r = el.getBoundingClientRect()
+  if (component === 'segmented-control' && r.width > SWITCH_MAX) return null
   return r.width <= RING_MAX.width && r.height <= RING_MAX.height ? el : null
 }
 
