@@ -18,27 +18,6 @@ export type MachineTableProps = {
   source: RefObject<DaySource>
 }
 
-/**
- * How high a count is, as a grey pill behind the number. The lower half of the window's range stays plain, so most of
- * the table stays calm; the upper half splits into sixths of the range, three steps OKLCH L 0.955 / 0.89 / 0.825 (#f0f0f0, #dbdbdb, #c5c5c5) as ink alpha. Checked with the dataviz
- * ordinal validator: one hue (neutral, so it never reads as the chart's blue or orange or as a status colour),
- * monotone, steps ≥ 0.06 ΔL apart, black text ≥ 12:1 on the darkest. The pale end is below the 2:1 mark floor on
- * purpose: every pill prints its number, the tint only ranks it.
- */
-const LEVEL_BG = ['', 'bg-ink/[0.059]', 'bg-ink/[0.141]', 'bg-ink/[0.227]']
-
-/**
- * Rank of a value within the window's min → max (zeros and machines that did not run excluded): 0 for the lower half,
- * then 1 / 2 / 3 per sixth of the range; −1 for a zero. One value across the whole window stays plain.
- */
-function levelScale(values: number[]) {
-  const vs = values.filter((v) => v > 0)
-  if (!vs.length) return () => -1
-  const lo = Math.min(...vs)
-  const hi = Math.max(...vs)
-  return (v: number) => (v <= 0 ? -1 : hi === lo ? 0 : Math.max(0, Math.min(3, Math.floor(((v - lo) / (hi - lo)) * 6) - 2)))
-}
-
 const easeOut = 'cubic-bezier(0.23, 1, 0.32, 1)'
 
 /**
@@ -86,7 +65,6 @@ export function MachineTable({ machines, models, days, metric, latest, onDay, so
   const noData = (d: WindowDay) => d.day > latest
   const value = (d: DayData, m: string) => (isActive(d.cells.get(m)) ? valueOf(d.cells.get(m), metric.code) : 0)
   const total = (d: DayData) => machines.reduce((a, m) => a + value(d, m), 0)
-  const rank = levelScale(days.filter((d) => !noData(d)).flatMap((d) => machines.map((m) => value(d, m))))
   const [hover, setHover] = useState<string | null>(null)
 
   return (
@@ -139,7 +117,7 @@ export function MachineTable({ machines, models, days, metric, latest, onDay, so
         </div>
 
         {machines.map((m, r) => (
-          <MachineRows key={m} machine={m} model={models?.get(m)} row={countRow(r)} days={days} metric={metric} noData={noData} rank={rank} onHover={setHover} />
+          <MachineRows key={m} machine={m} model={models?.get(m)} row={countRow(r)} days={days} metric={metric} noData={noData} onHover={setHover} />
         ))}
 
         <div role="row" className="contents">
@@ -177,7 +155,6 @@ function MachineRows({
   days,
   metric,
   noData,
-  rank,
   onHover,
 }: {
   machine: string
@@ -186,7 +163,6 @@ function MachineRows({
   days: WindowDay[]
   metric: Metric
   noData: (d: WindowDay) => boolean
-  rank: (v: number) => number
   onHover: (machine: string) => void
 }) {
   const enter = () => onHover(machine)
@@ -200,19 +176,12 @@ function MachineRows({
         {days.map((d, i) => {
           const cell = d.cells.get(machine)
           const v = valueOf(cell, metric.code)
-          const r = rank(v)
           return (
             <span key={d.day} role="cell" data-day-cell="" onPointerEnter={enter} className="relative flex flex-col items-center justify-center tabular-nums" style={{ gridColumn: i + 2, gridRow: row }}>
               {noData(d) ? (
                 <span className="sr-only">bez dat</span>
               ) : isActive(cell) ? (
-                <span
-                  className={cn(
-                    'inline-flex h-6 min-w-9 items-center justify-center rounded-sm px-1.5 text-h3',
-                    v === 0 ? 'font-medium text-muted' : 'font-semibold text-ink',
-                    r >= 0 && LEVEL_BG[r],
-                  )}
-                >
+                <span className={cn('text-h3', v === 0 ? 'font-medium text-muted' : 'font-semibold text-ink')}>
                   {num(v)}
                 </span>
               ) : (
