@@ -5,7 +5,7 @@
 RT-CareFlow is a workflow app for radiotherapy teams at Masarykův onkologický ústav. It replaces the Access-based
 tracking of treatment series with a shared view of each patient's path from CT simulation through treatment start.
 
-![RT-CareFlow LU1–LU5 operations dashboard showing activity by machine and day](docs/screenshots/lane-c-dashboard.png)
+![RT-CareFlow series overview showing workflow status, deadlines, and treatment planning](docs/screenshots/readme-series-overview.png)
 
 ## What it does
 
