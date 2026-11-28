@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.EntityFrameworkCore;
 using RtCareFlow.App.Auth;
+using RtCareFlow.App.Features.Ai.Widgets;
 
 namespace RtCareFlow.App.Features.Ai;
 
@@ -27,6 +29,12 @@ public static partial class AiModule
             client.BaseAddress = new Uri(configuration["Ai:BaseUrl"] ?? "https://generativelanguage.googleapis.com/");
             client.Timeout = TimeSpan.FromMinutes(5);
         });
+
+        // Widget builder: own tables (schema "ai") and the read-only "widgets" views.
+        services.AddDbContext<AiDbContext>(o => o.UseSqlServer(configuration.GetConnectionString("Default"),
+            sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "ai")));
+        services.AddSingleton<WidgetQueryRunner>();
+        services.AddHostedService<AiWidgetsInitializer>();
         return services;
     }
 
@@ -35,6 +43,7 @@ public static partial class AiModule
         app.MapPost("/api/ai/google/{**path}", ForwardAsync)
             .RequirePermission(Permissions.SeriesRead)
             .ExcludeFromDescription(); // not part of the REST contract / generated client
+        WidgetEndpoints.Map(app);
         return app;
     }
 

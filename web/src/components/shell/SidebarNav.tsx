@@ -7,13 +7,15 @@ import {
   NavigationMenuLinkIcon,
   NavigationMenuList,
 } from '@ui-sdk/react/navigation-menu'
-import { Activity, LayoutDashboard, Mail, Shield, TriangleAlert, Upload, Users, type LucideIcon } from 'lucide-react'
+import { Activity, LayoutDashboard, LayoutGrid, Mail, Shield, TriangleAlert, Upload, Users, type LucideIcon } from 'lucide-react'
 import { useHasPermission } from '../../app/auth'
+import { aiMenu } from '../../app/ai-mount'
 import { menu, type MenuItem } from '../../app/menu'
 import { cn } from '../../lib/cn'
 import { Tooltip } from '../ui/Tooltip'
 
 const icons: Partial<Record<MenuItem['to'], LucideIcon>> = {
+  '/ai/dashboard': LayoutGrid,
   '/': LayoutDashboard,
   '/import': Upload,
   '/dashboard': Activity,
@@ -64,7 +66,7 @@ export function SidebarNav({ counts, onNavigate }: { counts?: NavCounts; onNavig
   const has = useHasPermission()
   const matchRoute = useMatchRoute()
   const pathname = useLocation({ select: (l) => l.pathname })
-  const items = menu.filter((m) => !m.permission || has(m.permission))
+  const items = [...aiMenu, ...menu].filter((m) => !m.permission || has(m.permission))
   const groups = [...new Set(items.map((m) => m.group))]
   const isCurrent = (to: MenuItem['to']) => (to === '/' ? isSeriesPath(pathname) : !!matchRoute({ to, fuzzy: true }))
 
