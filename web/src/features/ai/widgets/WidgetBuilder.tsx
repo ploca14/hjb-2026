@@ -1,0 +1,754 @@
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
+import { BotAvatar, type BotAvatarState } from 'bot-avatars'
+import { ArrowUp, BarChart3, Check, ChevronRight, Database, LayoutTemplate, List, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
+import { Textarea } from '@ui-sdk/react/textarea'
+import { Button, IconButton } from '../../../components/ui/Button'
+import { easeOut } from '../../../components/ui/motion'
+import { cn } from '../../../lib/cn'
+import { Trace, TraceLine } from '../elements/trace'
+import '../elements/shimmer.css'
+import { widgetApi, type SaveWidget, type WidgetDto } from './api'
+import { generateWidget, type BuiltWidget, type Progress } from './generate'
+import { WidgetHtml } from './WidgetCard'
+
+/** A card that exists but isn't on the dashboard: a prepared view or a saved widget. */
+export type Available = {
+  cardId: string
+  title: string
+  explanation: string
+  widgetId?: number
+}
+
+/** Where the preview card was on screen when the user confirmed it; the dashboard flies the new card in from there. */
+/**
+ * Where the preview was when the user confirmed it, plus a copy of it left on screen (fixed, above the page) while the
+ * builder closes and the page scrolls; the dashboard removes the copy when the real card takes off from that spot.
+ */
+export type StageRect = { left: number; top: number; width: number; height: number; ghost: HTMLElement | null }
+
+/** The bot: a square of glossy MOÚ-orange plastic. It works (hops, spins) while Gemini builds. */
+export function Bot({ state = 'default', size = 28 }: { state?: BotAvatarState; size?: number }) {
+  // Orange, not MOÚ's #f04600: under plastic shading and the library's default saturation that one reads as red.
+  return (
+    <BotAvatar type="square" shading="plastic" color="#ff8a00" saturation={1.2} state={state} size={size} aria-hidden className="shrink-0" />
+  )
+}
+
+const EXAMPLES: { icon: LucideIcon; label: string; request: string }[] = [
+  { icon: BarChart3, label: 'Graf: vytížení ozařovačů', request: 'Graf vytížení ozařovačů na příštích 14 dní, rozdělený podle techniky.' },
+  { icon: Table2, label: 'Tabulka: série po termínu', request: 'Tabulka sérií po termínu: pacient, krok, kolik dní po termínu. Nejhorší nahoře.' },
+  { icon: List, label: 'Seznam: moje kroky na týden', request: 'Seznam mých kroků s termínem do konce týdne, seřazený podle termínu.' },
+]
+
+const STEPS = ['Čtu popis dat', 'Zkouším dotaz nad daty', 'Sestavuji zobrazení'] as const
+const stepIcon = (label: string): LucideIcon => (label.includes('dotaz') ? Database : label.includes('zobrazení') ? LayoutTemplate : Sparkles)
+
+type Turn =
+  | { role: 'user'; text: string }
+  | { role: 'bot'; ok: boolean; text: string; suggestions: string[]; progress: Progress[] }
+
+type Props = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  available: Available[]
+  /** A saved widget to rebuild from its request. */
+  editing: WidgetDto | null
+  /** Pixel size the new card will have on the grid, so the preview is exactly what lands there. */
+  cardPx: { w: number; h: number }
+  /** Grid cells of a new card, for the label. */
+  cardCells: { w: number; h: number }
+  onAddExisting: (cardId: string) => void
+  onSaved: (widget: WidgetDto, isNew: boolean, from: StageRect | null) => void
+  onDeleted: (widgetId: number) => void
+  /** The builder has finished closing (its fade is over, the page scrolls again). */
+  onClosed?: () => void
+}
+
+/**
+ * „Přidat widget“ as a conversation. The request is typed into a box at the bottom of the screen over a dark scrim.
+ * While Gemini builds, the box shrinks into a pill with the working bot; the result appears above as the real card,
+ * at the size it will have on the dashboard. Follow-up messages change it („Jako tabulka“); only „Přidat na nástěnku“
+ * saves it, and the dashboard then flies the card into its place.
+ */
+export function WidgetBuilder(props: Props) {
+  const [busy, setBusy] = useState(false)
+  const [pristine, setPristine] = useState(true)
+  return (
+    <Dialog
+      open={props.open}
+      onOpenChange={(o) => props.onOpenChange(o)}
+      onOpenChangeComplete={(o) => {
+        if (!o) props.onClosed?.()
+      }}
+      // A stray click next to a result must not throw it away; Esc and the close button still close.
+      closeOnOutsidePress={!busy && pristine}
+    >
+      <DialogBackdrop
+        className={cn(
+          'fixed inset-0 z-50 bg-ink/50',
+          'transition-opacity duration-200 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150',
+        )}
+      />
+      {/* The content spans the screen so the preview and the composer can sit apart; only they take clicks. */}
+      <DialogContent
+        initialFocus="[data-builder-input]"
+        className={cn(
+          'pointer-events-none fixed inset-0 z-50 m-0 flex h-dvh max-h-none w-full max-w-none flex-col items-center justify-between',
+          'gap-4 border-0 bg-transparent p-4 outline-none sm:p-6',
+          'transition-opacity duration-200 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150',
+        )}
+      >
+        {props.open && <Builder {...props} onBusy={setBusy} onPristine={setPristine} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Builder({
+  onOpenChange,
+  available,
+  editing,
+  cardPx,
+  cardCells,
+  onAddExisting,
+  onSaved,
+  onDeleted,
+  onBusy,
+  onPristine,
+}: Props & { onBusy: (busy: boolean) => void; onPristine: (pristine: boolean) => void }) {
+  const [draft, setDraft] = useState(editing?.prompt ?? '')
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [result, setResult] = useState<{ widget: BuiltWidget; html: string } | null>(null)
+  const [running, setRunning] = useState<{ progress: Progress[]; startedAt: number } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const abort = useRef<AbortController | null>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => () => abort.current?.abort(), [])
+  useEffect(() => {
+    onBusy(!!running || saving)
+  }, [running, saving, onBusy])
+  useEffect(() => {
+    onPristine(turns.length === 0)
+  }, [turns.length, onPristine])
+
+  // The requests that led to the current result, in order; saved with the widget.
+  const requests = turns.filter((t): t is Extract<Turn, { role: 'user' }> => t.role === 'user').map((t) => t.text)
+
+  const run = async (text: string) => {
+    text = text.trim()
+    if (!text || running) return
+    abort.current?.abort()
+    const ctrl = new AbortController()
+    abort.current = ctrl
+    const previous = result ? { requests, widget: result.widget } : undefined
+    setSaveError(null)
+    setDraft('')
+    setTurns((t) => [...t, { role: 'user', text }])
+    setRunning({ progress: [], startedAt: Date.now() })
+    let progress: Progress[] = []
+    const bot = (turn: Omit<Extract<Turn, { role: 'bot' }>, 'role' | 'progress'>) =>
+      setTurns((t) => [...t, { role: 'bot', progress, ...turn }])
+    try {
+      const r = await generateWidget(text, {
+        signal: ctrl.signal,
+        previous,
+        onProgress: (p) => {
+          progress = p
+          if (!ctrl.signal.aborted) setRunning((s) => s && { ...s, progress: p })
+        },
+      })
+      if (ctrl.signal.aborted) return
+      if (r.ok) {
+        setResult({ widget: r.widget, html: r.html })
+        bot({ ok: true, text: r.reply, suggestions: r.suggestions })
+      } else bot({ ok: false, text: r.reason, suggestions: r.alternatives })
+    } catch (e) {
+      if (ctrl.signal.aborted) return
+      bot({ ok: false, text: e instanceof Error ? e.message : 'Widget se nepodařilo vytvořit.', suggestions: [] })
+    } finally {
+      if (!ctrl.signal.aborted) {
+        setRunning(null)
+        requestAnimationFrame(() => inputRef.current?.focus())
+      }
+    }
+  }
+
+  // Stop: the request goes back into the box, as if it was never sent.
+  const stop = () => {
+    abort.current?.abort()
+    setRunning(null)
+    setTurns((t) => {
+      const last = t.at(-1)
+      if (last?.role === 'user') setDraft(last.text)
+      return last?.role === 'user' ? t.slice(0, -1) : t
+    })
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
+  const discard = () => {
+    setResult(null)
+    setTurns([])
+    setSaveError(null)
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
+  const save = async () => {
+    if (!result) return
+    setSaving(true)
+    setSaveError(null)
+    const body: SaveWidget = { ...result.widget, prompt: requests.join(' → ').slice(0, 4000) }
+    try {
+      const saved = editing ? await widgetApi.update(editing.id, body) : await widgetApi.create(body)
+      onSaved(saved, !editing, editing ? null : leaveGhost(stageRef.current))
+      onOpenChange(false)
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Uložení se nepovedlo.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const showStage = !!result || !!running
+  const lastBot = turns.findLast((t): t is Extract<Turn, { role: 'bot' }> => t.role === 'bot')
+
+  return (
+    <MotionConfig transition={{ duration: 0.25, ease: easeOut }} reducedMotion="user">
+      <DialogTitle className="sr-only">{editing ? 'Upravit widget' : 'Nový widget'}</DialogTitle>
+      <DialogDescription className="sr-only">
+        Popište česky, co chcete na nástěnce vidět. Widget se sestaví z dat aplikace a uvidíte ho jen vy.
+      </DialogDescription>
+
+      <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
+        <AnimatePresence>
+          {showStage && (
+            <Stage
+              stageRef={stageRef}
+              result={result}
+              refining={!!running && !!result}
+              cardPx={cardPx}
+              cardCells={cardCells}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+
+      <Composer
+        inputRef={inputRef}
+        draft={draft}
+        setDraft={setDraft}
+        turns={turns}
+        running={running}
+        hasResult={!!result}
+        lastBot={lastBot ?? null}
+        saving={saving}
+        saveError={saveError}
+        editing={!!editing}
+        available={turns.length === 0 && !editing ? available : []}
+        onRun={run}
+        onStop={stop}
+        onSave={save}
+        onDiscard={discard}
+        onAddExisting={onAddExisting}
+        onDeleted={onDeleted}
+      />
+    </MotionConfig>
+  )
+}
+
+/** A fixed copy of the preview at its place, so the card doesn't vanish while the builder closes. */
+function leaveGhost(stage: HTMLElement | null): StageRect | null {
+  if (!stage) return null
+  const r = stage.getBoundingClientRect()
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  let ghost: HTMLElement | null = null
+  if (!reduce) {
+    ghost = stage.cloneNode(true) as HTMLElement
+    ghost.setAttribute('aria-hidden', 'true')
+    ghost.inert = true
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      left: `${r.left}px`,
+      top: `${r.top}px`,
+      width: `${r.width}px`,
+      height: `${r.height}px`,
+      margin: '0',
+      zIndex: '45',
+      pointerEvents: 'none',
+      opacity: '1',
+      scale: '1',
+    })
+    document.body.appendChild(ghost)
+    // The dashboard removes it when the card takes off; this is only the fallback if that never comes.
+    const g = ghost
+    window.setTimeout(() => g.remove(), 4000)
+  }
+  return { left: r.left, top: r.top, width: r.width, height: r.height, ghost }
+}
+
+/** The preview: the real card at the size it will have on the dashboard, or its skeleton while the first build runs. */
+function Stage({
+  stageRef,
+  result,
+  refining,
+  cardPx,
+  cardCells,
+}: {
+  stageRef: RefObject<HTMLDivElement | null>
+  result: { widget: BuiltWidget; html: string } | null
+  refining: boolean
+  cardPx: { w: number; h: number }
+  cardCells: { w: number; h: number }
+}) {
+  return (
+    <motion.section
+      aria-label="Náhled widgetu"
+      aria-busy={refining || !result}
+      className="pointer-events-auto flex max-h-full max-w-full flex-col gap-2"
+      style={{ width: cardPx.w }}
+      initial={{ opacity: 0, y: 12, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.15 } }}
+    >
+      <p className="m-0 flex items-baseline gap-2 text-small text-on-strong">
+        <span className="font-semibold">Náhled widgetu</span>
+        <span className="opacity-80">
+          {result ? `${cardCells.w} × ${cardCells.h} buňky · uvidíte ho jen vy` : 'skládá se…'}
+        </span>
+      </p>
+      <div
+        ref={stageRef}
+        className={cn(
+          'flex min-h-0 flex-col overflow-hidden rounded-lg bg-surface shadow-pop transition-[opacity,scale] duration-300 ease-out motion-reduce:transition-none',
+          refining && 'scale-[0.99] opacity-50',
+        )}
+        style={{ height: cardPx.h, maxHeight: '100%' }}
+      >
+        <AnimatePresence mode="popLayout" initial={false}>
+          {result ? (
+            <motion.div
+              key={result.html}
+              className="flex min-h-0 flex-1 flex-col"
+              initial={{ opacity: 0, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            >
+              <header className="flex items-start gap-2 px-5 pt-4 pb-3">
+                <div className="min-w-0 flex-1">
+                  <h2 className="m-0 truncate text-h3 font-semibold text-ink">{result.widget.title}</h2>
+                  <p className="m-0 mt-0.5 truncate text-small text-muted" title={result.widget.explanation}>
+                    {result.widget.explanation}
+                  </p>
+                </div>
+              </header>
+              <div className="min-h-0 flex-1 overflow-auto px-5 pb-5">
+                <WidgetHtml html={result.html} />
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div key="skeleton" exit={{ opacity: 0, transition: { duration: 0.08 } }} className="flex flex-col gap-3 px-5 pt-5" aria-label="Skládám widget">
+              {[62, 44, 0, 92, 78, 84, 58, 36].map((w, i) =>
+                w === 0 ? (
+                  <div key={i} className="h-3" />
+                ) : (
+                  <div
+                    key={i}
+                    className={cn('ai-skeleton rounded-sm', i < 2 ? 'h-4' : 'h-3')}
+                    style={{ width: `${w}%`, animationDelay: `${i * 80}ms` }}
+                  />
+                ),
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </motion.section>
+  )
+}
+
+function Composer({
+  inputRef,
+  draft,
+  setDraft,
+  turns,
+  running,
+  hasResult,
+  lastBot,
+  saving,
+  saveError,
+  editing,
+  available,
+  onRun,
+  onStop,
+  onSave,
+  onDiscard,
+  onAddExisting,
+  onDeleted,
+}: {
+  inputRef: RefObject<HTMLTextAreaElement | null>
+  draft: string
+  setDraft: (v: string) => void
+  turns: Turn[]
+  running: { progress: Progress[]; startedAt: number } | null
+  hasResult: boolean
+  lastBot: Extract<Turn, { role: 'bot' }> | null
+  saving: boolean
+  saveError: string | null
+  editing: boolean
+  available: Available[]
+  onRun: (text: string) => void
+  onStop: () => void
+  onSave: () => void
+  onDiscard: () => void
+  onAddExisting: (cardId: string) => void
+  onDeleted: (widgetId: number) => void
+}) {
+  const reduce = useReducedMotion()
+  const fresh = turns.length === 0
+  // Open for one build only: the next build starts folded.
+  const [traceFor, setTraceFor] = useState<number | null>(null)
+  const traceOpen = !!running && traceFor === running.startedAt
+  // The box and the pill are one element that changes shape, so the eye follows it.
+  return (
+    <div className="pointer-events-auto relative flex w-full shrink-0 justify-center">
+      <AnimatePresence>{running && traceOpen && <TracePanel progress={running.progress} />}</AnimatePresence>
+      <motion.div
+        layout
+        className={cn('relative overflow-hidden bg-surface text-ink shadow-pop', running ? 'w-[min(440px,100%)]' : 'w-[min(640px,100%)]')}
+        style={{ borderRadius: running ? 28 : 20 }}
+        transition={reduce ? { duration: 0 } : { type: 'spring', duration: 0.45, bounce: 0.12 }}
+      >
+        <AnimatePresence mode="popLayout" initial={false}>
+          {running ? (
+            <motion.div key="pill" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+              <Pill running={running} traceOpen={traceOpen} onToggleTrace={() => setTraceFor(traceOpen ? null : running.startedAt)} onStop={onStop} />
+            </motion.div>
+          ) : (
+            <motion.div key="box" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+              {fresh ? (
+                <header className="flex items-start gap-3 px-5 pt-5">
+                  <Bot size={36} />
+                  <div className="min-w-0 flex-1">
+                    <p className="m-0 text-h3 font-semibold">{editing ? 'Co na widgetu změnit?' : 'Co chcete na nástěnce vidět?'}</p>
+                    <p className="m-0 mt-0.5 text-small text-muted">
+                      Popište to vlastními slovy. Umím seznamy, tabulky a grafy z dat aplikace. Widget uvidíte jen vy.
+                    </p>
+                  </div>
+                  <CloseButton />
+                </header>
+              ) : (
+                <Chat turns={turns} hasResult={hasResult} saving={saving} onSave={onSave} onDiscard={onDiscard} />
+              )}
+
+              {saveError && (
+                <p role="alert" className="m-0 mx-5 mt-3 rounded-md bg-warn-bg px-3 py-2 text-small text-ink">
+                  {saveError}
+                </p>
+              )}
+
+              <Chips
+                items={
+                  fresh
+                    ? EXAMPLES.map((e) => ({ icon: e.icon, label: e.label, request: e.request }))
+                    : (lastBot?.suggestions ?? []).map((s) => ({ icon: lastBot?.ok ? ChevronRight : Sparkles, label: s, request: s }))
+                }
+                onPick={(r) => (fresh ? (setDraft(r), inputRef.current?.focus()) : onRun(r))}
+              />
+
+              {available.length > 0 && <Hidden available={available} onAddExisting={onAddExisting} onDeleted={onDeleted} />}
+
+              <form
+                className="px-3 pt-3 pb-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  onRun(draft)
+                }}
+              >
+                <div className="flex items-end gap-2 rounded-2xl border border-line-strong bg-surface p-1.5 transition-[border-color,box-shadow] duration-150 focus-within:border-ink focus-within:shadow-[0_0_0_3px_var(--color-brand-bg)] motion-reduce:transition-none">
+                  <Textarea
+                    ref={inputRef}
+                    data-builder-input=""
+                    autoResize
+                    submitShortcut="enter"
+                    value={draft}
+                    onValueChange={(v) => setDraft(v)}
+                    onSubmit={() => onRun(draft)}
+                    placeholder={fresh ? 'Např. vytížení ozařovačů na příštích 14 dní podle techniky' : 'Co upravit? Např. „přidej i příští týden“'}
+                    aria-label={fresh ? 'Co chcete vidět' : 'Co upravit'}
+                    rows={fresh ? 2 : 1}
+                    className="max-h-40 min-h-10 flex-1 resize-none border-0 bg-transparent px-2.5 pt-2 pb-1 text-body leading-5 outline-none placeholder:text-muted"
+                  />
+                  <IconButton type="submit" icon={ArrowUp} aria-label="Odeslat" variant="primary" size="sm" disabled={!draft.trim()} className="rounded-full" />
+                </div>
+                <p className="m-0 mt-1.5 px-1 text-right text-caption text-muted">Enter odešle · Shift+Enter nový řádek</p>
+              </form>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    </div>
+  )
+}
+
+function CloseButton() {
+  return (
+    <DialogClose
+      aria-label="Zavřít"
+      className="-mt-1 -mr-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted outline-none transition-colors duration-150 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink motion-reduce:transition-none"
+    >
+      <X aria-hidden size={18} />
+    </DialogClose>
+  )
+}
+
+/** While Gemini builds: the working bot, the current step and the seconds; a click shows every step. */
+function Pill({
+  running,
+  traceOpen,
+  onToggleTrace,
+  onStop,
+}: {
+  running: { progress: Progress[]; startedAt: number }
+  traceOpen: boolean
+  onToggleTrace: () => void
+  onStop: () => void
+}) {
+  const seconds = useSeconds(running.startedAt)
+  const label = running.progress.at(-1)?.label ?? STEPS[0]
+  const step = Math.max(1, STEPS.indexOf(label as (typeof STEPS)[number]) + 1)
+  return (
+    <div className="flex h-14 items-center gap-2 px-2" aria-live="polite">
+      <button
+        type="button"
+        aria-expanded={traceOpen}
+        aria-controls="builder-trace"
+        onClick={onToggleTrace}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-full border-0 bg-transparent py-1 pr-2 pl-0 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-ink"
+      >
+        <Bot state="working" size={44} />
+        <span className="flex min-w-0 flex-col">
+          <span className="ai-shimmer truncate text-body font-medium">{label}</span>
+          <span className="text-caption text-muted tabular-nums">
+            Krok {step} ze {STEPS.length} · {seconds} s · {traceOpen ? 'Skrýt postup' : 'Postup'}
+          </span>
+        </span>
+      </button>
+      <IconButton icon={Square} aria-label="Zastavit" variant="primary" size="sm" className="rounded-full [&_svg]:fill-current" onClick={onStop} />
+    </div>
+  )
+}
+
+/** Every step of the running build, above the pill. */
+function TracePanel({ progress }: { progress: Progress[] }) {
+  return (
+    <motion.div
+      id="builder-trace"
+      className="absolute bottom-full left-1/2 mb-2 w-[min(440px,100%)] -translate-x-1/2 rounded-lg bg-surface p-3 shadow-pop"
+      initial={{ opacity: 0, y: 6, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 4, transition: { duration: 0.12 } }}
+    >
+      <Trace>
+        {STEPS.map((s) => {
+          const p = progress.findLast((x) => x.label === s)
+          return (
+            <TraceLine
+              key={s}
+              icon={stepIcon(s)}
+              status={p?.status ?? 'done'}
+              title={s}
+              description={
+                p ? [p.count > 1 ? `${p.count}×` : null, p.status === 'error' ? null : p.detail].filter(Boolean).join(' · ') || undefined : 'čeká'
+              }
+            />
+          )
+        })}
+      </Trace>
+    </motion.div>
+  )
+}
+
+function useSeconds(since: number) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(t)
+  }, [])
+  return Math.max(0, Math.round((now - since) / 1000))
+}
+
+function Chat({
+  turns,
+  hasResult,
+  saving,
+  onSave,
+  onDiscard,
+}: {
+  turns: Turn[]
+  hasResult: boolean
+  saving: boolean
+  onSave: () => void
+  onDiscard: () => void
+}) {
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const el = list.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [turns.length])
+  const lastBotIndex = turns.findLastIndex((t) => t.role === 'bot')
+  return (
+    <div className="relative">
+      <div className="absolute top-3 right-3 z-10">
+        <CloseButton />
+      </div>
+      <ol ref={list} className="m-0 flex max-h-[min(40vh,360px)] list-none flex-col gap-3 overflow-y-auto px-5 pt-5 pb-1" aria-label="Konverzace">
+        {turns.map((t, i) =>
+          t.role === 'user' ? (
+            <li key={i} className="flex justify-end pl-12 first:pr-10">
+              <p className="m-0 rounded-2xl rounded-br-sm bg-ink px-3.5 py-2 text-small text-on-strong">{t.text}</p>
+            </li>
+          ) : (
+            <li key={i} className="flex items-start gap-3 pr-6">
+              {/* Only the latest answer carries the bot, so one canvas animates. */}
+              {i === lastBotIndex ? <Bot size={28} /> : <span className="size-7 shrink-0" />}
+              <div className="flex min-w-0 flex-col gap-1.5 pt-0.5">
+                <p className="m-0 text-body text-ink">{t.text}</p>
+                <HowIDidIt progress={t.progress} />
+                {i === lastBotIndex && t.ok && hasResult && (
+                  <div className="mt-1 flex items-center gap-2">
+                    <Button size="sm" icon={Check} onClick={onSave} disabled={saving}>
+                      {saving ? 'Ukládám…' : 'Přidat na nástěnku'}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={onDiscard} disabled={saving}>
+                      Zahodit
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </li>
+          ),
+        )}
+      </ol>
+    </div>
+  )
+}
+
+/** „Jak jsem to spočítal“: the steps of that answer, folded. */
+function HowIDidIt({ progress }: { progress: Progress[] }) {
+  if (progress.length === 0) return null
+  const queries = progress.filter((p) => p.label.includes('dotaz')).reduce((n, p) => n + p.count, 0)
+  const templates = progress.filter((p) => p.label.includes('zobrazení')).reduce((n, p) => n + p.count, 0)
+  const summary = [
+    'Jak jsem to spočítal',
+    queries ? `${queries} ${queries === 1 ? 'dotaz' : queries < 5 ? 'dotazy' : 'dotazů'}` : null,
+    templates ? `${templates} ${templates === 1 ? 'šablona' : templates < 5 ? 'šablony' : 'šablon'}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <Collapsible>
+      <CollapsibleTrigger className="group/how flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-caption text-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-ink">
+        {summary}
+        <ChevronRight size={12} aria-hidden className="transition-[rotate] duration-150 group-data-open/how:rotate-90 motion-reduce:transition-none" />
+      </CollapsibleTrigger>
+      <CollapsiblePanel className="mt-1 ml-1 border-l border-line pl-3">
+        <Trace>
+          {progress.map((p, i) => (
+            <TraceLine
+              key={i}
+              icon={stepIcon(p.label)}
+              status={p.status}
+              title={p.label}
+              description={[p.count > 1 ? `${p.count}×` : null, p.status === 'error' ? null : p.detail].filter(Boolean).join(' · ') || undefined}
+            />
+          ))}
+        </Trace>
+      </CollapsiblePanel>
+    </Collapsible>
+  )
+}
+
+function Chips({ items, onPick }: { items: { icon: LucideIcon; label: string; request: string }[]; onPick: (request: string) => void }) {
+  if (items.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-2 px-5 pt-3">
+      {items.map(({ icon: Icon, label, request }) => (
+        <button
+          key={label}
+          type="button"
+          onClick={() => onPick(request)}
+          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-small text-ink outline-none transition-[background-color,scale] duration-150 ease-(--ease-out) hover:bg-subtle active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
+        >
+          <Icon size={14} aria-hidden className="text-muted" />
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Cards taken off the dashboard: put one back, or delete a saved widget for good (asks once more). */
+function Hidden({
+  available,
+  onAddExisting,
+  onDeleted,
+}: {
+  available: Available[]
+  onAddExisting: (cardId: string) => void
+  onDeleted: (widgetId: number) => void
+}) {
+  const [confirm, setConfirm] = useState<number | null>(null)
+  return (
+    <Collapsible className="mx-5 mt-3 border-t border-line pt-2">
+      <CollapsibleTrigger className="group/hidden flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-small text-ink-2 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-ink">
+        <ChevronRight size={14} aria-hidden className="transition-[rotate] duration-150 group-data-open/hidden:rotate-90 motion-reduce:transition-none" />
+        Vrátit skrytou kartu ({available.length})
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <ul className="m-0 flex max-h-48 list-none flex-col overflow-y-auto p-0 pt-1">
+          {available.map((a) => (
+            <li key={a.cardId} className="flex items-center gap-3 border-b border-line py-1.5 last:border-0">
+              <div className="min-w-0 flex-1">
+                <p className="m-0 truncate text-small font-medium text-ink">{a.title}</p>
+                <p className="m-0 truncate text-caption text-muted">{a.explanation}</p>
+              </div>
+              {confirm === a.widgetId ? (
+                <>
+                  <span className="text-caption text-ink-2">Smazat natrvalo?</span>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
+                    Ponechat
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="text-warn"
+                    onClick={async () => {
+                      await widgetApi.remove(a.widgetId!)
+                      setConfirm(null)
+                      onDeleted(a.widgetId!)
+                    }}
+                  >
+                    Smazat
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button size="sm" variant="secondary" icon={Plus} onClick={() => onAddExisting(a.cardId)}>
+                    Přidat
+                  </Button>
+                  {a.widgetId != null && (
+                    <IconButton icon={Trash2} size="sm" aria-label={`Smazat widget ${a.title}`} onClick={() => setConfirm(a.widgetId!)} />
+                  )}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </CollapsiblePanel>
+    </Collapsible>
+  )
+}

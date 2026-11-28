@@ -3,8 +3,11 @@
  * lifts, the place it will land shows in MOÚ orange, and a ripple marks where it landed.
  */
 
-/* Cards making room glide instead of jumping. */
+/* Cards making room glide instead of jumping. Only their position animates: the library also transitions width and
+   height, which re-lays-out the card's content every frame; a new size simply applies. */
+.ai-grid .react-grid-item,
 .ai-grid .react-grid-item.cssTransforms {
+  transition-property: transform;
   transition-duration: 200ms;
   transition-timing-function: var(--ease-out);
 }
@@ -54,39 +57,136 @@
   box-shadow: var(--shadow-pop);
 }
 
-/* Landed: one ring spreads out from the card. */
+/* Landed: one ring spreads out from the card and fades. A fixed ring that only scales and fades, so the compositor
+   runs it; an animated box-shadow would repaint the card's whole area every frame. */
 @keyframes ai-ripple {
   from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand) 50%, transparent);
+    opacity: 0.6;
+    transform: scale(1);
   }
   to {
-    box-shadow: 0 0 0 16px color-mix(in srgb, var(--color-brand) 0%, transparent);
+    opacity: 0;
+    transform: scale(1.04);
   }
 }
 .ai-drop-ripple {
   position: absolute;
   inset: 0;
+  border: 2px solid var(--color-brand);
   border-radius: var(--radius-lg);
   pointer-events: none;
-  animation: ai-ripple 600ms var(--ease-out);
+  opacity: 0;
+  animation: ai-ripple 400ms var(--ease-out);
 }
 
-/* Resize corner, only shown in edit mode. */
-.ai-grid .react-grid-item > .react-resizable-handle {
-  width: 24px;
-  height: 24px;
+/*
+ * Resize handles (edit mode only, see resizeHandle in DashboardPage). The outer span is the hit area, the mark inside
+ * is what shows. They sit on the card's edge, half outside, so they never cover the card's scrollbar or content.
+ * The corner bracket wraps the card's corner 4px outside it (radius-lg plus 4px, so the curves are concentric) and is
+ * always visible; the edge bars sit on the border and show when the card is hovered, or always on touch screens.
+ * Hovered or held: MOÚ orange and a little bigger.
+ */
+.ai-grid .react-grid-item > .ai-resize {
+  z-index: 2;
+  opacity: 1;
+  color: var(--color-muted);
+  touch-action: none;
 }
-.ai-grid .react-grid-item > .react-resizable-handle::after {
-  right: 7px;
-  bottom: 7px;
-  width: 9px;
-  height: 9px;
-  border-right-width: 2px;
-  border-bottom-width: 2px;
-  border-color: var(--color-muted);
+.ai-grid .react-grid-item > .ai-resize::after {
+  content: none;
 }
-.ai-grid .react-grid-item > .react-resizable-handle:hover::after {
-  border-color: var(--color-brand);
+.ai-resize-mark {
+  position: absolute;
+  transition:
+    color 150ms var(--ease-out),
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+}
+
+.ai-grid .react-grid-item > .ai-resize-se {
+  right: -8px;
+  bottom: -8px;
+  width: 28px;
+  height: 28px;
+  cursor: nwse-resize;
+}
+.ai-resize-se .ai-resize-mark {
+  right: 4px;
+  bottom: 4px;
+  width: 16px;
+  height: 16px;
+  border-right: 3px solid currentColor;
+  border-bottom: 3px solid currentColor;
+  border-bottom-right-radius: calc(var(--radius-lg) + 4px);
+  transform-origin: 100% 100%;
+}
+
+.ai-grid .react-grid-item > .ai-resize-e {
+  top: 50%;
+  right: -8px;
+  width: 16px;
+  height: 56px;
+  margin-top: -28px;
+  cursor: ew-resize;
+}
+.ai-resize-e .ai-resize-mark {
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 32px;
+  margin: -16px 0 0 -2.5px;
+}
+
+.ai-grid .react-grid-item > .ai-resize-s {
+  bottom: -8px;
+  left: 50%;
+  width: 56px;
+  height: 16px;
+  margin-left: -28px;
+  cursor: ns-resize;
+}
+.ai-resize-s .ai-resize-mark {
+  top: 50%;
+  left: 50%;
+  width: 32px;
+  height: 5px;
+  margin: -2.5px 0 0 -16px;
+}
+
+/* The bars sit on the border: a ring in the card's colour keeps them apart from it. */
+.ai-resize-e .ai-resize-mark,
+.ai-resize-s .ai-resize-mark {
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--color-surface);
+  opacity: 0;
+}
+.ai-grid .react-grid-item:hover > .ai-resize .ai-resize-mark,
+.ai-grid .react-grid-item.resizing > .ai-resize .ai-resize-mark {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ai-resize-e .ai-resize-mark,
+  .ai-resize-s .ai-resize-mark {
+    opacity: 1;
+  }
+}
+
+.ai-grid .react-grid-item > .ai-resize:hover,
+.ai-grid .react-grid-item > .ai-resize:active {
+  color: var(--color-brand);
+}
+.ai-resize-se:hover .ai-resize-mark,
+.ai-resize-se:active .ai-resize-mark {
+  transform: scale(1.15);
+}
+.ai-resize-e:hover .ai-resize-mark,
+.ai-resize-e:active .ai-resize-mark {
+  transform: scaleY(1.3);
+}
+.ai-resize-s:hover .ai-resize-mark,
+.ai-resize-s:active .ai-resize-mark {
+  transform: scaleX(1.3);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -101,16 +201,78 @@
     scale: none;
     rotate: none;
   }
+  .ai-resize .ai-resize-mark {
+    transform: none !important;
+  }
   /* The landing still shows, as a ring that fades instead of spreading. */
   @keyframes ai-ripple-fade {
     from {
-      box-shadow: 0 0 0 3px var(--color-brand);
+      opacity: 1;
     }
     to {
-      box-shadow: 0 0 0 3px transparent;
+      opacity: 0;
     }
   }
   .ai-drop-ripple {
     animation-name: ai-ripple-fade;
+  }
+}
+
+/* Builder preview while the first build runs: quiet bars with a light passing over them. */
+@keyframes ai-skeleton {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.ai-skeleton {
+  background: linear-gradient(90deg, var(--color-subtle) 0%, var(--color-subtle) 40%, var(--color-line) 50%, var(--color-subtle) 60%, var(--color-subtle) 100%);
+  background-size: 200% 100%;
+  animation: ai-skeleton 1.4s linear infinite;
+}
+
+/* A new card on its way: its place is marked in orange until it lands. */
+.ai-landing {
+  position: relative;
+}
+.ai-landing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px dashed var(--color-brand);
+  border-radius: var(--radius-lg);
+  background: var(--color-brand-bg);
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+  pointer-events: none;
+}
+.ai-landing-flying::before {
+  opacity: 1;
+}
+
+/* „Widget je na nástěnce“ rises from where the builder was. */
+@keyframes ai-toast-in {
+  from {
+    opacity: 0;
+    translate: -50% 12px;
+  }
+}
+.ai-landed-toast {
+  animation: ai-toast-in 300ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-skeleton {
+    animation: none;
+  }
+  .ai-landed-toast {
+    animation-name: ai-fade-in;
+  }
+  @keyframes ai-fade-in {
+    from {
+      opacity: 0;
+    }
   }
 }

@@ -76,6 +76,12 @@ Horizontal bar chart (default for counts by category; labels wrap, no clipping):
 {{ max = 0 }}{{ for r in rows }}{{ if r.N > max; max = r.N; end }}{{ end }}
 <div class="flex flex-col gap-2">{{ for r in rows }}<div class="grid grid-cols-[minmax(0,10rem)_1fr_3rem] items-center gap-3 text-small"><span class="text-ink-2">{{ r.Label }}</span><div class="h-2.5 rounded-sm bg-subtle"><div class="h-full rounded-sm bg-ink" style="width: {{ if max > 0 }}{{ r.N * 100.0 / max | math.round 1 }}{{ else }}0{{ end }}%"></div></div><span class="text-right tabular-nums text-ink">{{ r.N }}</span></div>{{ end }}</div>
 
+Several series in one chart (e.g. courses per machine split by technique): a stacked bar per row with a legend on
+top. At most three series colours, always in this order: bg-ink, bg-info, bg-new (more series: merge the rest into
+"Ostatní" in bg-line-strong). Segment widths are shares of the largest row total:
+<div class="mb-2 flex flex-wrap gap-3 text-caption text-ink-2"><span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-ink"></span>VMAT</span>…</div>
+<div class="flex flex-col gap-2">{{ for r in rows }}<div class="grid grid-cols-[3rem_1fr_2.5rem] items-center gap-3 text-small"><span class="text-ink-2">{{ r.Label }}</span><div class="flex h-2.5 gap-px overflow-hidden rounded-sm bg-subtle"><div class="bg-ink" style="width: {{ r.A * 100.0 / max | math.round 1 }}%"></div><div class="bg-info" style="width: …%"></div><div class="bg-new" style="width: …%"></div></div><span class="text-right tabular-nums text-ink">{{ r.Total }}</span></div>{{ end }}</div>
+
 SVG line/column chart (trends over time): <svg viewBox="0 0 320 120" class="h-32 w-full" role="img" aria-label="…">, bars as
 <rect class="fill-ink"> or <rect class="fill-warn">, axis text as <text class="fill-muted text-caption">. Always a viewBox,
 compute coordinates in the template, guard division by zero.
