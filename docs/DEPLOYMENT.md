@@ -1,7 +1,7 @@
 # Deployment
 
 RT-CareFlow is one ASP.NET Core container (API + SPA + background jobs) plus SQL Server. In the demo, compose also
-runs a simulated ARIA (`fake-aria`).
+runs a simulated ARIA (`fake-aria`) and Mailpit (SMTP catcher).
 
 ## Quick start
 
@@ -14,9 +14,10 @@ runs a simulated ARIA (`fake-aria`).
 | --- | --- |
 | App + API explorer | http://localhost:8080, http://localhost:8080/api/docs |
 | Fake ARIA console (live requests, fail-mode toggle) | http://localhost:8090 |
+| Mailpit | http://localhost:8025 |
 | SQL Server | localhost:1433 (`sa` / `RtCareFlow!2026`) |
 
-Host ports can be changed with `APP_PORT`, `ARIA_PORT`, `DB_PORT`.
+Host ports can be changed with `APP_PORT`, `ARIA_PORT`, `MAILPIT_PORT`, `MAILPIT_SMTP_PORT`, `DB_PORT`.
 
 ## Configuration
 
@@ -86,19 +87,24 @@ patient IDs are created on first update, as the CT simulator would), `FakeAria__
 `FakeAria__DepartmentName` (`Radioterapie`). Fail mode: button on the console, or
 `curl -X POST 'http://localhost:8090/api/fail-mode?enabled=true'` (`GET` shows the state).
 
-### Outbox, notifications, jobs (lane D)
+### Outbox, e-mail, notifications, jobs (lane D)
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `Outbox__Enabled` | `true` | Background sender (ARIA REST, batch files) |
+| `Outbox__Enabled` | `true` | Background sender (ARIA, batch files, e-mail) |
 | `Outbox__PollSeconds` | `2` | Sender interval |
 | `Outbox__MaxAttempts` | `10` | Then the message is `Dead` (retry by hand: `POST /api/outbox/{id}/retry`) |
 | `Outbox__BaseDelaySeconds`, `Outbox__MaxDelaySeconds` | `5`, `300` | Backoff `2^attempts × base`, capped |
+| `Smtp__Host`, `Smtp__Port` | `localhost`, `1026` | SMTP server (compose: `mailpit:1025`) |
+| `Smtp__From` | `rtcareflow@mou.local` | Sender address |
+| `Smtp__UserName`, `Smtp__Password`, `Smtp__EnableSsl` | – | For a real relay |
+| `Email__LinkBaseUrl` | `http://localhost:8080` | Public URL used in e-mail links (`/series/{id}`) |
 | `Jobs__Enabled` | `true` | Daily deadline check |
 | `Jobs__DeadlineCheckTime` | `07:00` | Local time of the daily check; manual run: `POST /api/admin/jobs/deadline-check` |
 
-Hand-overs and missed deadlines are in-app notifications (bell in the app shell, `GET /api/notifications`), not
-e-mail: no mail server is needed. They carry the series code, never a birth number or a patient name.
+Every hand-over and missed deadline goes out twice: as an e-mail and as an in-app notification (bell in the app
+shell, `GET /api/notifications`). Both carry the series code, never a birth number or a patient name. E-mail
+recipients are `User.Email` (fallback `{userName}@rtcareflow.local`), so set real addresses in the user admin.
 
 ### LU dashboard (lane D)
 
@@ -131,9 +137,9 @@ hospital's SQL Server with its standard backup plan (full daily + log backups) i
 
 ## Production notes
 
-- Put the app behind the hospital's reverse proxy with TLS.
+- Put the app behind the hospital's reverse proxy with TLS; set `Email__LinkBaseUrl` to the public URL.
 - Replace the demo API key and ARIA credentials (env vars or secrets), point `Aria__BaseUrl` at the real ARIA Access
-  gateway (`https://<host>:55051`), and remove `fake-aria` from compose.
+  gateway (`https://<host>:55051`), and remove `fake-aria` and `mailpit` from compose.
 - Run a single app instance (background jobs are in-process); a second instance needs `Intake__WatcherEnabled=false`,
   `Outbox__Enabled=false`, `Jobs__Enabled=false`.
 - Logs contain IDs only, never patient names or birth numbers.

@@ -16,8 +16,8 @@ export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
 
 | What | Command |
 | --- | --- |
-| Everything in Docker | `docker compose up --build` → app http://localhost:8080, fake ARIA :8090 |
-| Only the database (for local dev) | `docker compose up -d db` |
+| Everything in Docker | `docker compose up --build` → app http://localhost:8080, fake ARIA :8090, Mailpit :8025 |
+| Only the database (for local dev) | `docker compose up -d db mailpit` |
 | Backend | `dotnet run --project src/RtCareFlow.App` → http://localhost:5080 (also serves the last `npm run build`) |
 | Frontend dev server | `cd web && npm install && npm run dev` → http://localhost:5173 (proxies `/api` to :5080) |
 | Build | `dotnet build` (also writes `web/openapi.json`) · `cd web && npm run build` |
@@ -38,7 +38,7 @@ Seed logins (password `Demo123!`): `fyzik` (radiologický fyzik), `lekar` (léka
 **Several worktrees at once:** share one SQL Server and give each checkout its own database and ports:
 `ConnectionStrings__Default="Server=localhost,1433;Database=RtCareFlow_<lane>;User Id=sa;Password=RtCareFlow!2026;TrustServerCertificate=True;Encrypt=False"`,
 `ASPNETCORE_URLS=http://localhost:51<NN>` and `VITE_PORT=51<NN+50> VITE_API_TARGET=http://localhost:51<NN>`.
-Lane ports: A 5110, B 5120, C 5130 (Vite 5180), D 5140 (fake ARIA 5145). Shared dev service from `docker compose up -d db`: SQL Server localhost:1433.
+Lane ports: A 5110, B 5120, C 5130 (Vite 5180), D 5140 (fake ARIA 5145). Shared dev services from `docker compose up -d db mailpit`: SQL Server localhost:1433, Mailpit UI localhost:8025, SMTP localhost:1026.
 The MOÚ challenge pack is committed in `07-rt-careflow/`, so every worktree has it.
 
 ## Where things go
@@ -48,7 +48,7 @@ The MOÚ challenge pack is committed in `07-rt-careflow/`, so every worktree has
 | Entities, DbContext, migrations, numbering, R&V date, event log, legacy import, data issues | `src/RtCareFlow.App/{Data,Domain,Events,Legacy}` | A – Data |
 | Login, permissions, roles, users, REST endpoints for patients/series/courses/steps/lookups | `src/RtCareFlow.App/{Auth,Features}` | B – API |
 | React screens | `web/` | C – Frontend |
-| CT intake, ARIA, in-app notifications, LU dashboard, fake ARIA | `src/RtCareFlow.App/{Intake,Integrations,Dashboard}`, `src/RtCareFlow.FakeAria` | D – Integrations |
+| CT intake, ARIA, e-mail + in-app notifications, LU dashboard, fake ARIA | `src/RtCareFlow.App/{Intake,Integrations,Dashboard}`, `src/RtCareFlow.FakeAria` | D – Integrations |
 | Playwright demo test | `tests/e2e/` | orchestrator |
 
 `Program.cs` is the composition root; each lane has its own `Add…()`/`Map…()` already wired.
@@ -71,7 +71,7 @@ Don't edit another lane's folder; ask its owner (or the orchestrator) instead.
   skill if installed and read `web/node_modules/@ui-sdk/react/docs/llms.txt` (for custom primitives search
   `docs/core.md` by heading). Routing: TanStack Router (`web/src/routes`), server state: TanStack Query, forms:
   TanStack Form + zod, UI state: zustand, motion: CSS transitions + Motion for React, icons: lucide-react.
-- **No patient data in logs** (no birth numbers or names in log messages, notifications or exceptions). Only the pack's
+- **No patient data in logs** (no birth numbers or names in log messages, e-mails, notifications or exceptions). Only the pack's
   anonymized data. The AI features may send it to the AI model provider through `/api/ai`; no other external
   services.
 - **Contracts are frozen.** Need a change to `docs/CONTRACTS.md`, an entity or an API shape? Stop and raise a change

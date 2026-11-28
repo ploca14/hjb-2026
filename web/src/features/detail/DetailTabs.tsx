@@ -160,7 +160,7 @@ const integrationColumns: DataTableColumn<OutboxMessage>[] = [
 function IntegrationTable({ rows }: { rows: OutboxMessage[] }) {
   return (
     <DataTable
-      label="Integrační log (ARIA)"
+      label="Integrační log (ARIA a e-maily)"
       columns={integrationColumns}
       rows={rows}
       getRowId={(m) => m.id}

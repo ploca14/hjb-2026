@@ -31,6 +31,12 @@ public class IntegrationsSqlTests
             Task.FromResult<IReadOnlyList<AriaAssignedDoctor>>([]);
     }
 
+    private sealed class FakeMail : IEmailSender
+    {
+        public List<EmailMessage> Sent { get; } = [];
+        public Task SendAsync(EmailMessage mail, CancellationToken ct = default) { Sent.Add(mail); return Task.CompletedTask; }
+    }
+
     private static async Task<(int Physician, int Physicist, int Boss)> UsersAsync(AppDbContext db)
     {
         var tag = Guid.NewGuid().ToString("N")[..6];
@@ -50,12 +56,13 @@ public class IntegrationsSqlTests
     private static string RandomBirthNumber() => Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString();
 
     [SqlFact]
-    public async Task Intake_confirm_then_assignments_reach_aria_batch_file_and_notify_with_retries()
+    public async Task Intake_confirm_then_assignments_reach_aria_batch_file_email_and_bell_with_retries()
     {
         int seriesId, physician, physicist;
         string birthNumber = RandomBirthNumber();
         var ariaFolder = Path.Combine(Path.GetTempPath(), "rtcf-aria-" + Guid.NewGuid().ToString("N"));
         var aria = new FakeAria();
+        var mail = new FakeMail();
 
         // 1. Receive + confirm (as an admin user).
         await using (var setup = LaneDServices.Build(Cs, new SystemActor("system:test")))
@@ -68,6 +75,7 @@ public class IntegrationsSqlTests
         await using var sp = LaneDServices.Build(Cs, new TestActor(null, "test-boss"), s =>
         {
             s.AddSingleton<IAriaGateway>(aria);
+            s.AddSingleton<IEmailSender>(mail);
             s.AddSingleton(new AriaBatchFileWriter(Options.Create(new AriaOptions { BatchFolder = ariaFolder })));
             s.AddScoped<OutboxDispatcher>();
             s.AddScoped<OutboxProcessor>();
@@ -107,9 +115,10 @@ public class IntegrationsSqlTests
             await LaneDServices.AssignAsync(scope.ServiceProvider, seriesId, WorkflowStep.Contouring, physician);
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var outbox = await db.OutboxMessages.Where(m => m.SeriesId == seriesId).OrderBy(m => m.Id).ToListAsync();
-            Assert.Equal([OutboxChannel.AriaBatchFile, OutboxChannel.AriaApi], outbox.Select(m => m.Channel));
+            Assert.Equal([OutboxChannel.AriaBatchFile, OutboxChannel.Email, OutboxChannel.AriaApi, OutboxChannel.Email], outbox.Select(m => m.Channel));
+            Assert.All(outbox.Where(m => m.Channel == OutboxChannel.Email), m => Assert.DoesNotContain(birthNumber, m.Payload));
 
-            // Hand-over notifications for both assignees, in-app only, no birth number.
+            // ...and the same hand-overs in the bell of both assignees, no birth number.
             var notes = await db.Notifications.Where(n => n.SeriesId == seriesId).OrderBy(n => n.Id).ToListAsync();
             Assert.Equal([physicist, physician], notes.Select(n => n.UserId));
             Assert.All(notes, n => Assert.Equal(NotificationTypes.StepHandover, n.Type));
@@ -150,11 +159,14 @@ public class IntegrationsSqlTests
         Assert.StartsWith("DR", call.DoctorId);
         Assert.Contains("Contouring C2/C2.1", call.Comment);
         Assert.Single(Directory.GetFiles(ariaFolder, "rtcf-assignment-*.csv"), f => File.ReadAllLines(f)[1].StartsWith($"DataDownload;{birthNumber};"));
+        var mine = mail.Sent.Where(m => m.SeriesId == seriesId).ToList();
+        Assert.Equal(2, mine.Count);
+        Assert.Contains(mine, m => m.Subject.Contains("Konturace") && m.Link == $"http://localhost:5140/series/{seriesId}");
         Directory.Delete(ariaFolder, true);
     }
 
     [SqlFact]
-    public async Task Completion_with_next_assignee_creates_one_handover_notification_and_deadline_check_dedupes()
+    public async Task Completion_with_next_assignee_notifies_once_by_bell_and_email_and_deadline_check_dedupes()
     {
         await using var sp = LaneDServices.Build(Cs, new TestActor(null, "test"));
         using var scope = sp.CreateScope();
@@ -165,20 +177,22 @@ public class IntegrationsSqlTests
         var r = await intake.ReceiveAsync(IntakeRules.Validate(new IntakeRow(RandomBirthNumber(), "T", "P", "C1.1", "2026-09-14"), out _)!, IntakeSource.Api, "ct-sim", null, null);
         var seriesId = Assert.Single(await intake.ConfirmAsync([r.Record.Id])).SeriesId!.Value;
 
-        // Completion notice + StepAssigned for the same next step/assignee → one hand-over notification.
+        // Completion notice + StepAssigned for the same next step/assignee → one hand-over (bell + e-mail).
         var notifier = scope.ServiceProvider.GetRequiredService<IWorkflowNotifier>();
         var state = await db.StepStates.FirstAsync(s => s.SeriesId == seriesId && s.Step == WorkflowStep.DataDownload);
         await notifier.StepCompletedAsync(new StepCompletionNotice(0, seriesId, state.Id, WorkflowStep.DataDownload, null, WorkflowStep.Contouring, physician, DateTime.UtcNow));
         await db.SaveChangesAsync();
         await LaneDServices.AssignAsync(scope.ServiceProvider, seriesId, WorkflowStep.Contouring, physician);
         Assert.Equal(1, await db.Notifications.CountAsync(n => n.SeriesId == seriesId && n.Type == NotificationTypes.StepHandover));
+        Assert.Equal(1, await db.OutboxMessages.CountAsync(m => m.SeriesId == seriesId && m.MessageType == OutboxMessageTypes.StepHandover));
 
-        // DataDownload due 15. 9., App:Today = 21. 9. → late; assign it, run the job twice → one notification.
+        // DataDownload due 15. 9., App:Today = 21. 9. → late; assign it, run the job twice → one notification + one e-mail.
         state.AssigneeUserId = physician;
         await db.SaveChangesAsync();
         var job = scope.ServiceProvider.GetRequiredService<DeadlineCheckJob>();
         await job.RunAsync();
         await job.RunAsync();
         Assert.Equal(1, await db.Notifications.CountAsync(n => n.SeriesId == seriesId && n.Type == NotificationTypes.DeadlineMissed && n.UserId == physician));
+        Assert.Equal(1, await db.OutboxMessages.CountAsync(m => m.SeriesId == seriesId && m.MessageType == OutboxMessageTypes.DeadlineMissed));
     }
 }

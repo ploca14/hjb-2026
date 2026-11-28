@@ -11,9 +11,6 @@ namespace RtCareFlow.App.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // E-mail notifications were replaced by in-app notifications: OutboxChannel.Email no longer exists.
-            migrationBuilder.Sql("DELETE FROM OutboxMessages WHERE Channel = 'Email'");
-
             migrationBuilder.CreateTable(
                 name: "Notifications",
                 columns: table => new

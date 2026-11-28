@@ -17,6 +17,22 @@ public sealed class AriaOptions
     public int TimeoutSeconds { get; set; } = 15;
 }
 
+public sealed class SmtpOptions
+{
+    public string Host { get; set; } = "localhost";
+    public int Port { get; set; } = 1026;
+    public string From { get; set; } = "rtcareflow@mou.local";
+    public string? UserName { get; set; }
+    public string? Password { get; set; }
+    public bool EnableSsl { get; set; }
+}
+
+public sealed class EmailOptions
+{
+    /// <summary>Base URL of the SPA, used for links in e-mails (series detail = {base}/series/{id}).</summary>
+    public string LinkBaseUrl { get; set; } = "http://localhost:8080";
+}
+
 public sealed class OutboxOptions
 {
     public bool Enabled { get; set; } = true;
@@ -29,9 +45,11 @@ public sealed class OutboxOptions
 public static class OutboxMessageTypes
 {
     public const string AssignmentNotice = "AssignmentNotice";
+    public const string StepHandover = NotificationTypes.StepHandover;
+    public const string DeadlineMissed = NotificationTypes.DeadlineMissed;
 }
 
-/// <summary>Notification.Type values.</summary>
+/// <summary>Notification.Type values (the matching e-mails use the same names as OutboxMessage.MessageType).</summary>
 public static class NotificationTypes
 {
     public const string StepHandover = "StepHandover";
@@ -51,6 +69,18 @@ public sealed record AssignmentNotice(
 public sealed record AssignmentPatient(string BirthNumber, string LastName, string FirstName);
 public sealed record AssignmentSeries(int Id, string Code);
 public sealed record AssignmentWorker(int UserId, string? ExternalId, string Name, string Role);
+
+/// <summary>An e-mail waiting in the outbox. Never contains a birth number.</summary>
+public sealed record EmailMessage(
+    string To,
+    string ToName,
+    string Subject,
+    string Body,
+    int? SeriesId,
+    string? SeriesCode,
+    string? Link,
+    /// Used to send an e-mail only once (hand-over per step and assignee; deadline per step and day).
+    string DedupeKey);
 
 public static class OutboxJson
 {

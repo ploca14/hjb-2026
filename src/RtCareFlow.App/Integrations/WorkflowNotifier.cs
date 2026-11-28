@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
 
@@ -6,10 +7,10 @@ namespace RtCareFlow.App.Integrations;
 
 /// <summary>
 /// Turns workflow changes into OutboxMessage rows on the caller's AppDbContext (saved by the caller, same
-/// transaction). ARIA: Physician → REST API, others → batch file. Plus an in-app hand-over notification for the
-/// new assignee (a Notification row, same transaction).
+/// transaction). ARIA: Physician → REST API, others → batch file. Hand-over to the new assignee: an in-app
+/// Notification row plus an e-mail (OutboxChannel.Email), both in the same transaction.
 /// </summary>
-public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock) : IWorkflowNotifier
+public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<EmailOptions> email) : IWorkflowNotifier
 {
     public async Task StepAssignedAsync(StepAssignmentNotice notice, CancellationToken ct = default)
     {
@@ -65,7 +66,7 @@ public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock) : IWorkfl
 
     private async Task AddHandoverAsync(Series series, WorkflowStep step, User assignee, int? fromUserId, long eventId, CancellationToken ct)
     {
-        // A completion with nextAssignee also produces a StepAssigned: notify once, not twice.
+        // A completion with nextAssignee also produces a StepAssigned: notify once, not twice (bell + e-mail).
         var key = $"handover:{series.Id}:{step}:{assignee.Id}";
         if (await NotificationExistsAsync(key, TimeSpan.FromMinutes(5), ct)) return;
 
@@ -86,6 +87,16 @@ public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock) : IWorkfl
             EventId = eventId,
             DedupeKey = key,
         });
+
+        var link = SeriesLink(email.Value, series.Id);
+        AddEmail(new EmailMessage(
+            To: EmailAddress(assignee),
+            ToName: assignee.DisplayName,
+            Subject: $"RT-CareFlow: předání – {stepName}, série {series.Code}",
+            Body: $"Dobrý den,\n\n{(from is null ? "byl vám přidělen" : $"{from.Trim()} vám předal(a)")} krok „{stepName}“ u série {series.Code}.\n" +
+                  $"Detail série: {link}\n\nTato zpráva byla odeslána automaticky systémem RT-CareFlow.",
+            SeriesId: series.Id, SeriesCode: series.Code, Link: link, DedupeKey: key),
+            OutboxMessageTypes.StepHandover, series.Id, eventId);
     }
 
     internal async Task<bool> NotificationExistsAsync(string key, TimeSpan window, CancellationToken ct)
@@ -100,4 +111,22 @@ public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock) : IWorkfl
         n.CreatedAt = clock.UtcNow;
         db.Notifications.Add(n);
     }
+
+    internal void AddEmail(EmailMessage mail, string type, int? seriesId, long? eventId) =>
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Channel = OutboxChannel.Email,
+            MessageType = type,
+            Payload = OutboxJson.Serialize(mail),
+            Status = OutboxStatus.Pending,
+            CreatedAt = clock.UtcNow,
+            NextAttemptAt = clock.UtcNow,
+            SeriesId = seriesId,
+            EventId = eventId,
+        });
+
+    public static string EmailAddress(User u) =>
+        !string.IsNullOrWhiteSpace(u.Email) ? u.Email! : $"{(string.IsNullOrWhiteSpace(u.UserName) ? "user" + u.Id : u.UserName)}@rtcareflow.local";
+
+    public static string SeriesLink(EmailOptions o, int seriesId) => $"{o.LinkBaseUrl.TrimEnd('/')}/series/{seriesId}";
 }

@@ -81,4 +81,12 @@ public class IntegrationsTests
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
         }
     }
+
+    [Fact]
+    public void Email_address_falls_back_to_username()
+    {
+        Assert.Equal("lekar@rtcareflow.local", WorkflowNotifier.EmailAddress(new User { Id = 3, UserName = "lekar" }));
+        Assert.Equal("user9@rtcareflow.local", WorkflowNotifier.EmailAddress(new User { Id = 9 }));
+        Assert.Equal("a@b.cz", WorkflowNotifier.EmailAddress(new User { Id = 9, Email = "a@b.cz" }));
+    }
 }

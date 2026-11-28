@@ -37,6 +37,7 @@ public static class LaneDServices
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["App:Today"] = "2026-09-21",
+            ["Email:LinkBaseUrl"] = "http://localhost:5140",
         }).Build();
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(config);
@@ -51,6 +52,7 @@ public static class LaneDServices
         services.AddScoped<IIntakeService, IntakeService>();
         services.AddScoped<WorkflowNotifier>();
         services.AddScoped<IWorkflowNotifier>(sp => sp.GetRequiredService<WorkflowNotifier>());
+        services.Configure<EmailOptions>(config.GetSection("Email"));
         services.Configure<OutboxOptions>(_ => { });
         services.AddScoped<DeadlineCheckJob>();
         configure?.Invoke(services);

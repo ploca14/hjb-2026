@@ -121,7 +121,7 @@ Every endpoint checks a permission via `.RequirePermission(Permissions.X)`, neve
 | `users.manage` | users | | | ✓ |
 | `roles.manage` | roles and their permissions | | | ✓ |
 | `dataissues.manage` | data issues, migration report | | | ✓ |
-| `outbox.read` | outbox (ARIA) | | ✓ | ✓ |
+| `outbox.read` | outbox (ARIA, e-mail) | | ✓ | ✓ |
 | `outbox.manage` | retry outbox messages | | | ✓ |
 | `jobs.run` | run background jobs by hand | | | ✓ |
 
@@ -258,7 +258,7 @@ failed ones to `failed/` (retry moves them back).
 | `GET /api/outbox?status=&channel=&take=` | – | `OutboxMessageDto[]` (newest first) | `outbox.read` |
 | `POST /api/outbox/{id}/retry` | – | `OutboxMessageDto` | `outbox.manage` |
 | `GET /api/series/{id}/integration-log` | – | `OutboxMessageDto[]` for that series | `series.read` |
-| `POST /api/admin/jobs/deadline-check` | – | `JobResultDto` (`itemsCreated` = notifications) | `jobs.run` |
+| `POST /api/admin/jobs/deadline-check` | – | `JobResultDto` (`itemsCreated` = late steps notified) | `jobs.run` |
 | `GET /api/notifications?unreadOnly=&take=` | – | `NotificationListDto` (`unreadCount`, `items` newest first) – own only | logged in |
 | `POST /api/notifications/{id}/read` | – | `NotificationDto` (404 for someone else's) | logged in |
 | `POST /api/notifications/read-all` | – | `MarkReadResultDto` | logged in |
@@ -330,12 +330,16 @@ Delivery: a hosted service polls `Pending`/`Failed` messages with `NextAttemptAt
 `Attempts++`, `LastError`, `NextAttemptAt = now + 2^attempts × 5 s` (max 5 min); after 10 attempts → `Dead`.
 `POST /api/outbox/{id}/retry` resets it to `Pending`.
 
-**In-app notifications** (`Notification`, no e-mail – change of 2026-11-28, replaced the `Email` outbox channel):
-`Type = "StepHandover"` for the new assignee when a step's assignee is set by someone else or the next step opens
-with an assignee (one per step and assignee within 5 min); `"DeadlineMissed"` from the daily job (07:00, and
-`POST /api/admin/jobs/deadline-check`) for each late step, once per step per day. Written by `IWorkflowNotifier` in
-the same transaction as the change. Shown in the bell in the app shell (polled every 15 s); a click marks it read
-and opens the series detail. They contain the series code, **no birth number**.
+**Notifications – e-mail and in-app** (in-app added 2026-11-28): `"StepHandover"` for the new assignee when a step's
+assignee is set by someone else or the next step opens with an assignee (once per step and assignee within 5 min);
+`"DeadlineMissed"` from the daily job (07:00, and `POST /api/admin/jobs/deadline-check`) for each late step, once
+per step per day. Each one is written by `IWorkflowNotifier` in the same transaction as the change, twice:
+- **E-mail**: `OutboxMessage` with `Channel = Email`, `MessageType` = the type above, sent over SMTP (Mailpit in the
+  demo); contains the series code and a link to the series detail.
+- **In-app**: a `Notification` row with `Type` = the type above, shown in the bell in the app shell (polled every
+  15 s); a click marks it read and opens the series detail.
+
+Neither contains a birth number.
 
 **Fake ARIA** (`RtCareFlow.FakeAria`) accepts the same URL, headers and JSON for
 `UpdateDoctorAssignedToPatientRequest`, `GetDoctorsAssignedToPatientRequest`,

@@ -12,8 +12,12 @@ public sealed class JobsOptions
     public string DeadlineCheckTime { get; set; } = "07:00";
 }
 
-/// <summary>Creates a "DeadlineMissed" notification for every late step (Open, DueDate &lt; Today), once per step per day.</summary>
-public sealed class DeadlineCheckJob(AppDbContext db, IAppClock clock, WorkflowNotifier notifier, ILogger<DeadlineCheckJob> log)
+/// <summary>
+/// For every late step (Open, DueDate &lt; Today), once per step per day: a "DeadlineMissed" in-app notification and
+/// e-mail to the assignee.
+/// </summary>
+public sealed class DeadlineCheckJob(AppDbContext db, IAppClock clock, IOptions<EmailOptions> email, WorkflowNotifier notifier,
+    ILogger<DeadlineCheckJob> log)
 {
     public const string Name = "deadline-check";
 
@@ -24,7 +28,7 @@ public sealed class DeadlineCheckJob(AppDbContext db, IAppClock clock, WorkflowN
         var late = await db.StepStates
             .Where(s => s.Status == StepStatus.Open && s.DueDate != null && s.DueDate < today && s.AssigneeUserId != null
                         && !s.Series.IsArchived && !s.Series.IsDeleted)
-            .Select(s => new { s.Id, s.Step, s.DueDate, s.SeriesId, SeriesNumber = s.Series.Number, CourseNumber = (int?)s.Course!.Number, AssigneeId = s.AssigneeUserId!.Value })
+            .Select(s => new { s.Id, s.Step, s.DueDate, s.SeriesId, SeriesNumber = s.Series.Number, CourseNumber = (int?)s.Course!.Number, Assignee = s.Assignee! })
             .ToListAsync(ct);
 
         var created = 0;
@@ -37,7 +41,7 @@ public sealed class DeadlineCheckJob(AppDbContext db, IAppClock clock, WorkflowN
             var days = today.DayNumber - s.DueDate!.Value.DayNumber;
             notifier.AddNotification(new Notification
             {
-                UserId = s.AssigneeId,
+                UserId = s.Assignee.Id,
                 Type = NotificationTypes.DeadlineMissed,
                 Title = $"Zmeškaný termín – {stepName}, série {code}",
                 Body = $"Krok „{stepName}“ u série {code} měl být hotový {s.DueDate:d. M. yyyy} " +
@@ -46,10 +50,20 @@ public sealed class DeadlineCheckJob(AppDbContext db, IAppClock clock, WorkflowN
                 StepStateId = s.Id,
                 DedupeKey = key,
             });
+            var link = WorkflowNotifier.SeriesLink(email.Value, s.SeriesId);
+            notifier.AddEmail(new EmailMessage(
+                To: WorkflowNotifier.EmailAddress(s.Assignee),
+                ToName: s.Assignee.DisplayName,
+                Subject: $"RT-CareFlow: zmeškaný termín – {stepName}, série {code}",
+                Body: $"Dobrý den,\n\nkrok „{stepName}“ u série {code} měl být hotový {s.DueDate:d. M. yyyy} " +
+                      $"(zpoždění {days} {(days == 1 ? "den" : days < 5 ? "dny" : "dní")}).\nDetail série: {link}\n\n" +
+                      "Tato zpráva byla odeslána automaticky systémem RT-CareFlow.",
+                SeriesId: s.SeriesId, SeriesCode: code, Link: link, DedupeKey: key),
+                OutboxMessageTypes.DeadlineMissed, s.SeriesId, null);
             created++;
         }
         await db.SaveChangesAsync(ct);
-        log.LogInformation("Deadline check: {Late} late steps, {Created} notifications created", late.Count, created);
+        log.LogInformation("Deadline check: {Late} late steps, {Created} notified (in-app + e-mail)", late.Count, created);
         return new JobResultDto(Name, started, created);
     }
 }

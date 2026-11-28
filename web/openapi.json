@@ -4350,7 +4350,7 @@
           },
           "itemsCreated": {
             "type": "integer",
-            "description": "Deadline check: number of notifications created.",
+            "description": "Deadline check: late steps notified (each = one in-app notification + one e-mail).",
             "format": "int32"
           }
         }
@@ -4789,7 +4789,8 @@
       "OutboxChannel": {
         "enum": [
           "AriaApi",
-          "AriaBatchFile"
+          "AriaBatchFile",
+          "Email"
         ]
       },
       "OutboxMessageDto": {

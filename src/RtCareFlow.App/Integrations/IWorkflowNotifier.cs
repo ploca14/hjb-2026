@@ -12,11 +12,11 @@ public interface IWorkflowNotifier
     /// <summary>
     /// The assignee of a step was set or changed. For steps with IsReportedToAria this enqueues the ARIA notice
     /// (API for Contouring/Planning physicians, batch file for physicists – see CONTRACTS.md) and the hand-over
-    /// notification.
+    /// notification + e-mail.
     /// </summary>
     Task StepAssignedAsync(StepAssignmentNotice notice, CancellationToken ct = default);
 
-    /// <summary>A step was completed; the next step's assignee (if any) gets a hand-over notification.</summary>
+    /// <summary>A step was completed; the next step's assignee (if any) gets a hand-over notification + e-mail.</summary>
     Task StepCompletedAsync(StepCompletionNotice notice, CancellationToken ct = default);
 }
 

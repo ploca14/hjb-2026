@@ -3778,7 +3778,7 @@ export interface components {
             startedAt: string;
             /**
              * Format: int32
-             * @description Deadline check: number of notifications created.
+             * @description Deadline check: late steps notified (each = one in-app notification + one e-mail).
              */
             itemsCreated: number;
         };
@@ -3918,7 +3918,7 @@ export interface components {
             items: components["schemas"]["NotificationDto"][];
         };
         /** @enum {unknown} */
-        OutboxChannel: "AriaApi" | "AriaBatchFile";
+        OutboxChannel: "AriaApi" | "AriaBatchFile" | "Email";
         OutboxMessageDto: {
             /** Format: int64 */
             id: number;

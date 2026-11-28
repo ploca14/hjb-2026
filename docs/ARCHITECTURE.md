@@ -18,7 +18,7 @@ src/RtCareFlow.App/           the monolith
   Auth/                       Identity, permissions, roles, users, login endpoints                  lane B
   Features/<Feature>/         vertical slices: endpoints + queries + DTOs                           lane B
   Intake/                     CT intake API, CSV folder watcher                                     lane D
-  Integrations/               IWorkflowNotifier, in-app notifications; Aria/ (client, outbox sender) lane D
+  Integrations/               IWorkflowNotifier, e-mail + in-app notifications; Aria/ (client)      lane D
   Dashboard/                  LU1–LU5 dashboard from PatientActivity.csv                            lane D
 src/RtCareFlow.FakeAria/      simulated ARIA Access server                                          lane D
 web/                          React SPA (Vite)                                                      lane C
@@ -29,7 +29,7 @@ web/                          React SPA (Vite)                                  
   src/ui/                     shared components (MOÚ tokens in src/index.css)
 tests/RtCareFlow.Tests/       xUnit (unit + integration against SQL Server)
 tests/e2e/                    Playwright demo path                                                  orchestrator
-docker-compose.yml            db, app, fake-aria
+docker-compose.yml            db, app, fake-aria, mailpit
 ```
 
 ## Request flow
@@ -44,7 +44,7 @@ Browser (SPA) ──cookie──▶ /api/* minimal-API endpoint
                             ▼
                          AppDbContext.SaveChangesAsync  → one transaction: state + event + outbox + notifications
                             ▼
-              hosted services (lane D): outbox sender → fake ARIA (REST) / batch CSV
+              hosted services (lane D): outbox sender → fake ARIA (REST) / batch CSV / SMTP → Mailpit
               SPA bell polls GET /api/notifications (hand-over, missed deadline)
 
 CT system ──X-Api-Key──▶ POST /api/v1/ct-simulations ─▶ IntakeRecord (Pending) ─▶ user confirms ─▶ Patient + Series

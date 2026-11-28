@@ -1,5 +1,5 @@
 # RT-CareFlow: `docker compose up --build` → app on http://localhost:8080
-# Host ports are overridable (APP_PORT, ARIA_PORT, DB_PORT) so several checkouts can coexist.
+# Host ports are overridable (APP_PORT, ARIA_PORT, MAILPIT_PORT, DB_PORT) so several checkouts can coexist.
 name: rtcareflow
 
 services:
@@ -45,6 +45,11 @@ services:
       Aria__UserName: ${ARIA_USER:-rtcareflow}
       Aria__Password: ${ARIA_PASSWORD:-rtcareflow}
       Aria__BatchFolder: /data/aria-out
+      # E-mail (lane D)
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__From: rtcareflow@mou.local
+      Email__LinkBaseUrl: ${PUBLIC_URL:-http://localhost:8080}
       # LU dashboard (lane D)
       Dashboard__PatientActivityPath: /pack/6. pacienti LU/PatientActivity.csv
       # AI assistant (demo-only): Gemini key from the host env or a git-ignored .env. Empty = assistant answers 503, the rest works.
@@ -69,6 +74,12 @@ services:
       - "${ARIA_PORT:-8090}:8080"
     volumes:
       - ./07-rt-careflow:/pack:ro
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025" # web UI
+      - "${MAILPIT_SMTP_PORT:-1026}:1025" # SMTP for host-side `dotnet run` (in compose the app uses mailpit:1025)
 
 volumes:
   db-data:

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Mail;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -6,6 +8,29 @@ using RtCareFlow.App.Domain;
 using RtCareFlow.App.Integrations.Aria;
 
 namespace RtCareFlow.App.Integrations;
+
+public interface IEmailSender
+{
+    Task SendAsync(EmailMessage mail, CancellationToken ct = default);
+}
+
+public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSender
+{
+    public async Task SendAsync(EmailMessage mail, CancellationToken ct = default)
+    {
+        var o = options.Value;
+        using var client = new SmtpClient(o.Host, o.Port) { EnableSsl = o.EnableSsl, DeliveryMethod = SmtpDeliveryMethod.Network };
+        if (!string.IsNullOrEmpty(o.UserName)) client.Credentials = new NetworkCredential(o.UserName, o.Password);
+        using var message = new MailMessage(new MailAddress(o.From, "RT-CareFlow"), new MailAddress(mail.To, mail.ToName))
+        {
+            Subject = mail.Subject,
+            Body = mail.Body,
+            BodyEncoding = Encoding.UTF8,
+            SubjectEncoding = Encoding.UTF8,
+        };
+        await client.SendMailAsync(message, ct);
+    }
+}
 
 /// <summary>Writes a physicist assignment as one CSV file into Aria:BatchFolder (CONTRACTS.md § 6).</summary>
 public sealed class AriaBatchFileWriter(IOptions<AriaOptions> options)
@@ -31,7 +56,7 @@ public sealed class AriaBatchFileWriter(IOptions<AriaOptions> options)
 }
 
 /// <summary>Delivers one outbox message through its channel. Throws on failure.</summary>
-public sealed class OutboxDispatcher(IAriaGateway aria, AriaBatchFileWriter batch)
+public sealed class OutboxDispatcher(IAriaGateway aria, AriaBatchFileWriter batch, IEmailSender email)
 {
     public async Task DispatchAsync(OutboxMessage m, DateTime now, CancellationToken ct)
     {
@@ -48,6 +73,9 @@ public sealed class OutboxDispatcher(IAriaGateway aria, AriaBatchFileWriter batc
             }
             case OutboxChannel.AriaBatchFile:
                 await batch.WriteAsync(OutboxJson.Deserialize<AssignmentNotice>(m.Payload), m.Id, now, ct);
+                break;
+            case OutboxChannel.Email:
+                await email.SendAsync(OutboxJson.Deserialize<EmailMessage>(m.Payload), ct);
                 break;
             default:
                 throw new InvalidOperationException($"Unknown channel {m.Channel}");
@@ -82,7 +110,7 @@ public sealed class OutboxProcessor(AppDbContext db, OutboxDispatcher dispatcher
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                // AriaException texts come from ARIA; others: type + message (HTTP/IO, no patient data).
+                // AriaException texts come from ARIA; others: type + message (SMTP/IO, no patient data).
                 var error = ex is AriaException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
                 OutboxBackoff.Fail(m, error, sendTime, options.Value);
                 log.LogWarning("Outbox {Id} ({Channel}) attempt {Attempt} failed → {Status}", m.Id, m.Channel, m.Attempts, m.Status);
