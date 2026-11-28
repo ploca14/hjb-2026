@@ -1,62 +1,105 @@
 import { useParams } from '@tanstack/react-router'
-import { MotionConfig } from 'motion/react'
-import { useState } from 'react'
+import { MotionConfig, useReducedMotion } from 'motion/react'
+import { useEffect, useState } from 'react'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { ErrorBox, Loading } from '../../ui/States'
 import { useSeriesDetail, type SeriesDetail } from '../series/queries'
 import { Card } from './Card'
 import { CoursesSection } from './CoursesSection'
-import { DetailTabs } from './DetailTabs'
+import { DetailTabs, type DetailTab } from './DetailTabs'
+import { DetailTree } from './DetailTree'
+import { NowCard } from './NowCard'
+import { OverviewTab } from './OverviewTab'
 import { ContoursDrawer } from './contours/ContoursDrawer'
 import { useContoursParam } from './contours/useContoursParam'
 import { SeriesActions, SeriesSubtitle, SeriesSwitcher } from './SeriesHeader'
-import { SummaryCard } from './SummaryCard'
+import { treeValue } from './shared'
+
+type View = { id: number; tab: DetailTab; courseId: number | null }
 
 /**
- * Series detail, „focus on the step“: who and which series in the header, then one card with the dates, the stepper
- * and the selected step (the only place with step actions), then the courses with a small body map, then history.
+ * Series detail, „Co teď + záložky“: the patient tree on the left (wide screens), then who and which series, then
+ * „Teď na řadě“ (the open step and the one action that finishes it), then everything else behind tabs.
  */
 export function SeriesDetailPage() {
   const id = Number(useParams({ from: '/_app/series/$id' }).id)
   const { data: s, isLoading, error } = useSeriesDetail(id)
+  const { courseId: openContours } = useContoursParam()
+  const reduce = useReducedMotion()
+
+  // The tree stays while another series of the patient loads, so picking one in it doesn't make it blink.
+  const [last, setLast] = useState<SeriesDetail | undefined>(s)
+  if (s && s !== last) setLast(s)
+  const treeSeries = s ?? last
+
+  const [stored, setView] = useState<View>({ id, tab: 'overview', courseId: null })
+  const view: View = stored.id === id ? stored : { id, tab: 'overview', courseId: null }
+  const course = s
+    ? (s.courses.find((c) => c.id === (view.courseId ?? openContours)) ?? s.courses.find((c) => c.isActive) ?? s.courses[0] ?? null)
+    : null
+
+  // A course picked in the tree: show it in Kurzy once that tab has rendered.
+  const [reveal, setReveal] = useState<{ courseId: number } | null>(null)
+  useEffect(() => {
+    if (!reveal) return
+    const row = document.getElementById(`course-${reveal.courseId}`)
+    const tabs = document.getElementById('detail-tabs')
+    if (!row || !tabs) return
+    tabs.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' })
+    if (!reduce)
+      row.animate([{ boxShadow: 'inset 3px 0 0 var(--color-brand)' }, { boxShadow: 'inset 3px 0 0 transparent' }], { duration: 1400, easing: 'ease-out' })
+  }, [reveal, reduce])
+
+  const openCourse = (courseId: number) => {
+    setView({ id, tab: 'courses', courseId })
+    setReveal({ courseId })
+  }
 
   return (
     <MotionConfig reducedMotion="user">
-      <PageHeader
-        title={s ? `${s.patient.lastName} ${s.patient.firstName}` : 'Detail série'}
-        titleAside={s && <SeriesSwitcher s={s} />}
-        subtitle={s && <SeriesSubtitle s={s} />}
-        actions={s && <SeriesActions s={s} />}
-      />
-      {isLoading && (
-        <Card>
-          <Loading />
-        </Card>
-      )}
-      {error && (
-        <Card className="p-4">
-          <ErrorBox error={error} />
-        </Card>
-      )}
-      {s && <DetailBody key={s.id} s={s} />}
+      <div className="grid items-start gap-x-6 xl:grid-cols-[16rem_minmax(0,1fr)]">
+        <aside className="max-xl:hidden xl:sticky xl:top-7 xl:max-h-[calc(100dvh-3.5rem)] xl:overflow-y-auto">
+          {treeSeries && (
+            <DetailTree
+              s={treeSeries}
+              value={view.tab === 'courses' && course ? treeValue.course(course.id) : treeValue.series(treeSeries.id)}
+              onCourse={openCourse}
+              onSeries={() => setView({ ...view, tab: 'overview' })}
+            />
+          )}
+        </aside>
+        <div className="min-w-0">
+          <PageHeader
+            title={s ? `${s.patient.lastName} ${s.patient.firstName}` : 'Detail série'}
+            titleAside={s && <SeriesSwitcher s={s} className="xl:hidden" />}
+            subtitle={s && <SeriesSubtitle s={s} />}
+            actions={s && <SeriesActions s={s} />}
+          />
+          {isLoading && (
+            <Card>
+              <Loading />
+            </Card>
+          )}
+          {error && (
+            <Card className="p-4">
+              <ErrorBox error={error} />
+            </Card>
+          )}
+          {s && (
+            <div key={s.id} className="flex min-w-0 flex-col gap-5">
+              <NowCard s={s} contoursCourse={course} />
+              <DetailTabs
+                s={s}
+                tab={view.tab}
+                onTabChange={(tab) => setView({ ...view, tab })}
+                overview={<OverviewTab s={s} contoursCourse={course} />}
+                courses={<CoursesSection s={s} selected={course?.id ?? null} onSelect={(courseId) => setView({ ...view, courseId })} />}
+              />
+              <ContoursDrawer s={s} />
+            </div>
+          )}
+        </div>
+      </div>
     </MotionConfig>
-  )
-}
-
-/** The chosen course is shared by the course rows, the body map, the Konturace step and the contours drawer. */
-function DetailBody({ s }: { s: SeriesDetail }) {
-  const { courseId: openCourse } = useContoursParam()
-  const [courseId, setCourseId] = useState<number | null>(
-    () => (s.courses.find((c) => c.id === openCourse) ?? s.courses.find((c) => c.isActive) ?? s.courses[0])?.id ?? null,
-  )
-  const course = s.courses.find((c) => c.id === courseId) ?? s.courses[0] ?? null
-
-  return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <SummaryCard s={s} contoursCourse={course} />
-      <CoursesSection s={s} selected={course?.id ?? null} onSelect={setCourseId} />
-      <DetailTabs s={s} />
-      <ContoursDrawer s={s} />
-    </div>
   )
 }

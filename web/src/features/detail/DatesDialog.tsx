@@ -1,4 +1,3 @@
-import { CalendarDays } from 'lucide-react'
 import { useState } from 'react'
 import { Button, buttonClass } from '../../components/ui/Button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '../../components/ui/Dialog'
@@ -46,12 +45,11 @@ export function DatesDialog({ s }: { s: SeriesDetail }) {
         setOpen(next)
       }}
     >
-      <DialogTrigger className={buttonClass({ variant: 'secondary' })}>
-        <CalendarDays aria-hidden size={18} />
-        Upravit data
+      <DialogTrigger className={buttonClass({ variant: 'ghost', size: 'sm' })}>
+        Upravit termíny
       </DialogTrigger>
       <DialogContent size="sm">
-        <DialogTitle>Data série {s.code}</DialogTitle>
+        <DialogTitle>Termíny série {s.code}</DialogTitle>
         <DialogDescription>Datum R&amp;V (OVS) se dopočítá jako předchozí pracovní den před zahájením.</DialogDescription>
         <form onSubmit={(e) => e.preventDefault()} className="mt-5 flex flex-col gap-4">
           <Field>
