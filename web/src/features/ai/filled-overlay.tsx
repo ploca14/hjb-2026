@@ -20,7 +20,8 @@ const near = (b: Box, x: number, y: number) =>
   x >= b.left - REACH && x <= b.left + b.width + REACH && y >= b.top - REACH && y <= b.top + b.height + REACH
 
 const CHIP_HEIGHT = 28
-const CONTROL = 'input, textarea, select, button, a, label, [role]'
+const CONTROL =
+  'input, textarea, select, button, a, label, [role=button], [role=link], [role=radio], [role=radiogroup], [role=checkbox], [role=switch], [role=combobox], [role=listbox], [role=option], [role=tab], [role=textbox], [role=slider], [role=menuitem]'
 
 /** Nothing readable or clickable under the point: no control, no text of its own (a form's empty corner). */
 function blank(x: number, y: number) {
