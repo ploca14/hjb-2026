@@ -23,6 +23,7 @@ public static class FeaturesModule
         services.AddScoped<StepService>();
         services.AddScoped<HistoryService>();
         services.AddScoped<LookupService>();
+        services.AddScoped<LookupAdminService>();
         services.AddScoped<StatisticsService>();
         return services;
     }
@@ -36,6 +37,7 @@ public static class FeaturesModule
             .WithSummary("Sites, techniques, machines, assignable people and step definitions")
             .Produces<LookupsDto>().WithStandardErrors();
 
+        MapLookupAdmin(api.MapGroup("/admin").WithTags("Lookups admin").RequirePermission(Permissions.LookupsManage));
         MapPatients(api.MapGroup("/patients").WithTags("Patients"));
         MapSeries(api.MapGroup("/series").WithTags("Series"));
 
@@ -70,6 +72,59 @@ public static class FeaturesModule
             .Produces<List<StatisticsRowDto>>().WithStandardErrors();
 
         return app;
+    }
+
+    /// <summary>Správa → Číselníky. No delete: deactivate instead (isActive = false), because courses reference the rows.</summary>
+    private static void MapLookupAdmin(RouteGroupBuilder admin)
+    {
+        const string nameRule = "Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. " +
+                                "isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.";
+
+        admin.MapGet("/sites", (LookupAdminService svc, CancellationToken ct) => svc.ListSitesAsync(ct))
+            .WithSummary("All sites (lokality), inactive included, with the number of courses using each")
+            .Produces<List<LookupAdminItemDto>>().WithStandardErrors();
+        admin.MapPost("/sites", async (SaveLookupItemRequest req, LookupAdminService svc, CancellationToken ct) =>
+            {
+                var site = await svc.CreateSiteAsync(req, ct);
+                return Results.Created($"/api/admin/sites/{site.Id}", site);
+            })
+            .WithSummary("Add a site").WithDescription(nameRule)
+            .WithRequestExample(new { name = "prsa", note = (string?)null, externalId = "BREAST", isActive = true })
+            .Produces<LookupAdminItemDto>(201).ProducesProblem(409).WithStandardErrors();
+        admin.MapPut("/sites/{id:int}", (int id, SaveLookupItemRequest req, LookupAdminService svc, CancellationToken ct) => svc.UpdateSiteAsync(id, req, ct))
+            .WithSummary("Update or deactivate a site").WithDescription(nameRule)
+            .Produces<LookupAdminItemDto>().ProducesProblem(409).WithStandardErrors();
+
+        admin.MapGet("/techniques", (LookupAdminService svc, CancellationToken ct) => svc.ListTechniquesAsync(ct))
+            .WithSummary("All techniques, inactive included, with the number of courses using each")
+            .Produces<List<TechniqueAdminDto>>().WithStandardErrors();
+        admin.MapPost("/techniques", async (SaveTechniqueRequest req, LookupAdminService svc, CancellationToken ct) =>
+            {
+                var technique = await svc.CreateTechniqueAsync(req, ct);
+                return Results.Created($"/api/admin/techniques/{technique.Id}", technique);
+            })
+            .WithSummary("Add a technique (planningDays 0–30 or null)").WithDescription(nameRule)
+            .WithRequestExample(new { name = "VMAT", note = "Volumetric modulated arc therapy", externalId = (string?)null, planningDays = 5, requiresVerification = true, isActive = true })
+            .Produces<TechniqueAdminDto>(201).ProducesProblem(409).WithStandardErrors();
+        admin.MapPut("/techniques/{id:int}", (int id, SaveTechniqueRequest req, LookupAdminService svc, CancellationToken ct) => svc.UpdateTechniqueAsync(id, req, ct))
+            .WithSummary("Update or deactivate a technique")
+            .WithDescription(nameRule + " planningDays and requiresVerification apply when a series' due dates are next recalculated.")
+            .Produces<TechniqueAdminDto>().ProducesProblem(409).WithStandardErrors();
+
+        admin.MapGet("/machines", (LookupAdminService svc, CancellationToken ct) => svc.ListMachinesAsync(ct))
+            .WithSummary("All machines (přístroje), inactive included, with the number of courses using each")
+            .Produces<List<LookupAdminItemDto>>().WithStandardErrors();
+        admin.MapPost("/machines", async (SaveLookupItemRequest req, LookupAdminService svc, CancellationToken ct) =>
+            {
+                var machine = await svc.CreateMachineAsync(req, ct);
+                return Results.Created($"/api/admin/machines/{machine.Id}", machine);
+            })
+            .WithSummary("Add a machine").WithDescription(nameRule)
+            .WithRequestExample(new { name = "LU8", note = "TrueBeam", externalId = "TrueBeam_LU8", isActive = true })
+            .Produces<LookupAdminItemDto>(201).ProducesProblem(409).WithStandardErrors();
+        admin.MapPut("/machines/{id:int}", (int id, SaveLookupItemRequest req, LookupAdminService svc, CancellationToken ct) => svc.UpdateMachineAsync(id, req, ct))
+            .WithSummary("Update or deactivate a machine").WithDescription(nameRule)
+            .Produces<LookupAdminItemDto>().ProducesProblem(409).WithStandardErrors();
     }
 
     private static void MapPatients(RouteGroupBuilder patients)

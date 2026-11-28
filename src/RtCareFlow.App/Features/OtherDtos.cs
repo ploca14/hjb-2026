@@ -59,4 +59,30 @@ namespace RtCareFlow.App.Features.Lookups
         StepScope Scope,
         bool IsReportedToAria,
         DeadlineRule DeadlineRule);
+
+    /// <summary>A site or machine in Správa → Číselníky, inactive rows included. CourseCount = courses that use it.</summary>
+    public record LookupAdminItemDto(int Id, string Name, string? Note, string? ExternalId, bool IsActive, int CourseCount);
+
+    /// <summary>A technique in Správa → Číselníky, inactive rows included. CourseCount = courses that use it.</summary>
+    public record TechniqueAdminDto(
+        int Id,
+        string Name,
+        string? Note,
+        string? ExternalId,
+        int? PlanningDays,
+        bool RequiresVerification,
+        bool IsActive,
+        int CourseCount);
+
+    /// <summary>Create or update a site or machine. ExternalId = its id in ARIA or another external system.</summary>
+    public record SaveLookupItemRequest(string Name, string? Note, string? ExternalId, bool IsActive = true);
+
+    /// <summary>Create or update a technique. PlanningDays 0–30 or null.</summary>
+    public record SaveTechniqueRequest(
+        string Name,
+        string? Note,
+        string? ExternalId,
+        int? PlanningDays,
+        bool RequiresVerification,
+        bool IsActive = true);
 }

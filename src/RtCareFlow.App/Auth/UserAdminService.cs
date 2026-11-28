@@ -113,6 +113,8 @@ public sealed class UserAdminService(
     {
         var name = req.Name?.Trim() ?? "";
         Require(name.Length > 0 && !string.IsNullOrWhiteSpace(req.DisplayName), "Kód i název role jsou povinné.");
+        RequireRoleCode(name);
+        RequireDisplayName(req.DisplayName);
         var perms = ValidPermissions(req.Permissions);
         if (await db.Roles.AnyAsync(r => r.Name == name, ct))
             throw new DomainException(ErrorCodes.RoleNameTaken, $"Role s kódem {name} už existuje.");
@@ -132,6 +134,7 @@ public sealed class UserAdminService(
             [
                 new FieldChange("name", null, role.Name),
                 new FieldChange("displayName", null, role.DisplayName),
+                new FieldChange("description", null, role.Description),
                 new FieldChange("permissions", null, string.Join(",", perms)),
             ],
             data: new { added = perms, removed = Array.Empty<string>() });
@@ -148,6 +151,8 @@ public sealed class UserAdminService(
         Require(name.Length > 0 && !string.IsNullOrWhiteSpace(req.DisplayName), "Kód i název role jsou povinné.");
         if (role.IsSystem && name != role.Name)
             throw new DomainException(ErrorCodes.SystemRole, "Kód systémové role nelze změnit.");
+        if (name != role.Name) RequireRoleCode(name); // an existing code that predates the rule may stay
+        RequireDisplayName(req.DisplayName);
         if (name != role.Name && await db.Roles.AnyAsync(r => r.Name == name && r.Id != id, ct))
             throw new DomainException(ErrorCodes.RoleNameTaken, $"Role s kódem {name} už existuje.");
 
@@ -174,6 +179,25 @@ public sealed class UserAdminService(
     }
 
     // ---- helpers ----
+
+    /// <summary>
+    /// Role code rule: ASCII letters, optionally split by single hyphens (<c>Nurse</c>, <c>senior-physicist</c>), max 50.
+    /// Case is kept as typed (the system codes are PascalCase: <c>MedicalPhysicist</c>); uniqueness ignores case.
+    /// </summary>
+    public static readonly System.Text.RegularExpressions.Regex RoleCodePattern =
+        new("^[A-Za-z]+(-[A-Za-z]+)*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    public const int RoleCodeMaxLength = 50;
+
+    private static void RequireRoleCode(string code)
+    {
+        if (code.Length > RoleCodeMaxLength || !RoleCodePattern.IsMatch(code))
+            throw new DomainException(ErrorCodes.InvalidRoleCode,
+                $"Kód role smí obsahovat jen písmena bez diakritiky a pomlčky mezi nimi (např. Nurse nebo senior-physicist), nejvýš {RoleCodeMaxLength} znaků.");
+    }
+
+    private static void RequireDisplayName(string displayName) =>
+        Require(displayName.Trim().Length <= 100, "Název role může mít nejvýš 100 znaků.");
 
     private static List<string> ValidPermissions(IReadOnlyList<string>? requested)
     {

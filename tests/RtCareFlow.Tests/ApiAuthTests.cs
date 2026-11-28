@@ -107,7 +107,7 @@ public class ApiAuthTests(ApiFactory app)
         var perms = await ApiFactory.Read<List<PermissionDto>>(await admin.GetAsync("/api/permissions"));
         Assert.Equal(Permissions.All.Count, perms.Count);
 
-        var code = "Viewer" + Guid.NewGuid().ToString("N")[..6];
+        var code = "Viewer" + Letters(6);
         var role = await ApiFactory.Read<RoleDto>(await admin.PostAsJsonAsync("/api/roles",
             new SaveRoleRequest(code, "Jen čtení", null, [Permissions.SeriesRead])), HttpStatusCode.Created);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/roles", new SaveRoleRequest(code, "Dup", null, []))).StatusCode);
@@ -134,6 +134,97 @@ public class ApiAuthTests(ApiFactory app)
         var rename = await admin.PutAsJsonAsync($"/api/roles/{system.Id}", new SaveRoleRequest("Doctor", system.DisplayName, null, system.Permissions));
         Assert.Equal(HttpStatusCode.Conflict, rename.StatusCode);
     }
+
+    [Theory]
+    [InlineData("Nurse")]
+    [InlineData("senior-physicist")]
+    [InlineData("A-b-C")]
+    public async Task Role_code_with_letters_and_hyphens_is_accepted(string prefix)
+    {
+        var admin = await app.LoginAsync("admin");
+        var code = prefix + "-" + Letters(6);
+        var role = await ApiFactory.Read<RoleDto>(await admin.PostAsJsonAsync("/api/roles",
+            new SaveRoleRequest(code, "Platný kód", null, [Permissions.SeriesRead])), HttpStatusCode.Created);
+        Assert.Equal(code, role.Name); // case is kept as typed
+    }
+
+    [Theory]
+    [InlineData("nurse1")]
+    [InlineData("nurse_two")]
+    [InlineData("-nurse")]
+    [InlineData("nurse-")]
+    [InlineData("nurse--two")]
+    [InlineData("sestra-vedoucí")]
+    [InlineData("two words")]
+    public async Task Role_code_with_other_characters_is_400_on_create_and_update(string code)
+    {
+        var admin = await app.LoginAsync("admin");
+        var create = await admin.PostAsJsonAsync("/api/roles", new SaveRoleRequest(code, "Neplatný kód", null, []));
+        Assert.Equal(HttpStatusCode.BadRequest, create.StatusCode);
+        Assert.Contains("InvalidRoleCode", await create.Content.ReadAsStringAsync());
+
+        var valid = "Valid" + Letters(6);
+        var role = await ApiFactory.Read<RoleDto>(await admin.PostAsJsonAsync("/api/roles",
+            new SaveRoleRequest(valid, "Platný kód", null, [])), HttpStatusCode.Created);
+        var update = await admin.PutAsJsonAsync($"/api/roles/{role.Id}", new SaveRoleRequest(code, "Platný kód", null, []));
+        Assert.Equal(HttpStatusCode.BadRequest, update.StatusCode);
+        Assert.Contains("InvalidRoleCode", await update.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Role_code_longer_than_50_is_400()
+    {
+        var admin = await app.LoginAsync("admin");
+        var res = await admin.PostAsJsonAsync("/api/roles", new SaveRoleRequest(new string('a', 51), "Dlouhý kód", null, []));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Role_name_code_and_description_are_editable_with_an_event()
+    {
+        var admin = await app.LoginAsync("admin");
+        var role = await ApiFactory.Read<RoleDto>(await admin.PostAsJsonAsync("/api/roles",
+            new SaveRoleRequest("Nurse" + Letters(6), "Sestra", null, [Permissions.SeriesRead])), HttpStatusCode.Created);
+
+        var newCode = "head-nurse-" + Letters(6);
+        var updated = await ApiFactory.Read<RoleDto>(await admin.PutAsJsonAsync($"/api/roles/{role.Id}",
+            new SaveRoleRequest(newCode, "Vrchní sestra", "Vede sestry na oddělení", role.Permissions)));
+        Assert.Equal(newCode, updated.Name);
+        Assert.Equal("Vrchní sestra", updated.DisplayName);
+        Assert.Equal("Vede sestry na oddělení", updated.Description);
+        Assert.Equal([Permissions.SeriesRead], updated.Permissions);
+
+        // Uniqueness ignores case.
+        var other = await ApiFactory.Read<RoleDto>(await admin.PostAsJsonAsync("/api/roles",
+            new SaveRoleRequest("Other" + Letters(6), "Jiná", null, [])), HttpStatusCode.Created);
+        var clash = await admin.PutAsJsonAsync($"/api/roles/{other.Id}", new SaveRoleRequest(newCode.ToUpperInvariant(), "Jiná", null, []));
+        Assert.Equal(HttpStatusCode.Conflict, clash.StatusCode);
+
+        var events = await app.EventsAsync(q => q.Where(e => e.EntityType == "Role" && e.EntityId == role.Id));
+        Assert.Equal([EventTypes.RoleCreated, EventTypes.RoleUpdated], events.Select(e => e.Type));
+        Assert.Contains(newCode, events[1].Payload);
+        Assert.Contains("Vrchní sestra", events[1].Payload);
+    }
+
+    [Fact]
+    public async Task System_role_keeps_its_code_but_name_and_description_change()
+    {
+        var admin = await app.LoginAsync("admin");
+        var system = (await ApiFactory.Read<List<RoleDto>>(await admin.GetAsync("/api/roles"))).Single(r => r.Name == "MedicalPhysicist");
+        var updated = await ApiFactory.Read<RoleDto>(await admin.PutAsJsonAsync($"/api/roles/{system.Id}",
+            new SaveRoleRequest(system.Name, system.DisplayName, "Radiologičtí fyzici oddělení", system.Permissions)));
+        Assert.Equal("Radiologičtí fyzici oddělení", updated.Description);
+        Assert.Equal("MedicalPhysicist", updated.Name);
+        var restore = await admin.PutAsJsonAsync($"/api/roles/{system.Id}", new SaveRoleRequest(system.Name, system.DisplayName, system.Description, system.Permissions));
+        Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
+
+        var rename = await admin.PutAsJsonAsync($"/api/roles/{system.Id}", new SaveRoleRequest("medical-physicist", system.DisplayName, null, system.Permissions));
+        Assert.Equal(HttpStatusCode.Conflict, rename.StatusCode);
+    }
+
+    /// <summary>Random lowercase letters, for unique role codes that pass the letters-and-hyphens rule.</summary>
+    internal static string Letters(int n) =>
+        new(Enumerable.Range(0, n).Select(_ => (char)('a' + Random.Shared.Next(26))).ToArray());
 
     [Fact]
     public async Task Actor_name_on_events_is_the_display_name()

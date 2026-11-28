@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, RotateCcw, Save } from 'lucide-react'
+import { Pencil, Plus, RotateCcw, Save } from 'lucide-react'
 import { useState } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { Button, IconButton, buttonClass } from '../../components/ui/Button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../../components/ui/Dialog'
-import { Field, FieldDescription, FieldLabel, TextInput } from '../../components/ui/Field'
+import { Field, FieldDescription, FieldError, FieldLabel, TextArea, TextInput } from '../../components/ui/Field'
 import { Pill } from '../../components/ui/Pill'
 import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
@@ -21,6 +21,7 @@ export function RolesPage() {
   const perms = useQuery({ queryKey: ['permissions'], queryFn: () => unwrap(api.GET('/api/permissions')) })
   const [draft, setDraft] = useState<Record<number, string[]>>({})
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Role | null>(null)
 
   const drop = (id: number) => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => Number(k) !== id)))
   const save = useMutation({
@@ -72,7 +73,11 @@ export function RolesPage() {
                     </th>
                     {roles.data.map((r) => (
                       <th key={r.id} scope="col" className="sticky top-0 z-10 min-w-32 border-b border-line bg-surface px-3 py-3 text-center align-bottom font-normal">
-                        <div className="text-body font-semibold text-ink">{r.displayName}</div>
+                        <div className="flex items-center justify-center gap-0.5">
+                          <span className="text-body font-semibold text-ink">{r.displayName}</span>
+                          <IconButton size="sm" icon={Pencil} aria-label={`Upravit roli ${r.displayName}`} onClick={() => setEditing(r)} className="-my-1.5 size-7" />
+                        </div>
+                        <div className="font-mono text-caption text-muted">{r.name}</div>
                         <div className="text-caption text-muted">
                           {r.userCount} uživ.{r.isSystem && ' · systémová'}
                         </div>
@@ -121,7 +126,10 @@ export function RolesPage() {
         )}
 
         <Dialog open={creating} onOpenChange={(open) => setCreating(open)}>
-          <DialogContent size="sm">{creating && <NewRole onDone={() => setCreating(false)} />}</DialogContent>
+          <DialogContent size="sm">{creating && <RoleForm role={null} onDone={() => setCreating(false)} />}</DialogContent>
+        </Dialog>
+        <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+          <DialogContent size="sm">{editing && <RoleForm key={editing.id} role={editing} onDone={() => setEditing(null)} />}</DialogContent>
         </Dialog>
       </div>
     </>
@@ -169,43 +177,86 @@ function GroupRows({
   )
 }
 
-function NewRole({ onDone }: { onDone: () => void }) {
+/** Mirror of UserAdminService.RoleCodePattern: letters without diacritics, single hyphens between them; case is kept. */
+const ROLE_CODE = /^[A-Za-z]+(-[A-Za-z]+)*$/
+const ROLE_CODE_MAX = 50
+
+function roleCodeError(code: string): string | null {
+  const c = code.trim()
+  if (!c) return 'Kód je povinný.'
+  if (c.length > ROLE_CODE_MAX) return `Kód může mít nejvýš ${ROLE_CODE_MAX} znaků.`
+  if (!ROLE_CODE.test(c)) return 'Jen písmena bez diakritiky a pomlčky mezi nimi, např. Nurse nebo senior-physicist.'
+  return null
+}
+
+/** New role (starts with series.read) or the name, code and description of an existing one. Permissions stay in the table. */
+function RoleForm({ role, onDone }: { role: Role | null; onDone: () => void }) {
   const qc = useQueryClient()
-  const [name, setName] = useState('')
-  const [displayName, setDisplayName] = useState('')
-  const create = useMutation({
-    mutationFn: () => unwrap(api.POST('/api/roles', { body: { name, displayName, description: null, permissions: ['series.read'] } })),
+  const [displayName, setDisplayName] = useState(role?.displayName ?? '')
+  const [name, setName] = useState(role?.name ?? '')
+  const [description, setDescription] = useState(role?.description ?? '')
+  const [touched, setTouched] = useState(false)
+  const codeLocked = !!role?.isSystem
+  const codeError = codeLocked ? null : roleCodeError(name)
+  const showCodeError = touched && !!codeError
+
+  const save = useMutation({
+    mutationFn: () => {
+      const body = { name: name.trim(), displayName: displayName.trim(), description: description.trim() || null }
+      return role
+        ? unwrap(api.PUT('/api/roles/{id}', { params: { path: { id: role.id } }, body: { ...body, permissions: role.permissions } }))
+        : unwrap(api.POST('/api/roles', { body: { ...body, permissions: ['series.read'] } }))
+    },
     onSuccess: (r) => {
-      toast({ title: `Role „${r.displayName}“ vytvořena`, description: 'Začíná jen se čtením sérií; oprávnění přidejte v tabulce.', tone: 'ok' })
+      toast(
+        role
+          ? { title: `Role „${r.displayName}“ uložena`, tone: 'ok' }
+          : { title: `Role „${r.displayName}“ vytvořena`, description: 'Začíná jen se čtením sérií; oprávnění přidejte v tabulce.', tone: 'ok' },
+      )
       qc.invalidateQueries({ queryKey: ['roles'] })
+      qc.invalidateQueries({ queryKey: ['users'] })
+      qc.invalidateQueries({ queryKey: ['me'] })
       onDone()
     },
   })
   return (
     <>
-      <DialogTitle>Nová role</DialogTitle>
-      <DialogDescription>Role začne s oprávněním číst série. Další přidáte v tabulce.</DialogDescription>
+      <DialogTitle>{role ? `Upravit roli: ${role.displayName}` : 'Nová role'}</DialogTitle>
+      <DialogDescription>{role ? 'Oprávnění role měníte v tabulce.' : 'Role začne s oprávněním číst série. Další přidáte v tabulce.'}</DialogDescription>
       <form
+        noValidate
         className="mt-5 flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
-          create.mutate()
+          setTouched(true)
+          if (!codeError && displayName.trim()) save.mutate()
         }}
       >
-        <Field>
+        <Field invalid={touched && !displayName.trim()}>
           <FieldLabel>Název</FieldLabel>
-          <TextInput required value={displayName} onValueChange={(v) => setDisplayName(v)} placeholder="Sestra" />
+          <TextInput required maxLength={100} value={displayName} onValueChange={(v) => setDisplayName(v)} placeholder="Sestra" />
+          {touched && !displayName.trim() && <FieldError match>Název je povinný.</FieldError>}
+        </Field>
+        <Field disabled={codeLocked} invalid={showCodeError}>
+          <FieldLabel>Kód (anglicky)</FieldLabel>
+          <TextInput required maxLength={ROLE_CODE_MAX} value={name} onValueChange={(v) => setName(v)} onBlur={() => setTouched(true)} placeholder="Nurse" className="font-mono" />
+          {codeLocked ? (
+            <FieldDescription>Systémovou roli používá aplikace podle kódu (kroky, seed), proto kód nejde změnit.</FieldDescription>
+          ) : showCodeError ? (
+            <FieldError match>{codeError}</FieldError>
+          ) : (
+            <FieldDescription>Jen písmena bez diakritiky a pomlčky, např. Nurse nebo senior-physicist.</FieldDescription>
+          )}
         </Field>
         <Field>
-          <FieldLabel>Kód (anglicky)</FieldLabel>
-          <TextInput required pattern="[A-Za-z]+" value={name} onValueChange={(v) => setName(v)} placeholder="Nurse" />
-          <FieldDescription>Jen písmena bez diakritiky, např. Nurse.</FieldDescription>
+          <FieldLabel>Popis</FieldLabel>
+          <TextArea value={description} onValueChange={(v) => setDescription(v)} placeholder="nepovinné" />
         </Field>
-        {create.error && <ErrorNotice error={create.error} />}
+        {save.error && <ErrorNotice error={save.error} />}
         <DialogFooter>
           <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-          <Button type="submit" icon={Plus} disabled={create.isPending}>
-            Vytvořit
+          <Button type="submit" icon={role ? Save : Plus} disabled={save.isPending}>
+            {role ? 'Uložit' : 'Vytvořit'}
           </Button>
         </DialogFooter>
       </form>
