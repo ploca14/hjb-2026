@@ -40,7 +40,8 @@ export function needsPerson(s: AgentAction): boolean {
       const t = text(s)
       // Opening, closing, cancelling and moving around; never saving. „Přidat kurz“ and „Kontury kurzu …“ only open a
       // form or the contours drawer; „Uložit kurz“, „Schválit kontury“ and „Vrátit“ save and stay with the person.
-      return !/^(Hotovo|Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Zavřít kontury$)/.test(t)
+      // „Upravit termíny“ only opens the dates dialog; its „Uložit data“ stays with the person.
+      return !/^(Hotovo|Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Zavřít kontury$|Upravit termíny$)/.test(t)
     }
     case 'setValue':
     case 'clear':

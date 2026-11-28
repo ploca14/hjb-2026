@@ -8,6 +8,7 @@ import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
 import { Button as UiButton } from '@ui-sdk/react/button'
 import { cn } from '../../lib/cn'
+import { formatDate } from '../../ui/format'
 import { api, unwrap } from '../../app/api'
 import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
 import { elementOf } from '@ui-sdk/react/observe'
@@ -24,6 +25,7 @@ import { useEscapeToClose } from './escape'
 import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput } from './tools'
 import { TAKEN_OVER, watchTakeover } from './takeover'
+import { datesConfirm, todayContext } from './dates'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
@@ -48,7 +50,7 @@ Jak na to:
 - Dokončit krok: na detailu série stiskni „Hotovo“ (tlačítko v řádku otevřeného kroku). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel.
 - Když uživatel schválení odmítne (Zrušit), nic se neuložilo. Řekni to jednou větou a skonči; nenabízej opakování a nevyzývej k Potvrdit.
 - Když prvek, který potřebuješ, chybí nebo je neaktivní (disabled, např. „Hotovo“ s vysvětlivkou), nehledej jinou cestu: řekni, proč to nejde, a skonči.
-- Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit data“, „Nová série“), a neprocházej záložky naslepo.
+- Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit termíny“, „Nová série“), a neprocházej záložky naslepo.
 - „fyzik D“ znamená radiologického fyzika, jehož jméno nebo příjmení začíná na D. Když odpovídá víc lidí, nehádej: zeptej se a vyjmenuj je. Formulář nech otevřený, po odpovědi pokračuj.
 - Pole „Řešitel – <krok>“ ukládá hned, i to schvaluje uživatel.
 - Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
@@ -75,7 +77,13 @@ Schopnost: kurzy a kontury (např. „Přidej Nagymu kurz na LU3, hlava – moze
 - Kontury: na detailu série stiskni „Kontury kurzu <kód>“ u kurzu, o kterém uživatel mluví (když má série víc kurzů a kurz neuvedl, zeptej se). Otevře se panel kontur, nic se tím neukládá.
 - Schválit kontury: v panelu stiskni „Schválit kontury“; schvaluje uživatel. Schválením se dokončí krok Konturace, takže pro něj platí stejná pravidla jako pro dokončení kroku (findSeries: currentStep musí být Konturace, role, čí je krok). Když je „Schválit kontury“ neaktivní, řekni důvod z jeho vysvětlivky a skonči; nehledej jinou cestu (nedokončuj krok jiným tlačítkem).
 - Vrátit kontury k úpravě: v panelu stiskni „Vrátit k úpravě“ (otevře formulář), do pole „Důvod“ napiš důvod uživatele a stiskni „Vrátit“; vrácení schvaluje uživatel. Když uživatel důvod neuvedl, zeptej se na něj dřív, než cokoli vyplníš.
-- Netvrď, že je kurz přidaný nebo kontury schválené či vrácené, dokud act nevrátí úspěch u „Uložit kurz“, „Schválit kontury“ nebo „Vrátit“.`
+- Netvrď, že je kurz přidaný nebo kontury schválené či vrácené, dokud act nevrátí úspěch u „Uložit kurz“, „Schválit kontury“ nebo „Vrátit“.
+
+Změna dat série (CT simulace, zakreslení, zahájení):
+- Data se mění v dialogu „Upravit termíny“ na detailu série (tlačítko u termínů série): najdi a otevři správnou sérii, stiskni „Upravit termíny“, do pole „CT simulace“, „Zakreslení“ nebo „Zahájení“ nastav datum (setValue jen ve tvaru RRRR-MM-DD, např. 2026-09-18) a stiskni „Uložit data“. Uložení schvaluje uživatel na kartě se starým a novým datem. Měň jen pole, o která uživatel žádal, ostatní nech být.
+- Relativní data počítej od „Dnes v aplikaci“ z kontextu zprávy (ne od skutečného dne): „zítra“ = dnes + 1 den; den v týdnu („na pátek“, „v pondělí“) = nejbližší takový den po dnešku, najdi ho v seznamu dalších dnů; „o dva dny později/dřív“ = posun od dosavadního data toho pole (viz pole v dialogu nebo findSeries). Když pole zatím datum nemá a uživatel chce posun, řekni to a zeptej se na datum. Datum, které jsi spočítal, vždy řekni v odpovědi i s dnem v týdnu (např. „pátek 18. 9. 2026“).
+- Datum R&V (OVS) zadat nejde: dopočítá se samo jako předchozí pracovní den před zahájením. Když ho chce uživatel změnit, řekni to a zeptej se, jestli má posunout zahájení; nic neotevírej.
+- Když setValue datum nepřijme, nebo karta hlásí „Pozor“ (např. zahájení dřív než zakreslení, víkend) a uživatel ji odmítne, řekni proč a nic dalšího nezkoušej.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
@@ -117,6 +125,7 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
       const named = itemLabel(s.ref, v) ?? lastLabel.get(`${s.ref}|${String(v)}`)
       if (v !== undefined && !named && !looksLikeId(v)) lastLabel.set(s.ref, String(v))
       const shown = named ?? (looksLikeId(v) ? (lastLabel.get(s.ref) ?? v) : v)
+      if (s.component === 'date-input') return `Zadávám ${quote(v ? formatDate(String(v)) : 'bez data')} do pole ${quote(label)}`
       return s.component === 'input' ? `Píšu ${quote(shown)} do pole ${quote(label)}` : `Vybírám ${quote(shown)} · ${label}`
     }
     case 'setPressed':
@@ -198,6 +207,8 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
     const reason = form.querySelector('textarea')?.value.trim()
     return { title: 'Vrátit kontury k úpravě', detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
   }
+  const dates = s.action === 'press' ? await datesConfirm(form ?? null, String(s.args[0] ?? s.label ?? '')) : null
+  if (dates) return dates
   if (form) {
     const lines = form.innerText
       .split('\n')
@@ -458,7 +469,8 @@ export default function AiAssistant() {
     const who = me
       ? `Přihlášen: ${me.displayName}, role ${me.roleDisplayName}${me.permissions.includes(P.stepOverride) ? ' (smí dokončovat kroky všech rolí)' : ''}; `
       : ''
-    const context = `[${who}Stránka: ${window.location.pathname}${tookOver ? `; uživatel převzal řízení a sám udělal: ${tookOver} (co se tím uložilo, uložil on, ne asistent)` : ''}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
+    const day = await todayContext().catch(() => '')
+    const context = `[${who}${day ? `${day}; ` : ''}Stránka: ${window.location.pathname}${tookOver ? `; uživatel převzal řízení a sám udělal: ${tookOver} (co se tím uložilo, uložil on, ne asistent)` : ''}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
     const userMessage: ModelMessage = { role: 'user', content: `${context}\n${text}` }
     refused.current = null
     // The person always wins: using the page while the agent works stops the turn, like Stop.
