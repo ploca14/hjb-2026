@@ -35,45 +35,46 @@ export type StageRect = { left: number; top: number; width: number; height: numb
 
 
 /**
- * Starting points that always land on data: each one is checked against the pack data (none is empty, none is about
- * "me", which is empty for most users, none splits by technique, which most courses lack). Each names its visual form
- * so Gemini picks one of the patterns from the prompt's design section.
+ * Starting points, written the way a physician or physicist would ask. Each one is checked against the pack data and
+ * built end to end (none is empty, none is about "me", which is empty for most users, none splits by technique, which
+ * most courses lack). Each asks for two or three numbers at once, so the result says more than a single count.
  */
 const EXAMPLES: { icon: LucideIcon; label: string; request: string }[] = [
   {
-    icon: LayoutGrid,
-    label: 'Mřížka: zahájení podle ozařovače',
-    request:
-      'Mřížka zahájení léčby na příštích 14 dní: řádky ozařovače, na kterých něco začíná, sloupce dny se zahájením. V buňce počet zahajovaných sérií, čím víc, tím sytější barva.',
-  },
-  {
     icon: BarChart3,
-    label: 'Graf: kde série stojí',
+    label: 'Kde se hromadí série',
     request:
-      'Aktivní série podle aktuálního kroku, v pořadí workflow. Každý krok jako vodorovný pruh rozdělený na v termínu a po termínu, s legendou a počtem.',
+      'Ve kterém kroku teď stojí aktivní série? U každého kroku ukaž, kolik jich je po termínu a kolik z nich začíná ozařovat do 5 dní. Kroky v pořadí workflow, jako pruhy.',
   },
   {
     icon: Users,
-    label: 'Graf: vytížení řešitelů',
+    label: 'Kdo má rozdělanou práci',
     request:
-      'Otevřené kroky aktivních sérií podle řešitele, 10 nejvytíženějších. Pruh rozdělený na v termínu a po termínu. Nepřevzaté kroky jako poslední řádek „Nepřevzato“.',
+      'Kdo má kolik otevřených kroků a kolik z nich je po termínu? Připiš, u kolika pacient začíná do týdne. Deset lidí s nejvíc kroky jako pruhy, nepřevzaté kroky jako poslední řádek.',
   },
   {
     icon: CalendarClock,
-    label: 'Tabulka: blíží se zahájení',
+    label: 'Začínají a nejsou hotové',
     request:
-      'Nejbližších 12 aktivních sérií se zahájením do 7 dní, které ještě nejsou po zadání do R&V: pacient, aktuální krok, řešitel a den zahájení. Série po termínu fialově.',
+      'Které série začínají ozařovat do 7 dní a ještě nemají hotové zadání do R&V? Seřaď je podle data zahájení a u každé ukaž aktuální krok, kdo ho má a jestli je po termínu. Stačí prvních 12.',
+  },
+  {
+    icon: LayoutGrid,
+    label: 'Zahájení po ozařovačích',
+    request:
+      'Kolik sérií začíná v příštích 14 dnech na kterém ozařovači a kolik z nich má krok po termínu? Mřížka ozařovač × den, jen ozařovače a dny, kdy něco začíná. V buňce počet zahájení a fialově počet po termínu.',
   },
   {
     icon: MapPin,
-    label: 'Graf: kurzy podle lokality',
-    request: 'Aktivní kurzy podle lokality ozařování, 8 nejčastějších, vodorovné pruhy s počtem, zbytek jako „Ostatní“.',
+    label: 'Lokality a jejich stav',
+    request:
+      'Které lokality ozařujeme nejčastěji? Tabulka osmi nejčastějších: lokalita, počet kurzů s krátkým pruhem, kolik kurzů je ověřených a kolik sérií s touto lokalitou začíná do 14 dní.',
   },
   {
     icon: Gauge,
-    label: 'Čísla: oddělení dnes',
+    label: 'Jak na tom dnes jsme',
     request:
-      'Čtyři čísla vedle sebe: aktivní série, série po termínu, zahájení v příštích 7 dnech, nepřevzaté otevřené kroky. Pod nimi ui-meter s podílem aktivních sérií v termínu.',
+      'Čtyři čísla: aktivní série, série po termínu, zahájení v příštích 7 dnech a nepřevzaté kroky. U zahájení napiš, kolik z nich ještě nemá hotové R&V, a pod čísla dej podíl sérií v termínu.',
   },
 ]
 
