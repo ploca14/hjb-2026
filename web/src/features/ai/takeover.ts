@@ -1,4 +1,4 @@
-import { uiAgent } from './agent'
+import { agentActing, uiAgent } from './agent'
 
 /** Shown in the bar when the person used the page while the agent worked. */
 export const TAKEN_OVER = 'Převzali jste řízení, asistent se zastavil.'
@@ -60,7 +60,8 @@ export function watchTakeover(onTakeover: (what: string) => void): () => void {
   }
   const onPop = () => fire(`přechod na ${window.location.pathname}`)
   const unsubscribe = uiAgent.subscribe((c) => {
-    if (PERSON.has(c.source ?? '') && c.key !== 'highlightedValue') fire(`změna ${c.label ? `„${c.label}“` : 'na stránce'}`)
+    // A real person's change comes with a trusted pointer or key event (above); one during the agent's own step is its side effect.
+    if (PERSON.has(c.source ?? '') && c.key !== 'highlightedValue' && !agentActing()) fire(`změna ${c.label ? `„${c.label}“` : 'na stránce'}`)
   })
 
   document.addEventListener('pointerdown', onPointer, true)

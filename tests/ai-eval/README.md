@@ -119,3 +119,15 @@ EVAL_WEB_PORT=5206 npx playwright test -c playwright.mock.config.ts
 
 Screenshots go to `out/robustness/` and `out/roles/`. The fake microphone comes from Chromium's
 `--use-fake-device-for-media-stream`.
+
+## Nová série with a scripted model
+
+`new-series.mock.spec.ts` drives „Nová série“ through the assistant with a scripted model: `/api/ai/google/**` is
+answered by the tool calls a model would make (open the dialog, search and pick the patient, dates, course, „Založit
+sérii“), and everything else is real (the bar, the UI SDK bridge, the approval card, the wizard, the backend on a fresh
+`EVAL_DB`). It checks the bridge, that only „Založit sérii“ asks the person, the card, and what was or wasn't saved; it
+says nothing about whether the real model follows the prompt (scenarios 36 and 37 do that).
+
+```sh
+Ai__ApiKey=none EVAL_DB=RtCareFlow_series_eval ./run.sh -c new-series.config.ts --repeat-each 2
+```
