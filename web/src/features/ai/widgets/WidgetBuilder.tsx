@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
 import { BarChart3, Check, ChevronRight, Database, List, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
 import { Button as UiButton } from '@ui-sdk/react/button'
@@ -488,7 +488,10 @@ function Composer({
   const [entering, setEntering] = useState(() => !reduce && !running)
   useEffect(() => {
     if (!entering) return
-    const id = requestAnimationFrame(() => setEntering(false))
+    // Two frames: the click's effects run before the first paint, so one frame would switch before the pill was ever
+    // drawn and a slow first mount would then eat the whole spring. The form renders in a transition, so building it
+    // (chips, textarea, mic) yields to the browser; the spring starts once it's committed.
+    let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => startTransition(() => setEntering(false)))))
     return () => cancelAnimationFrame(id)
   }, [entering])
   useEffect(() => {
