@@ -4,6 +4,7 @@ import { Archive, ArchiveRestore, Check, ChevronDown, Ellipsis } from 'lucide-re
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { buttonClass } from '../../components/ui/Button'
+import { CopyText } from '../../components/ui/CopyText'
 import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
@@ -86,7 +87,9 @@ export function SeriesSubtitle({ s }: { s: SeriesDetail }) {
   ].filter(Boolean)
   return (
     <>
-      <span className="tabular-nums">RČ {formatBirthNumber(digits)}</span>
+      <CopyText value={formatBirthNumber(digits)} what="Rodné číslo" className="tabular-nums">
+        RČ {formatBirthNumber(digits)}
+      </CopyText>
       {parts.map((p) => ` · ${p}`)}
     </>
   )
@@ -97,9 +100,16 @@ export function SeriesActions({ s }: { s: SeriesDetail }) {
   const has = useHasPermission()
   const archive = useArchiveSeries()
 
-  const toggleArchive = () =>
-    archive.mutateAsync({ id: s.id, isArchived: !s.isArchived }).then(
-      (d) => toast({ title: d.isArchived ? 'Série archivována' : 'Série vrácena z archivu', description: `Série ${d.code}`, tone: 'ok' }),
+  const setArchived = (isArchived: boolean, undo: boolean): Promise<unknown> =>
+    archive.mutateAsync({ id: s.id, isArchived }).then(
+      (d) =>
+        toast({
+          title: d.isArchived ? 'Série archivována' : 'Série vrácena z archivu',
+          description: `Série ${d.code}`,
+          tone: 'ok',
+          // A misclick on ⋯ → Archivovat is one press away from being undone; the undo itself offers no undo.
+          action: undo ? { label: 'Vrátit', onAction: () => setArchived(!isArchived, false) } : undefined,
+        }),
       (e) => toast({ title: 'Archivace se nezdařila', description: errorText(e), tone: 'warn' }),
     )
 
@@ -113,7 +123,7 @@ export function SeriesActions({ s }: { s: SeriesDetail }) {
           <MenuContent sideOffset={4} align="end" className={cn(menuContent, 'min-w-48')}>
             <MenuItem
               value="archive"
-              onSelect={toggleArchive}
+              onSelect={() => void setArchived(!s.isArchived, true)}
               className={menuItem}
               data-agent-confirm={s.isArchived ? `Vrátí sérii ${s.code} z archivu.` : `Archivuje sérii ${s.code}.`}
             >

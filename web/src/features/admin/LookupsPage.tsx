@@ -14,6 +14,7 @@ import { Pill } from '../../components/ui/Pill'
 import { SearchField } from '../../components/ui/SearchField'
 import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
+import { useUrlText } from '../../lib/useUrlState'
 import { EmptyState, ErrorNotice, TableSkeleton } from './pageKit'
 
 type Kind = 'sites' | 'techniques' | 'machines'
@@ -129,7 +130,7 @@ export function LookupsPage() {
   const rows: Row[] = current.data ?? []
 
   const [editing, setEditing] = useState<Row | 'new' | null>(null)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useUrlText('q')
   const needle = q.trim().toLocaleLowerCase('cs')
   const list = needle ? rows.filter((r) => `${r.name} ${r.note ?? ''} ${r.externalId ?? ''}`.toLocaleLowerCase('cs').includes(needle)) : rows
   const k = kinds[kind]

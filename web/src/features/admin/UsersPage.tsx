@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { Plus, Save, Users } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { useUrlState, useUrlText } from '../../lib/useUrlState'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
@@ -66,8 +67,8 @@ export function UsersPage() {
   const users = useQuery({ queryKey: ['users'], queryFn: () => unwrap(api.GET('/api/users')) })
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => unwrap(api.GET('/api/roles')) })
   const [editing, setEditing] = useState<User | 'new' | null>(null)
-  const [scope, setScope] = useState<'all' | 'login'>('all')
-  const [q, setQ] = useState('')
+  const [scope, setScope] = useUrlState<'all' | 'login'>('f', 'all', ['all', 'login'])
+  const [q, setQ] = useUrlText('q')
   const all = users.data ?? []
   const list = all
     .filter((u) => scope === 'all' || u.canLogin)

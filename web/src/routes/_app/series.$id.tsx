@@ -7,6 +7,7 @@ import { SeriesDetailPage } from '../../features/detail/SeriesDetailPage'
 export const Route = createFileRoute('/_app/series/$id')({
   validateSearch: z.object({
     kontury: z.coerce.number().int().positive().optional().catch(undefined),
+    zalozka: z.enum(['historie', 'integrace']).optional().catch(undefined),
   }),
   component: () => (
     <RequirePermission permission={P.seriesRead}>

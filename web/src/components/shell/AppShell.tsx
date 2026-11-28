@@ -13,6 +13,7 @@ import { Logo } from '../brand/Logo'
 import { Toaster } from '../ui/toast'
 import { SidebarNav, type NavCounts } from './SidebarNav'
 import { UserBlock } from './UserBlock'
+import { useSlashToSearch } from './useSlashToSearch'
 
 const iconButton =
   'inline-flex size-9 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-ink outline-none transition-colors duration-150 ease-(--ease-out) hover:bg-subtle focus-visible:ring-2 focus-visible:ring-ink'
@@ -40,6 +41,7 @@ export function AppShell() {
   const { data: me, isLoading } = useMe()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const counts = useNavCounts()
+  useSlashToSearch()
 
   if (isLoading) return <div className="p-6 text-muted">Načítám…</div>
   if (!me) return <Navigate to="/login" replace />

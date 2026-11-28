@@ -2,6 +2,7 @@ import { useParams } from '@tanstack/react-router'
 import { MotionConfig, useReducedMotion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { PageHeader } from '../../components/shell/PageHeader'
+import { useUrlState } from '../../lib/useUrlState'
 import { ErrorBox } from '../../ui/States'
 import { useSeriesDetail, type SeriesDetail } from '../series/queries'
 import { Card } from './Card'
@@ -19,6 +20,11 @@ import { treeValue } from './shared'
 
 type View = { id: number; tab: DetailTab; courseId: number | null }
 
+type TabParam = '' | 'historie' | 'integrace'
+const TAB_PARAMS: readonly TabParam[] = ['', 'historie', 'integrace']
+const TAB_OF: Record<TabParam, DetailTab> = { '': 'courses', historie: 'history', integrace: 'integration' }
+const PARAM_OF: Record<DetailTab, TabParam> = { courses: '', history: 'historie', integration: 'integrace' }
+
 /**
  * Series detail, „Co teď + záložky“: the patient tree on the left (wide screens), then who and which series, then
  * „Teď na řadě“ (the open step and the one action that finishes it) over the series overview (steps, dates, note),
@@ -35,8 +41,15 @@ export function SeriesDetailPage() {
   if (s && s !== last) setLast(s)
   const treeSeries = s ?? last
 
-  const [stored, setView] = useState<View>({ id, tab: 'courses', courseId: null })
-  const view: View = stored.id === id ? stored : { id, tab: 'courses', courseId: null }
+  // The tab is in the URL (?zalozka=historie), so reload and Back from another page come back to it.
+  const [tabParam, setTabParam] = useUrlState<TabParam>('zalozka', '', TAB_PARAMS)
+  const tab = TAB_OF[tabParam]
+  const [stored, setStored] = useState<Omit<View, 'tab'>>({ id, courseId: null })
+  const view: View = { ...(stored.id === id ? stored : { id, courseId: null }), tab }
+  const setView = (next: View) => {
+    setStored({ id: next.id, courseId: next.courseId })
+    if (next.tab !== tab) setTabParam(PARAM_OF[next.tab])
+  }
   const course = s
     ? (s.courses.find((c) => c.id === (view.courseId ?? openContours)) ?? s.courses.find((c) => c.isActive) ?? s.courses[0] ?? null)
     : null
@@ -83,6 +96,7 @@ export function SeriesDetailPage() {
           ) : (
             <PageHeader
               title={s ? `${s.patient.lastName} ${s.patient.firstName}` : 'Detail série'}
+              documentTitle={s ? `${s.patient.lastName} ${s.patient.firstName} · ${s.code}` : undefined}
               titleAside={s && <SeriesSwitcher s={s} className="xl:hidden" />}
               subtitle={s && <SeriesSubtitle s={s} />}
               actions={s && <SeriesActions s={s} />}

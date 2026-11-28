@@ -22,6 +22,16 @@ export function formatWeekdayDate(iso: string | null | undefined): string {
   return `${weekday} ${iso.slice(0, 4) === String(new Date().getFullYear()) ? formatDateShort(iso) : formatDate(iso)}`
 }
 
+/** RČ as people write it: 740826/7827. The API sends the digits only. */
+export function formatBirthNumber(rc: string | null | undefined): string {
+  if (!rc) return ''
+  const digits = rc.replace(/[\s/]/g, '')
+  return digits.length > 6 ? `${digits.slice(0, 6)}/${digits.slice(6)}` : rc
+}
+
+/** Text for a client-side search: lower case, RČ without its slash, so „740826/7827“ finds 7408267827. */
+export const searchText = (s: string) => s.toLocaleLowerCase('cs').replace(/\//g, '').trim()
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
@@ -43,3 +53,6 @@ export const roleLabel: Record<string, string> = {
   MedicalPhysicist: 'Radiologický fyzik',
   Admin: 'Administrátor',
 }
+
+/** „1 aktivní série“, „3 aktivní série“, „94 aktivních sérií“. */
+export const activeSeries = (n: number) => `${n} ${n >= 1 && n <= 4 ? 'aktivní série' : 'aktivních sérií'}`

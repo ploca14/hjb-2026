@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, CircleCheck, Database } from 'lucide-react'
 import { useState } from 'react'
+import { useUrlState } from '../../lib/useUrlState'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
@@ -62,7 +63,7 @@ const columns: DataTableColumn<Issue>[] = [
 ]
 
 export function DataIssuesPage() {
-  const [filter, setFilter] = useState<StatusFilter>('Open')
+  const [filter, setFilter] = useUrlState<StatusFilter>('f', 'Open', ['Open', 'Resolved', 'all'])
   const [expanded, setExpanded] = useState<string[]>([])
   const status = filter === 'all' ? undefined : filter
   const issues = useQuery({

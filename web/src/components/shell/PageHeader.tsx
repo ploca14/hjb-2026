@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useDocumentTitle } from '../../lib/useDocumentTitle'
 
 /**
  * The one page header of the app: title, a one-line subtitle and actions on the right. The subtitle line is always
@@ -8,15 +9,19 @@ import type { ReactNode } from 'react'
  */
 export function PageHeader({
   title,
+  documentTitle,
   titleAside,
   subtitle,
   actions,
 }: {
   title: ReactNode
+  /** The browser tab's title; defaults to `title` when that is text. */
+  documentTitle?: string
   titleAside?: ReactNode
   subtitle?: ReactNode
   actions?: ReactNode
 }) {
+  useDocumentTitle(documentTitle ?? (typeof title === 'string' ? title : undefined))
   return (
     <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="flex min-w-0 flex-1 basis-64 flex-col">
@@ -25,7 +30,8 @@ export function PageHeader({
           <h1 className="m-0 min-w-0 truncate text-h1 font-semibold text-ink">{title}</h1>
           {titleAside}
         </div>
-        <p className="m-0 mt-0.5 h-[18px] truncate text-small text-muted">{subtitle}</p>
+        {/* A div, not a p: a subtitle may hold a control with a tooltip, whose bubble is a div. */}
+        <div className="mt-0.5 h-[18px] truncate text-small text-muted">{subtitle}</div>
       </div>
       {actions && <div className="flex min-h-10 max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>

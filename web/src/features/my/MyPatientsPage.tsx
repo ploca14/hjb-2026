@@ -1,7 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { Download } from 'lucide-react'
-import { useState } from 'react'
 import { useMe } from '../../app/auth'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
@@ -12,14 +11,18 @@ import { Pill, type PillTone } from '../../components/ui/Pill'
 import { SearchField } from '../../components/ui/SearchField'
 import { StepStrip } from '../../components/ui/StepStrip'
 import { cn } from '../../lib/cn'
-import { formatDateShort, relativeDays } from '../../ui/format'
+import { useUrlState, useUrlText } from '../../lib/useUrlState'
+import { activeSeries, formatBirthNumber, formatDateShort, relativeDays, searchText } from '../../ui/format'
 import { ErrorBox } from '../../ui/States'
 import { useLookups, type SeriesListItem, type WorkflowStep } from '../series/queries'
 import { currentStepOf, daysBetween, isPhysician, patientsOf, serverToday, STEP_ORDER, useAllList, useStepNames } from './myWork'
 
 type Filter = 'all' | 'mine' | 'others' | 'late' | 'startSoon'
 
+const FILTERS: readonly Filter[] = ['all', 'mine', 'others', 'late', 'startSoon']
+
 const PIPELINE = STEP_ORDER.filter((s) => s !== 'CtSimulation')
+const STAGES: readonly (WorkflowStep | '')[] = ['', ...PIPELINE]
 
 const startsSoon = (s: SeriesListItem) => s.daysToStart != null && s.daysToStart >= 0 && s.daysToStart <= 3
 
@@ -49,9 +52,11 @@ export function MyPatientsPage() {
   const { data: me } = useMe()
   const { data: lookups } = useLookups()
   const { data, error, isLoading, isFetching } = useAllList()
-  const [filter, setFilter] = useState<Filter>('all')
-  const [stage, setStage] = useState<WorkflowStep | null>(null)
-  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useUrlState<Filter>('f', 'all', FILTERS)
+  const [stageParam, setStageParam] = useUrlState<WorkflowStep | ''>('krok', '', STAGES)
+  const stage = stageParam || null
+  const setStage = (step: WorkflowStep | null) => setStageParam(step ?? '')
+  const [search, setSearch] = useUrlText('q')
 
   const today = serverToday(data?.items)
   const physician = isPhysician(me)
@@ -61,12 +66,12 @@ export function MyPatientsPage() {
   const matches = (s: SeriesListItem, f: Filter) =>
     f === 'all' ? true : f === 'mine' ? isMine(s) : f === 'others' ? !isMine(s) : f === 'late' ? late(s) : startsSoon(s)
   const count = (f: Filter) => (data ? all.filter((s) => matches(s, f)).length : undefined)
-  const q = search.trim().toLocaleLowerCase('cs')
+  const q = searchText(search)
   const rows = all.filter(
     (s) =>
       matches(s, filter) &&
       (!stage || s.currentStep === stage) &&
-      (!q || `${s.lastName} ${s.firstName} ${s.birthNumber} ${s.code}`.toLocaleLowerCase('cs').includes(q)),
+      (!q || searchText(`${s.lastName} ${s.firstName} ${s.birthNumber} ${s.code}`).includes(q)),
   )
   const roleOf = (userId: number | null) => lookups?.users.find((u) => u.id === userId)?.roleDisplayName
 
@@ -89,10 +94,10 @@ export function MyPatientsPage() {
           <span className="truncate font-semibold">
             {s.lastName} {s.firstName}
           </span>
-          <span className="truncate text-caption text-muted tabular-nums">{s.birthNumber}</span>
+          <span className="truncate text-caption text-muted tabular-nums">{formatBirthNumber(s.birthNumber)}</span>
         </span>
       ),
-      text: (s) => `${s.lastName} ${s.firstName}, ${s.birthNumber}`,
+      text: (s) => `${s.lastName} ${s.firstName}, ${formatBirthNumber(s.birthNumber)}`,
       sortValue: (s) => `${s.lastName} ${s.firstName}`,
     },
     {
@@ -178,7 +183,7 @@ export function MyPatientsPage() {
         title="Moji pacienti"
         subtitle={
           <>
-            {data && <span>{all.length} aktivních sérií, </span>}
+            {data && <span>{activeSeries(all.length)}, </span>}
             <span>{physician ? 'u kterých jste ošetřující lékař' : 'na kterých jste měli nebo máte krok'} · řazeno podle zahájení</span>
             {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}
           </>
@@ -263,6 +268,7 @@ export function MyPatientsPage() {
         getRowId={(s) => s.id}
         rowLabel={(s) => `${s.lastName} ${s.firstName} ${s.code}`}
         onOpenRow={(s) => void navigate({ to: '/series/$id', params: { id: String(s.id) } })}
+        rowHref={(s) => `/series/${s.id}`}
         isRowLate={late}
         loading={isLoading}
         busy={isFetching && !isLoading}

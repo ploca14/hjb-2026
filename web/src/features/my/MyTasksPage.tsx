@@ -11,7 +11,8 @@ import { KpiTile } from '../../components/ui/KpiTile'
 import { SearchField } from '../../components/ui/SearchField'
 import { StepStrip } from '../../components/ui/StepStrip'
 import { cn } from '../../lib/cn'
-import { formatDateShort, relativeDays } from '../../ui/format'
+import { useUrlState, useUrlText } from '../../lib/useUrlState'
+import { formatBirthNumber, formatDateShort, relativeDays, searchText } from '../../ui/format'
 import { ErrorBox } from '../../ui/States'
 import { Checkbox } from '../admin/pageKit'
 import { CompleteTaskDialog } from './CompleteTaskDialog'
@@ -19,6 +20,7 @@ import { HandoverDialog } from './HandoverDialog'
 import { DUE_GROUPS, isPhysician, useMyTasks, useStepNames, type DueGroup, type Task } from './myWork'
 
 type Filter = 'all' | DueGroup | 'startSoon' | 'noNext'
+const FILTERS: readonly Filter[] = ['all', ...DUE_GROUPS.map((g) => g.id), 'startSoon', 'noNext']
 
 const today = () => {
   const s = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).format(new Date())
@@ -40,8 +42,8 @@ export function MyTasksPage() {
   const navigate = useNavigate()
   const names = useStepNames()
   const { tasks, me, error, isLoading, isFetching } = useMyTasks()
-  const [filter, setFilter] = useState<Filter>('all')
-  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useUrlState<Filter>('f', 'all', FILTERS)
+  const [search, setSearch] = useUrlText('q')
   const [selected, setSelected] = useState<string[]>([])
   const [completing, setCompleting] = useState<Task | null>(null)
   const [handover, setHandover] = useState(false)
@@ -50,9 +52,9 @@ export function MyTasksPage() {
   const title = physician ? 'Moje konturace' : 'Moje úkoly'
   const all = tasks ?? []
   const oneStep = new Set(all.map((t) => t.step.step)).size <= 1
-  const q = search.trim().toLocaleLowerCase('cs')
+  const q = searchText(search)
   const shown = all.filter(
-    (t) => matches(t, filter) && (!q || `${t.series.lastName} ${t.series.firstName} ${t.series.birthNumber} ${t.series.code}`.toLocaleLowerCase('cs').includes(q)),
+    (t) => matches(t, filter) && (!q || searchText(`${t.series.lastName} ${t.series.firstName} ${t.series.birthNumber} ${t.series.code}`).includes(q)),
   )
   const count = (f: Filter) => (tasks ? all.filter((t) => matches(t, f)).length : undefined)
   const kpi = (f: Filter) => ({ pressed: filter === f, onPressedChange: (p: boolean) => setFilter(p ? f : 'all') })
@@ -80,11 +82,11 @@ export function MyTasksPage() {
             {t.series.lastName} {t.series.firstName}
           </span>
           <span className="truncate text-caption text-muted tabular-nums">
-            {t.series.birthNumber} · série {t.series.code}
+            {formatBirthNumber(t.series.birthNumber)} · série {t.series.code}
           </span>
         </span>
       ),
-      text: (t) => `${t.series.lastName} ${t.series.firstName}, ${t.series.birthNumber}, série ${t.series.code}`,
+      text: (t) => `${t.series.lastName} ${t.series.firstName}, ${formatBirthNumber(t.series.birthNumber)}, série ${t.series.code}`,
       sortValue: (t) => `${t.series.lastName} ${t.series.firstName}`,
     },
     {
@@ -265,6 +267,7 @@ export function MyTasksPage() {
                   getRowId={(t) => t.key}
                   rowLabel={(t) => `${t.series.lastName} ${t.series.firstName} ${t.series.code}`}
                   onOpenRow={(t) => void navigate({ to: '/series/$id', params: { id: String(t.series.id) } })}
+                  rowHref={(t) => `/series/${t.series.id}`}
                   isRowLate={(t) => t.step.isLate}
                   busy={isFetching && !isLoading}
                   layout="fixed"

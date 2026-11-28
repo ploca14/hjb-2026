@@ -85,7 +85,7 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   await page.getByRole('button', { name: 'Potvrdit vybrané' }).click()
   await expect(page.getByText(/Hotovo: potvrzeno 1/)).toBeVisible()
   await page.getByRole('button', { name: 'Potvrzené', exact: true }).click()
-  const open = page.locator('tr', { hasText: birthNumber }).getByRole('link', { name: 'otevřít sérii →' })
+  const open = page.locator('tr', { hasText: lastName }).getByRole('link', { name: 'otevřít sérii →' })
   await expect(open).toBeVisible()
   await open.click()
   await expect(page).toHaveURL(/\/series\/\d+/)

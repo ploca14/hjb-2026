@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate } from '@tanstack/react-router'
+import { Navigate, useSearch } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
@@ -8,19 +8,22 @@ import { Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { CoBrandLogo } from '../components/brand/Logo'
 import { pressable } from '../components/ui/Button'
 import { cn } from '../lib/cn'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { useLogin, useMe } from './auth'
 
 const inputClass =
   'h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-body text-ink outline-none transition-[border-color,box-shadow] duration-150 ease-(--ease-out) placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-ink/10'
 
 export function LoginPage() {
+  useDocumentTitle('Přihlášení')
   const { data: me } = useMe()
   const login = useLogin()
+  const back = useSearch({ from: '/login', select: (s) => s.redirect })
   const [userName, setUserName] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
-  if (me) return <Navigate to="/" replace />
+  if (me) return <Navigate to="/" href={back} replace />
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -43,6 +46,7 @@ export function LoginPage() {
               id="userName"
               name="userName"
               autoComplete="username"
+              autoFocus
               required
               value={userName}
               onValueChange={(v) => setUserName(v)}

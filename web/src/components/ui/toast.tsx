@@ -1,7 +1,7 @@
-import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast as uiToast } from '@ui-sdk/react/toast'
+import { Toast, ToastAction, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast as uiToast } from '@ui-sdk/react/toast'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/cn'
-import { focusRing, pressable } from './Button'
+import { buttonClass, focusRing, pressable } from './Button'
 
 export type ToastTone = 'neutral' | 'ok' | 'warn'
 
@@ -11,11 +11,13 @@ export type ToastInput = {
   tone?: ToastTone
   /** ms; Infinity keeps it until dismissed. Default 5 s. */
   duration?: number
+  /** One button, like „Vrátit“ after a reversible change. A returned Promise keeps the toast open until it settles. */
+  action?: { label: string; onAction: () => unknown }
 }
 
 /** Shows a toast from anywhere (event handlers, mutation callbacks). Needs one mounted <Toaster />. Returns its id. */
-export function toast({ title, description, tone = 'neutral', duration }: ToastInput): string {
-  const options = { description, duration }
+export function toast({ title, description, tone = 'neutral', duration, action }: ToastInput): string {
+  const options = { description, duration, action: action && { label: action.label, onAction: () => action.onAction() } }
   if (tone === 'ok') return uiToast.success(title, options)
   if (tone === 'warn') return uiToast.warning(title, options)
   return uiToast(title, options)
@@ -62,10 +64,11 @@ export function Toaster() {
           )}
         >
           <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', dot[t.type ?? ''] ?? 'bg-line-strong')} />
-          <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <ToastTitle className="m-0 text-body font-semibold" />
             <ToastDescription className="m-0 text-small text-muted" />
           </div>
+          {t.action && <ToastAction className={cn(buttonClass({ variant: 'secondary', size: 'sm' }), 'self-center data-pending:cursor-progress')} />}
           <ToastClose
             aria-label="Zavřít"
             className={cn('absolute top-2.5 right-2.5 grid size-7 cursor-pointer place-items-center rounded-sm text-muted hover:bg-subtle hover:text-ink', focusRing, pressable)}

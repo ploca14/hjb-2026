@@ -10,7 +10,7 @@ import { Select } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
-import { formatDateShort } from '../../ui/format'
+import { formatBirthNumber, formatDateShort } from '../../ui/format'
 import { Checkbox } from '../admin/pageKit'
 import { useLookups, useSeriesChanged } from '../series/queries'
 import { useStepNames, type Task } from './myWork'
@@ -130,7 +130,7 @@ function HandoverForm({ tasks, initial, onDone }: { tasks: Task[]; initial: stri
                   <span className="w-44 truncate font-semibold">
                     {t.series.lastName} {t.series.firstName}
                   </span>
-                  <span className="w-28 truncate text-small text-muted tabular-nums">{t.series.birthNumber}</span>
+                  <span className="w-28 truncate text-small text-muted tabular-nums">{formatBirthNumber(t.series.birthNumber)}</span>
                   <span className="min-w-0 flex-1 truncate text-ink-2">
                     {names(t.step.step)} · {t.series.code}
                   </span>
