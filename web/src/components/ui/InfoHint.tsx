@@ -39,7 +39,7 @@ export function InfoHint({ label, children, side = 'top', align, tone = 'default
       className={cn(
         'relative inline-grid size-4 shrink-0 cursor-help place-items-center rounded-full border-0 bg-transparent p-0 align-middle outline-none',
         // `scale` too, so the global 0.97 press eases instead of snapping.
-        'transition-[color,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-1',
+        'transition-[color,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1',
         // Invisible 24 px hit area around the 16 px icon.
         'before:absolute before:-inset-1 before:content-[""]',
         tone === 'onStrong'

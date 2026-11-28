@@ -175,7 +175,7 @@ function OperationsCard({
                 className={cn(
                   'group @container relative flex min-w-0 cursor-pointer flex-col items-start border-0 border-l border-line bg-surface px-5 py-2 text-left first:border-l-0',
                   'transition-colors duration-150 ease-out hover:bg-ink/[0.025] data-selected:hover:bg-surface motion-reduce:transition-none',
-                  'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
+                  'outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink',
                 )}
               >
                 <span className="w-full text-caption font-medium text-balance text-muted group-hover:text-ink-2 group-data-selected:text-ink">

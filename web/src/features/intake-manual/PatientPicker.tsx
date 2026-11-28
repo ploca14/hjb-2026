@@ -95,7 +95,7 @@ export function PatientPicker({
         />
         <ComboboxClear
           aria-label="Zrušit výběr pacienta"
-          className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 cursor-pointer place-items-center rounded-sm text-muted outline-none hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
+          className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 cursor-pointer place-items-center rounded-sm text-muted outline-none hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink"
         >
           <X aria-hidden size={16} />
         </ComboboxClear>

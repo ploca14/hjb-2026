@@ -206,7 +206,7 @@ function UserForm({ user, roles, onDone }: { user: User | null; roles: Schemas['
             <Switch
               checked={f.isActive}
               onCheckedChange={(v) => setF((prev) => ({ ...prev, isActive: v }))}
-              className="relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full bg-line-strong p-0.5 transition-colors duration-150 ease-out outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink data-checked:bg-ink motion-reduce:transition-none"
+              className="relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full bg-line-strong p-0.5 transition-colors duration-150 ease-out outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink data-checked:bg-ink motion-reduce:transition-none"
             >
               <SwitchThumb className="block size-5 rounded-full bg-surface shadow-card transition-[translate] duration-150 ease-out data-checked:translate-x-4 motion-reduce:transition-none" />
             </Switch>

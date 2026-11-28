@@ -38,7 +38,7 @@ export function TraceLine({
 }
 
 const triggerClass =
-  'group/trace flex w-full cursor-pointer items-center rounded-sm border-0 bg-transparent p-0 text-left text-inherit outline-none transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink data-open:text-ink motion-reduce:transition-none'
+  'group/trace flex w-full cursor-pointer items-center rounded-sm border-0 bg-transparent p-0 text-left text-inherit outline-none transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink data-open:text-ink motion-reduce:transition-none'
 
 const chevron = (Icon: LucideIcon) => (
   <Icon

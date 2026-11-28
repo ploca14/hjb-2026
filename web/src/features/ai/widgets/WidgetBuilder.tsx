@@ -521,7 +521,7 @@ function CloseButton() {
   return (
     <DialogClose
       aria-label="Zavřít"
-      className="-mt-1 -mr-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted outline-none transition-colors duration-150 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink motion-reduce:transition-none"
+      className="-mt-1 -mr-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted outline-none transition-colors duration-150 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink motion-reduce:transition-none"
     >
       <X aria-hidden size={18} />
     </DialogClose>
@@ -549,7 +549,7 @@ function Pill({
         aria-expanded={traceOpen}
         aria-controls="builder-trace"
         onClick={onToggleTrace}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-full border-0 bg-transparent py-1 pr-2 pl-0 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-ink"
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-full border-0 bg-transparent py-1 pr-2 pl-0 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink"
       >
         <Bot state="working" size={44} />
         <span className="flex min-w-0 flex-col">
@@ -671,7 +671,7 @@ function HowIDidIt({ progress }: { progress: Progress[] }) {
     .join(' · ')
   return (
     <Collapsible>
-      <CollapsibleTrigger className="group/how flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-caption text-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-ink">
+      <CollapsibleTrigger className="group/how flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-caption text-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink">
         {summary}
         <ChevronRight size={12} aria-hidden className="transition-[rotate] duration-150 group-data-open/how:rotate-90 motion-reduce:transition-none" />
       </CollapsibleTrigger>
@@ -700,7 +700,7 @@ function Chips({ items, onPick }: { items: { icon: LucideIcon; label: string; re
         <UiButton
           key={label}
           onClick={() => onPick(request)}
-          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-small text-ink outline-none transition-[background-color,scale] duration-150 ease-(--ease-out) hover:bg-subtle active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
+          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-small text-ink outline-none transition-[background-color,scale] duration-150 ease-(--ease-out) hover:bg-subtle active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
         >
           <Icon size={14} aria-hidden className="text-muted" />
           {label}
@@ -723,7 +723,7 @@ function Hidden({
   const [confirm, setConfirm] = useState<number | null>(null)
   return (
     <Collapsible className="mx-5 mt-3 border-t border-line pt-2">
-      <CollapsibleTrigger className="group/hidden flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-small text-ink-2 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-ink">
+      <CollapsibleTrigger className="group/hidden flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-small text-ink-2 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink">
         <ChevronRight size={14} aria-hidden className="transition-[rotate] duration-150 group-data-open/hidden:rotate-90 motion-reduce:transition-none" />
         Vrátit skrytou kartu ({available.length})
       </CollapsibleTrigger>

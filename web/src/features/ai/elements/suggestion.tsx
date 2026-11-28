@@ -11,7 +11,7 @@ export function Suggestion({ suggestion, onPick }: { suggestion: string; onPick:
     <UiButton
       type="button"
       onClick={() => onPick(suggestion)}
-      className="h-8 cursor-pointer rounded-full border border-line bg-surface px-3 text-small text-ink outline-none transition-colors duration-150 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
+      className="h-8 cursor-pointer rounded-full border border-line bg-surface px-3 text-small text-ink outline-none transition-colors duration-150 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
     >
       {suggestion}
     </UiButton>

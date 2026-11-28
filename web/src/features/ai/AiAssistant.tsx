@@ -550,7 +550,7 @@ function withMentions(text: string) {
         onFocus={() => mention.show(ref)}
         onBlur={() => mention.show(null)}
         onClick={() => mention.reveal(ref)}
-        className="cursor-pointer rounded-sm border-0 bg-transparent p-0 text-inherit underline decoration-info decoration-2 underline-offset-[3px] outline-none hover:bg-info/10 focus-visible:outline-2 focus-visible:outline-info"
+        className="cursor-pointer rounded-sm border-0 bg-transparent p-0 text-inherit underline decoration-info decoration-2 underline-offset-[3px] outline-none hover:bg-info/10 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-info"
       >
         {label}
       </UiButton>,
@@ -964,7 +964,7 @@ export default function AiAssistant() {
               setOpen(true)
               requestAnimationFrame(() => inputRef.current?.focus())
             }}
-            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface pr-5 pl-4 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
+            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface pr-5 pl-4 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
           >
             <Sparkles size={16} aria-hidden className="text-ink" />
             Zeptejte se asistenta nebo řekněte, co je hotové…
