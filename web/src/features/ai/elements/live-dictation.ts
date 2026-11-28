@@ -2,6 +2,7 @@ import { generateText } from 'ai'
 import { api } from '../../../app/api'
 import { assistantModel, assistantProviderOptions } from '../model'
 import { normalizeDictation, setKnownPeople } from './dictation-text'
+import { describeAiError } from '../errors'
 
 // Live dictation for any browser (Chrome, Edge, Safari, Firefox): the mic goes through an AudioWorklet to 16 kHz
 // PCM16, streams over our WebSocket relay (/api/ai/google/live, the key stays on the server) to the Gemini Live
@@ -264,8 +265,12 @@ export function startDictation(h: DictationHandlers): Dictation {
       interim = ''
       emit()
       end()
-    } catch {
-      fail('Přepis se nepovedl. Zkuste to znovu nebo napište text.')
+    } catch (e) {
+      fail(
+        describeAiError(e).kind === 'credit'
+          ? 'Přepis se nepovedl: asistentovi došel kredit u poskytovatele AI. Napište text.'
+          : 'Přepis se nepovedl. Zkuste to znovu nebo napište text.',
+      )
     }
   }
 
