@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
 import { BarChart3, Check, ChevronRight, Database, List, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
 import { Button as UiButton } from '@ui-sdk/react/button'
@@ -75,12 +75,35 @@ type Props = {
 export function WidgetBuilder(props: Props) {
   const [busy, setBusy] = useState(false)
   const [pristine, setPristine] = useState(true)
+  const reduce = useReducedMotion()
+  // Esc, × or a click outside first folds the composer back into the assistant's pill; the dialog closes when it's there.
+  const [closing, setClosing] = useState(false)
+  const { open, onOpenChange } = props
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setClosing(false)
+  }
+  useEffect(() => {
+    if (!open) assistantPill(true)
+  }, [open])
+  const left = useRef(false)
+  useEffect(() => {
+    left.current = false
+  }, [closing])
+  const leave = useCallback(() => {
+    if (left.current) return
+    left.current = true
+    assistantPill(true)
+    onOpenChange(false)
+  }, [onOpenChange])
   return (
     <Dialog
-      open={props.open}
+      open={open}
       onOpenChange={(o) => {
-        if (!o) assistantPill(true)
-        props.onOpenChange(o)
+        if (o) onOpenChange(true)
+        else if (reduce) onOpenChange(false)
+        else setClosing(true)
       }}
       onOpenChangeComplete={(o) => {
         assistantPill(!o)
@@ -93,6 +116,7 @@ export function WidgetBuilder(props: Props) {
         className={cn(
           'fixed inset-0 z-50 bg-ink/50',
           'transition-opacity duration-200 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150',
+          closing && 'opacity-0',
         )}
       />
       {/* The content spans the screen so the preview and the composer can sit apart; only they take clicks. */}
@@ -101,10 +125,12 @@ export function WidgetBuilder(props: Props) {
         className={cn(
           'pointer-events-none fixed inset-0 z-50 m-0 flex h-dvh max-h-none w-full max-w-none flex-col items-center justify-between',
           'gap-4 border-0 bg-transparent p-4 pb-5 outline-none sm:p-6 sm:pb-5',
-          'transition-opacity duration-200 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150',
+          // No fade in: the composer starts as an exact copy of the pill under it, so it's simply there and grows.
+          'transition-opacity duration-150 ease-out data-ending-style:opacity-0',
+          reduce && 'data-starting-style:opacity-0',
         )}
       >
-        {props.open && <Builder {...props} onBusy={setBusy} onPristine={setPristine} />}
+        {open && <Builder {...props} closing={closing} onLeft={leave} onBusy={setBusy} onPristine={setPristine} />}
       </DialogContent>
     </Dialog>
   )
@@ -121,7 +147,9 @@ function Builder({
   onDeleted,
   onBusy,
   onPristine,
-}: Props & { onBusy: (busy: boolean) => void; onPristine: (pristine: boolean) => void }) {
+  closing,
+  onLeft,
+}: Props & { onBusy: (busy: boolean) => void; onPristine: (pristine: boolean) => void; closing: boolean; onLeft: () => void }) {
   const [draft, setDraft] = useState(editing?.prompt ?? '')
   const [turns, setTurns] = useState<Turn[]>([])
   const [result, setResult] = useState<{ widget: BuiltWidget; html: string } | null>(null)
@@ -240,7 +268,7 @@ function Builder({
 
       <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
         <AnimatePresence>
-          {showStage && (
+          {showStage && !closing && (
             <Stage
               stageRef={stageRef}
               result={result}
@@ -270,10 +298,24 @@ function Builder({
         onDiscard={discard}
         onAddExisting={onAddExisting}
         onDeleted={onDeleted}
+        closing={closing}
+        onLeft={onLeft}
       />
     </MotionConfig>
   )
 }
+
+/**
+ * Springs of the one composer element changing shape. Opening (pill → box) is the big move, so it gets the longest
+ * spring and a touch of bounce: it reads as the pill swelling into the form. The working pill is a smaller move.
+ * Folding back on close is the exit: shorter and without bounce.
+ */
+const MORPH = {
+  box: { type: 'spring', duration: 0.5, bounce: 0.2 },
+  pill: { type: 'spring', duration: 0.45, bounce: 0.12 },
+  entry: { type: 'spring', duration: 0.5, bounce: 0.2 },
+  fold: { type: 'spring', duration: 0.35, bounce: 0 },
+} as const
 
 /**
  * The builder grows out of the assistant's pill (same place, same bot), so while it's open the real pill under the
@@ -412,6 +454,8 @@ function Composer({
   onDiscard,
   onAddExisting,
   onDeleted,
+  closing,
+  onLeft,
 }: {
   inputRef: RefObject<HTMLTextAreaElement | null>
   draft: string
@@ -430,6 +474,8 @@ function Composer({
   onDiscard: () => void
   onAddExisting: (cardId: string) => void
   onDeleted: (widgetId: number) => void
+  closing: boolean
+  onLeft: () => void
 }) {
   const reduce = useReducedMotion()
   const fresh = turns.length === 0
@@ -448,9 +494,16 @@ function Composer({
   useEffect(() => {
     if (!entering && !running) inputRef.current?.focus()
   }, [entering, running, inputRef])
-  const shape = running ? 'pill' : entering ? 'entry' : 'box'
+  const asEntry = entering || closing
+  const shape = asEntry ? 'entry' : running ? 'pill' : 'box'
   const [settled, setSettled] = useState(shape)
   const morphing = !reduce && settled !== shape
+  // In case the fold back never reports its end (nothing moved, tab hidden), the dialog still closes.
+  useEffect(() => {
+    if (!closing) return
+    const t = setTimeout(onLeft, 700)
+    return () => clearTimeout(t)
+  }, [closing, onLeft])
   const voice = useVoiceInput(draft, setDraft)
   return (
     <div className="pointer-events-auto relative flex w-full shrink-0 justify-center">
@@ -463,15 +516,25 @@ function Composer({
           layout
           className={cn('relative w-full border border-line bg-surface text-ink shadow-pop', morphing && 'overflow-hidden')}
           style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16 }}
-          transition={reduce ? { duration: 0 } : { type: 'spring', duration: 0.45, bounce: 0.12 }}
-          onLayoutAnimationComplete={() => setSettled(shape)}
+          transition={reduce ? { duration: 0 } : MORPH[closing ? 'fold' : shape]}
+          onLayoutAnimationComplete={() => {
+            setSettled(shape)
+            if (closing) onLeft()
+          }}
         >
           <AnimatePresence mode="popLayout" initial={false}>
-            {entering ? (
-              <motion.div key="entry" layout="position" exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+            {asEntry ? (
+              <motion.div
+                key="entry"
+                layout="position"
+                // Shown at once on open (initial={false} above); folding back, it appears once the box is nearly a pill.
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: { delay: 0.14, duration: 0.12 } }}
+                exit={{ opacity: 0, transition: { duration: 0.08 } }}
+              >
                 {/* A copy of the assistant's pill, so the builder starts exactly where the eye already is. */}
-                <div aria-hidden className="flex h-[42px] items-center gap-2 pr-5 pl-4 text-body whitespace-nowrap text-muted">
-                  <Sparkles size={16} aria-hidden className="text-ink" />
+                <div aria-hidden className="flex h-[42px] items-center gap-2.5 pr-5 pl-2.5 text-body whitespace-nowrap text-muted">
+                  <Bot calm size={26} />
                   Zeptejte se asistenta nebo řekněte, co je hotové…
                 </div>
               </motion.div>
@@ -480,7 +543,14 @@ function Composer({
                 <Pill running={running} traceOpen={traceOpen} onToggleTrace={() => setTraceFor(traceOpen ? null : running.startedAt)} onStop={onStop} />
               </motion.div>
             ) : (
-              <motion.div key="box" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+              <motion.div
+                key="box"
+                layout="position"
+                // The content lands while the box is still settling; a short blur hides the crossfade with the pill.
+                initial={{ opacity: 0, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, filter: 'blur(0px)', transition: { delay: 0.1, duration: 0.2 } }}
+                exit={{ opacity: 0, transition: { duration: 0.08 } }}
+              >
                 {fresh ? (
                   <header className="flex items-start gap-3 px-5 pt-5">
                     <Bot size={36} />
