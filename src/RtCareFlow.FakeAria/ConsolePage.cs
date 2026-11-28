@@ -10,6 +10,7 @@ public static class ConsolePage
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fake ARIA – konzole</title>
+<link rel="icon" href="data:,">
 <style>
   :root { --action:#007fc8; --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --canvas:#f7f8fa;
           --warn:#c2410c; --warn-bg:#ffedd5; --ok:#15803d; --ok-bg:#dcfce7; --brand:#f26b43; }

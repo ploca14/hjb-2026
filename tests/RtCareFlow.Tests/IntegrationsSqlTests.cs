@@ -145,14 +145,15 @@ public class IntegrationsSqlTests
             Assert.NotNull(api.SentAt);
         }
 
-        var call = Assert.Single(aria.Calls);
+        // The shared test DB may hold older due messages; look only at this series.
+        var call = Assert.Single(aria.Calls, c => c.PatientId == birthNumber);
         Assert.Equal(birthNumber, call.PatientId);
         Assert.StartsWith("DR", call.DoctorId);
         Assert.Contains("Contouring C2/C2.1", call.Comment);
-        var file = Assert.Single(Directory.GetFiles(ariaFolder, "rtcf-assignment-*.csv"));
-        Assert.StartsWith($"DataDownload;{birthNumber};", File.ReadAllLines(file)[1]);
-        Assert.Equal(2, mail.Sent.Count);
-        Assert.Contains(mail.Sent, m => m.Subject.Contains("Konturace") && m.Link == $"http://localhost:5140/series/{seriesId}");
+        Assert.Single(Directory.GetFiles(ariaFolder, "rtcf-assignment-*.csv"), f => File.ReadAllLines(f)[1].StartsWith($"DataDownload;{birthNumber};"));
+        var mine = mail.Sent.Where(m => m.SeriesId == seriesId).ToList();
+        Assert.Equal(2, mine.Count);
+        Assert.Contains(mine, m => m.Subject.Contains("Konturace") && m.Link == $"http://localhost:5140/series/{seriesId}");
         Directory.Delete(ariaFolder, true);
     }
 

@@ -65,23 +65,24 @@ public static class MachineDashboardCalculator
         return new MachineDashboardDto(date, days, Machines, Metrics, cells);
     }
 
-    /// <summary>First activity start → last activity end; appointment times when the day has no actuals (future days).</summary>
+    /// <summary>
+    /// First activity start → last activity end of the day. Per row, actual times are used only when they are plausible
+    /// (same day, within 3 h of the appointment, activity under 2 h); otherwise the appointment time (future days).
+    /// 00:00 appointments are placeholders and ignored.
+    /// </summary>
     public static double OperatingHours(IReadOnlyList<PatientActivity> treatment)
     {
         if (treatment.Count == 0) return 0;
-        var actual = treatment.Where(r => r.Start is not null).ToList();
-        DateTime from, to;
-        if (actual.Count > 0)
+        DateTime? from = null, to = null;
+        foreach (var r in treatment)
         {
-            from = actual.Min(r => r.Start!.Value);
-            to = actual.Max(r => r.End ?? r.Start!.Value);
+            var start = r.Start is { } s && s.Date == r.Appointment.Date && Math.Abs((s - r.Appointment).TotalHours) <= 3 ? s : r.Appointment;
+            if (start.TimeOfDay == TimeSpan.Zero) continue; // 00:00 = unscheduled placeholder in the export
+            var end = r.End is { } e && e >= start && (e - start).TotalHours <= 2 ? e : start;
+            if (from is null || start < from) from = start;
+            if (to is null || end > to) to = end;
         }
-        else
-        {
-            from = treatment.Min(r => r.Appointment);
-            to = treatment.Max(r => r.Appointment);
-        }
-        return Math.Round((to - from).TotalHours, 2);
+        return from is null ? 0 : Math.Round((to!.Value - from.Value).TotalHours, 2);
     }
 
     /// <summary>Default centre day: Today when there is data within ±2 days, else the latest day in the file.</summary>
