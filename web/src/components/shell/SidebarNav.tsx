@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Link, useMatchRoute } from '@tanstack/react-router'
+import { Link, useLocation, useMatchRoute } from '@tanstack/react-router'
 import {
   NavigationMenu,
   NavigationMenuItem,
@@ -7,28 +7,14 @@ import {
   NavigationMenuLinkIcon,
   NavigationMenuList,
 } from '@ui-sdk/react/navigation-menu'
-import {
-  Activity,
-  LayoutDashboard,
-  Mail,
-  Shield,
-  SquareKanban,
-  Table2,
-  TriangleAlert,
-  Upload,
-  Users,
-  type LucideIcon,
-} from 'lucide-react'
+import { Activity, LayoutDashboard, Mail, Shield, TriangleAlert, Upload, Users, type LucideIcon } from 'lucide-react'
 import { useHasPermission } from '../../app/auth'
 import { menu, type MenuItem } from '../../app/menu'
-import { EXPLICIT } from '../../features/series/views'
 import { cn } from '../../lib/cn'
-import { RailTooltip } from './RailTooltip'
+import { Tooltip } from '../ui/Tooltip'
 
 const icons: Partial<Record<MenuItem['to'], LucideIcon>> = {
   '/': LayoutDashboard,
-  '/kanban': SquareKanban,
-  '/classic': Table2,
   '/import': Upload,
   '/dashboard': Activity,
   '/admin/users': Users,
@@ -37,79 +23,90 @@ const icons: Partial<Record<MenuItem['to'], LucideIcon>> = {
   '/admin/outbox': Mail,
 }
 
-/** A number next to a menu item; `label` says what it counts ("nezakresleno včas"). */
-export type NavCount = { value: number; label: string; tone?: 'warn' | 'neutral' }
+/** A number next to a menu item; `label` says what it counts ("nezakresleno včas"), `hint` explains it on hover. */
+export type NavCount = { value: number; label: string; tone?: 'warn' | 'neutral'; hint?: string }
+
+const countHints: Record<string, string> = {
+  'nezakresleno včas':
+    'Série, kde konturace není hotová a datum zakreslení už minulo. Na Přehledu sérií je najdete pod filtrem „Nezakresleno včas“.',
+}
 export type NavCounts = Partial<Record<MenuItem['to'], NavCount>>
 
-function CountBadge({ count, collapsed }: { count: NavCount; collapsed: boolean }) {
-  const warn = count.tone === 'warn'
+function CountBadge({ count }: { count: NavCount }) {
   return (
     <>
-      <span
+      <Tooltip
         aria-hidden
-        title={`${count.value} ${count.label}`}
+        side="right"
+        content={
+          <span className="flex flex-col gap-0.5">
+            <span className="font-semibold">{`${count.value} ${count.label}`}</span>
+            {(count.hint ?? countHints[count.label]) && <span className="text-on-strong/75">{count.hint ?? countHints[count.label]}</span>}
+          </span>
+        }
         className={cn(
-          'grid place-items-center rounded-full font-semibold tabular-nums',
-          collapsed
-            ? 'absolute top-0 right-0 h-4 min-w-4 px-1 text-[10px] leading-none'
-            : 'ml-auto h-5 min-w-5 px-1.5 text-caption',
-          collapsed ? (warn ? 'bg-warn text-on-strong' : 'bg-ink text-on-strong') : warn ? 'bg-warn-bg text-ink' : 'bg-subtle text-ink-2',
+          'ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-caption font-semibold tabular-nums',
+          count.tone === 'warn' ? 'bg-warn-bg text-ink' : 'bg-subtle text-ink-2',
         )}
       >
         {count.value}
-      </span>
+      </Tooltip>
       <span className="sr-only">{`, ${count.value} ${count.label}`}</span>
     </>
   )
 }
 
-export function SidebarNav({ counts, collapsed = false, onNavigate }: { counts?: NavCounts; collapsed?: boolean; onNavigate?: () => void }) {
+/** Series detail and the new-series form belong under Přehled sérií. */
+const isSeriesPath = (path: string) => path === '/' || path.startsWith('/series/')
+
+export function SidebarNav({ counts, onNavigate }: { counts?: NavCounts; onNavigate?: () => void }) {
   const uid = useId()
   const has = useHasPermission()
   const matchRoute = useMatchRoute()
+  const pathname = useLocation({ select: (l) => l.pathname })
   const items = menu.filter((m) => !m.permission || has(m.permission))
   const groups = [...new Set(items.map((m) => m.group))]
+  const isCurrent = (to: MenuItem['to']) => (to === '/' ? isSeriesPath(pathname) : !!matchRoute({ to, fuzzy: true }))
 
   return (
     <NavigationMenu aria-label="Hlavní menu" orientation="vertical">
-      <NavigationMenuList className={cn('m-0 flex list-none flex-col p-0', collapsed ? 'gap-3' : 'gap-5')}>
-        {groups.map((group, groupIndex) => {
+      <NavigationMenuList className="m-0 flex list-none flex-col gap-5 p-0">
+        {groups.map((group) => {
           const labelId = `${uid}-${group}`
           return (
             <li key={group} className="flex flex-col gap-1">
-              <div id={labelId} className={collapsed ? 'sr-only' : 'px-3 text-label font-medium whitespace-nowrap text-muted uppercase'}>
+              <div id={labelId} className="px-3 text-label font-medium whitespace-nowrap text-muted uppercase">
                 {group}
               </div>
-              {collapsed && groupIndex > 0 && <div aria-hidden className="mx-2 mb-2 h-px bg-line" />}
               <ul aria-labelledby={labelId} className="m-0 flex list-none flex-col gap-0.5 p-0">
                 {items
                   .filter((m) => m.group === group)
                   .map((m) => {
-                    const exact = m.to === '/'
                     const Icon = icons[m.to] ?? LayoutDashboard
                     const count = counts?.[m.to]
+                    const current = isCurrent(m.to)
                     return (
                       <NavigationMenuItem key={m.to}>
-                        <RailTooltip enabled={collapsed} label={count ? `${m.label} · ${count.value} ${count.label}` : m.label}>
-                          <NavigationMenuLink
-                            current={!!matchRoute({ to: m.to, fuzzy: !exact })}
-                            onClick={onNavigate}
-                            render={<Link to={m.to} activeOptions={{ exact }} state={exact ? EXPLICIT : undefined} />}
-                            className={cn(
-                              'group/nav relative flex h-9 items-center gap-2.5 rounded-md border border-transparent text-body whitespace-nowrap text-ink-2 no-underline outline-none',
-                              'transition-[background-color,border-color,color,box-shadow] duration-150 ease-(--ease-out) hover:bg-subtle focus-visible:ring-2 focus-visible:ring-ink',
-                              'data-current:border-line data-current:bg-surface data-current:font-semibold data-current:text-ink data-current:shadow-card data-current:hover:bg-surface',
-                              collapsed ? 'w-10 justify-center px-0' : 'px-3',
-                            )}
-                          >
-                            <NavigationMenuLinkIcon className="flex text-muted transition-colors duration-150 group-data-current/nav:text-ink">
-                              <Icon size={collapsed ? 18 : 16} strokeWidth={1.75} />
-                            </NavigationMenuLinkIcon>
-                            {/* Collapsed, the label stays in place but transparent: it still names the link. */}
-                            <span className={collapsed ? 'absolute inset-0 overflow-hidden opacity-0' : 'min-w-0 flex-1 truncate'}>{m.label}</span>
-                            {count != null && <CountBadge count={count} collapsed={collapsed} />}
-                          </NavigationMenuLink>
-                        </RailTooltip>
+                        <NavigationMenuLink
+                          current={current}
+                          onClick={onNavigate}
+                          render={<Link to={m.to} />}
+                          className={cn(
+                            'group/nav relative isolate flex h-9 items-center gap-2.5 rounded-md px-3 text-body whitespace-nowrap text-ink-2 no-underline outline-none',
+                            'transition-[background-color,color] duration-150 ease-(--ease-out) hover:bg-subtle focus-visible:ring-2 focus-visible:ring-ink',
+                            'data-current:font-semibold data-current:text-ink data-current:hover:bg-transparent',
+                          )}
+                        >
+                          {/* Instant on purpose: navigation is frequent and the next route's mount would starve a sliding highlight. */}
+                          {current && (
+                            <span aria-hidden className="absolute inset-0 -z-10 rounded-md border border-line bg-surface shadow-card" />
+                          )}
+                          <NavigationMenuLinkIcon className="flex text-muted transition-colors duration-150 group-data-current/nav:text-ink">
+                            <Icon size={16} strokeWidth={1.75} />
+                          </NavigationMenuLinkIcon>
+                          <span className="min-w-0 flex-1 truncate">{m.label}</span>
+                          {count != null && <CountBadge count={count} />}
+                        </NavigationMenuLink>
                       </NavigationMenuItem>
                     )
                   })}

@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
 import { Button, IconButton } from '../../components/ui/Button'
 import { FilterChips } from '../../components/ui/FilterChips'
+import { InfoHint } from '../../components/ui/InfoHint'
 import { KpiTile } from '../../components/ui/KpiTile'
 import { cn } from '../../lib/cn'
 import { formatDate, formatDateShort } from '../../ui/format'
@@ -13,6 +14,19 @@ import { BlockSkeleton, Card, EmptyState, ErrorNotice } from '../admin/pageKit'
 
 type Dashboard = Schemas['MachineDashboardDto']
 type MachineRow = { machine: string; values: (number | undefined)[]; total: number }
+
+/**
+ * What each indicator counts (MachineDashboardCalculator, lane D): per machine and day from ARIA PatientActivity,
+ * cancelled appointments left out. Keyed by the API's metric code; an unknown code shows just its unit.
+ */
+const METRIC_HINTS: Record<string, string> = {
+  treatedPatients: 'Různí pacienti s ozařovací aktivitou (nový start, denní frakce, boost, SBRT/STX, TBI…) na přístroji ten den. Jednotka: pacienti.',
+  operatingHours: 'Od začátku první do konce poslední ozařovací aktivity dne. Jednotka: hodiny.',
+  interrupted: 'Pacienti s přerušenou léčbou (aktivita „Patient On Break“) ten den. Jednotka: pacienti.',
+  stereotactic: 'Pacienti se stereotaktickým ozařováním (SBRT, STX, STX hlava). Jednotka: pacienti.',
+  paediatric: 'Dětští pacienti (aktivita RT děti). Jednotka: pacienti.',
+  newSetups: 'Pacienti s prvním ozářením kurzu (New Start, New Start CT), tedy nové nastavení na přístroji. Jednotka: pacienti.',
+}
 
 const weekday = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so']
 const dayName = (iso: string) => weekday[new Date(iso + 'T00:00:00Z').getUTCDay()]
@@ -49,7 +63,7 @@ export function DashboardPage() {
   const m = data?.metrics.find((x) => x.code === metric) ?? data?.metrics[0]
 
   return (
-    <div className="flex flex-col gap-5">
+    <>
       <PageHeader
         title="Provoz LU1–LU5"
         subtitle={data ? `Středový den ${dayName(data.date)} ${formatDate(data.date)} ± 2 dny${isFetching ? ' · načítám…' : ''}` : 'Ozařovny podle aktivit z ARIA'}
@@ -65,19 +79,26 @@ export function DashboardPage() {
           )
         }
       />
-      {error && <ErrorNotice error={error} />}
-      {isLoading && <DashboardSkeleton />}
-      {data && !m && <EmptyState icon={Activity} title="Žádné ukazatele" hint="Server nevrátil žádné ukazatele provozu." />}
-      {data && m && (
-        <>
-          <FilterChips label="Ukazatel" options={data.metrics.map((x) => ({ value: x.code, label: x.displayName }))} value={m.code} onValueChange={setMetric} />
-          <Overview data={data} metric={m} focus={focus} onFocus={setFocus} />
-          <p className="m-0 text-caption text-muted">
-            Ukazatel: {m.displayName} ({m.unit}). Zdroj: PatientActivity z ARIA.
-          </p>
-        </>
-      )}
-    </div>
+      <div className="flex flex-col gap-5">
+        {error && <ErrorNotice error={error} />}
+        {isLoading && <DashboardSkeleton />}
+        {data && !m && <EmptyState icon={Activity} title="Žádné ukazatele" hint="Server nevrátil žádné ukazatele provozu." />}
+        {data && m && (
+          <>
+            <FilterChips
+              label="Ukazatel"
+              options={data.metrics.map((x) => ({ value: x.code, label: x.displayName, hint: METRIC_HINTS[x.code] ?? `Jednotka: ${x.unit}.` }))}
+              value={m.code}
+              onValueChange={setMetric}
+            />
+            <Overview data={data} metric={m} focus={focus} onFocus={setFocus} />
+            <p className="m-0 text-caption text-muted">
+              Ukazatel: {m.displayName} ({m.unit}). Zdroj: PatientActivity z ARIA.
+            </p>
+          </>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -186,7 +207,11 @@ function Overview({
           </div>
           <dl className="m-0 mt-5 grid grid-cols-2 gap-x-4 gap-y-3">
             <Stat label="Za 5 dní" value={num(fiveDayTotal)} />
-            <Stat label="Průměr na přístroj" value={num(rows.length ? centreTotal / rows.length : 0)} />
+            <Stat
+              label="Průměr na přístroj"
+              value={num(rows.length ? centreTotal / rows.length : 0)}
+              hint="Součet všech přístrojů za středový den děleno počtem přístrojů."
+            />
             <Stat label="Nejvíc" value={busiestAt >= 0 ? rows[busiestAt].machine : '–'} />
             <Stat label="Jednotka" value={metric.unit} />
           </dl>
@@ -211,10 +236,13 @@ function ValueBar({ value, max }: { value: number | undefined; max: number }) {
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-caption text-muted">{label}</dt>
+      <dt className="flex items-center gap-1 text-caption text-muted">
+        {label}
+        {hint && <InfoHint label={label}>{hint}</InfoHint>}
+      </dt>
       <dd className="m-0 truncate text-h3 font-semibold tabular-nums">{value}</dd>
     </div>
   )

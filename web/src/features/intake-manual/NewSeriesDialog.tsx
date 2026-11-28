@@ -1,13 +1,16 @@
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { Check, UserCheck } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { Check, Plus, UserCheck } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, unwrap } from '../../app/api'
-import { PageHeader } from '../../components/shell/PageHeader'
-import { Button } from '../../components/ui/Button'
+import { useHasPermission } from '../../app/auth'
+import { P } from '../../app/permissions'
+import { Button, buttonClass } from '../../components/ui/Button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '../../components/ui/Dialog'
 import { DateField, Field, FieldDescription, FieldError, FieldLabel, TextArea, TextInput } from '../../components/ui/Field'
+import { InfoHint } from '../../components/ui/InfoHint'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Select, type SelectOption } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
@@ -15,6 +18,7 @@ import { cn } from '../../lib/cn'
 import { useLookups } from '../series/queries'
 import { birthNumberDigits, checkBirthNumber, formatBirthNumber } from './birthNumber'
 import { patientLabel, seriesCount, type Patient } from './format'
+import { PatientBanner, type BannerPatient } from './PatientBanner'
 import { PatientPicker } from './PatientPicker'
 import { mapProblem, type SaveStage } from './problems'
 import { blank, emptyValues, newSeriesSchema, toId, type NewSeriesField, type NewSeriesValues, type PatientMode } from './schema'
@@ -32,13 +36,81 @@ const modeOptions: SelectOption<PatientMode>[] = [
   { value: 'new', label: 'Nový pacient' },
 ]
 
+// Switching the patient type or ticking „first course“ alone loses nothing worth a „discard?“ question.
+const draftFields = (Object.keys(emptyValues) as NewSeriesField[]).filter((k) => k !== 'mode' && k !== 'addCourse')
+
+/** „Nová série“ for the page header: opens the dialog through the URL (?new=1), keeping the other params. */
+export function NewSeriesButton() {
+  const has = useHasPermission()
+  if (!has(P.seriesEdit)) return null
+  return (
+    <Button icon={Plus} aria-haspopup="dialog" render={<Link to="." search={(prev) => ({ ...prev, new: 1 })} replace />}>
+      Nová série
+    </Button>
+  )
+}
+
+/** The new-series form in a dialog. Open while the URL has ?new=1, so links and the AI agent can open it. */
+export function NewSeriesDialog() {
+  const search = useSearch({ strict: false })
+  const navigate = useNavigate()
+  const has = useHasPermission()
+  const open = search.new === 1 && has(P.seriesEdit)
+  const [dirty, setDirty] = useState(false)
+  const [asking, setAsking] = useState(false)
+
+  const close = () => {
+    setAsking(false)
+    setDirty(false)
+    void navigate({ to: '.', search: (prev) => ({ ...prev, new: undefined }), replace: true })
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next) return
+        if (dirty) {
+          details.cancel()
+          setAsking(true)
+        } else close()
+      }}
+      dismissible={!dirty}
+      onDismissAttempt={() => setAsking(true)}
+    >
+      <DialogContent
+        size="lg"
+        initialFocus='input[role="combobox"]'
+        className="flex flex-col overflow-hidden p-0 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100"
+      >
+        <header className="border-b border-line px-6 pt-[18px] pr-14 pb-4">
+          <DialogTitle>Nová série</DialogTitle>
+          <p className="m-0 mt-0.5 text-small text-muted">Ruční založení série, když pacient nepřišel z CT importu.</p>
+        </header>
+        <NewSeriesForm
+          onDirtyChange={setDirty}
+          asking={asking}
+          onKeepEditing={() => setAsking(false)}
+          onDiscard={close}
+          onCreated={async (id) => {
+            setDirty(false)
+            // Drop ?new=1 from this history entry first, so Back from the detail doesn't reopen the dialog.
+            await navigate({ to: '.', search: (prev) => ({ ...prev, new: undefined }), replace: true })
+            await navigate({ to: '/series/$id', params: { id: String(id) } })
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="rounded-lg border border-line bg-surface p-5 shadow-card sm:p-6">
+    <section aria-labelledby={id} className="py-5 first:pt-0 last:pb-0">
       <header className="mb-4">
-        <h2 id={id} className="m-0 text-h3 font-semibold text-ink">
+        <h3 id={id} className="m-0 text-h3 font-semibold text-ink">
           {title}
-        </h2>
+        </h3>
         {description && <p className="m-0 mt-0.5 text-small text-muted">{description}</p>}
       </header>
       {children}
@@ -49,19 +121,29 @@ function Section({ id, title, description, children }: { id: string; title: stri
 function FormField({
   label,
   description,
+  hint,
   error,
   className,
   children,
 }: {
   label: string
   description?: ReactNode
+  /** Longer explanation behind a „?“ next to the label (kept out of the label, so it doesn't join the field's name). */
+  hint?: string
   error?: string
   className?: string
   children: ReactNode
 }) {
   return (
     <Field invalid={!!error} className={className}>
-      <FieldLabel>{label}</FieldLabel>
+      {hint ? (
+        <span className="flex items-center gap-1">
+          <FieldLabel>{label}</FieldLabel>
+          <InfoHint label={label}>{hint}</InfoHint>
+        </span>
+      ) : (
+        <FieldLabel>{label}</FieldLabel>
+      )}
       {children}
       {description && <FieldDescription>{description}</FieldDescription>}
       {error && <FieldError match>{error}</FieldError>}
@@ -81,15 +163,25 @@ function useExistingPatient(digits: string | null) {
   })
 }
 
-export function NewSeriesPage() {
-  const navigate = useNavigate()
-  const router = useRouter()
-  const canGoBack = useCanGoBack()
+function NewSeriesForm({
+  onDirtyChange,
+  asking,
+  onKeepEditing,
+  onDiscard,
+  onCreated,
+}: {
+  onDirtyChange: (dirty: boolean) => void
+  asking: boolean
+  onKeepEditing: () => void
+  onDiscard: () => void
+  onCreated: (seriesId: number) => Promise<void>
+}) {
   const qc = useQueryClient()
   const { data: lookups } = useLookups()
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
   const [serverErrors, setServerErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const keepEditing = useRef<HTMLButtonElement>(null)
 
   const form = useForm({
     defaultValues: emptyValues,
@@ -101,10 +193,25 @@ export function NewSeriesPage() {
   const mode = useStore(form.store, (s) => s.values.mode)
   const addCourse = useStore(form.store, (s) => s.values.addCourse)
   const birthNumber = useStore(form.store, (s) => s.values.birthNumber)
+  const lastName = useStore(form.store, (s) => s.values.lastName)
+  const firstName = useStore(form.store, (s) => s.values.firstName)
   const techniqueId = useStore(form.store, (s) => s.values.techniqueId)
+  const dirty = useStore(form.store, (s) => draftFields.some((k) => s.values[k] !== emptyValues[k]))
+
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
+  useEffect(() => {
+    if (asking) keepEditing.current?.focus()
+  }, [asking])
 
   const rc = birthNumber.trim() ? checkBirthNumber(birthNumber) : null
   const existing = useExistingPatient(mode === 'new' && rc?.ok ? rc.digits : null)
+
+  const bannerPatient: BannerPatient | null =
+    mode === 'existing'
+      ? selectedPatient
+      : rc?.ok
+        ? { lastName, firstName, birthNumber: rc.digits }
+        : null
 
   const errorFor = (name: NewSeriesField, meta: { errors: unknown[]; isBlurred: boolean }) =>
     serverErrors[name] ?? (meta.isBlurred || submissionAttempts > 0 ? firstMessage(meta.errors) : undefined)
@@ -178,7 +285,7 @@ export function NewSeriesPage() {
       void qc.invalidateQueries({ queryKey: ['series'] })
       if (courseFailure) toast({ title: 'Série založena bez kurzu', description: courseFailure, tone: 'warn', duration: 10_000 })
       else toast({ title: 'Série založena', description: `${detail.code} · ${detail.patient.lastName} ${detail.patient.firstName}`, tone: 'ok' })
-      await navigate({ to: '/series/$id', params: { id: String(detail.id) } })
+      await onCreated(detail.id)
     } catch {
       setFormError('Server neodpovídá. Zkuste to prosím znovu.')
     }
@@ -189,20 +296,19 @@ export function NewSeriesPage() {
   const planningDays = lookups?.techniques.find((t) => String(t.id) === techniqueId)?.planningDays
   const lookupPlaceholder = lookups ? 'Vyberte' : 'Načítám…'
 
-  const cancel = () => (canGoBack ? router.history.back() : void navigate({ to: '/' }))
-
   return (
-    <div className="mx-auto w-full max-w-[760px]">
-      <PageHeader title="Nová série" subtitle="Ruční založení série, když pacient nepřišel z CT importu." />
-      <form
-        noValidate
-        aria-label="Nová série"
-        className="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void form.handleSubmit()
-        }}
-      >
+    <form
+      noValidate
+      aria-label="Nová série"
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void form.handleSubmit()
+      }}
+    >
+      {bannerPatient && <PatientBanner patient={bannerPatient} />}
+
+      <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain px-6 py-5">
         <Section id="new-series-patient" title="Pacient" description="Vyhledejte pacienta podle příjmení nebo rodného čísla, nebo založte nového.">
           <div className="flex flex-col gap-4">
             <form.Field name="mode">
@@ -241,13 +347,13 @@ export function NewSeriesPage() {
                 )}
               </form.Field>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <form.Field name="birthNumber">
                   {(field) => (
                     <FormField
                       label="Rodné číslo"
                       error={errorFor('birthNumber', field.state.meta)}
-                      description={!errorFor('birthNumber', field.state.meta) ? 'S lomítkem i bez, např. 861115/6316.' : undefined}
+                      description={!errorFor('birthNumber', field.state.meta) ? 'S lomítkem i bez, např. 861115/6312.' : undefined}
                     >
                       <TextInput
                         required
@@ -305,7 +411,7 @@ export function NewSeriesPage() {
                   )}
                 </form.Field>
                 {existing.data && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-subtle px-4 py-3 md:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-subtle px-4 py-3 sm:col-span-2">
                     <p className="m-0 text-small text-ink">
                       Pacient s tímto rodným číslem už existuje: <span className="font-medium">{patientLabel(existing.data)}</span>,{' '}
                       {seriesCount(existing.data.seriesCount)}.
@@ -321,10 +427,15 @@ export function NewSeriesPage() {
         </Section>
 
         <Section id="new-series-series" title="Série" description="Termíny kroků a datum R&V se dopočítají z těchto dat.">
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <form.Field name="number">
               {(field) => (
-                <FormField label="Číslo série" error={errorFor('number', field.state.meta)} description="Prázdné = další volné číslo.">
+                <FormField
+                  label="Číslo série"
+                  error={errorFor('number', field.state.meta)}
+                  description="Prázdné = další volné číslo."
+                  hint="Série se číslují C1, C2…; vyšší číslo je normální, když první kurz byl C1.2. Obsazené číslo nejde."
+                >
                   <TextInput
                     inputMode="numeric"
                     autoComplete="off"
@@ -356,7 +467,7 @@ export function NewSeriesPage() {
             </form.Field>
             <form.Field name="contouringDate">
               {(field) => (
-                <FormField label="Konturace" error={errorFor('contouringDate', field.state.meta)}>
+                <FormField label="Konturace" error={errorFor('contouringDate', field.state.meta)} hint="Termín, do kdy lékař zakreslí cílové objemy.">
                   <DateField
                     value={field.state.value}
                     onValueChange={(v) => {
@@ -370,7 +481,11 @@ export function NewSeriesPage() {
             </form.Field>
             <form.Field name="startDate">
               {(field) => (
-                <FormField label="Plánované zahájení" error={errorFor('startDate', field.state.meta)}>
+                <FormField
+                  label="Plánované zahájení"
+                  error={errorFor('startDate', field.state.meta)}
+                  hint="Z něj se počítá OVS (pracovní den předem) a filtr Méně než 3 dny."
+                >
                   <DateField
                     value={field.state.value}
                     onValueChange={(v) => {
@@ -384,7 +499,7 @@ export function NewSeriesPage() {
             </form.Field>
             <form.Field name="note">
               {(field) => (
-                <FormField label="Poznámka" error={errorFor('note', field.state.meta)} className="md:col-span-2">
+                <FormField label="Poznámka" error={errorFor('note', field.state.meta)} className="sm:col-span-2">
                   <TextArea
                     value={field.state.value}
                     onValueChange={(v) => {
@@ -422,7 +537,7 @@ export function NewSeriesPage() {
           </form.Field>
 
           {addCourse && (
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <form.Field name="siteId">
                 {(field) => (
                   <FormField label="Lokalita" error={errorFor('siteId', field.state.meta)}>
@@ -446,6 +561,7 @@ export function NewSeriesPage() {
                   <FormField
                     label="Technika"
                     error={errorFor('techniqueId', field.state.meta)}
+                    hint="Určuje počet pracovních dní na plánování a jestli je potřeba ověření (QA)."
                     description={planningDays != null ? `Plánování trvá ${planningDays} ${planningDays === 1 ? 'den' : planningDays < 5 ? 'dny' : 'dní'}.` : undefined}
                   >
                     <Select
@@ -500,27 +616,41 @@ export function NewSeriesPage() {
         </Section>
 
         {formError && (
-          <div role="alert" className="rounded-md border border-warn bg-warn-bg px-4 py-3 text-small text-ink">
+          <div role="alert" className="mt-5 rounded-md border border-warn bg-warn-bg px-4 py-3 text-small text-ink">
             {formError}
           </div>
         )}
+      </div>
 
-        <div className="flex flex-wrap justify-end gap-2 pb-6">
-          <Button type="button" variant="secondary" onClick={cancel}>
-            Zrušit
-          </Button>
-          <Button
-            type="submit"
-            pendingAnnouncement="Zakládám sérii"
-            onClick={(e) => {
-              e.preventDefault()
-              return form.handleSubmit()
-            }}
-          >
-            Založit sérii
-          </Button>
-        </div>
-      </form>
-    </div>
+      <footer className="flex min-h-[72px] flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-6 py-4">
+        {asking ? (
+          <div role="alert" className="flex w-full flex-wrap items-center justify-end gap-x-4 gap-y-2 transition-opacity duration-150 ease-out starting:opacity-0">
+            <p className="m-0 mr-auto text-body font-medium text-ink">Zahodit rozepsanou sérii?</p>
+            <div className="flex gap-2">
+              <Button ref={keepEditing} type="button" variant="secondary" onClick={onKeepEditing}>
+                Pokračovat v úpravách
+              </Button>
+              <Button type="button" onClick={onDiscard}>
+                Zahodit
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
+            <Button
+              type="submit"
+              pendingAnnouncement="Zakládám sérii"
+              onClick={(e) => {
+                e.preventDefault()
+                return form.handleSubmit()
+              }}
+            >
+              Založit sérii
+            </Button>
+          </>
+        )}
+      </footer>
+    </form>
   )
 }

@@ -26,7 +26,8 @@ const fetchHistory = (id: number) => unwrap(api.GET('/api/series/{id}/history', 
 
 const tabClass = cn(
   'relative z-10 inline-flex h-10 cursor-pointer items-center gap-2 border-0 bg-transparent px-3 text-body font-medium text-muted outline-none',
-  'transition-colors duration-150 ease-(--ease-out) hover:text-ink data-selected:text-ink motion-reduce:transition-none',
+  // `scale` too, so the global 0.97 press eases instead of snapping.
+  'transition-[color,scale] duration-150 ease-(--ease-out) hover:text-ink data-selected:text-ink motion-reduce:transition-none motion-reduce:active:scale-100',
   'focus-visible:rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
 )
 
@@ -58,7 +59,8 @@ export function DetailTabs({ s }: { s: SeriesDetail }) {
         <TabsIndicator
           className={cn(
             'absolute -bottom-px left-(--active-tab-left) h-0.5 w-(--active-tab-width) rounded-full bg-ink',
-            'transition-[left,width] duration-200 ease-(--ease-out) data-[activation-direction=none]:transition-none motion-reduce:transition-none',
+            // It moves between tabs while on screen: ease-in-out-cubic, not an entrance curve.
+            'transition-[left,width] duration-200 ease-[cubic-bezier(0.645,0.045,0.355,1)] data-[activation-direction=none]:transition-none motion-reduce:transition-none',
           )}
         />
       </TabsList>

@@ -47,7 +47,7 @@ export function RolesPage() {
   const dirty = Object.keys(draft).length
 
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHeader
         title="Role a oprávnění"
         subtitle="Role je sada oprávnění; každý uživatel má jednu roli. Změny se ukládají po rolích."
@@ -57,72 +57,74 @@ export function RolesPage() {
           </Button>
         }
       />
-      {(roles.error || perms.error) && <ErrorNotice error={roles.error ?? perms.error} />}
-      {(roles.isLoading || perms.isLoading) && <TableSkeleton rows={10} cols={5} label="Načítám role" />}
-      {roles.data && perms.data && (
-        <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
-          <div className="max-h-[calc(100dvh-14rem)] overflow-auto">
-            <table className="w-full min-w-[44rem] border-separate border-spacing-0 text-small">
-              <caption className="sr-only">Oprávnění podle rolí</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className="sticky top-0 left-0 z-20 border-b border-line bg-surface px-4 py-3 text-left align-bottom text-label font-semibold text-muted uppercase">
-                    Oprávnění
-                  </th>
-                  {roles.data.map((r) => (
-                    <th key={r.id} scope="col" className="sticky top-0 z-10 min-w-32 border-b border-line bg-surface px-3 py-3 text-center align-bottom font-normal">
-                      <div className="text-body font-semibold text-ink">{r.displayName}</div>
-                      <div className="text-caption text-muted">
-                        {r.userCount} uživ.{r.isSystem && ' · systémová'}
-                      </div>
+      <div className="flex flex-col gap-4">
+        {(roles.error || perms.error) && <ErrorNotice error={roles.error ?? perms.error} />}
+        {(roles.isLoading || perms.isLoading) && <TableSkeleton rows={10} cols={5} label="Načítám role" />}
+        {roles.data && perms.data && (
+          <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+            <div className="max-h-[calc(100dvh-14rem)] overflow-auto">
+              <table className="w-full min-w-[44rem] border-separate border-spacing-0 text-small">
+                <caption className="sr-only">Oprávnění podle rolí</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" className="sticky top-0 left-0 z-20 border-b border-line bg-surface px-4 py-3 text-left align-bottom text-label font-semibold text-muted uppercase">
+                      Oprávnění
                     </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {groups.map((g) => (
-                  <GroupRows key={g} group={g} perms={perms.data.filter((p) => p.group === g)} roles={roles.data} current={current} onChange={setPermission} />
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td className="sticky bottom-0 left-0 z-20 border-t border-line bg-surface px-4 py-3 text-caption text-muted">
-                    {dirty ? `Neuložené změny v ${dirty === 1 ? 'jedné roli' : `${dirty} rolích`}.` : 'Vše uloženo.'}
-                  </td>
-                  {roles.data.map((r) => {
-                    const pending = !!draft[r.id]
-                    return (
-                      <td key={r.id} className={cn('sticky bottom-0 z-10 border-t border-line px-3 py-3 text-center', pending ? 'bg-caution-bg' : 'bg-surface')}>
-                        <div className="flex flex-col items-center gap-1.5">
-                          <div className="flex items-center gap-1">
-                            <Button
-                              size="sm"
-                              icon={Save}
-                              variant={pending ? 'primary' : 'secondary'}
-                              disabled={!pending || save.isPending}
-                              aria-label={`Uložit roli ${r.displayName}`}
-                              onClick={() => save.mutateAsync(r).catch(() => undefined)}
-                            >
-                              Uložit
-                            </Button>
-                            {pending && <IconButton size="sm" icon={RotateCcw} aria-label={`Zahodit změny role ${r.displayName}`} onClick={() => drop(r.id)} />}
-                          </div>
-                          {pending && <Pill tone="caution">neuloženo</Pill>}
+                    {roles.data.map((r) => (
+                      <th key={r.id} scope="col" className="sticky top-0 z-10 min-w-32 border-b border-line bg-surface px-3 py-3 text-center align-bottom font-normal">
+                        <div className="text-body font-semibold text-ink">{r.displayName}</div>
+                        <div className="text-caption text-muted">
+                          {r.userCount} uživ.{r.isSystem && ' · systémová'}
                         </div>
-                      </td>
-                    )
-                  })}
-                </tr>
-              </tfoot>
-            </table>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((g) => (
+                    <GroupRows key={g} group={g} perms={perms.data.filter((p) => p.group === g)} roles={roles.data} current={current} onChange={setPermission} />
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td className="sticky bottom-0 left-0 z-20 border-t border-line bg-surface px-4 py-3 text-caption text-muted">
+                      {dirty ? `Neuložené změny v ${dirty === 1 ? 'jedné roli' : `${dirty} rolích`}.` : 'Vše uloženo.'}
+                    </td>
+                    {roles.data.map((r) => {
+                      const pending = !!draft[r.id]
+                      return (
+                        <td key={r.id} className={cn('sticky bottom-0 z-10 border-t border-line px-3 py-3 text-center', pending ? 'bg-caution-bg' : 'bg-surface')}>
+                          <div className="flex flex-col items-center gap-1.5">
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                icon={Save}
+                                variant={pending ? 'primary' : 'secondary'}
+                                disabled={!pending || save.isPending}
+                                aria-label={`Uložit roli ${r.displayName}`}
+                                onClick={() => save.mutateAsync(r).catch(() => undefined)}
+                              >
+                                Uložit
+                              </Button>
+                              {pending && <IconButton size="sm" icon={RotateCcw} aria-label={`Zahodit změny role ${r.displayName}`} onClick={() => drop(r.id)} />}
+                            </div>
+                            {pending && <Pill tone="caution">neuloženo</Pill>}
+                          </div>
+                        </td>
+                      )
+                    })}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <Dialog open={creating} onOpenChange={(open) => setCreating(open)}>
-        <DialogContent size="sm">{creating && <NewRole onDone={() => setCreating(false)} />}</DialogContent>
-      </Dialog>
-    </div>
+        <Dialog open={creating} onOpenChange={(open) => setCreating(open)}>
+          <DialogContent size="sm">{creating && <NewRole onDone={() => setCreating(false)} />}</DialogContent>
+        </Dialog>
+      </div>
+    </>
   )
 }
 

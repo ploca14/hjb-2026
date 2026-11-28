@@ -1,12 +1,23 @@
-export const VIEWS = [
-  { value: 'kanban', label: 'Kanban', path: '/kanban' },
-  { value: 'overview', label: 'Přehled', path: '/' },
-  { value: 'classic', label: 'Klasická tabulka', path: '/classic' },
-] as const
+import { useSearch } from '@tanstack/react-router'
+import { useMe } from '../../app/auth'
 
-export type ViewValue = (typeof VIEWS)[number]['value']
+/** Přehled sérií shows the same series as a table or as a kanban board; the URL says which (?v=kanban). */
+export type SeriesView = 'table' | 'kanban'
 
-export const viewPath = (view: string | null | undefined) => VIEWS.find((v) => v.value === view)?.path ?? '/'
+export const SERIES_VIEWS: { value: SeriesView; label: string }[] = [
+  { value: 'table', label: 'Tabulka' },
+  { value: 'kanban', label: 'Kanban' },
+]
 
-/** Navigation state marking an explicit visit to Přehled (menu, view switch), so "/" doesn't redirect to the preferred view. */
-export const EXPLICIT = { explicit: true }
+/** Stored preference ("overview" | "classic" | "kanban", API) → view. Only "kanban" opens the board. */
+export const viewFromPreference = (pref: string | null | undefined): SeriesView => (pref === 'kanban' ? 'kanban' : 'table')
+
+/** View → stored preference; the table is saved as "classic" so older values stay valid. */
+export const preferenceFromView = (view: SeriesView) => (view === 'kanban' ? 'kanban' : 'classic')
+
+/** The view in the URL, or the user's preference when the URL doesn't say. */
+export function useSeriesView(): SeriesView {
+  const v = useSearch({ strict: false, select: (s: { v?: SeriesView }) => s.v })
+  const { data: me } = useMe()
+  return v ?? viewFromPreference(me?.preferredView)
+}

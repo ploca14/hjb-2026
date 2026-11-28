@@ -1,6 +1,11 @@
+import { useQueries } from '@tanstack/react-query'
+import { X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { countQuery } from '../../features/overview/useSeriesCounts'
 import { useLookups, type SeriesFilter } from '../../features/series/queries'
 import { FILTERS, useSeriesFilters } from '../../features/series/useSeriesFilters'
+import { cn } from '../../lib/cn'
+import { Button, IconButton } from '../ui/Button'
 import { FilterChips } from '../ui/FilterChips'
 import { SearchField } from '../ui/SearchField'
 import { Select } from '../ui/Select'
@@ -18,9 +23,56 @@ function useMirror<T>(external: T) {
 
 const ALL_MACHINES = 'all'
 
-/** Filter chips, machine and search for Přehled, Kanban and Klasická tabulka. State lives in the URL (f, m, q). */
-export function SeriesToolbar({ counts, children }: { counts?: Partial<Record<SeriesFilter, number>>; children?: ReactNode }) {
+/** What each chip keeps (CONTRACTS § Series filters). Every filter except Archiv hides archived series. */
+const FILTER_HINTS: Record<SeriesFilter, string> = {
+  All: 'Všechny aktivní série, bez archivovaných.',
+  Mine: 'Série, kde je vám přiřazený aktuální (otevřený) krok.',
+  StartingWithin3Days: 'Zahájení ozařování dnes až za 3 dny.',
+  ReadyForPlanning: 'Konturace je hotová, plánování ještě ne.',
+  IncompleteRecords:
+    'Chybí datum zakreslení, nebo je zadané a plánování nemá přiřazeného fyzika, nebo série nemá žádný kurz.',
+  ContouringOverdue: 'Konturace měla být hotová (datum zakreslení už minulo) a hotová není.',
+  Archived: 'Archivované série. Ostatní filtry je nezobrazují.',
+}
+
+/**
+ * Series count behind every chip for the current machine and search, plus the unfiltered active total: one
+ * pageSize=1 request each (the API has no per-filter totals). Under the 'series' key, so any series change refreshes them.
+ */
+function useFilterCounts(machineId: number | undefined, search: string, enabled: boolean) {
+  return useQueries({
+    queries: [...FILTERS.map((f) => countQuery(f.value, machineId, search, enabled)), countQuery('All', undefined, '', enabled)],
+    combine: (results) => {
+      const counts: Partial<Record<SeriesFilter, number>> = {}
+      FILTERS.forEach((f, i) => {
+        const n = results[i].data
+        if (n != null) counts[f.value] = n
+      })
+      return { counts, active: results[FILTERS.length].data }
+    },
+  })
+}
+
+/** Defers a URL write by a frame, so the control paints its new state before the filtered list's render blocks the thread. */
+const afterPaint = (fn: () => void) => requestAnimationFrame(() => setTimeout(fn))
+
+export type SeriesToolbarProps = {
+  /** Totals the page already knows (e.g. its list total for the active filter); they win over the fetched ones. */
+  counts?: Partial<Record<SeriesFilter, number>>
+  /** Fetch a count for every chip (one small request per filter). On by default. */
+  fetchCounts?: boolean
+  children?: ReactNode
+}
+
+/**
+ * Přehled sérií toolbar (Figma Toolbar): the filter chips on their own row, then machine and search followed by what
+ * is applied („Aktivní filtry: … ✕ · Zrušit vše“) and how many series match („Nalezeno 14 z 85“), right above the
+ * list. Anything applied is outlined in black. State lives in the URL (f, m, q).
+ */
+export function SeriesToolbar({ counts, fetchCounts = true, children }: SeriesToolbarProps) {
   const { filter, machineId, search, set } = useSeriesFilters()
+  const fetched = useFilterCounts(machineId, search, fetchCounts)
+  const shown = { ...fetched.counts, ...counts }
   const { data: lookups } = useLookups()
   const [chip, setChip] = useMirror(filter)
   const [machine, setMachine] = useMirror(machineId ? String(machineId) : ALL_MACHINES)
@@ -30,22 +82,47 @@ export function SeriesToolbar({ counts, children }: { counts?: Partial<Record<Se
 
   const machines = [
     { value: ALL_MACHINES, label: 'Přístroj: všechny' },
-    ...(lookups?.machines ?? []).map((m) => ({ value: String(m.id), label: m.name })),
+    ...(lookups?.machines ?? []).map((m) => ({ value: String(m.id), label: `Přístroj: ${m.name}` })),
   ]
+  const machineName = lookups?.machines.find((m) => m.id === machineId)?.name ?? (machineId ? `#${machineId}` : null)
+  const filterLabel = FILTERS.find((f) => f.value === filter)?.label ?? filter
+
+  const clear = (patch: Parameters<typeof set>[0]) => {
+    if ('q' in patch) {
+      clearTimeout(timer.current)
+      setText('')
+    }
+    if ('f' in patch) setChip('All')
+    if ('m' in patch) setMachine(ALL_MACHINES)
+    set(patch)
+  }
+
+  const tokens: Token[] = [
+    filter !== 'All' && { key: 'f', label: filterLabel, remove: `Zrušit filtr ${filterLabel}`, patch: { f: undefined } },
+    machineName && { key: 'm', label: machineName, prefix: 'Přístroj', remove: `Zrušit přístroj ${machineName}`, patch: { m: undefined } },
+    search && { key: 'q', label: `„${search}“`, prefix: 'Hledání', remove: 'Zrušit hledání', patch: { q: undefined } },
+  ].filter((t) => !!t)
+
+  const result = shown[filter]
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
-      <FilterChips
-        label="Filtr sérií"
-        options={FILTERS.map((f) => ({ ...f, count: counts?.[f.value] }))}
-        value={chip}
-        onValueChange={(v) => {
-          setChip(v)
-          set({ f: v })
-        }}
-        className="max-w-full md:flex-wrap"
-      />
-      <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+    <div className="mb-3 flex flex-col gap-3">
+      <div className="flex min-w-0 items-center gap-2">
+        <FilterChips
+          label="Filtr sérií"
+          options={FILTERS.map((f) => ({ ...f, count: shown[f.value], hint: FILTER_HINTS[f.value] }))}
+          showCounts={fetchCounts || counts != null}
+          wrap
+          value={chip}
+          onValueChange={(v) => {
+            setChip(v)
+            afterPaint(() => set({ f: v }))
+          }}
+          className="max-w-full"
+        />
+        {children ? <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div> : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
         <Select
           label="Přístroj"
           options={machines}
@@ -53,9 +130,9 @@ export function SeriesToolbar({ counts, children }: { counts?: Partial<Record<Se
           onValueChange={(v) => {
             const next = v ?? ALL_MACHINES
             setMachine(next)
-            set({ m: next === ALL_MACHINES ? undefined : next })
+            afterPaint(() => set({ m: next === ALL_MACHINES ? undefined : next }))
           }}
-          className="min-w-44"
+          className={cn('w-44', machineId && 'border-ink font-medium')}
         />
         <SearchField
           label="Hledat"
@@ -66,10 +143,54 @@ export function SeriesToolbar({ counts, children }: { counts?: Partial<Record<Se
             clearTimeout(timer.current)
             timer.current = setTimeout(() => set({ q: v }), 300)
           }}
-          className="w-full sm:w-64"
+          className={cn('w-60 max-sm:w-full', search && 'border-ink')}
         />
+        {tokens.length > 0 && (
+          <div role="group" aria-label="Aktivní filtry" className="flex min-w-0 flex-wrap items-center gap-1.5 sm:ml-2">
+            <span className="text-small text-muted">Aktivní filtry:</span>
+            {tokens.map((t) => (
+              <ActiveToken key={t.key} token={t} onRemove={() => clear(t.patch)} />
+            ))}
+            <Button variant="ghost" size="sm" onClick={() => clear({ f: undefined, m: undefined, q: undefined })} className="h-7 px-2">
+              Zrušit vše
+            </Button>
+          </div>
+        )}
+        <ResultCount filter={filter} result={result} active={fetched.active} filtered={tokens.length > 0} />
       </div>
-      {children ? <div className="ml-auto flex items-center gap-2">{children}</div> : null}
     </div>
+  )
+}
+
+type Token = { key: string; label: string; prefix?: string; remove: string; patch: Parameters<ReturnType<typeof useSeriesFilters>['set']>[0] }
+
+function ActiveToken({ token, onRemove }: { token: Token; onRemove: () => void }) {
+  return (
+    <span className="inline-flex h-7 max-w-full min-w-0 items-center gap-0.5 rounded-full border border-ink bg-surface pr-0.5 pl-2.5 text-small font-medium text-ink">
+      <span className="truncate">
+        {token.prefix ? <span className="font-normal text-muted">{token.prefix}: </span> : null}
+        {token.label}
+      </span>
+      <IconButton
+        icon={X}
+        size="sm"
+        aria-label={token.remove}
+        onClick={onRemove}
+        className="size-6 rounded-full text-muted hover:text-ink"
+      />
+    </span>
+  )
+}
+
+function ResultCount({ filter, result, active, filtered }: { filter: SeriesFilter; result?: number; active?: number; filtered: boolean }) {
+  if (result == null) return null
+  let text: string
+  if (filter === 'Archived') text = `Nalezeno ${result} v archivu`
+  else if (!filtered || active == null) text = `${result} aktivních sérií`
+  else text = `Nalezeno ${result} z ${active}`
+  return (
+    <p role="status" className="m-0 ml-auto text-small font-medium whitespace-nowrap text-ink tabular-nums">
+      {text}
+    </p>
   )
 }

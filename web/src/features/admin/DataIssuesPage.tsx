@@ -8,6 +8,7 @@ import { DataTable, type DataTableColumn } from '../../components/table/DataTabl
 import { Button, buttonClass } from '../../components/ui/Button'
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { FilterChips } from '../../components/ui/FilterChips'
+import { InfoHint } from '../../components/ui/InfoHint'
 import { Pill } from '../../components/ui/Pill'
 import { toast } from '../../components/ui/toast'
 import { formatDateTime } from '../../ui/format'
@@ -71,49 +72,61 @@ export function DataIssuesPage() {
   const toggle = (id: string) => setExpanded((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title="Datové chyby" subtitle="Řádky z Accessu, které porušují pravidla nové databáze" />
-      <MigrationReport />
-      <div className="flex flex-col gap-3">
-        <FilterChips
-          label="Stav chyb"
-          value={filter}
-          onValueChange={(v) => {
-            setFilter(v)
-            setExpanded([])
-          }}
-          options={[
-            { value: 'Open', label: 'Otevřené' },
-            { value: 'Resolved', label: 'Vyřešené' },
-            { value: 'all', label: 'Vše' },
-          ]}
-        />
-        {issues.error && <ErrorNotice error={issues.error} />}
-        {issues.isLoading && <TableSkeleton cols={4} />}
-        {issues.data && (
-          <DataTable
-            label="Datové chyby"
-            columns={columns}
-            rows={issues.data}
-            getRowId={(d) => d.id}
-            rowLabel={(d) => `${d.ruleDisplayName}: ${d.entityLabel}`}
-            expanded={expanded}
-            onExpandedChange={(ids) => setExpanded(ids)}
-            onOpenRow={(d) => toggle(String(d.id))}
-            expandLabel={(d, open) => (open ? `Sbalit ${d.entityLabel}` : d.status === 'Open' ? `Vyřešit ${d.entityLabel}` : `Detail ${d.entityLabel}`)}
-            renderExpanded={(d) => <IssueDetail d={d} onResolved={() => setExpanded((cur) => cur.filter((x) => x !== String(d.id)))} />}
-            empty={
-              <EmptyState
-                icon={CircleCheck}
-                title={filter === 'Open' ? 'Žádné otevřené datové chyby' : 'Žádné datové chyby'}
-                hint={filter === 'Open' ? 'Všechny řádky z Accessu odpovídají pravidlům, nebo už jsou vyřešené.' : undefined}
-              />
-            }
+    <>
+      <PageHeader
+        title="Datové chyby"
+        subtitle={
+          <>
+            Řádky z Accessu, které porušují pravidla nové databáze{' '}
+            <InfoHint label="Datová chyba" side="bottom" align="start">
+              Datová chyba = řádek z Accessu, který porušuje pravidlo nové databáze. Série je dál vidět, ale chyba se musí vyřešit.
+            </InfoHint>
+          </>
+        }
+      />
+      <div className="flex flex-col gap-5">
+        <MigrationReport />
+        <div className="flex flex-col gap-3">
+          <FilterChips
+            label="Stav chyb"
+            value={filter}
+            onValueChange={(v) => {
+              setFilter(v)
+              setExpanded([])
+            }}
+            options={[
+              { value: 'Open', label: 'Otevřené' },
+              { value: 'Resolved', label: 'Vyřešené' },
+              { value: 'all', label: 'Vše' },
+            ]}
           />
-        )}
-        {!!issues.data?.length && <p className="m-0 text-caption text-muted">Kliknutím na řádek zobrazíte detail a chybu vyřešíte.</p>}
+          {issues.error && <ErrorNotice error={issues.error} />}
+          {issues.isLoading && <TableSkeleton cols={4} />}
+          {issues.data && (
+            <DataTable
+              label="Datové chyby"
+              columns={columns}
+              rows={issues.data}
+              getRowId={(d) => d.id}
+              rowLabel={(d) => `${d.ruleDisplayName}: ${d.entityLabel}`}
+              expanded={expanded}
+              onExpandedChange={(ids) => setExpanded(ids)}
+              onOpenRow={(d) => toggle(String(d.id))}
+              expandLabel={(d, open) => (open ? `Sbalit ${d.entityLabel}` : d.status === 'Open' ? `Vyřešit ${d.entityLabel}` : `Detail ${d.entityLabel}`)}
+              renderExpanded={(d) => <IssueDetail d={d} onResolved={() => setExpanded((cur) => cur.filter((x) => x !== String(d.id)))} />}
+              empty={
+                <EmptyState
+                  icon={CircleCheck}
+                  title={filter === 'Open' ? 'Žádné otevřené datové chyby' : 'Žádné datové chyby'}
+                  hint={filter === 'Open' ? 'Všechny řádky z Accessu odpovídají pravidlům, nebo už jsou vyřešené.' : undefined}
+                />
+              }
+            />
+          )}
+          {!!issues.data?.length && <p className="m-0 text-caption text-muted">Kliknutím na řádek zobrazíte detail a chybu vyřešíte.</p>}
+        </div>
       </div>
-    </div>
+    </>
   )
 }
 
@@ -195,7 +208,7 @@ function MigrationReport() {
       <div className="grid gap-6 md:grid-cols-3">
         <ReportList title="Tabulky (načteno → zapsáno)">
           {data.tables.map((t) => (
-            <li key={t.table} className="flex justify-between gap-2 py-1 tabular-nums">
+            <li key={t.legacyTable} className="flex justify-between gap-2 py-1 tabular-nums">
               <span>
                 {t.legacyTable} → {t.table}
               </span>
@@ -218,7 +231,7 @@ function MigrationReport() {
             </li>
           ))}
         </ReportList>
-        <ReportList title="Pozorování (povolené vzorce)">
+        <ReportList title="Pozorování (povolené vzorce)" hint="Neobvyklé, ale povolené vzorce v datech; nic se neopravuje.">
           {data.observations.map((r) => (
             <li key={r.rule} className="flex justify-between gap-2 py-1">
               <span>{r.displayName}</span>
@@ -231,10 +244,13 @@ function MigrationReport() {
   )
 }
 
-function ReportList({ title, children }: { title: string; children: React.ReactNode }) {
+function ReportList({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <h3 className="m-0 mb-2 text-label font-semibold text-muted uppercase">{title}</h3>
+      <h3 className="m-0 mb-2 flex h-4 items-center gap-1 text-label font-semibold text-muted uppercase">
+        {title}
+        {hint && <InfoHint label={title}>{hint}</InfoHint>}
+      </h3>
       <ul className="m-0 list-none divide-y divide-line p-0 text-small">{children}</ul>
     </div>
   )

@@ -2,6 +2,7 @@ import { Checkbox as UiCheckbox, CheckboxIndicator } from '@ui-sdk/react/checkbo
 import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle'
 import { Check, Minus, type LucideIcon } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 
@@ -88,7 +89,19 @@ export function Checkbox({ className, ...props }: Omit<ComponentProps<typeof UiC
   )
 }
 
-export type ChipButton<T extends string> = { value: T; label: string }
+export type ChipButton<T extends string> = {
+  value: T
+  label: string
+  /** What the filter keeps; shown in a tooltip on hover and keyboard focus (describes the button, keeps its name). */
+  hint?: string
+}
+
+const chipClass = cn(
+  'inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 text-small font-medium whitespace-nowrap text-ink select-none',
+  'transition-[scale,background-color,border-color,color] duration-150 ease-out outline-none hover:bg-subtle active:scale-[0.97]',
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+  'data-pressed:border-ink data-pressed:bg-ink data-pressed:text-on-strong data-pressed:hover:bg-ink motion-reduce:transition-none',
+)
 
 // Like FilterChips, but toggle buttons instead of radios: the demo e2e test presses these filters as buttons.
 export function ChipButtons<T extends string>({
@@ -115,20 +128,17 @@ export function ChipButtons<T extends string>({
       }}
       className={cn('-m-1 flex max-w-[calc(100%+0.5rem)] min-w-0 gap-1.5 overflow-x-auto p-1 [scrollbar-width:none]', className)}
     >
-      {options.map((o) => (
-        <Toggle
-          key={o.value}
-          value={o.value}
-          className={cn(
-            'inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 text-small font-medium whitespace-nowrap text-ink select-none',
-            'transition-[scale,background-color,border-color,color] duration-150 ease-out outline-none hover:bg-subtle active:scale-[0.97]',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
-            'data-pressed:border-ink data-pressed:bg-ink data-pressed:text-on-strong data-pressed:hover:bg-ink motion-reduce:transition-none',
-          )}
-        >
-          {o.label}
-        </Toggle>
-      ))}
+      {options.map((o) =>
+        o.hint ? (
+          <Tooltip key={o.value} type="description" content={o.hint} render={<Toggle value={o.value} className={chipClass} />}>
+            {o.label}
+          </Tooltip>
+        ) : (
+          <Toggle key={o.value} value={o.value} className={chipClass}>
+            {o.label}
+          </Toggle>
+        ),
+      )}
     </ToggleGroup>
   )
 }

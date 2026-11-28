@@ -40,26 +40,30 @@ export type ButtonProps = UiButtonProps & {
   children?: ReactNode
 }
 
-function Spinner({ size }: { size: number }) {
+function Spinner({ size, overlay }: { size: number; overlay?: boolean }) {
   return (
     <LoaderCircle
       aria-hidden
       size={size}
-      className="hidden shrink-0 animate-spin in-data-pending:block motion-reduce:animate-none"
+      className={cn(
+        'hidden shrink-0 animate-spin in-data-pending:block motion-reduce:animate-none',
+        overlay && 'absolute inset-0 m-auto',
+      )}
     />
   )
 }
 
+/**
+ * The button never changes size while pending: a leading icon turns into the spinner in place, and a
+ * button without an icon fades its label out (it stays the accessible name) and shows the spinner over it.
+ */
 export function Button({ variant = 'primary', size = 'md', icon: Icon, className, children, ...props }: ButtonProps) {
   const iconSize = size === 'md' ? 18 : 16
   return (
-    <UiButton
-      {...props}
-      className={cn(buttonClass({ variant, size }), className)}
-    >
+    <UiButton {...props} className={cn(buttonClass({ variant, size }), !Icon && 'relative', className)}>
       {Icon ? <Icon aria-hidden size={iconSize} className="shrink-0 in-data-pending:hidden" /> : null}
-      <Spinner size={iconSize} />
-      {children}
+      <Spinner size={iconSize} overlay={!Icon} />
+      {Icon ? children : <span className="in-data-pending:opacity-0">{children}</span>}
     </UiButton>
   )
 }

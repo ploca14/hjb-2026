@@ -8,6 +8,7 @@ import {
 import { X } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '../../lib/cn'
+import { focusRing, pressable } from './Button'
 
 export { Dialog, DialogClose, DialogTrigger, createDialogController } from '@ui-sdk/react/dialog'
 
@@ -47,7 +48,7 @@ export function DialogContent({ size = 'md', showClose = true, className, childr
         {showClose ? (
           <UiDialogClose
             aria-label="Zavřít"
-            className="absolute top-4 right-4 grid size-8 cursor-pointer place-items-center rounded-md text-muted transition-[scale,background-color,color] duration-150 ease-out outline-none hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:scale-[0.97] motion-reduce:transition-none"
+            className={cn('absolute top-4 right-4 grid size-8 cursor-pointer place-items-center rounded-md text-muted hover:bg-subtle hover:text-ink', focusRing, pressable)}
           >
             <X aria-hidden size={18} />
           </UiDialogClose>

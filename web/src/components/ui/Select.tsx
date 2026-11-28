@@ -54,14 +54,24 @@ export function Select<T extends string>({
         aria-label={label}
         className={cn(
           'group inline-flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border border-line-strong bg-surface pr-2 pl-3 text-body text-ink',
-          'transition-[border-color,box-shadow] duration-150 ease-out outline-none hover:border-muted',
+          'transition-[scale,border-color,box-shadow] duration-150 ease-out outline-none hover:border-muted active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100',
           'focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink data-open:border-ink',
-          'data-disabled:cursor-not-allowed data-disabled:opacity-45 aria-invalid:border-warn',
+          'data-disabled:cursor-not-allowed data-disabled:opacity-45 data-disabled:active:scale-100 aria-invalid:border-warn',
           size === 'sm' ? 'h-9' : 'h-10',
           className,
         )}
       >
-        <SelectValue className="truncate data-placeholder:text-muted" />
+        {/* Every label sits in the same grid cell, so the trigger is as wide as the longest option and never resizes on a change. */}
+        <span className="grid min-w-0 text-left">
+          <SelectValue className="col-start-1 row-start-1 truncate data-placeholder:text-muted" />
+          {[{ value: ' placeholder', label: placeholder }, ...options].map((o) =>
+            o.label ? (
+              <span key={o.value} aria-hidden className="invisible col-start-1 row-start-1 h-0 truncate">
+                {o.label}
+              </span>
+            ) : null,
+          )}
+        </span>
         <ChevronDown
           aria-hidden
           size={16}

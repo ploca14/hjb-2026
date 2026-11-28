@@ -13,8 +13,9 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Pill, type PillTone } from '../../components/ui/Pill'
 import { toast } from '../../components/ui/toast'
+import { TruncatedText } from '../../components/ui/Tooltip'
 import { formatDate, formatDateTime } from '../../ui/format'
-import { Card, Checkbox, ChipButtons, EmptyState, ErrorNotice, TableSkeleton } from '../admin/pageKit'
+import { Card, Checkbox, ChipButtons, type ChipButton, EmptyState, ErrorNotice, TableSkeleton } from '../admin/pageKit'
 import { toastError } from '../admin/toastError'
 
 type Status = Schemas['IntakeStatus']
@@ -34,12 +35,14 @@ const statusLabel: Record<Status, [string, PillTone]> = {
   Skipped: ['Přeskočeno', 'neutral'],
   Failed: ['Chyba', 'warn'],
 }
-const filters: { value: StatusFilter; label: string }[] = [
+const SKIPPED_HINT = 'Duplicitní záznam, který už v systému je.'
+
+const filters: ChipButton<StatusFilter>[] = [
   { value: 'Pending', label: 'Ke kontrole' },
   { value: 'all', label: 'Vše' },
   { value: 'Confirmed', label: 'Potvrzené' },
   { value: 'Rejected', label: 'Zamítnuté' },
-  { value: 'Skipped', label: 'Přeskočené' },
+  { value: 'Skipped', label: 'Přeskočené', hint: SKIPPED_HINT },
   { value: 'Failed', label: 'Chyby' },
 ]
 
@@ -129,6 +132,7 @@ export function ImportPage() {
     {
       id: 'proposal',
       header: 'Návrh',
+      headerHint: 'Co import udělá: nový pacient + série, nebo nový kurz k existující sérii.',
       text: (r) => proposalLabel[r.proposal][0],
       cell: (r) => <Pill tone={proposalLabel[r.proposal][1]}>{proposalLabel[r.proposal][0]}</Pill>,
     },
@@ -138,8 +142,10 @@ export function ImportPage() {
       text: (r) => [statusLabel[r.status][0], r.error].filter(Boolean).join(': '),
       cell: (r) => (
         <div className="flex flex-col items-start gap-0.5 py-1.5">
-          <Pill tone={statusLabel[r.status][1]}>{statusLabel[r.status][0]}</Pill>
-          {r.error && <span className="max-w-72 truncate text-caption text-warn" title={r.error}>{r.error}</span>}
+          <Pill tone={statusLabel[r.status][1]} hint={r.status === 'Skipped' ? SKIPPED_HINT : undefined}>
+            {statusLabel[r.status][0]}
+          </Pill>
+          {r.error && <TruncatedText text={r.error} className="max-w-72 text-caption text-warn" />}
           {r.resolvedAt && (
             <span className="text-caption text-muted">
               {formatDateTime(r.resolvedAt)} {r.resolvedByName}
@@ -156,6 +162,7 @@ export function ImportPage() {
     {
       id: 'source',
       header: 'Zdroj',
+      headerHint: 'Odkud záznam přišel: API CT simulátoru, nebo CSV soubor ve sdílené složce.',
       sortValue: (r) => r.receivedAt,
       text: (r) => `${r.source === 'Api' ? 'API' : 'CSV'} ${r.sourceSystem}, ${formatDateTime(r.receivedAt)}`,
       cell: (r) => (
@@ -172,9 +179,9 @@ export function ImportPage() {
   const showBar = canDecide && pendingIds.length > 0
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <PageHeader title="Import z CT" subtitle="Pacienti z CT simulátoru (API a CSV složka) čekající na kontrolu" />
+    <>
+      <PageHeader title="Import z CT" subtitle="Pacienti z CT simulátoru (API a CSV složka) čekající na kontrolu" />
+      <div className="flex flex-col gap-6">
         <ChipButtons
           label="Stav importu"
           options={filters}
@@ -184,79 +191,79 @@ export function ImportPage() {
             setSelected([])
           }}
         />
-      </div>
 
-      <CheckboxGroup value={selected} onValueChange={(next) => setSelected(next)} allValues={pendingIds} aria-label="Vybrané záznamy">
-        {showBar && (
-          <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-card">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-small font-medium">
-              <Checkbox parent aria-label="Vybrat vše" />
-              Vybrat vše
-            </label>
-            <span className="text-small text-muted" aria-live="polite">
-              Vybráno <b className="text-ink tabular-nums">{chosen.length}</b> z {pendingIds.length}
-            </span>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <Button variant="secondary" icon={X} disabled={!chosen.length || reject.isPending} onClick={() => setRejectOpen(true)}>
-                Zamítnout vybrané
-              </Button>
-              <Button icon={Check} disabled={!chosen.length || confirm.isPending} onClick={() => confirm.mutateAsync(chosen).catch(() => undefined)}>
-                Potvrdit vybrané
-              </Button>
+        <CheckboxGroup value={selected} onValueChange={(next) => setSelected(next)} allValues={pendingIds} aria-label="Vybrané záznamy">
+          {showBar && (
+            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-card">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-small font-medium">
+                <Checkbox parent aria-label="Vybrat vše" />
+                Vybrat vše
+              </label>
+              <span className="text-small text-muted" aria-live="polite">
+                Vybráno <b className="text-ink tabular-nums">{chosen.length}</b> z {pendingIds.length}
+              </span>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <Button variant="secondary" icon={X} disabled={!chosen.length || reject.isPending} onClick={() => setRejectOpen(true)}>
+                  Zamítnout vybrané
+                </Button>
+                <Button icon={Check} disabled={!chosen.length || confirm.isPending} onClick={() => confirm.mutateAsync(chosen).catch(() => undefined)}>
+                  Potvrdit vybrané
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {records.error && <ErrorNotice error={records.error} />}
-        {records.isLoading && <TableSkeleton cols={7} />}
-        {records.data && (
-          <DataTable
-            label="Záznamy z CT"
-            columns={columns}
-            rows={records.data}
-            getRowId={(r) => r.id}
-            rowLabel={(r) => `${r.lastName} ${r.firstName} ${r.birthNumber} ${r.courseCode}`}
-            openOnClick={false}
-            onOpenRow={(r) => r.seriesId && navigate({ to: '/series/$id', params: { id: String(r.seriesId) } })}
-            rowClassName={(r) => (selected.includes(String(r.id)) ? 'bg-lane/60' : undefined)}
-            empty={
-              <EmptyState
-                icon={Inbox}
-                title={filter === 'Pending' ? 'Nic ke kontrole' : 'Žádné záznamy'}
-                hint={filter === 'Pending' ? 'Nové CT simulace se tu objeví samy, stránka se obnovuje každých 5 s.' : undefined}
-              />
-            }
-          />
-        )}
-      </CheckboxGroup>
+          {records.error && <ErrorNotice error={records.error} />}
+          {records.isLoading && <TableSkeleton cols={7} />}
+          {records.data && (
+            <DataTable
+              label="Záznamy z CT"
+              columns={columns}
+              rows={records.data}
+              getRowId={(r) => r.id}
+              rowLabel={(r) => `${r.lastName} ${r.firstName} ${r.birthNumber} ${r.courseCode}`}
+              openOnClick={false}
+              onOpenRow={(r) => r.seriesId && navigate({ to: '/series/$id', params: { id: String(r.seriesId) } })}
+              rowClassName={(r) => (selected.includes(String(r.id)) ? 'bg-lane/60' : undefined)}
+              empty={
+                <EmptyState
+                  icon={Inbox}
+                  title={filter === 'Pending' ? 'Nic ke kontrole' : 'Žádné záznamy'}
+                  hint={filter === 'Pending' ? 'Nové CT simulace se tu objeví samy, stránka se obnovuje každých 5 s.' : undefined}
+                />
+              }
+            />
+          )}
+        </CheckboxGroup>
 
-      <Dialog open={rejectOpen} onOpenChange={(open) => setRejectOpen(open)}>
-        <DialogContent size="sm">
-          <DialogTitle>Zamítnout {chosen.length === 1 ? 'vybraný záznam' : `${chosen.length} záznamů`}</DialogTitle>
-          <DialogDescription>Zamítnuté záznamy nevytvoří pacienta ani sérii. Zůstanou v seznamu Zamítnuté.</DialogDescription>
-          <form
-            className="mt-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              reject.mutate(chosen)
-            }}
-          >
-            <Field>
-              <FieldLabel>Důvod zamítnutí (nepovinné)</FieldLabel>
-              <TextInput value={reason} onValueChange={(v) => setReason(v)} placeholder="např. duplicitní záznam" />
-            </Field>
-            <DialogFooter>
-              <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-              <Button type="submit" icon={X} disabled={reject.isPending || !chosen.length}>
-                Zamítnout
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        <Dialog open={rejectOpen} onOpenChange={(open) => setRejectOpen(open)}>
+          <DialogContent size="sm">
+            <DialogTitle>Zamítnout {chosen.length === 1 ? 'vybraný záznam' : `${chosen.length} záznamů`}</DialogTitle>
+            <DialogDescription>Zamítnuté záznamy nevytvoří pacienta ani sérii. Zůstanou v seznamu Zamítnuté.</DialogDescription>
+            <form
+              className="mt-4"
+              onSubmit={(e) => {
+                e.preventDefault()
+                reject.mutate(chosen)
+              }}
+            >
+              <Field>
+                <FieldLabel>Důvod zamítnutí (nepovinné)</FieldLabel>
+                <TextInput value={reason} onValueChange={(v) => setReason(v)} placeholder="např. duplicitní záznam" />
+              </Field>
+              <DialogFooter>
+                <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
+                <Button type="submit" icon={X} disabled={reject.isPending || !chosen.length}>
+                  Zamítnout
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
 
-      <Batches />
-    </div>
+        <Batches />
+      </div>
+    </>
   )
 }
 

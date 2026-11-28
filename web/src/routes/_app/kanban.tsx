@@ -1,14 +1,10 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { RequirePermission } from '../../app/HomePage'
-import { P } from '../../app/permissions'
-import { KanbanBoardPage } from '../../features/kanban/KanbanBoardPage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { seriesSearchSchema } from '../../features/series/search'
 
+/** Old address of the board: Přehled sérií in the kanban view, keeping the filters. */
 export const Route = createFileRoute('/_app/kanban')({
   validateSearch: seriesSearchSchema,
-  component: () => (
-    <RequirePermission permission={P.seriesRead}>
-      <KanbanBoardPage />
-    </RequirePermission>
-  ),
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: '/', search: { ...search, v: 'kanban' }, replace: true })
+  },
 })

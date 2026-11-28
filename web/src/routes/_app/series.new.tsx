@@ -1,12 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { RequirePermission } from '../../app/HomePage'
-import { P } from '../../app/permissions'
-import { NewSeriesPage } from '../../features/intake-manual/NewSeriesPage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
+// Old links to the new-series page open the dialog on Přehled sérií instead.
 export const Route = createFileRoute('/_app/series/new')({
-  component: () => (
-    <RequirePermission permission={P.seriesEdit}>
-      <NewSeriesPage />
-    </RequirePermission>
-  ),
+  beforeLoad: () => {
+    throw redirect({ to: '/', search: { new: 1 }, replace: true })
+  },
 })

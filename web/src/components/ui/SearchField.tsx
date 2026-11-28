@@ -33,12 +33,20 @@ export function SearchField({ value, defaultValue, onValueChange, label = 'Hleda
         onValueChange={onValueChange ? (v) => onValueChange(v) : undefined}
         className="h-full min-w-0 flex-1 bg-transparent px-2 text-body outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
       />
-      <InputClear
-        aria-label="Vymazat hledání"
-        className="mr-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-sm text-muted transition-[scale,color,background-color] duration-150 ease-out outline-none hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink active:scale-[0.97] motion-reduce:transition-none"
-      >
-        <X aria-hidden size={16} />
-      </InputClear>
+      {/* Fixed slot: the clear button only renders while there is text, and the field must not resize when it does. */}
+      <span className="mr-1 grid size-7 shrink-0 place-items-center">
+        <InputClear
+          aria-label="Vymazat hledání"
+          className={cn(
+            'grid size-7 cursor-pointer place-items-center rounded-sm text-muted outline-none',
+            'transition-[scale,opacity,color,background-color] duration-150 ease-out starting:scale-90 starting:opacity-0',
+            'hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink active:scale-[0.97]',
+            'motion-reduce:transition-[opacity,color,background-color] motion-reduce:starting:scale-100',
+          )}
+        >
+          <X aria-hidden size={16} />
+        </InputClear>
+      </span>
     </InputGroup>
   )
 }
