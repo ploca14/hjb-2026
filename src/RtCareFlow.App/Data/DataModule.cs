@@ -21,6 +21,7 @@ public static class DataModule
         services.AddSingleton<IWorkingCalendar, CzechWorkingCalendar>();
         services.AddScoped<IEventLog, EventLog>();
         services.AddScoped<IWorkflowService, WorkflowService>();
+        services.AddScoped<IHistoryQueries, HistoryQueries>();
         services.AddLegacy();
         return services;
     }
