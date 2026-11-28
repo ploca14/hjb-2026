@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { Sparkles, X } from 'lucide-react'
 import { elementOf } from '@ui-sdk/react/observe'
 import { Button } from '../../components/ui/Button'
@@ -30,6 +30,39 @@ function blank(x: number, y: number) {
   return !Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())
 }
 
+/** Elements Tab stops on, in page order, without the overlay itself. */
+const TABBABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable=true]'
+
+function tabbables(scope: ParentNode): HTMLElement[] {
+  return Array.from(scope.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+    (el) => el.tabIndex >= 0 && !el.closest('[data-filled-fields], [inert]') && el.getClientRects().length > 0,
+  )
+}
+
+/** Where Tab moves in the field's own form or dialog (the dialog keeps focus inside it). */
+const scopeOf = (el: Element) => el.closest('[role=dialog]') ?? document.body
+
+/** The id the field's description goes by, for its aria-describedby. */
+const describedId = (field: FilledField) => `filled-${field.id.replace(/[^\w-]/g, '_')}`
+
+function addToken(el: Element, attr: string, token: string) {
+  const list = (el.getAttribute(attr) ?? '').split(/\s+/).filter(Boolean)
+  if (!list.includes(token)) el.setAttribute(attr, [...list, token].join(' '))
+}
+
+function removeToken(el: Element, attr: string, token: string) {
+  const list = (el.getAttribute(attr) ?? '').split(/\s+/).filter((t) => t && t !== token)
+  if (list.length) el.setAttribute(attr, list.join(' '))
+  else el.removeAttribute(attr)
+}
+
+/** The control in a field that takes focus: the field itself, or its input / trigger. */
+function focusTarget(el: HTMLElement): HTMLElement {
+  if (el.matches(TABBABLE)) return el
+  return tabbables(el)[0] ?? el
+}
+
 /**
  * Where „Zrušit vyplněné asistentem“ goes, close to the fields so it reads as theirs: at the right end of the top
  * row of marked fields when that's free (beside a short field), else just above them, else below; never over a field,
@@ -56,6 +89,10 @@ function chipSpot(shown: Shown[], width: number): Spot {
  * the corner. Hovering or focusing a field turns its sparkle into a × that puts back just that field; the chip
  * „Zrušit vyplněné asistentem (n)“ next to the fields puts back all of them and, while hovered, lights them all up.
  * Drawn over the page like the agent's cursor ring, so no form component knows about it.
+ *
+ * Keyboard: the × of a marked field is the next Tab stop after the field, and the chip comes right after the ×
+ * of the last marked field (then Tab goes on to whatever follows that field); Shift+Tab walks back the same way.
+ * Each marked field is described as „Vyplnil asistent“ for screen readers, with how to reach its ×.
  */
 export function FilledFields() {
   const fields = useSyncExternalStore(filled.subscribe, filled.list)
@@ -105,14 +142,94 @@ export function FilledFields() {
     if (!shown.length) return
     const onMove = (e: PointerEvent) => setHovered(shown.find((s) => near(s.box, e.clientX, e.clientY))?.field.id ?? null)
     const onFocus = (e: FocusEvent) => {
-      const t = e.target as Node | null
-      setFocused(shown.find((s) => t && elementOf(s.field.ref)?.contains(t))?.field.id ?? null)
+      const t = e.target as Element | null
+      // On the × itself it stays shown; on the chip or anywhere else only a field's own focus shows one.
+      const own = t?.closest<HTMLElement>('[data-undo-for]')?.dataset.undoFor
+      setFocused(own ?? shown.find((s) => t && elementOf(s.field.ref)?.contains(t))?.field.id ?? null)
     }
     window.addEventListener('pointermove', onMove, { passive: true })
     document.addEventListener('focusin', onFocus)
     return () => {
       window.removeEventListener('pointermove', onMove)
       document.removeEventListener('focusin', onFocus)
+    }
+  }, [shown])
+
+  // Tab order: field → its × → (after the last marked field) the chip → what follows the field. Both overlay buttons
+  // live outside the form, so Tab is steered here instead of left to the page order.
+  useEffect(() => {
+    if (!shown.length) return
+    const fieldEl = (s: Shown) => elementOf(s.field.ref) as HTMLElement | null
+    const order = shown
+      .filter((s) => fieldEl(s))
+      .sort((a, b) => (fieldEl(a)!.compareDocumentPosition(fieldEl(b)!) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+    const last = order[order.length - 1]
+    const undoButton = (id: string) => document.querySelector<HTMLElement>(`[data-undo-for="${CSS.escape(id)}"]`)
+    const focusUndo = (id: string) => {
+      flushSync(() => setFocused(id))
+      undoButton(id)?.focus()
+    }
+    const focusChip = () => chipRef.current?.querySelector<HTMLElement>('button')?.focus()
+    /** The first Tab stop after the field, outside it. */
+    const after = (s: Shown) => {
+      const el = fieldEl(s)
+      if (!el) return null
+      return tabbables(scopeOf(el)).find((t) => !el.contains(t) && el.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) ?? null
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return
+      const t = e.target as HTMLElement | null
+      if (!t) return
+      const go = (to: (() => void) | null) => {
+        if (!to) return
+        e.preventDefault()
+        e.stopPropagation()
+        to()
+      }
+      const undoFor = t.closest<HTMLElement>('[data-undo-for]')?.dataset.undoFor
+      const onChip = !!chipRef.current?.contains(t)
+      if (undoFor) {
+        const s = order.find((x) => x.field.id === undoFor)
+        if (!s) return
+        if (e.shiftKey) return go(() => focusTarget(fieldEl(s)!).focus())
+        if (s === last) return go(focusChip)
+        const next = after(s)
+        return go(next ? () => next.focus() : null)
+      }
+      if (onChip) {
+        if (e.shiftKey) return go(() => focusUndo(last.field.id))
+        const next = after(last)
+        return go(next ? () => next.focus() : null)
+      }
+      if (t.closest('[data-filled-fields]')) return
+      const scope = scopeOf(t)
+      const stops = tabbables(scope)
+      const i = stops.indexOf(t)
+      if (i < 0) return
+      if (!e.shiftKey) {
+        // Leaving a marked field forward (from its last Tab stop): its × first.
+        const s = order.find((x) => fieldEl(x)?.contains(t))
+        if (s && !fieldEl(s)!.contains(stops[i + 1] ?? null)) go(() => focusUndo(s.field.id))
+        return
+      }
+      // Coming back into a marked field from what follows it: the chip (last field) or its × first.
+      const prev = stops[i - 1]
+      const s = prev && order.find((x) => fieldEl(x)?.contains(prev) && !fieldEl(x)!.contains(t))
+      if (s) go(s === last ? focusChip : () => focusUndo(s.field.id))
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [shown])
+
+  // Screen readers hear „Vyplnil asistent“ on a marked field (its description points into the overlay).
+  useEffect(() => {
+    const marked = shown.flatMap((s) => {
+      const el = elementOf(s.field.ref) as HTMLElement | null
+      return el ? [[focusTarget(el), describedId(s.field)] as const] : []
+    })
+    for (const [el, id] of marked) addToken(el, 'aria-describedby', id)
+    return () => {
+      for (const [el, id] of marked) removeToken(el, 'aria-describedby', id)
     }
   }, [shown])
 
@@ -138,10 +255,15 @@ export function FilledFields() {
             {open ? (
               <Tooltip
                 interactive
+                data-undo-for={field.id}
                 content="Vrátit původní hodnotu"
                 aria-label={`Vrátit původní hodnotu: ${field.label}`}
-                onClick={() => void filled.undo(field.id)}
-                className="pointer-events-auto absolute -top-3 -right-3 grid size-6 ring-2 ring-surface cursor-pointer place-items-center rounded-full bg-action text-on-strong shadow-pop outline-none transition-[scale] duration-150 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:scale-95 motion-reduce:transition-none"
+                onClick={(e) => {
+                  // From the keyboard, focus goes back to the field instead of falling to the page.
+                  const back = e.currentTarget === document.activeElement ? (elementOf(field.ref) as HTMLElement | null) : null
+                  void filled.undo(field.id).then(() => back?.isConnected && focusTarget(back).focus())
+                }}
+                className="pointer-events-auto absolute -top-3 -right-3 grid size-6 ring-2 ring-surface cursor-pointer place-items-center rounded-full bg-action text-on-strong shadow-pop outline-none transition-[scale] duration-150 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ink active:scale-95 motion-reduce:transition-none"
               >
                 <X size={13} strokeWidth={2.5} aria-hidden />
               </Tooltip>
@@ -150,6 +272,9 @@ export function FilledFields() {
                 <Sparkles size={10} strokeWidth={2.25} />
               </span>
             )}
+            <span id={describedId(field)} className="sr-only">
+              Vyplnil asistent. Tabulátorem přejdete na tlačítko Vrátit původní hodnotu.
+            </span>
           </div>
         )
       })}
@@ -157,16 +282,22 @@ export function FilledFields() {
         <Button
           size="sm"
           icon={Sparkles}
-          onClick={() => {
+          onClick={(e) => {
             // The chip goes away with the fields, so it never hears the pointer leave.
             setAll(false)
-            return filled.undoAll()
+            // From the keyboard, focus goes back to the first field that's still there.
+            const back = e.currentTarget === document.activeElement ? shown.map((s) => elementOf(s.field.ref) as HTMLElement | null) : []
+            return filled.undoAll().then(() => {
+              const el = back.find((b) => b?.isConnected)
+              if (el) focusTarget(el).focus()
+            })
           }}
           onPointerEnter={() => setAll(true)}
           onPointerLeave={() => setAll(false)}
           onFocus={() => setAll(true)}
           onBlur={() => setAll(false)}
-          className="h-7 rounded-full px-2.5 shadow-pop"
+          // The kit's focus ring sets only width and colour; `outline-none` left the style at none.
+          className="h-7 rounded-full px-2.5 shadow-pop focus-visible:outline-solid"
         >
           Zrušit vyplněné asistentem ({fields.length})
         </Button>

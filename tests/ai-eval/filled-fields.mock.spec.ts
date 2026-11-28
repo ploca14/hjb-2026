@@ -4,7 +4,8 @@ import path from 'node:path'
 import { freshBackend, stopBackend } from './stack'
 
 // What the assistant filled stays marked until it's saved, and the person can put it back: one field with the × that
-// shows on hover, or all of them with „Zrušit vyplněné asistentem (n)“. A scripted model fills „Nová série“ (new
+// shows on hover or focus, or all of them with „Zrušit vyplněné asistentem (n)“, by mouse and by keyboard (Tab from a
+// field to its ×, after the last field's × the chip, Enter/Space). A scripted model fills „Nová série“ (new
 // patient: Typ pacienta, Příjmení, Jméno) and asks for the birth number; the rest is real (bar, bridge, dialog).
 //
 //   Ai__ApiKey=none EVAL_DB=RtCareFlow_undo_eval ./run.sh -c filled-fields.config.ts
@@ -52,7 +53,7 @@ async function ask(page: Page, text: string) {
 
 test.afterAll(stopBackend)
 
-test('vyplněná pole: zvýraznění → × u jednoho pole → Zrušit vše → Nová konverzace', async ({ page }) => {
+test('vyplněná pole: zvýraznění → × u jednoho pole → Zrušit vše → klávesnice → Nová konverzace', async ({ page }) => {
   mkdirSync(dir, { recursive: true })
   await freshBackend(path.join(dir, 'backend.log'))
   await page.route('**/api/ai/google/**', serve)
@@ -115,13 +116,78 @@ test('vyplněná pole: zvýraznění → × u jednoho pole → Zrušit vše → 
   await expect(dialog).toBeVisible()
   await page.screenshot({ path: path.join(dir, '4-po-zrusit-vse.png') })
 
-  // 4. The next message tells the model what the person put back; it fills again, „Nová konverzace“ drops the marks.
+  // 4. The next message tells the model what the person put back; it fills again.
   let told = ''
   page.on('request', (r) => {
     if (r.url().includes('/api/ai/google/')) told ||= r.postData() ?? ''
   })
   await ask(page, 'Vyplň to znovu.')
   expect(told).toContain('uživatel vrátil hodnotu vyplněnou asistentem')
+  await expect(marks).toHaveCount(3)
+
+  // 5. Keyboard: a marked field says it was filled by the assistant; Tab goes field → its × → (after the last field)
+  // the chip → on to what follows the field, Shift+Tab back the same way; Enter on a × and Space on the chip undo.
+  await page.mouse.move(5, 5)
+  // Fold the conversation so the screenshots show the form, not the bar over it.
+  await page.locator('section[aria-label="Asistent"]').getByRole('button', { name: 'Skrýt konverzaci' }).click()
+  const surname2 = dialog.getByLabel('Příjmení', { exact: true })
+  const name2 = dialog.getByLabel('Jméno', { exact: true })
+  await expect(surname2).toHaveAccessibleDescription(/Vyplnil asistent/)
+  await expect(name2).toHaveAccessibleDescription(/Vyplnil asistent/)
+  await surname2.focus()
+  await page.keyboard.press('Tab')
+  const xSurname = page.getByRole('button', { name: 'Vrátit původní hodnotu: Příjmení' })
+  await expect(xSurname).toBeFocused()
+  const ring = (e: Element) => e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none'
+  expect(await xSurname.evaluate(ring), 'focus ring on the ×').toBe(true)
+  await page.screenshot({ path: path.join(dir, '5-klavesnice-x-fokus.png'), clip: (await dialog.boundingBox())! })
+  await page.keyboard.press('Shift+Tab')
+  await expect(surname2).toBeFocused()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(name2, 'after the × the next field').toBeFocused()
+  await page.keyboard.press('Tab')
+  const xName = page.getByRole('button', { name: 'Vrátit původní hodnotu: Jméno' })
+  await expect(xName).toBeFocused()
+  await page.keyboard.press('Tab')
+  const chip3 = page.getByRole('button', { name: 'Zrušit vyplněné asistentem (3)' })
+  await expect(chip3, 'the chip after the last field').toBeFocused()
+  await expect(page.locator('[data-filled-field].outline-2')).toHaveCount(3)
+  expect(await chip3.evaluate(ring), 'focus ring on the chip').toBe(true)
+  await page.screenshot({ path: path.join(dir, '6-klavesnice-chip-fokus.png'), clip: (await dialog.boundingBox())! })
+  await page.keyboard.press('Tab')
+  const afterName = await page.evaluate(() => {
+    const a = document.activeElement
+    return { inOverlay: !!a?.closest('[data-filled-fields]'), inDialog: !!a?.closest('[role=dialog]'), text: a?.textContent ?? '' }
+  })
+  expect(afterName, 'Tab after the chip goes on in the dialog').toMatchObject({ inOverlay: false, inDialog: true })
+  await page.keyboard.press('Shift+Tab')
+  await expect(chip3).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(xName).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(name2).toBeFocused()
+  // Enter on Příjmení's × empties just that field and puts focus back into it.
+  await surname2.focus()
+  await page.keyboard.press('Tab')
+  await expect(xSurname).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(surname2).toHaveValue('')
+  await expect(name2).toHaveValue('Jan')
+  await expect(marks).toHaveCount(2)
+  await expect(surname2).toBeFocused()
+  await expect(surname2).not.toHaveAccessibleDescription(/Vyplnil asistent/)
+  // Space on the chip puts back the rest.
+  await name2.focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Zrušit vyplněné asistentem (2)' })).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(marks).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+
+  // 6. Filled again, „Nová konverzace“ drops the marks and leaves the values.
+  await ask(page, 'Vyplň to ještě jednou.')
   await expect(marks).toHaveCount(3)
   await page.locator('section[aria-label="Asistent"]').getByRole('button', { name: 'Nová konverzace' }).click()
   await expect(marks).toHaveCount(0)
