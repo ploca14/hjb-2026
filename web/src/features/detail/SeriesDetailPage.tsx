@@ -11,6 +11,7 @@ import { DetailAsideSkeleton, DetailHeaderSkeleton, DetailMainSkeleton } from '.
 import { DetailTabs, type DetailTab } from './DetailTabs'
 import { DetailTree } from './DetailTree'
 import { NowCard } from './NowCard'
+import { EditPatient } from './PatientDialog'
 import { ContoursDrawer } from './contours/ContoursDrawer'
 import { useContoursParam } from './contours/useContoursParam'
 import { SeriesActions, SeriesSubtitle, SeriesSwitcher } from './SeriesHeader'
@@ -97,7 +98,14 @@ export function SeriesDetailPage() {
             <PageHeader
               title={s ? `${s.patient.lastName} ${s.patient.firstName}` : 'Detail série'}
               documentTitle={s ? `${s.patient.lastName} ${s.patient.firstName} · ${s.code}` : undefined}
-              titleAside={s && <SeriesSwitcher s={s} className="xl:hidden" />}
+              titleAside={
+                s && (
+                  <>
+                    <EditPatient s={s} />
+                    <SeriesSwitcher s={s} className="xl:hidden" />
+                  </>
+                )
+              }
               subtitle={s && <SeriesSubtitle s={s} />}
               actions={s && <SeriesActions s={s} />}
             />
