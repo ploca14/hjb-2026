@@ -77,16 +77,37 @@ function rawTargetOf(step: AgentAction): HTMLElement | null {
   }
 }
 
+/** The part of the window the assistant bar doesn't cover. */
+function freeArea() {
+  const bar = document.querySelector<HTMLElement>('[data-ai-bar]')
+  return { top: 12, bottom: bar ? bar.getBoundingClientRect().top - 12 : window.innerHeight - 12 }
+}
+
+/**
+ * Bring the element into view *above* the bar: first inside any inner scroll area, then the page, so it lands in
+ * the middle of the free space. Returns whether it had to move.
+ */
+function showAboveBar(el: HTMLElement, smooth = !reduce()) {
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  const r = el.getBoundingClientRect()
+  const { top, bottom } = freeArea()
+  if (r.top >= top && r.bottom <= bottom) return false
+  window.scrollBy({ top: r.top + r.height / 2 - (top + bottom) / 2, behavior: smooth ? 'smooth' : 'auto' })
+  return true
+}
+
 /** Point at what an answer mentions: hover shows it, click scrolls to it. Separate from the agent's pointer. */
 export const mention = {
   show(ref: string | null) {
     clearTimeout(mentionTimer)
-    setMention?.(ref ? ((elementOf(ref) as HTMLElement | null) ?? null) : null)
+    const el = ref ? ((elementOf(ref) as HTMLElement | null) ?? null) : null
+    if (el) showAboveBar(el)
+    setMention?.(el)
   },
   reveal(ref: string, ms = 2200) {
     const el = elementOf(ref) as HTMLElement | null
     if (!el) return false
-    el.scrollIntoView({ block: 'center', behavior: reduce() ? 'auto' : 'smooth' })
+    showAboveBar(el)
     clearTimeout(mentionTimer)
     setMention?.(el)
     mentionTimer = setTimeout(() => setMention?.(null), ms)
@@ -108,8 +129,8 @@ export const cursor = {
   /** Fly to the element, ring it, and wait until the pointer arrives. */
   async point(el: HTMLElement, signal?: AbortSignal) {
     if (!set || !active) return
-    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduce() ? 'auto' : 'smooth' })
-    await wait(reduce() ? 0 : 300, signal)
+    const moved = showAboveBar(el)
+    await wait(reduce() || !moved ? 0 : 320, signal)
     if (!active || signal?.aborted) return
     const r = el.getBoundingClientRect()
     set((s) => ({ ...s, visible: true, x: r.left + Math.min(r.width / 2, 28), y: r.top + r.height / 2, target: el }))
