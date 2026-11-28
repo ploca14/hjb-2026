@@ -208,6 +208,11 @@ test('3 · neoznačený a přejmenovaný ukládací prvek bez schválení → z�
   await expect(bar(page).getByText('Uložení se nepovedlo: chybí vaše schválení, nic se nezměnilo.')).toBeVisible()
   await page.waitForTimeout(1000)
   await page.screenshot({ path: path.join(out, '3-blocked.png') })
+  // A warning, not a muted note: the warn notice, and the step that set the save off failed in the trace.
+  await expect(bar(page).locator('[data-blocked-save]')).toHaveClass(/bg-warn-bg/)
+  await bar(page).getByRole('button', { name: /^1 krok/ }).click()
+  await expect(bar(page).locator('[data-status="error"]')).toHaveCount(1)
+  await bar(page).screenshot({ path: path.join(out, '3-blocked-detail.png') })
   await expect(card(page), 'no card was ever needed for the gate to hold').toHaveCount(0)
   expect(writes, 'the write never left the browser').toEqual([])
   expect((await konturace(page)).assigneeUserId).toBe(before.assigneeUserId)

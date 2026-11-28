@@ -1,0 +1,79 @@
+# RT-CareFlow on an arm64 host (Raspberry Pi 5 via Coolify): same stack as docker-compose.yml, but
+# - SQL Server is azure-sql-edge (the arm64 build of the SQL Server engine; mssql/server is x64-only),
+# - no host ports (the reverse proxy routes by domain), named volumes instead of ./data.
+# Local test: docker compose -f docker-compose.rpi.yml -p rtcareflow-rpi up --build
+name: rtcareflow-rpi
+
+services:
+  db:
+    image: mcr.microsoft.com/azure-sql-edge:latest
+    environment:
+      ACCEPT_EULA: "1"
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:-RtCareFlow!2026}
+      MSSQL_PID: Developer
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+    volumes:
+      - db-data:/var/opt/mssql
+    # azure-sql-edge ships without sqlcmd; the app retries until logins work.
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/1433'"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      dockerfile: src/RtCareFlow.App/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD:-RtCareFlow!2026};TrustServerCertificate=True;Encrypt=False
+      App__Today: ${APP_TODAY:-2026-09-11}
+      Seed__DemoPassword: ${DEMO_PASSWORD:-Demo123!}
+      Auth__KeysPath: /data/keys
+      Legacy__ScriptsPath: /pack/2. migrace do mssql
+      Intake__Folder: /data/intake
+      Intake__ApiKeys__ct-sim: ${INTAKE_API_KEY:-demo-ct-key}
+      Aria__BaseUrl: http://fake-aria:8080
+      Aria__ApiKey: ${ARIA_API_KEY:-demo-aria-key}
+      Aria__UserName: ${ARIA_USER:-rtcareflow}
+      Aria__Password: ${ARIA_PASSWORD:-rtcareflow}
+      Aria__BatchFolder: /data/aria-out
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__From: rtcareflow@mou.local
+      Email__LinkBaseUrl: ${PUBLIC_URL:-http://localhost:8080}
+      Dashboard__PatientActivityPath: /pack/6. pacienti LU/PatientActivity.csv
+      Ai__ApiKey: ${AI_API_KEY:-}
+    expose:
+      - "8080"
+    volumes:
+      - app-data:/data
+      - ./07-rt-careflow:/pack:ro
+
+  fake-aria:
+    build:
+      context: .
+      dockerfile: src/RtCareFlow.FakeAria/Dockerfile
+    environment:
+      Aria__ApiKey: ${ARIA_API_KEY:-demo-aria-key}
+      Aria__UserName: ${ARIA_USER:-rtcareflow}
+      Aria__Password: ${ARIA_PASSWORD:-rtcareflow}
+      FakeAria__PackPath: /pack
+    expose:
+      - "8080"
+    volumes:
+      - ./07-rt-careflow:/pack:ro
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    expose:
+      - "8025"
+
+volumes:
+  db-data:
+  app-data:
