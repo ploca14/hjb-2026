@@ -62,7 +62,7 @@ curl -X POST http://localhost:8080/api/v1/ct-simulations -H 'X-Api-Key: demo-ct-
 # → 202 {"intakeId":1,"status":"Pending","proposal":"NewPatientAndSeries","replayed":false}
 ```
 
-CSV batch: header `PatientId,LastName,FirstName,CourseId,CtSimDate` (comma-separated; `;` is rejected), dates `dd.MM.yyyy`, UTF-8. Nothing is created
+CSV batch: header `PatientId,LastName,FirstName,CourseId,CtSimDate` (separated by `,` or `;`, detected from the header), dates `dd.MM.yyyy`, UTF-8. Nothing is created
 until a user confirms the record in the Import screen. Repeated data is idempotent (SHA-256 of birth number,
 course code and CT date).
 

@@ -66,9 +66,55 @@ public class IntakeRulesTests
         Assert.Equal("17.09.2026", line.Columns[4]);
     }
 
+    // The pack's own sample files (5. pacienti z externich systemu/*.csv) and Czech Excel use ';'.
     [Theory]
-    [InlineData("PatientId;LastName;FirstName;CourseId;CtSimDate\n1;2;3;4;5", "středníky")]
+    [InlineData("PatientId;LastName;FirstName;CourseId;CtSimDate\n1301112203;Kowalski;Zdeněk;C2.1;17.09.2026", ';')]
+    [InlineData("﻿PatientId;LastName;FirstName;CourseId;CtSimDate\r\n1301112203;Kowalski;Zdeněk;C2.1;17.09.2026\r\n\r\n", ';')]
+    [InlineData("PatientId,LastName,FirstName,CourseId,CtSimDate\n1301112203,Kowalski,Zdeněk,C2.1,17.09.2026\n", ',')]
+    [InlineData("﻿ patientid ; LastName;FirstName;CourseId;CtSimDate \n1301112203;Kowalski;Zdeněk;C2.1;17.09.2026", ';')]
+    public void Csv_parser_takes_the_separator_from_the_header(string text, char separator)
+    {
+        var file = IntakeCsv.Parse(text);
+        Assert.Null(file.Error);
+        Assert.Equal(separator, file.Separator);
+        var line = Assert.Single(file.Lines);
+        Assert.Equal(2, line.LineNumber);
+        Assert.Equal(["1301112203", "Kowalski", "Zdeněk", "C2.1", "17.09.2026"], line.Columns);
+    }
+
+    [Fact]
+    public async Task Csv_parser_reads_the_packs_sample_files()
+    {
+        var pack = PackRoot();
+        if (pack is null) return; // pack not linked into this checkout
+        var files = Directory.GetFiles(Path.Combine(pack, "5. pacienti z externich systemu"), "*.csv");
+        Assert.NotEmpty(files);
+        foreach (var path in files)
+        {
+            await using var stream = File.OpenRead(path);
+            var file = await IntakeCsv.ReadAsync(stream);
+            Assert.True(file.Error is null, $"{Path.GetFileName(path)}: {file.Error}");
+            Assert.Equal(';', file.Separator);
+            var cols = Assert.Single(file.Lines).Columns;
+            Assert.Equal(IntakeCsv.Columns.Count, cols.Length);
+            Assert.NotNull(IntakeRules.Validate(new IntakeRow(cols[0], cols[1], cols[2], cols[3], cols[4]), out _));
+        }
+    }
+
+    private static string? PackRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "07-rt-careflow");
+            if (Directory.Exists(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    [Theory]
     [InlineData("PatientId,LastName,CourseId\n1,2,3", "V hlavičce chybí sloupce FirstName, CtSimDate.")]
+    [InlineData("PatientId;LastName;CourseId\n1;2;3", "V hlavičce chybí sloupce FirstName, CtSimDate.")]
+    [InlineData("PatientId\tLastName\tFirstName\tCourseId\tCtSimDate\n1\t2\t3\t4\t5", "oddělovač čárka nebo středník")]
     [InlineData("CtSimDate,PatientId,LastName,FirstName,CourseId\n1,2,3,4,5", "Neplatná hlavička")]
     [InlineData(" \n\n", "Soubor je prázdný.")]
     public void Csv_parser_reports_file_level_errors(string text, string expected) =>

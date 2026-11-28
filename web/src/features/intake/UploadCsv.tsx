@@ -56,8 +56,8 @@ function Title() {
       Dávky CSV
       <InfoHint label="Formát CSV" align="start" wide>
         {/* <wbr> lets the long header wrap after a comma instead of running out of the bubble. */}
-        Hlavička PatientId,<wbr />LastName,<wbr />FirstName,<wbr />CourseId,<wbr />CtSimDate. Hodnoty oddělené čárkou,
-        datum dd.MM.yyyy, kódování UTF-8, soubor do 1 MB.
+        Hlavička PatientId,<wbr />LastName,<wbr />FirstName,<wbr />CourseId,<wbr />CtSimDate. Hodnoty oddělené čárkou
+        nebo středníkem, datum dd.MM.yyyy, kódování UTF-8, soubor do 1 MB.
       </InfoHint>
     </h2>
   )
