@@ -24,3 +24,4 @@ tests/e2e/playwright-report/
 
 # Playwright MCP scratch
 .playwright-mcp/
+tests/e2e/node_modules/
