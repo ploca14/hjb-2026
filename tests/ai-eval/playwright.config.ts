@@ -8,7 +8,7 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   workers: 1,
   reporter: [['list']],
-  outputDir: 'test-results',
+  outputDir: `test-results/${process.env.EVAL_STAMP ?? 'default'}`, // one folder per run, so parallel runs don't wipe each other's
   use: {
     baseURL: `http://localhost:${process.env.EVAL_WEB_PORT ?? 5220}`,
     locale: 'cs-CZ',
