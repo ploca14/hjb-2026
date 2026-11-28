@@ -341,11 +341,17 @@
         "tags": [
           "Auth"
         ],
+        "summary": "Log in (sets the rtcf.auth cookie)",
+        "description": "Seed logins: fyzik, lekar, admin – password Demo123!. Tries LDAP first when Auth:Ldap:Enabled, then local accounts.",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/LoginRequest"
+              },
+              "example": {
+                "userName": "fyzik",
+                "password": "Demo123!"
               }
             }
           },
@@ -443,6 +449,7 @@
         "tags": [
           "Users"
         ],
+        "summary": "All people (app users and legacy physicians/physicists without a login)",
         "responses": {
           "200": {
             "description": "OK",
@@ -503,6 +510,7 @@
         "tags": [
           "Users"
         ],
+        "summary": "Create a user; UserName + Password null → a person without a login",
         "requestBody": {
           "content": {
             "application/json": {
@@ -520,6 +528,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -572,6 +590,7 @@
         "tags": [
           "Users"
         ],
+        "summary": "Update a user (Password null → unchanged)",
         "parameters": [
           {
             "name": "id",
@@ -712,6 +731,7 @@
         "tags": [
           "Roles"
         ],
+        "summary": "Create a role with a set of permissions",
         "requestBody": {
           "content": {
             "application/json": {
@@ -729,6 +749,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RoleDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -781,6 +811,7 @@
         "tags": [
           "Roles"
         ],
+        "summary": "Update a role; the permission list replaces the old one (applies immediately, no re-login)",
         "parameters": [
           {
             "name": "id",
@@ -809,6 +840,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RoleDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -861,6 +902,7 @@
         "tags": [
           "Lookups"
         ],
+        "summary": "Sites, techniques, machines, assignable people and step definitions",
         "responses": {
           "200": {
             "description": "OK",
@@ -920,6 +962,7 @@
         "tags": [
           "Series"
         ],
+        "summary": "Update a course (site, technique, machine, flags); returns the series detail",
         "parameters": [
           {
             "name": "id",
@@ -1000,6 +1043,7 @@
         "tags": [
           "Statistics"
         ],
+        "summary": "Series and course counts grouped by machine, site, technique, physician or physicist",
         "parameters": [
           {
             "name": "groupBy",
@@ -1072,6 +1116,7 @@
         "tags": [
           "Patients"
         ],
+        "summary": "Search patients by birth number, last or first name (max 200)",
         "parameters": [
           {
             "name": "search",
@@ -1141,11 +1186,17 @@
         "tags": [
           "Patients"
         ],
+        "summary": "Create a patient (409 when the birth number exists)",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreatePatientRequest"
+              },
+              "example": {
+                "birthNumber": "8611156316",
+                "lastName": "Bondarenko",
+                "firstName": "Jitka"
               }
             }
           },
@@ -1368,6 +1419,7 @@
         "tags": [
           "Patients"
         ],
+        "summary": "Create a series (number null → next free; a used number → 409 NumberTaken)",
         "parameters": [
           {
             "name": "id",
@@ -1384,6 +1436,13 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateSeriesRequest"
+              },
+              "example": {
+                "number": null,
+                "ctSimulationDate": "2026-09-10",
+                "contouringDate": "2026-09-15",
+                "startDate": "2026-09-24",
+                "note": null
               }
             }
           },
@@ -1458,6 +1517,8 @@
         "tags": [
           "Series"
         ],
+        "summary": "Series list (Přehled sérií / Klasická tabulka / Kanban)",
+        "description": "filter: All (default) | Mine | StartingWithin3Days | ReadyForPlanning | IncompleteRecords | ContouringOverdue | Archived. Every filter except Archived hides archived series. machineId = any course on that machine; search = birth number, last or first name. sort default StartDate; page from 1, pageSize default 50 (max 500). kpis ignore the filter.",
         "parameters": [
           {
             "name": "filter",
@@ -1564,6 +1625,7 @@
         "tags": [
           "Series"
         ],
+        "summary": "Export the filtered list for Excel (UTF-8 BOM, ';', classic table columns, one row per course)",
         "parameters": [
           {
             "name": "filter",
@@ -1654,6 +1716,7 @@
         "tags": [
           "Series"
         ],
+        "summary": "Series detail with steps, courses and data issues",
         "parameters": [
           {
             "name": "id",
@@ -1722,6 +1785,7 @@
         "tags": [
           "Series"
         ],
+        "summary": "Update dates and note (null clears a field); the R&V date and due dates are recalculated",
         "parameters": [
           {
             "name": "id",
@@ -1738,6 +1802,13 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UpdateSeriesRequest"
+              },
+              "example": {
+                "ctSimulationDate": "2026-09-10",
+                "contouringDate": "2026-09-15",
+                "startDate": "2026-09-28",
+                "note": "Posunuto zahájení",
+                "reason": "Domluveno s pacientem"
               }
             }
           },
@@ -1802,6 +1873,7 @@
         "tags": [
           "Series"
         ],
+        "summary": "Archive (isArchived = true) or unarchive a series",
         "parameters": [
           {
             "name": "id",
@@ -1882,6 +1954,7 @@
         "tags": [
           "Series"
         ],
+        "summary": "Event log of the series, newest first, with Czech summaries",
         "parameters": [
           {
             "name": "id",
@@ -1955,6 +2028,7 @@
         "tags": [
           "Series"
         ],
+        "summary": "Add a course (number null → next free; a used number → 409 NumberTaken)",
         "parameters": [
           {
             "name": "id",
@@ -1971,6 +2045,13 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateCourseRequest"
+              },
+              "example": {
+                "number": null,
+                "siteId": 1,
+                "techniqueId": 1,
+                "machineId": 1,
+                "note": null
               }
             }
           },
@@ -2045,6 +2126,8 @@
         "tags": [
           "Steps"
         ],
+        "summary": "Assign (or unassign) a person to a step",
+        "description": "The assignee's role must equal the step's responsibleRole (else 409 RoleMismatch). Writes StepAssigned and notifies ARIA/e-mail for DataDownload, Contouring and Planning. Done/NotApplicable steps → 409.",
         "parameters": [
           {
             "name": "id",
@@ -2061,6 +2144,10 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AssignStepRequest"
+              },
+              "example": {
+                "assigneeUserId": 2,
+                "reason": null
               }
             }
           },
@@ -2135,6 +2222,8 @@
         "tags": [
           "Steps"
         ],
+        "summary": "Complete the current (Open) step; optionally hand the next step over",
+        "description": "Only an Open step (else 409 StepNotOpen). The caller's role must equal responsibleRole unless they hold step.override (else 403). Verification → course isVerified; Planning → isPlanned on active courses. nextAssigneeUserId assigns the step that opens next (second StepAssigned event).",
         "parameters": [
           {
             "name": "id",
@@ -2151,6 +2240,10 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CompleteStepRequest"
+              },
+              "example": {
+                "nextAssigneeUserId": 3,
+                "reason": null
               }
             }
           },
