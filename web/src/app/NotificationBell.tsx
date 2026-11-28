@@ -27,8 +27,18 @@ const iconButton = cn(
   focusRing,
 )
 
-/** Bell with the unread count; opens the list in a popover. */
-export function NotificationBell() {
+// The desktop sidebar row: same size, padding and type as the SidebarNav links, so it reads as one more menu item.
+const navRow = cn(
+  'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-3 text-left text-body whitespace-nowrap text-ink-2',
+  'transition-[background-color,color] duration-150 ease-(--ease-out) hover:bg-subtle data-popup-open:bg-subtle data-popup-open:text-ink',
+  focusRing,
+)
+
+/**
+ * The unread count and the list in a popover. `icon`: a bell button (the mobile app bar). `nav`: an „Upozornění“ row
+ * at the top of the sidebar menu, with the count where the other menu items have theirs.
+ */
+export function NotificationBell({ variant = 'icon' }: { variant?: 'icon' | 'nav' }) {
   const { data } = useNotifications()
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -54,6 +64,17 @@ export function NotificationBell() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
+      {variant === 'nav' ? (
+        <PopoverTrigger aria-label={unread ? `Upozornění, ${unread} nepřečtených` : 'Upozornění'} className={navRow}>
+          <Inbox size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-muted" />
+          <span className="min-w-0 flex-1 truncate">Upozornění</span>
+          {unread > 0 && (
+            <span aria-hidden className="grid h-5 min-w-5 place-items-center rounded-full bg-action px-1.5 text-caption font-semibold text-on-strong tabular-nums">
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </PopoverTrigger>
+      ) : (
       <PopoverTrigger aria-label={unread ? `Upozornění, ${unread} nepřečtených` : 'Upozornění'} className={iconButton}>
         <Inbox size={20} strokeWidth={1.75} aria-hidden />
         {unread > 0 && (
@@ -65,8 +86,9 @@ export function NotificationBell() {
           </span>
         )}
       </PopoverTrigger>
+      )}
       <PopoverContent
-        side="bottom"
+        side={variant === 'nav' ? 'right' : 'bottom'}
         align="start"
         sideOffset={8}
         className="z-50 m-0 flex w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-line bg-surface p-0 text-ink shadow-pop outline-none"

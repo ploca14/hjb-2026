@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Link, useLocation, useMatchRoute } from '@tanstack/react-router'
 import {
   NavigationMenu,
@@ -61,7 +61,8 @@ function CountBadge({ count }: { count: NavCount }) {
 /** Series detail and the new-series form belong under Přehled sérií. */
 const isSeriesPath = (path: string) => path === '/' || path.startsWith('/series/')
 
-export function SidebarNav({ counts, onNavigate }: { counts?: NavCounts; onNavigate?: () => void }) {
+/** `lead`: a row before the first group's links (the „Upozornění“ popover trigger), styled like a link. */
+export function SidebarNav({ counts, onNavigate, lead }: { counts?: NavCounts; onNavigate?: () => void; lead?: ReactNode }) {
   const uid = useId()
   const has = useHasPermission()
   const { data: me } = useMe()
@@ -74,7 +75,7 @@ export function SidebarNav({ counts, onNavigate }: { counts?: NavCounts; onNavig
   return (
     <NavigationMenu aria-label="Hlavní menu" orientation="vertical">
       <NavigationMenuList className="m-0 flex list-none flex-col gap-5 p-0">
-        {groups.map((group) => {
+        {groups.map((group, gi) => {
           const labelId = `${uid}-${group}`
           return (
             <li key={group} className="flex flex-col gap-1">
@@ -82,6 +83,7 @@ export function SidebarNav({ counts, onNavigate }: { counts?: NavCounts; onNavig
                 {group}
               </div>
               <ul aria-labelledby={labelId} className="m-0 flex list-none flex-col gap-0.5 p-0">
+                {gi === 0 && lead && <li>{lead}</li>}
                 {items
                   .filter((m) => m.group === group)
                   .map((m) => {
