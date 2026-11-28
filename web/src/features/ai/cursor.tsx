@@ -38,7 +38,7 @@ function findByText(root: HTMLElement, selector: string, text: unknown) {
 }
 
 /** A bare input sits inside the box people see (border, background); frame that box instead. */
-function visualBox(el: HTMLElement): HTMLElement {
+export function visualBox(el: HTMLElement): HTMLElement {
   if (!/^(INPUT|TEXTAREA)$/.test(el.tagName)) return el
   let node: HTMLElement | null = el.parentElement
   for (let i = 0; node && i < 3; i++, node = node.parentElement) {

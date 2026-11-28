@@ -1,6 +1,5 @@
 import { jsonSchema, tool } from 'ai'
 import { agentTools, createAgent, type AgentAction } from '@ui-sdk/react/agent'
-import { createHistory } from '@ui-sdk/react/history'
 import { elementOf, withSource, type ObservedChange } from '@ui-sdk/react/observe'
 import { api, unwrap } from '../../app/api'
 import { BLOCKED, grantStep, revokeGrant, settleGrant, takeBlockedWrites } from './write-gate'
@@ -142,8 +141,18 @@ async function follow(link: HTMLAnchorElement, signal: AbortSignal) {
   navigatedTo = window.location.pathname + window.location.search
 }
 
+/**
+ * Set while a step runs for the person (the × on a field the agent filled): no cursor, no card. It only puts a value
+ * back, so it never rides on an earlier approval either (write gate).
+ */
+let forPerson = false
+
 export const uiAgent = createAgent({
   allow: async (step, { signal }) => {
+    if (forPerson) {
+      revokeGrant()
+      return true
+    }
     // Guide mode: the agent doesn't touch the page at all, not even a menu link or the bridge's own search.
     if (!hooks || hooks.paused?.()) return false
     // Refused quietly: no cursor, no activity line, no card. The step then fails as "not found" (see uiTools).
@@ -217,16 +226,30 @@ uiAgent.subscribe((change) => {
   if (change.source !== 'agent' && !agentActing()) observed.push(change)
 })
 
+/** What the person put back with the × on a field (those steps run through the bridge, so they read as "agent"). */
+const reverted: string[] = []
+
 export function takeObservedChanges(): string[] {
-  return observed.splice(0).flatMap((c) => {
+  const changes = observed.splice(0).flatMap((c) => {
     if (!c.label || c.key === 'open' || c.key === 'highlightedValue') return []
     return [`${c.label}: ${JSON.stringify(c.previous)} → ${JSON.stringify(c.value)}`]
   })
+  return [...changes, ...reverted.splice(0)]
 }
 
-// Every value change on the page, so "Vrátit změny asistenta" can take back what the agent filled in.
-// It can't undo a save; those only happen after the person confirmed.
-export const uiHistory = createHistory(uiAgent, { within: () => document.querySelector('main') })
+/**
+ * Runs steps the person asked for (putting back a value the agent filled): through the same bridge, so the form's
+ * own change handling runs, but without the agent's pointer or an approval card. The next message tells the model.
+ */
+export async function actForPerson(steps: { ref: string; action: string; args?: unknown[] }[], note: string) {
+  forPerson = true
+  try {
+    return await uiAgent.act({ steps } as Parameters<typeof uiAgent.act>[0])
+  } finally {
+    forPerson = false
+    reverted.push(note)
+  }
+}
 
 let turnSignal: AbortSignal | undefined
 
