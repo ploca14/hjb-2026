@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lastWorkingDay } from '../../lib/workingDays'
 import { checkBirthNumber } from './birthNumber'
 
 export type PatientMode = 'existing' | 'new'
@@ -101,6 +102,9 @@ export const emptyValues: NewSeriesValues = {
   addCourse: true,
   courses: [newCourse()],
 }
+
+/** What the wizard opens with: CT simulace on today (on a weekend or holiday, the last working day before it). */
+export const initialValues = (): NewSeriesValues => ({ ...emptyValues, ctSimulationDate: lastWorkingDay(), courses: [newCourse()] })
 
 export const toId = (v: string | null) => (v ? Number(v) : null)
 export const blank = (v: string) => (v.trim() ? v.trim() : null)

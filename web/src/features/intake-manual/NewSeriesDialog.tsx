@@ -6,9 +6,10 @@ import { AlertTriangle, ArrowLeft, ChevronDown, Plus, Trash2, UserCheck } from '
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, unwrap } from '../../app/api'
-import { useHasPermission } from '../../app/auth'
+import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, buttonClass, focusRing, IconButton } from '../../components/ui/Button'
+import { DatePickerField } from '../../components/ui/DatePicker'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../../components/ui/Dialog'
 import { DateField, TextArea, TextInput } from '../../components/ui/Field'
@@ -18,7 +19,8 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Select, type SelectOption } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
-import { formatDate } from '../../ui/format'
+import { addWorkingDays, previousWorkingDay, todayIso } from '../../lib/workingDays'
+import { formatDate, formatWeekdayDate } from '../../ui/format'
 import { useLookups } from '../series/queries'
 import { birthNumberDigits, checkBirthNumber, formatBirthNumber } from './birthNumber'
 import { patientLabel, seriesCount, type Patient } from './format'
@@ -31,6 +33,7 @@ import {
   courseFilled,
   coursePath,
   emptyValues,
+  initialValues,
   newCourse,
   newSeriesSchema,
   toId,
@@ -61,9 +64,35 @@ const modeOptions: SelectOption<PatientMode>[] = [
 ]
 
 // Switching the patient type, ticking „courses“ or adding an empty course loses nothing worth a „discard?“ question.
+// Neither does the preselected CT date: fields count only when they differ from what the wizard opened with.
 const draftFields = (Object.keys(emptyValues) as NewSeriesField[]).filter((k) => k !== 'mode' && k !== 'addCourse' && k !== 'courses')
 
 const ORDER = STEPS.map((s) => s.id)
+
+/** „Stažení dat“ is due one working day after CT (WorkflowService, CtSimulationPlusOneWorkingDay); konturace follows it. */
+const contouringFromCt = (ct: string) => addWorkingDays(ct, 1)
+
+// „do po 30. 11.“ already ends with the date's dot.
+const sentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
+
+// The machine of the user's last created series, offered for the next one. Per user, only in this browser.
+const machineKey = (userId: number) => `rtcf.newSeries.machine.${userId}`
+const readMachine = (userId: number | undefined) => {
+  if (userId == null) return null
+  try {
+    return localStorage.getItem(machineKey(userId))
+  } catch {
+    return null
+  }
+}
+const writeMachine = (userId: number | undefined, machineId: string | null) => {
+  if (userId == null || !machineId) return
+  try {
+    localStorage.setItem(machineKey(userId), machineId)
+  } catch {
+    // Private mode or blocked storage: the next series simply starts without a machine.
+  }
+}
 
 /** „Nová série“ for the page header: opens the dialog through the URL (?new=1), keeping the other params. */
 export function NewSeriesButton() {
@@ -173,6 +202,12 @@ function NewSeriesForm({
 }) {
   const qc = useQueryClient()
   const { data: lookups } = useLookups()
+  const { data: me } = useMe()
+  const [initial] = useState(initialValues)
+  // Konturace set from „Použít“ moves with CT until the user picks or types a date of their own.
+  const [contouringFollowsCt, setContouringFollowsCt] = useState(false)
+  // Courses whose machine was filled in from the last series (key → machine id), for the „as last time“ note.
+  const [rememberedMachine, setRememberedMachine] = useState<Record<string, string>>({})
   const reduceMotion = useReducedMotion()
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
   const [serverErrors, setServerErrors] = useState<FieldErrors>({})
@@ -183,20 +218,20 @@ function NewSeriesForm({
   const [attempted, setAttempted] = useState<ReadonlySet<StepId>>(new Set())
   const [focusRequest, setFocusRequest] = useState<{ target: 'heading' | 'invalid'; n: number } | null>(null)
   // Keys of the open course (one at a time) and of the course whose header should take focus (after add / remove).
-  const [openCourses, setOpenCourses] = useState<string[]>(() => emptyValues.courses.map((c) => c.key))
+  const [openCourses, setOpenCourses] = useState<string[]>(() => initial.courses.map((c) => c.key))
   const [focusCourse, setFocusCourse] = useState<{ key: string; n: number } | null>(null)
   const keepEditing = useRef<HTMLButtonElement>(null)
   const body = useRef<HTMLDivElement>(null)
 
   const form = useForm({
-    defaultValues: emptyValues,
+    defaultValues: initial,
     validators: { onChange: newSeriesSchema },
     onSubmit: ({ value }) => save(value),
   })
 
   const values = useStore(form.store, (s) => s.values)
   const { mode, addCourse, birthNumber, lastName, firstName, courses } = values
-  const dirty = draftFields.some((k) => values[k] !== emptyValues[k]) || courses.some(courseFilled)
+  const dirty = draftFields.some((k) => values[k] !== initial[k]) || courses.some(courseFilled)
   const issues = useMemo(() => validationIssues(values), [values])
   const flow = flowSteps()
 
@@ -314,6 +349,16 @@ function NewSeriesForm({
     setFocusCourse((prev) => ({ key: neighbour, n: (prev?.n ?? 0) + 1 }))
   }
 
+  /** A course's first lokalita or technika, with no machine yet: fill in the machine of the user's last series, once. */
+  const offerMachine = (i: number) => {
+    const c = form.getFieldValue('courses')[i]
+    if (!c || c.machineId || c.key in rememberedMachine) return
+    const id = readMachine(me?.id)
+    if (!id || !lookups?.machines.some((m) => String(m.id) === id && m.isActive)) return
+    form.setFieldValue(`courses[${i}].machineId`, id)
+    setRememberedMachine((prev) => ({ ...prev, [c.key]: id }))
+  }
+
   const pickPatient = (p: Patient) => {
     setSelectedPatient(p)
     form.setFieldValue('mode', 'existing')
@@ -394,6 +439,7 @@ function NewSeriesForm({
         break
       }
 
+      writeMachine(me?.id, planned.findLast((c) => c.machineId)?.machineId ?? null)
       qc.setQueryData(['series', 'detail', detail.id], detail)
       void qc.invalidateQueries({ queryKey: ['series'] })
       if (courseFailure) toast({ ...courseFailure, tone: 'warn', duration: 10_000 })
@@ -574,12 +620,24 @@ function NewSeriesForm({
         </form.Field>
         <form.Field name="ctSimulationDate">
           {(field) => (
-            <FormField label="CT simulace" error={errorFor('ctSimulationDate', field.state.meta)}>
-              <DateField
+            <FormField
+              label="CT simulace"
+              error={errorFor('ctSimulationDate', field.state.meta)}
+              description={
+                field.state.value && field.state.value === initial.ctSimulationDate
+                  ? field.state.value === todayIso()
+                    ? 'Předvyplněno dnešním datem.'
+                    : 'Předvyplněno posledním pracovním dnem.'
+                  : undefined
+              }
+            >
+              <DatePickerField
+                label="CT simulace"
                 value={field.state.value}
                 onValueChange={(v) => {
                   field.handleChange(v)
                   clearServerError('ctSimulationDate')
+                  if (v && contouringFollowsCt) form.setFieldValue('contouringDate', contouringFromCt(v))
                 }}
                 onBlur={field.handleBlur}
               />
@@ -587,36 +645,78 @@ function NewSeriesForm({
           )}
         </form.Field>
         <form.Field name="contouringDate">
-          {(field) => (
-            <FormField label="Konturace" error={errorFor('contouringDate', field.state.meta)} hint="Termín, do kdy lékař zakreslí cílové objemy.">
-              <DateField
-                value={field.state.value}
-                onValueChange={(v) => {
-                  field.handleChange(v)
-                  clearServerError('contouringDate')
-                }}
-                onBlur={field.handleBlur}
-              />
-            </FormField>
-          )}
+          {(field) => {
+            const ct = values.ctSimulationDate
+            const suggestion = ct ? contouringFromCt(ct) : null
+            return (
+              <FormField
+                label="Konturace"
+                error={errorFor('contouringDate', field.state.meta)}
+                hint="Termín, do kdy lékař zakreslí cílové objemy. Nevyplněná konturace se v přehledu zvýrazní."
+                description={
+                  contouringFollowsCt ? (
+                    'Pracovní den po CT, kdy mají být stažená data. Posune se s CT.'
+                  ) : !field.state.value && suggestion ? (
+                    <span className="flex items-center justify-between gap-2">
+                      <span>{sentence(`Data mají být stažená do ${formatWeekdayDate(suggestion)}`)}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Použít ${formatWeekdayDate(suggestion)} jako konturaci`}
+                        className="-my-1 h-6 rounded-[6px] px-1.5 text-caption"
+                        onClick={() => {
+                          field.handleChange(suggestion)
+                          setContouringFollowsCt(true)
+                          clearServerError('contouringDate')
+                        }}
+                      >
+                        Použít
+                      </Button>
+                    </span>
+                  ) : undefined
+                }
+              >
+                <DatePickerField
+                  label="Konturace"
+                  value={field.state.value}
+                  onValueChange={(v) => {
+                    field.handleChange(v)
+                    setContouringFollowsCt(false)
+                    clearServerError('contouringDate')
+                  }}
+                  onBlur={field.handleBlur}
+                  min={ct}
+                  month={suggestion}
+                />
+              </FormField>
+            )
+          }}
         </form.Field>
         <form.Field name="startDate">
-          {(field) => (
-            <FormField
-              label="Plánované zahájení"
-              error={errorFor('startDate', field.state.meta)}
-              hint="Z něj se počítá OVS (pracovní den předem) a filtr Méně než 3 dny."
-            >
-              <DateField
-                value={field.state.value}
-                onValueChange={(v) => {
-                  field.handleChange(v)
-                  clearServerError('startDate')
-                }}
-                onBlur={field.handleBlur}
-              />
-            </FormField>
-          )}
+          {(field) => {
+            const floor = values.contouringDate ?? values.ctSimulationDate
+            return (
+              <FormField
+                label="Plánované zahájení"
+                error={errorFor('startDate', field.state.meta)}
+                hint="Z něj se počítá R&V (OVS), pracovní den předem, a filtr Méně než 3 dny."
+                description={field.state.value ? sentence(`R&V (OVS) ${formatWeekdayDate(previousWorkingDay(field.state.value))}`) : undefined}
+              >
+                <DatePickerField
+                  label="Plánované zahájení"
+                  value={field.state.value}
+                  onValueChange={(v) => {
+                    field.handleChange(v)
+                    clearServerError('startDate')
+                  }}
+                  onBlur={field.handleBlur}
+                  min={floor}
+                  month={floor}
+                />
+              </FormField>
+            )
+          }}
         </form.Field>
         <form.Field name="note">
           {(field) => (
@@ -691,6 +791,7 @@ function NewSeriesForm({
                           value={siteField.state.value}
                           onChange={(v) => {
                             siteField.handleChange(v)
+                            if (v) offerMachine(i)
                             if (v) siteField.handleBlur()
                             clearServerError(coursePath(i, 'siteId'))
                           }}
@@ -715,6 +816,7 @@ function NewSeriesForm({
                                     field.handleChange(v)
                                     field.handleBlur()
                                     clearServerError(coursePath(i, 'techniqueId'))
+                                    if (v) offerMachine(i)
                                   }}
                                   className="w-full"
                                 />
@@ -723,7 +825,11 @@ function NewSeriesForm({
                           </form.Field>
                           <form.Field name={`courses[${i}].machineId`}>
                             {(field) => (
-                              <FormField label="Přístroj" error={errorFor(coursePath(i, 'machineId'), field.state.meta)}>
+                              <FormField
+                                label="Přístroj"
+                                error={errorFor(coursePath(i, 'machineId'), field.state.meta)}
+                                description={field.state.value && field.state.value === rememberedMachine[c.key] ? 'Jako ve vaší minulé sérii.' : undefined}
+                              >
                                 <Select
                                   size="md"
                                   options={options(lookups?.machines)}
@@ -972,6 +1078,7 @@ function Summary({
             ['CT simulace', date(v.ctSimulationDate)],
             ['Konturace', date(v.contouringDate)],
             ['Plánované zahájení', date(v.startDate)],
+            ['R&V (OVS)', v.startDate ? formatDate(previousWorkingDay(v.startDate)) : none],
             ['Poznámka', v.note.trim() || none],
           ]}
         />

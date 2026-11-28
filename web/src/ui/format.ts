@@ -13,6 +13,15 @@ export function formatDateShort(iso: string | null | undefined): string {
   return `${Number(d)}. ${Number(m)}.`
 }
 
+const WEEKDAY_SHORT = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so']
+
+/** With the weekday, the year only when it isn't this year: „út 1. 12.“, „po 4. 1. 2027“. */
+export function formatWeekdayDate(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const weekday = WEEKDAY_SHORT[new Date(`${iso.slice(0, 10)}T00:00:00Z`).getUTCDay()]
+  return `${weekday} ${iso.slice(0, 4) === String(new Date().getFullYear()) ? formatDateShort(iso) : formatDate(iso)}`
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
