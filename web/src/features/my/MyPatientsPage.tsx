@@ -268,6 +268,7 @@ export function MyPatientsPage() {
         getRowId={(s) => s.id}
         rowLabel={(s) => `${s.lastName} ${s.firstName} ${s.code}`}
         onOpenRow={(s) => void navigate({ to: '/series/$id', params: { id: String(s.id) } })}
+        rowHref={(s) => `/series/${s.id}`}
         isRowLate={late}
         loading={isLoading}
         busy={isFetching && !isLoading}

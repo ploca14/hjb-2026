@@ -267,6 +267,7 @@ export function MyTasksPage() {
                   getRowId={(t) => t.key}
                   rowLabel={(t) => `${t.series.lastName} ${t.series.firstName} ${t.series.code}`}
                   onOpenRow={(t) => void navigate({ to: '/series/$id', params: { id: String(t.series.id) } })}
+                  rowHref={(t) => `/series/${t.series.id}`}
                   isRowLate={(t) => t.step.isLate}
                   busy={isFetching && !isLoading}
                   layout="fixed"

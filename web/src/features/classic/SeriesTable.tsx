@@ -84,6 +84,7 @@ export function SeriesTable() {
         selectable
         openOnClick
         onOpenRow={(s) => void navigate({ to: '/series/$id', params: { id: String(s.id) } })}
+        rowHref={(s) => `/series/${s.id}`}
         renderExpanded={(s) => <SeriesCourses s={s} />}
         expandLabel={(_s, open) => (open ? 'Skrýt kurzy' : 'Zobrazit kurzy')}
         expanded={expanded}

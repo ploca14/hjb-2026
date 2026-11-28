@@ -62,6 +62,8 @@ export type DataTableProps<Row> = {
   onOpenRow?: (row: Row, details: RowDetails) => void
   /** A click opens the row. Defaults to true without selection; with it, double click and Enter open. */
   openOnClick?: boolean
+  /** Where the row leads: Ctrl/⌘/Shift + click, Ctrl + Enter and a middle click open it in a new tab, like a link. */
+  rowHref?: (row: Row) => string
   renderExpanded?: (row: Row) => ReactNode
   expanded?: string[]
   defaultExpanded?: string[]
@@ -128,6 +130,7 @@ export function DataTable<Row>({
   onSelectedChange,
   onOpenRow,
   openOnClick,
+  rowHref,
   renderExpanded,
   expanded: expandedProp,
   defaultExpanded = [],
@@ -214,7 +217,11 @@ export function DataTable<Row>({
     },
     onOpenRow: (id, details) => {
       const row = byId.get(id)
-      if (row) onOpenRow?.(row, details)
+      if (!row) return
+      const e = details.event
+      const newTab = (e instanceof MouseEvent || e instanceof KeyboardEvent) && (e.ctrlKey || e.metaKey || (e instanceof MouseEvent && e.shiftKey))
+      if (newTab && rowHref) window.open(rowHref(row), '_blank', 'noopener')
+      else onOpenRow?.(row, details)
     },
   })
 
@@ -360,6 +367,17 @@ export function DataTable<Row>({
               id={id}
               index={r + 1}
               data-late={late ? '' : undefined}
+              // Middle click: no autoscroll cursor, the series opens in a new tab.
+              onMouseDown={rowHref ? (e) => e.button === 1 && e.preventDefault() : undefined}
+              onAuxClick={
+                rowHref
+                  ? (e) => {
+                      if (e.button !== 1) return
+                      e.preventDefault()
+                      window.open(rowHref(row), '_blank', 'noopener')
+                    }
+                  : undefined
+              }
               className={cn(
                 // No motion: rows swap 100+ times a day, and hover/selection follow the pointer and keys instantly.
                 'hover:bg-canvas data-selected:bg-lane',
