@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { CheckboxGroup } from '@ui-sdk/react/checkbox'
 import { Check, FileWarning, Inbox, RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
@@ -9,6 +9,7 @@ import { P } from '../../app/permissions'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
 import { Button, buttonClass } from '../../components/ui/Button'
+import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../../components/ui/Dialog'
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Pill, type PillTone } from '../../components/ui/Pill'
@@ -152,9 +153,9 @@ export function ImportPage() {
             </span>
           )}
           {r.seriesId && (
-            <Link className="text-caption font-medium text-ink underline-offset-2 hover:underline" to="/series/$id" params={{ id: String(r.seriesId) }}>
+            <ButtonLink variant="text" className="text-caption" to="/series/$id" params={{ id: String(r.seriesId) }}>
               otevřít sérii →
-            </Link>
+            </ButtonLink>
           )}
         </div>
       ),

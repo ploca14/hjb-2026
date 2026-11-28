@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, Outlet, type ErrorComponentProps } from '@tanstack/react-router'
+import { Button } from '../components/ui/Button'
 import { lazy, Suspense } from 'react'
 import { ApiError } from '../app/api'
 import { NotFoundPage } from '../app/HomePage'
@@ -26,9 +27,7 @@ function RootError({ error, reset }: ErrorComponentProps) {
       <div className="max-w-md rounded-lg border border-line bg-surface p-6 shadow-card">
         <h1 className="mb-1 text-h2 font-semibold">{down ? 'Server neodpovídá' : 'Něco se pokazilo'}</h1>
         <p className="mb-4 text-muted">{down ? 'Backend se možná ještě spouští. Zkuste to za chvíli znovu.' : String((error as Error)?.message ?? error)}</p>
-        <button className="rounded-md bg-action px-4 py-2 font-medium text-on-strong hover:bg-action-hover" onClick={reset}>
-          Zkusit znovu
-        </button>
+        <Button onClick={reset}>Zkusit znovu</Button>
       </div>
     </div>
   )

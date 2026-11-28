@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { ArrowRight, CalendarClock, Mail, RotateCw } from 'lucide-react'
 import { useState } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
@@ -7,7 +6,8 @@ import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
-import { Button, buttonClass } from '../../components/ui/Button'
+import { Button } from '../../components/ui/Button'
+import { ButtonLink } from '../../components/ui/ButtonLink'
 import { FilterChips } from '../../components/ui/FilterChips'
 import { toast } from '../../components/ui/toast'
 import { formatDateTime } from '../../ui/format'
@@ -165,10 +165,10 @@ function MessageDetail({ message: m, canRetry, onRetry }: { message: Message; ca
         {m.nextAttemptAt && m.status === 'Failed' && <span>Další pokus {formatDateTime(m.nextAttemptAt)}</span>}
         <span className="ml-auto flex flex-wrap items-center gap-2">
           {m.seriesId && (
-            <Link className={buttonClass({ variant: 'secondary', size: 'sm' })} to="/series/$id" params={{ id: String(m.seriesId) }}>
+            <ButtonLink size="sm" to="/series/$id" params={{ id: String(m.seriesId) }}>
               Otevřít sérii
               <ArrowRight aria-hidden size={14} />
-            </Link>
+            </ButtonLink>
           )}
           {canRetry && (m.status === 'Failed' || m.status === 'Dead') && (
             <Button size="sm" icon={RotateCw} onClick={onRetry}>

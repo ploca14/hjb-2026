@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Check, CircleAlert, Minus, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -73,12 +73,9 @@ export function SummaryCard({ s, contoursCourse }: { s: SeriesDetail; contoursCo
             {s.highlights.hasOverdueStep && <Badge tone="warn">Po termínu</Badge>}
             {openIssues.length > 0 &&
               (has(P.dataIssuesManage) ? (
-                <Link
-                  to="/admin/data-issues"
-                  className="rounded-full outline-none hover:[&>span]:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                >
+                <ButtonLink variant="text" to="/admin/data-issues" className="rounded-full hover:no-underline hover:[&>span]:border-ink">
                   <Badge tone="caution">{issuesLabel(openIssues.length)}</Badge>
-                </Link>
+                </ButtonLink>
               ) : (
                 <Badge tone="caution">{issuesLabel(openIssues.length)}</Badge>
               ))}

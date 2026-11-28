@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { IconButton } from '../../../components/ui/Button'
@@ -23,6 +23,7 @@ export function PromptInput({ onSubmit, children }: { onSubmit: () => void; chil
 
 export function PromptInputTextarea({
   id,
+  inputRef,
   value,
   onValueChange,
   onSubmit,
@@ -30,6 +31,7 @@ export function PromptInputTextarea({
   label,
 }: {
   id?: string
+  inputRef?: Ref<HTMLTextAreaElement>
   value: string
   onValueChange: (value: string) => void
   onSubmit: () => void
@@ -39,6 +41,7 @@ export function PromptInputTextarea({
   return (
     <Textarea
       id={id}
+      ref={inputRef}
       autoResize
       submitShortcut="enter"
       value={value}
