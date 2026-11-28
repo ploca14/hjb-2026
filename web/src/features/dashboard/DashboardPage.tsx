@@ -8,7 +8,7 @@ import { PageHeader } from '../../components/shell/PageHeader'
 import { InfoHint } from '../../components/ui/InfoHint'
 import { RollingNumber } from '../../components/ui/RollingNumber'
 import { cn } from '../../lib/cn'
-import { formatDateShort } from '../../ui/format'
+import { useLookups } from '../series/queries'
 import { BlockSkeleton, EmptyState, ErrorNotice } from '../admin/pageKit'
 import {
   METRIC_HINTS,
@@ -27,7 +27,7 @@ import {
   type Metric,
   type Range,
   weekdayOf,
-  WEEKDAY_SHORT,
+  WEEKDAY_DATIVE,
   type WindowDay,
 } from './data'
 import { DayControl, type DaySource } from './DayControl'
@@ -57,6 +57,13 @@ export function DashboardPage() {
   const metric = indicators.find((m) => m.code === search.ukazatel) ?? indicators[0]
   const latest = range?.latest
   const today = latest ? defaultDay(latest) : undefined
+  const { data: lookups } = useLookups()
+  // the model from Správa → Číselníky („TrueBeam“); a retired machine with the same name never wins over the active one
+  const models = new Map(
+    (lookups?.machines ?? [])
+      .filter((m) => m.isActive && m.note)
+      .map((m) => [m.name, m.note!] as const),
+  )
 
   const setDay = (day: string, from: DaySource) => {
     source.current = from
@@ -87,7 +94,7 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="Provoz LU1–LU5"
-        subtitle={`ARIA PatientActivity, bez zrušených termínů${latest ? ` · data do ${dayFull(latest)}` : ''}`}
+        subtitle={latest ? `Data z ARIA do ${dayFull(latest)} · bez zrušených termínů` : 'Data z ARIA · bez zrušených termínů'}
         actions={anchor && latest && today ? <DayControl value={anchor} today={today} latest={latest} onChange={setDay} /> : undefined}
       />
       <p className="sr-only" aria-live="polite">
@@ -105,6 +112,7 @@ export function DashboardPage() {
               days={workdayWindow(range, shownDay)}
               indicators={indicators}
               metric={metric}
+              models={models}
               stale={stale}
               source={source}
               onMetric={(ukazatel) => setSearch({ ukazatel })}
@@ -127,6 +135,7 @@ function OperationsCard({
   days,
   indicators,
   metric,
+  models,
   stale,
   source,
   onMetric,
@@ -136,6 +145,7 @@ function OperationsCard({
   days: WindowDay[]
   indicators: Metric[]
   metric: Metric
+  models: Map<string, string>
   stale: boolean
   source: RefObject<DaySource>
   onMetric: (code: string) => void
@@ -169,22 +179,19 @@ function OperationsCard({
                 <span className="w-full text-caption font-medium text-balance text-muted group-hover:text-ink-2 group-data-selected:text-ink">
                   {metricTab(m)}
                 </span>
-                <span className={cn('mt-auto flex w-full min-w-0 items-baseline gap-2', dim(stale))}>
+                <span className={cn('mt-auto flex w-full min-w-0 items-baseline gap-x-2 @max-[8.5rem]:flex-col @max-[8.5rem]:items-start', dim(stale))}>
                   <span className={cn('text-h2 leading-6 font-semibold tabular-nums', today.empty ? 'text-muted' : 'text-ink-2 group-data-selected:text-ink')}>
                     {/* rolls only when the shown day's real totals change; the held day is never a placeholder */}
                     {today.empty ? '–' : <RollingNumber value={total} />}
                   </span>
-                  <span className="min-w-0 truncate text-caption text-muted tabular-nums">
+                  <span className="text-caption whitespace-nowrap text-muted tabular-nums">
                   {today.empty ? (
                     noData ? 'Bez dat' : 'Bez provozu'
                   ) : delta == null ? (
                     ' '
                   ) : (
-                    <>
-                      {signed(delta)} proti {WEEKDAY_SHORT[weekdayOf(prev.day)]}
-                      {/* a narrow tab keeps „−11 proti st“; the date is in the table's −1 column */}
-                      <span className="@max-[12.5rem]:hidden"> {formatDateShort(prev.day)}</span>
-                    </>
+                    // a narrow tab (1024 px) puts the change under the number, in every tab alike, instead of clipping it
+                    `${signed(delta)} proti ${WEEKDAY_DATIVE[weekdayOf(prev.day)]}`
                   )}
                   </span>
                 </span>
@@ -208,18 +215,18 @@ function OperationsCard({
                     switch never re-wraps it */}
                 <div className="flex flex-col items-start gap-2 px-5 pt-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
                   <h2 className="m-0 flex items-center gap-1.5 text-h3 font-semibold text-ink">
-                    Provoz ozařovacích přístrojů
-                    <InfoHint label="Provoz ozařovacích přístrojů" wide>
+                    {metricTab(m)} podle přístroje
+                    <InfoHint label={`${metricTab(m)} podle přístroje`} wide>
                       {metricLong(m)}: {METRIC_HINTS[m.code] ?? `jednotka ${m.unit}.`} Provozní doba je čas od začátku prvního do konce
                       posledního ozařování na přístroji ten den. Sloupce jsou vybraný den a dva pracovní dny před ním a po něm. Klik na
                       datum v záhlaví vybere ten den, šipky ← → posouvají o pracovní den, víkendy se přeskakují. Data z ARIA jsou do{' '}
                       {dayFull(range.latest)}.
                     </InfoHint>
                   </h2>
-                  <TableKey metric={m} />
+                  <TableKey />
                 </div>
                 <div className={cn('px-5 pt-2 pb-2.5', dim(stale))}>
-                  <MachineTable machines={range.machines} days={days} metric={m} latest={range.latest} onDay={onDay} source={source} />
+                  <MachineTable machines={range.machines} models={models} days={days} metric={m} latest={range.latest} onDay={onDay} source={source} />
                 </div>
               </>
             )}

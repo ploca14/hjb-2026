@@ -133,7 +133,7 @@ export function DayControl({
                 </CalendarWeeks>
               </CalendarGrid>
             </Calendar>
-            <p className="m-0 mt-2 border-t border-line pt-2 text-caption text-muted">Víkendy se přeskakují. Data jsou do {dayFull(latest)}.</p>
+            <p className="m-0 mt-2 border-t border-line pt-2 text-caption text-muted">Víkendy se přeskakují. Data z ARIA jsou do {dayFull(latest)}.</p>
           </PopoverContent>
         </Popover>
         <IconButton

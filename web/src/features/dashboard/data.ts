@@ -15,7 +15,7 @@ export type Metric = Schemas['DashboardMetricDto']
 export const INDICATOR_ORDER = ['treatedPatients', 'newSetups', 'paediatric', 'stereotactic', 'interrupted']
 const NOT_A_TAB = new Set(['operatingHours'])
 
-/** The assignment's names, used in the table legend and accessible names. */
+/** The assignment's names, used in the table's „?“ hint and accessible names. */
 export const METRIC_LONG: Record<string, string> = {
   treatedPatients: 'Počet ozařovaných pacientů',
   newSetups: 'Počet nových nastavení',
@@ -50,6 +50,8 @@ export const indicatorsOf = (ms: Metric[]) => ms.filter((m) => !NOT_A_TAB.has(m.
 
 export const WEEKDAY_SHORT = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so']
 const WEEKDAY_LONG = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota']
+/** After „proti“: „proti čtvrtku“. */
+export const WEEKDAY_DATIVE = ['neděli', 'pondělí', 'úterý', 'středě', 'čtvrtku', 'pátku', 'sobotě']
 
 const DAY_MS = 86_400_000
 const toDate = (iso: string) => new Date(iso + 'T00:00:00Z')
@@ -209,9 +211,6 @@ export function workdayWindow(range: Range, selected: string): WindowDay[] {
   return [at(stepWorkday(before1, -1), -2), at(before1, -1), at(selected, 0), at(after1, 1), at(stepWorkday(after1, 1), 2)]
 }
 
-/** „−2 dny“, „−1 den“, „Vybraný den“, „+1 den“, „+2 dny“ (working days, relative to the selected day). */
-export const offsetCaption = (offset: number) =>
-  offset === 0 ? 'Vybraný den' : `${offset > 0 ? '+' : '−'}${Math.abs(offset)} ${Math.abs(offset) === 1 ? 'den' : 'dny'}`
 
 /** Sum of a metric over the machines that ran that day. */
 export const dayTotal = (d: DayData, code: string) => {
