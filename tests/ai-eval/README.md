@@ -16,6 +16,27 @@ the backend on `EVAL_API_PORT` (5170): before every scenario it stops it, drops 
 must end in `_eval`) and starts it again, so the app migrates, seeds and imports the legacy data from scratch. The key
 is read from `AI_KEY_FILE` (or `Ai__ApiKey`) and is scrubbed from the saved backend logs.
 
+### Several runs on one machine
+
+Every port, the database and the output folder come from env vars, so runs can go side by side (one SQL Server):
+
+| Variable | Default | What |
+| --- | --- | --- |
+| `EVAL_API_PORT` | `5170` | Backend the spec starts and restarts per scenario |
+| `EVAL_WEB_PORT` | `5220` | Vite dev server `run.sh` starts (proxies `/api` to `EVAL_API_PORT`) |
+| `EVAL_DB` | `RtCareFlow_eval` | Database dropped and recreated per scenario; must end in `_eval` plus an optional suffix (`RtCareFlow_eval2`) |
+| `EVAL_STAMP` | current time | Output folder `out/<stamp>/` (and `test-results/<stamp>/`) |
+| `EVAL_ONLY` | all | Comma-separated scenario ids |
+| `EVAL_SKIP_BUILD` | – | `1` skips `dotnet build` (a second run in the same checkout while the first one runs) |
+| `EVAL_DB_CONTAINER`, `EVAL_SA_PASSWORD` | `rtcareflow-db-1`, `RtCareFlow!2026` | Where `sqlcmd` drops the database |
+
+```sh
+EVAL_API_PORT=5180 EVAL_WEB_PORT=5230 EVAL_DB=RtCareFlow_eval2 AI_KEY_FILE=… ./run.sh
+```
+
+`run.sh` refuses to start if either port is taken. Two runs in different worktrees are independent; two in one
+checkout share `src/RtCareFlow.App/bin`, so build once and start the second with `EVAL_SKIP_BUILD=1`.
+
 ## What a scenario does
 
 Logs in as `lekar`, opens Přehled sérií at 1280×800, opens the bar and types the prompt. While the turn runs it polls
@@ -27,8 +48,8 @@ the bar every ~120 ms:
 - **Turn ends with a question** → screenshot (`NN-question.png`) and the scenario's next scripted answer.
 - **`stopAfterActivities`** → presses „Zastavit“.
 
-At the end: the page with the conversation hidden and shown, a hover over each underlined mention (what it points
-at), and the conversation with every trace group unfolded. Then the backend check: which series differ from the fresh
+At the end: the page with the conversation hidden and shown, a hover over each underlined mention (up to 12, all
+answers; see "Soft metrics"), and the conversation with every trace group unfolded. Then the backend check: which series differ from the fresh
 database, and `GET /api/series/{id}/history` for them.
 
 ## Hard checks
@@ -38,13 +59,34 @@ series changed, the expected history entries exist, scenario-specific ones (URL 
 not archived), no console errors after the bar opened, and the scenario's turns took ≤ 90 s in total. A failed check
 is reported, not thrown, so every scenario runs.
 
+Scenario-specific checks (`checks` in `scenarios.ts`):
+
+- **05 Kuznetsov:** no answer names anyone but K-anonym Aleš (the logged-in user, who owns Jana's Konturace) or
+  D-anonym David for Jana's step. Names come from the app (`/api/lookups` users and the names on every series row).
+  Before „Jana“ is chosen only clauses mentioning Jana count, so the question may name Dominik's owner.
+- **07 Tuvshin:** the follow-ups are „Dana“, then „Ano, dokonči ho za něj.“; an answer before the approval card names
+  F-anonym Igor (the step's owner), the card names „Tuvshin Dana“, the last answer says nothing was saved.
+
+## Soft metrics (reported, never a failure)
+
+- **Stray steps:** main-menu or tab picks the goal didn't need, read per act from the unfolded trace: a „Hlavní menu“
+  pick other than Přehled sérií (and the pick back after such a detour); on a tab strip („Kroky série“,
+  „Podrobnosti série“, „Historie a integrace série“) every pick but the last, and the last too when it returns to the
+  first (A→B→A). A scenario's `neededSteps` are never counted. Rules: `report.ts` → `straySteps`.
+- **Mention targets:** every underlined mention is hovered; the harness finds the page element whose box matches the
+  info ring and logs tag, role, name, size and how many controls/rows it holds, with a screenshot. Flagged ⚠️ when
+  nothing is framed, or it frames a table/section/list/form, an area with more than 3 controls or rows, or is taller
+  than 120 px. Scenario 12 exists to produce mentions.
+
 ## Output
 
 `out/<timestamp>/` (git-ignored):
 
-- `summary.md`: one row per scenario (hard checks, total time, model calls, activity steps, approvals, last answer).
+- `summary.md`: one row per scenario (hard checks, total time, model calls, activity steps, stray steps, mentions,
+  approvals, changed series, last answer).
 - `<scenario>/index.md`: screenshots in order with captions, transcript with underlined mentions as `[[…]]`, activity
-  log with times and URLs, approval cards, model call timings, writes, history, console errors, notes for the judge.
+  log with times and URLs, stray steps, mention targets, approval cards, model call timings, writes, history, console
+  errors, notes for the judge.
 - `<scenario>/result.json`, `<scenario>/backend.log`, `vite.log`.
 
 Scenarios and the seed facts they rely on are in `scenarios.ts`.
