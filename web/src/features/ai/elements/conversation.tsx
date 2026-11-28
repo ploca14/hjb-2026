@@ -4,10 +4,12 @@ import { ScrollArea, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb, Sc
 import { cn } from '../../../lib/cn'
 
 // AI Elements "Conversation" on UI SDK: the scroll area follows streamed content and stops when the reader scrolls up.
+// As tall as its content up to the root's max-height (pass one in className), then it scrolls; the viewport shrinks
+// with the root, so the log never spills over what comes after it.
 export function Conversation({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
-    <ScrollArea className={cn('relative min-h-0 flex-1', className)}>
-      <ScrollAreaViewport role="log" aria-label={label} className="size-full overflow-y-auto outline-none">
+    <ScrollArea stickToEnd className={cn('relative flex min-h-0 flex-col', className)}>
+      <ScrollAreaViewport role="log" aria-label={label} className="min-h-0 w-full overflow-y-auto outline-none">
         <ScrollAreaContent className="flex min-h-full flex-col gap-6 px-5 py-5">{children}</ScrollAreaContent>
       </ScrollAreaViewport>
       <ScrollAreaScrollbar className="flex w-2 p-0.5">
