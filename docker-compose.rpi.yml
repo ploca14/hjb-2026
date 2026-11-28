@@ -68,9 +68,18 @@ services:
       - "8080"
     volumes:
       - ./07-rt-careflow:/pack:ro
+    # The console has no login of its own: HTTP basic auth on the Coolify routers (fabled-aria.onlymilan.fans).
+    # The app calls fake-aria:8080 inside the network, which bypasses the proxy.
+    labels:
+      - "traefik.http.middlewares.fake-aria-auth.basicauth.users=demo:$$2y$$05$$02rMTJ/N4y4l1saYSuDS0eFq.8yWpkCuWtFV4oto0gNlQUachAnIK"
+      - "traefik.http.routers.http-0-kjclhahpg52degcsgybdhtoj-fake-aria.middlewares=fake-aria-auth"
+      - "traefik.http.routers.https-0-kjclhahpg52degcsgybdhtoj-fake-aria.middlewares=gzip,fake-aria-auth"
 
   mailpit:
     image: axllent/mailpit:v1.27
+    environment:
+      # "user:password" for the web UI (fabled-mail.onlymilan.fans); empty = no login (local runs).
+      MP_UI_AUTH: ${MAILPIT_UI_AUTH:-}
     expose:
       - "8025"
 
