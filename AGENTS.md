@@ -100,3 +100,19 @@ The team does not read the code; your final message must **show** the work is do
 - **What is not done or not verified**, stated plainly. Never claim something works that you did not see working.
 
 Keep the prose short: what changed for the user, then the proof. No code or diffs unless asked.
+
+## Pull requests
+
+Small PRs, one concern each; stack them when one needs another (base = the PR below it). Titles:
+`<type>(<scope>): <Subject>` (types `feat|fix|docs|style|refactor|perf|test|build|ci|chore`).
+
+The description follows `.github/pull_request_template.md` and the `pr-writing` skill (skip its section 1, the
+"written by an AI" line): **problem → what changed → evidence → details → ELI5 → signature → changelog checklist**,
+with exactly one box checked. The evidence is the same proof as the final report above: screenshots with real data,
+a recording for flows, curl + response for API work, the real output of the checks, and what is not verified.
+
+- **Images:** never commit them to a PR branch. Push them to the `pr-assets` branch (`pr/<number>/<name>.png`) and link
+  `https://github.com/ploca14/hjb-2026/blob/pr-assets/pr/<number>/<name>.png?raw=true`.
+- **No "Generated with…" footer.** End with the signature instead:
+  `<sub>Model: Claude Opus 5.5 · Harness: Claude Code · Orchestrator: T3 Code</sub>` (your own model and tools; write
+  `unknown` for a value you can't find, never guess).
