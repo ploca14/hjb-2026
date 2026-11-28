@@ -83,9 +83,10 @@ export function SeriesDates({ s, layout }: { s: SeriesDetail; layout: 'list' | '
           return (
             <div key={f.label} className="flex min-w-0 flex-col gap-0.5">
               <Label f={f} className="text-small" />
-              <dd className="m-0 flex flex-wrap items-baseline gap-x-2 text-body tabular-nums">
+              {/* The date on the left, how far it is on the right edge (Milan, 28. 11.): the dates line up, so do the hints. */}
+              <dd className="m-0 flex items-baseline justify-between gap-x-3 text-body tabular-nums">
                 <Value date={f.date} today={today} />
-                {r && <span className={cn('text-small', r.late ? 'text-warn' : 'text-muted')}>{r.text}</span>}
+                {r && <span className={cn('text-right text-small', r.late ? 'text-warn' : 'text-muted')}>{r.text}</span>}
               </dd>
             </div>
           )

@@ -59,5 +59,5 @@ export const NONE = 'none'
 const fetchHistory = (id: number) => unwrap(api.GET('/api/series/{id}/history', { params: { path: { id } } }))
 export type HistoryEntry = Awaited<ReturnType<typeof fetchHistory>>[number]
 
-/** The series' change history, shared by the Historie tab and „Poslední změny“. */
+/** The series' change history (the Historie tab). */
 export const useSeriesHistory = (id: number) => useQuery({ queryKey: ['history', id], queryFn: () => fetchHistory(id) })

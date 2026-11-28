@@ -12,7 +12,6 @@ import { NowCard } from './NowCard'
 import { ContoursDrawer } from './contours/ContoursDrawer'
 import { useContoursParam } from './contours/useContoursParam'
 import { SeriesActions, SeriesSubtitle, SeriesSwitcher } from './SeriesHeader'
-import { RecentChanges } from './RecentChanges'
 import { SeriesDates } from './SeriesDates'
 import { SeriesOverview } from './SeriesOverview'
 import { treeValue } from './shared'
@@ -53,11 +52,6 @@ export function SeriesDetailPage() {
       row.animate([{ boxShadow: 'inset 3px 0 0 var(--color-brand)' }, { boxShadow: 'inset 3px 0 0 transparent' }], { duration: 1400, easing: 'ease-out' })
   }, [reveal, reduce])
 
-  const openHistory = () => {
-    setView({ ...view, tab: 'history' })
-    requestAnimationFrame(() => document.getElementById('detail-tabs')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }))
-  }
-
   const openCourse = (courseId: number) => {
     setView({ id, tab: 'courses', courseId })
     setReveal({ courseId })
@@ -80,7 +74,6 @@ export function SeriesDetailPage() {
             />
           )}
           {s && <SeriesDates key={`dates-${s.id}`} s={s} layout="list" />}
-          {s && <RecentChanges key={`recent-${s.id}`} s={s} onAll={openHistory} />}
         </aside>
         <div className="min-w-0">
           <PageHeader
