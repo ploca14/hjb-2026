@@ -70,9 +70,12 @@ function retreated(s: SeriesListItem, step: WorkflowStep): SeriesListItem {
 
 type QueryClient = ReturnType<typeof useQueryClient>
 
-const invalidateAfterStepChange = (qc: QueryClient) => {
-  for (const key of [['series'], ['history'], ['integration-log'], ['outbox']]) void qc.invalidateQueries({ queryKey: key })
-}
+/**
+ * Returned from onSettled, so the mutation (and the card's pending state) lasts until the list has the server's data:
+ * the card doesn't move again after it settles, and the refetch bar doesn't flash after every drop.
+ */
+const invalidateAfterStepChange = (qc: QueryClient) =>
+  Promise.all([['series'], ['history'], ['integration-log'], ['outbox']].map((key) => qc.invalidateQueries({ queryKey: key })))
 
 function useReopenSeries() {
   const qc = useQueryClient()

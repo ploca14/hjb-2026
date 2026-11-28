@@ -52,8 +52,14 @@ export type KanbanBoardSnapshot = { id: string; label: string; cards: { id: stri
 
 function group(columns: KanbanColumnDef[], cards: KanbanCardDef[], pending: Pending): TransferLists {
   const lists: TransferLists = Object.fromEntries(columns.map((c) => [c.id, [] as string[]]))
-  for (const card of cards) if (!pending[card.id]) lists[card.column]?.push(card.id)
-  for (const [id, { to, index }] of Object.entries(pending)) lists[to]?.splice(index, 0, id)
+  // A pending card waits at its drop slot only until the data has it in the target column (an optimistic update):
+  // from then on it sits where the data's order puts it, so the save and the refetch don't make it jump again.
+  const settled = (card: KanbanCardDef) => !pending[card.id] || pending[card.id].to === card.column
+  for (const card of cards) if (settled(card)) lists[card.column]?.push(card.id)
+  for (const [id, { to, index }] of Object.entries(pending)) {
+    if (cards.find((c) => c.id === id)?.column === to) continue
+    lists[to]?.splice(index, 0, id)
+  }
   return lists
 }
 
