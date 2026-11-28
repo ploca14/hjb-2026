@@ -75,7 +75,7 @@ export function Checkbox({ className, ...props }: Omit<ComponentProps<typeof UiC
       className={cn(
         'group/cb inline-grid size-[18px] shrink-0 cursor-pointer place-items-center rounded-[4px] border border-line-strong bg-surface text-on-strong align-middle',
         'transition-[background-color,border-color,scale] duration-150 ease-out outline-none hover:border-muted active:scale-[0.92]',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+        'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink',
         'data-checked:border-ink data-checked:bg-ink data-indeterminate:border-ink data-indeterminate:bg-ink',
         'data-disabled:cursor-not-allowed data-disabled:opacity-45 motion-reduce:transition-none',
         className,
@@ -99,7 +99,7 @@ export type ChipButton<T extends string> = {
 const chipClass = cn(
   'inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 text-small font-medium whitespace-nowrap text-ink select-none',
   'transition-[scale,background-color,border-color,color] duration-150 ease-out outline-none hover:bg-subtle active:scale-[0.97]',
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+  'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink',
   'data-pressed:border-ink data-pressed:bg-ink data-pressed:text-on-strong data-pressed:hover:bg-ink motion-reduce:transition-none',
 )
 

@@ -76,7 +76,7 @@ export function SeriesOverview({
               className={cn(
                 'flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-body outline-none',
                 'transition-colors duration-150 ease-out hover:bg-subtle data-pressed:bg-subtle motion-reduce:transition-none',
-                'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
+                'focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink',
                 x.state === 'current' || x.state === 'late' ? 'font-semibold text-ink' : x.state === 'done' ? 'text-ink' : 'text-muted',
               )}
             >

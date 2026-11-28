@@ -41,7 +41,7 @@ export function SearchField({ value, defaultValue, onValueChange, label = 'Hleda
           className={cn(
             'grid size-7 cursor-pointer place-items-center rounded-sm text-muted outline-none',
             'transition-[scale,opacity,color,background-color] duration-150 ease-out starting:scale-90 starting:opacity-0',
-            'hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink active:scale-[0.97]',
+            'hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink active:scale-[0.97]',
             'motion-reduce:transition-[opacity,color,background-color] motion-reduce:starting:scale-100',
           )}
         >

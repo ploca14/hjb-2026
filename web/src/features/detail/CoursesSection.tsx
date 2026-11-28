@@ -116,7 +116,7 @@ function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; map
       <Toggle
         value={String(c.id)}
         aria-label={`Kurz ${c.code}, ${c.siteName ?? 'lokalita nezadána'}`}
-        className="-mx-2 -my-1 flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-md border-0 bg-transparent px-2 py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-ink"
+        className="-mx-2 -my-1 flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-md border-0 bg-transparent px-2 py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink"
       >
         <span className="flex flex-wrap items-center gap-2 text-body font-semibold text-ink">
           {c.code}

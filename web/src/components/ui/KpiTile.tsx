@@ -33,7 +33,7 @@ export function KpiTile({ title, value, hint, tone = 'default', pressed, onPress
         // A large tile: 0.985 reads like the kit's 0.97 on a button without visibly shrinking the card.
         'transition-[scale,border-color,box-shadow,background-color] duration-150 ease-out active:scale-[0.985]',
         'motion-reduce:transition-[border-color,box-shadow,background-color] motion-reduce:active:scale-100',
-        'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+        'outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink',
         tones[tone],
         className,
       )}

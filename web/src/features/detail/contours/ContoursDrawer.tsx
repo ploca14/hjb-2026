@@ -132,7 +132,7 @@ function ContoursBody({ s, course, onClose }: { s: SeriesDetail; course: Course;
           ))}
         <DrawerClose
           aria-label="Zavřít kontury"
-          className="-mr-2 inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted outline-none transition-colors duration-150 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink motion-reduce:transition-none"
+          className="-mr-2 inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted outline-none transition-colors duration-150 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink motion-reduce:transition-none"
         >
           <X size={18} aria-hidden />
         </DrawerClose>

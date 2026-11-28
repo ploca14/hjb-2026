@@ -263,7 +263,7 @@ export function FilledFields() {
                   const back = e.currentTarget === document.activeElement ? (elementOf(field.ref) as HTMLElement | null) : null
                   void filled.undo(field.id).then(() => back?.isConnected && focusTarget(back).focus())
                 }}
-                className="pointer-events-auto absolute -top-3 -right-3 grid size-6 ring-2 ring-surface cursor-pointer place-items-center rounded-full bg-action text-on-strong shadow-pop outline-none transition-[scale] duration-150 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ink active:scale-95 motion-reduce:transition-none"
+                className="pointer-events-auto absolute -top-3 -right-3 grid size-6 ring-2 ring-surface cursor-pointer place-items-center rounded-full bg-action text-on-strong shadow-pop outline-none transition-[scale] duration-150 hover:scale-110 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ink active:scale-95 motion-reduce:transition-none"
               >
                 <X size={13} strokeWidth={2.5} aria-hidden />
               </Tooltip>
@@ -296,8 +296,7 @@ export function FilledFields() {
           onPointerLeave={() => setAll(false)}
           onFocus={() => setAll(true)}
           onBlur={() => setAll(false)}
-          // The kit's focus ring sets only width and colour; `outline-none` left the style at none.
-          className="h-7 rounded-full px-2.5 shadow-pop focus-visible:outline-solid"
+          className="h-7 rounded-full px-2.5 shadow-pop"
         >
           Zrušit vyplněné asistentem ({fields.length})
         </Button>
