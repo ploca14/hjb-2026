@@ -83,6 +83,7 @@ export function SeriesDetailPage() {
           ) : (
             <PageHeader
               title={s ? `${s.patient.lastName} ${s.patient.firstName}` : 'Detail série'}
+              documentTitle={s ? `${s.patient.lastName} ${s.patient.firstName} · ${s.code}` : undefined}
               titleAside={s && <SeriesSwitcher s={s} className="xl:hidden" />}
               subtitle={s && <SeriesSubtitle s={s} />}
               actions={s && <SeriesActions s={s} />}

@@ -8,12 +8,14 @@ import { Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { CoBrandLogo } from '../components/brand/Logo'
 import { pressable } from '../components/ui/Button'
 import { cn } from '../lib/cn'
+import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { useLogin, useMe } from './auth'
 
 const inputClass =
   'h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-body text-ink outline-none transition-[border-color,box-shadow] duration-150 ease-(--ease-out) placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-ink/10'
 
 export function LoginPage() {
+  useDocumentTitle('Přihlášení')
   const { data: me } = useMe()
   const login = useLogin()
   const [userName, setUserName] = useState('')
