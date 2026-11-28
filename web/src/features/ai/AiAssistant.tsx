@@ -24,7 +24,7 @@ import { Trace, TraceGroup, TraceLine, type TraceStatus } from './elements/trace
 import { VoiceBeam } from './elements/voice-beam'
 import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
-import { useEscapeToClose } from './escape'
+import { useClickOutsideToClose, useEscapeToClose } from './escape'
 import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
 import { AiTimeoutError, describeAiError, type AiFailure } from './errors'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput, type MachineDayInput } from './tools'
@@ -602,6 +602,12 @@ export default function AiAssistant() {
   useEscapeToClose({
     enabled: open && !busy && !pending,
     onEscape: () => (voice.listening ? voice.stop() : setOpen(false)),
+  })
+  // A click outside closes it the same way, but never mid-dictation, mid-work or while it waits for a confirmation;
+  // the conversation stays and is there again when the pill is opened.
+  useClickOutsideToClose({
+    enabled: open && !busy && !pending && !voice.listening,
+    onOutside: () => setOpen(false),
   })
   // The field takes focus once the bar is there, so Enter sends what was dictated.
   useEffect(() => {

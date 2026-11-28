@@ -33,3 +33,26 @@ export function useEscapeToClose({ enabled, onEscape }: { enabled: boolean; onEs
     }
   }, [])
 }
+
+/**
+ * A click (or tap) anywhere outside the bar closes it, like Escape. Only a real person's click counts: the agent's own
+ * clicks on the page are synthetic (isTrusted false), so the bar stays open while it works. A click into an open
+ * dialog, menu or listbox outside the bar leaves it alone, as with Escape.
+ */
+export function useClickOutsideToClose({ enabled, onOutside }: { enabled: boolean; onOutside: () => void }) {
+  const latest = useRef({ enabled, onOutside })
+  useEffect(() => {
+    latest.current = { enabled, onOutside }
+  })
+
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      if (!e.isTrusted || !latest.current.enabled || e.button !== 0) return
+      const target = e.target instanceof Element ? e.target : null
+      if (!target || target.closest('[data-ai-bar], [data-agent-hidden]') || popupOpen()) return
+      latest.current.onOutside()
+    }
+    window.addEventListener('pointerdown', down, true)
+    return () => window.removeEventListener('pointerdown', down, true)
+  }, [])
+}
