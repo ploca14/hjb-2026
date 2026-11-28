@@ -221,7 +221,8 @@ test('B: confirm the safe rows – the card lists exactly them, nothing saved be
 
   const card = page.getByRole('alertdialog')
   await expect(card).toBeVisible({ timeout: 30_000 })
-  await expect(card).toContainText('Potvrdit import z CT: 2 záznamy')
+  // The title is the button's data-agent-confirm sentence (ImportPage.tsx); the rows are listed under it.
+  await expect(card).toContainText('Potvrdí vybrané CT záznamy (2) a založí z nich série.')
   await expect(card).toContainText('Nagy Vlastimil C2.1')
   await expect(card).toContainText('Bondarenko Jitka C2.1')
   await expect(card).not.toContainText(/Novák|Tran|Horák/)
@@ -236,7 +237,7 @@ test('B: confirm the safe rows – the card lists exactly them, nothing saved be
   await expect.poll(() => intake(page)).toEqual({ Nagy: 'Confirmed', Bondarenko: 'Confirmed', Novák: 'Pending', Tran: 'Pending', Horák: 'Pending' })
   // The model got the approved card back, word for word.
   const approved = JSON.stringify((lastResponse({ responses: log, calls: 0 }) as { content?: { approved?: unknown } })?.content?.approved)
-  expect(approved).toMatch(/Potvrdit import z CT: 2 záznamy/)
+  expect(approved).toMatch(/Potvrdí vybrané CT záznamy \(2\) a založí z nich série\./)
   expect(approved).toMatch(/Nagy Vlastimil C2\.1/)
   expect(approved).toMatch(/Bondarenko Jitka C2\.1/)
   await page.waitForTimeout(500)
@@ -306,7 +307,7 @@ test('E: the patient lookup fails – rows count as not checked, the guard holds
   // A model that ignores „unchecked“ and confirms Nagy anyway: the guard must stop it.
   await fakeModel(page, [
     () => ({ call: 'snapshot', args: {} }),
-    (s) => menuTo(s, 'Import z CT'),
+    (s) => menuTo(s, 'Import'),
     () => ({ call: 'findIntake', args: {} }),
     () => ({ call: 'snapshot', args: {} }),
     (s) => ({

@@ -147,14 +147,12 @@ test('3 · karta čeká a člověk klikne na skutečné „Potvrdit“ ve formul
   ])
   await send(page, 'Konturace u Nagye je hotová.')
   const card = page.getByRole('alertdialog', { name: 'Potvrďte změnu' })
-  // Every card before the save (opening the form) is approved in the bar, like a person would.
-  for (let i = 0; i < 3; i++) {
-    await expect(card).toBeVisible()
-    if (/Dokončit/.test(await card.innerText())) break
-    await card.getByRole('button', { name: 'Potvrdit' }).click()
-    await page.waitForTimeout(400)
-  }
-  await expect(card).toContainText('Dokončit')
+  // Opening the completion form saves nothing, so the only card is the save itself. Its title is the form button's
+  // data-agent-confirm sentence (StepPanel.tsx → CompleteForm). The test never approves it: that would be the
+  // agent's save, not the person's.
+  await expect(card).toBeVisible()
+  await expect(card).toContainText('Dokončí krok Konturace')
+  expect(writes).toEqual([])
   await page.screenshot({ path: path.join(out, '3-card-waiting.png') })
   // The person presses the page's own „Potvrdit“ in the completion form, not the card.
   await page.locator('main form').getByRole('button', { name: 'Potvrdit', exact: true }).click()
@@ -174,6 +172,7 @@ test('3 · karta čeká a člověk klikne na skutečné „Potvrdit“ ve formul
   expect(done).toHaveLength(1)
   expect(writes).toHaveLength(1)
   expect(calls).toHaveLength(1) // the agent never got to its next model call
+  await expect(bar(page).getByText('Uložil jsem to.')).toHaveCount(0) // and so never claimed the save
 
   await send(page, 'Uložilo se to?')
   await waitForCalls(calls, 2)
