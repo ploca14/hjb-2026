@@ -5,7 +5,9 @@ import { lazy, Suspense } from 'react'
 import { ApiError } from '../app/api'
 import { NotFoundPage } from '../app/HomePage'
 
-const Devtools = import.meta.env.DEV ? lazy(() => import('../app/Devtools')) : () => null
+// Hidden by default (Milan, 28. 11.: the floating button got in the way in demos); start Vite with VITE_QUERY_DEVTOOLS=1 to get it.
+const Devtools =
+  import.meta.env.DEV && import.meta.env.VITE_QUERY_DEVTOOLS === '1' ? lazy(() => import('../app/Devtools')) : () => null
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: () => (
