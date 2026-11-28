@@ -45,6 +45,8 @@ public static class FeaturesModule
                 await q.GetDetailAsync(await svc.UpdateCourseAsync(id, req, ct), ct))
             .WithTags("Series").RequirePermission(Permissions.SeriesEdit)
             .WithSummary("Update a course (site, technique, machine, flags); returns the series detail")
+            .WithDescription("Writes CourseUpdated. A changed machineId (moved, set or cleared) also notifies the series' planning " +
+                             "physicist (MachineChanged: bell and/or e-mail) in the same transaction; nothing is sent to ARIA.")
             .Produces<SeriesDetailDto>().WithStandardErrors();
 
         var steps = api.MapGroup("/steps").WithTags("Steps");

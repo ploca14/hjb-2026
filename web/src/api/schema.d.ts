@@ -1186,7 +1186,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update a course (site, technique, machine, flags); returns the series detail */
+        /**
+         * Update a course (site, technique, machine, flags); returns the series detail
+         * @description Writes CourseUpdated. A changed machineId (moved, set or cleared) also notifies the series' planning physicist (MachineChanged: bell and/or e-mail) in the same transaction; nothing is sent to ARIA.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -5077,7 +5080,7 @@ export interface components {
         NotificationDto: {
             /** Format: int64 */
             id: number;
-            /** @description "StepHandover" | "DeadlineMissed". */
+            /** @description "StepHandover" | "DeadlineMissed" | "MachineChanged". */
             type: string;
             title: string;
             body: string;

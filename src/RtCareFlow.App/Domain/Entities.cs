@@ -299,7 +299,7 @@ public class Notification
     /// <summary>Recipient.</summary>
     public int UserId { get; set; }
     public User User { get; set; } = null!;
-    /// <summary>A constant from Integrations/NotificationTypes: "StepHandover" | "DeadlineMissed".</summary>
+    /// <summary>A constant from Integrations/NotificationTypes: "StepHandover" | "DeadlineMissed" | "MachineChanged".</summary>
     public string Type { get; set; } = "";
     /// <summary>Czech one-line title shown in the notification list.</summary>
     public string Title { get; set; } = "";

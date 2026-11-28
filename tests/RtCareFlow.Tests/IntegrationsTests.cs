@@ -22,6 +22,18 @@ public class IntegrationsTests
     }
 
     [Fact]
+    public void Machine_change_text_covers_move_set_clear_no_actor_and_long_reason()
+    {
+        Assert.Equal("Kurz C1.1 přesunut z LU1 na LU3. Změnil(a) Nová Eva. Důvod: porucha",
+            WorkflowNotifier.MachineChangeText("C1.1", "LU1", "LU3", "Nová Eva", " porucha "));
+        Assert.Equal("Kurz C1.2 má nově přístroj LU2.", WorkflowNotifier.MachineChangeText("C1.2", null, "LU2", null, " "));
+        Assert.Equal("Kurz C1.2 už nemá přístroj (byl LU2).", WorkflowNotifier.MachineChangeText("C1.2", "LU2", null, "", null));
+        var text = WorkflowNotifier.MachineChangeText("C1.1", "LU1", "LU3", null, new string('x', 2000));
+        Assert.EndsWith(new string('x', WorkflowNotifier.MaxReasonInText) + "…", text);
+        Assert.True(text.Length < 1000); // Notification.Body is nvarchar(1000)
+    }
+
+    [Fact]
     public void Backoff_doubles_caps_and_ends_dead()
     {
         var o = new OutboxOptions();

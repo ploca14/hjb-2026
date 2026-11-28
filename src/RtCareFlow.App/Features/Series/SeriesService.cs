@@ -4,6 +4,7 @@ using RtCareFlow.App.Domain;
 using RtCareFlow.App.Events;
 using RtCareFlow.App.Features.Patients;
 using RtCareFlow.App.Features.Shared;
+using RtCareFlow.App.Integrations;
 using SeriesEntity = RtCareFlow.App.Domain.Series;
 
 namespace RtCareFlow.App.Features.SeriesFeature;
@@ -11,9 +12,10 @@ namespace RtCareFlow.App.Features.SeriesFeature;
 /// <summary>
 /// Write side of series and courses. Creation goes through <see cref="IWorkflowService"/>; edits recalculate the
 /// R&amp;V date, statuses and due dates via <see cref="IWorkflowService.Recalculate"/> and append one event per changed
-/// entity in the same SaveChanges/transaction.
+/// entity in the same SaveChanges/transaction. A course's machine change also tells <see cref="IWorkflowNotifier"/>
+/// (same transaction, like a step assignment).
 /// </summary>
-public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IEventLog events, IAppClock clock)
+public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IEventLog events, IWorkflowNotifier notifier, IAppClock clock)
 {
     public async Task<int> CreateSeriesAsync(int patientId, CreateSeriesRequest req, CancellationToken ct = default)
     {
@@ -107,8 +109,20 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
 
         c.UpdatedAt = clock.UtcNow;
         workflow.Recalculate(s); // technique → Verification applicability and planning due date
-        events.Append(EventTypes.CourseUpdated, nameof(Course), c.Id, s.Id, s.PatientId, changes: changes, reason: Blank(req.Reason));
+        var reason = Blank(req.Reason);
+        var machine = changes.FirstOrDefault(x => x.Field == "machineId");
+
+        // The notifier needs the saved event id, so: save, notify (only adds rows), save, commit – one transaction.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var evt = events.Append(EventTypes.CourseUpdated, nameof(Course), c.Id, s.Id, s.PatientId, changes: changes, reason: reason);
         await db.SaveChangesAsync(ct);
+        if (machine is not null)
+        {
+            await notifier.CourseMachineChangedAsync(new CourseMachineChangeNotice(evt.Id, s.Id, c.Id,
+                (int?)machine.Old, (int?)machine.New, evt.UserId, reason, evt.OccurredAt), ct);
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
         return seriesId;
     }
 
