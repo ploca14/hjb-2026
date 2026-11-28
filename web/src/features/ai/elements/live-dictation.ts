@@ -28,6 +28,8 @@ export type DictationHandlers = {
   onError: (message: string) => void
   /** Called exactly once, after the last onText. */
   onEnd: () => void
+  /** Stop by itself after this long a pause in speech (default 2.5 s); null never (push-to-talk: the key stops). */
+  silenceStopMs?: number | null
 }
 
 export type Dictation = { stop: () => void; cancel: () => void }
@@ -394,7 +396,7 @@ export function startDictation(h: DictationHandlers): Dictation {
         if (level > SILENCE_LEVEL) {
           heardAt = now
           spoke = true
-        } else if (spoke && text() && now - heardAt > SILENCE_STOP_MS) stop() // finished speaking
+        } else if (h.silenceStopMs !== null && spoke && text() && now - heardAt > (h.silenceStopMs ?? SILENCE_STOP_MS)) stop() // finished speaking
         if (now - startedAt > MAX_SECONDS * 1000) stop()
       }
       await audio.resume()

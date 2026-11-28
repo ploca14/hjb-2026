@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Mic, Square } from 'lucide-react'
+import { Lock, Mic, Square } from 'lucide-react'
 import { IconButton } from '../../../components/ui/Button'
 import { cn } from '../../../lib/cn'
+import { cleanUpDictation } from './dictation-cleanup'
 import { dictationSupported, loadVocabulary, startDictation, type Dictation, type DictationPhase } from './live-dictation'
 import './shimmer.css'
 
 // Dictation into the prompt, live in every browser (see live-dictation.ts). Words appear in the field while the
 // person speaks, after the text typed before; a misheard name can be fixed by typing. It never sends: the person
-// presses Enter or the send button.
+// presses Enter or the send button. When it stops, one quick model pass tidies the text (dictation-cleanup.ts).
 
 export type VoiceInput = {
   supported: boolean
@@ -16,7 +17,13 @@ export type VoiceInput = {
   phase: DictationPhase | null
   level: number
   error: string | null
+  /** The finished transcript is being tidied (fillers, false starts, punctuation); the raw text is in the field. */
+  cleaning: boolean
   toggle: () => void
+  /** Starts dictation (no-op while busy). `silenceStopMs`: pause before it stops by itself; null = only stop(). */
+  start: (opts?: { silenceStopMs?: number | null }) => void
+  /** Finishes dictation; the last words still arrive. */
+  stop: () => void
 }
 
 /**
@@ -28,6 +35,8 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
   const [phase, setPhase] = useState<DictationPhase | null>(null)
   const [level, setLevel] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [cleaning, setCleaning] = useState(false)
+  const cleanup = useRef<AbortController | null>(null)
   const session = useRef<Dictation | null>(null)
   const lastWritten = useRef<string | null>(null)
   const latest = useRef({ value, onChange })
@@ -47,17 +56,40 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
     s?.cancel()
   }, [value, phase])
 
-  useEffect(() => () => session.current?.cancel(), [])
+  useEffect(
+    () => () => {
+      session.current?.cancel()
+      cleanup.current?.abort()
+    },
+    [],
+  )
 
-  function start() {
+  /** Replaces the dictated part with the tidied text, unless the person has touched the field meanwhile. */
+  async function tidy(prefix: string, dictated: string, written: string) {
+    const abort = new AbortController()
+    cleanup.current = abort
+    setCleaning(true)
+    const t0 = performance.now()
+    const cleaned = await cleanUpDictation(dictated, prefix.trim(), abort.signal)
+    performance.measure('dictation-cleanup', { start: t0 }) // timing only, never the text
+    if (cleanup.current !== abort) return
+    cleanup.current = null
+    setCleaning(false)
+    if (cleaned && latest.current.value === written) latest.current.onChange(prefix + cleaned)
+  }
+
+  function start(opts?: { silenceStopMs?: number | null }) {
+    if (session.current || cleanup.current) return
     const base = latest.current.value.trimEnd()
     const prefix = base ? `${base} ` : ''
     setError(null)
     lastWritten.current = latest.current.value
     let s: Dictation | null = null
+    let dictated = ''
     s = startDictation({
       onText: (text) => {
         if (session.current !== s) return // cancelled: never overwrite the user's edit
+        dictated = text
         const next = text ? prefix + text : latest.current.value
         lastWritten.current = next
         latest.current.onChange(next)
@@ -66,21 +98,29 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
       onPhase: setPhase,
       onError: setError,
       onEnd: () => {
-        if (session.current === s) session.current = null
+        const finished = session.current === s // not cancelled by an edit or a send
+        if (finished) session.current = null
+        const written = lastWritten.current
         lastWritten.current = null
         setPhase(null)
         setLevel(0)
+        if (finished && dictated && written !== null) void tidy(prefix, dictated, written)
       },
+      silenceStopMs: opts?.silenceStopMs,
     })
     session.current = s
   }
 
+  function stop() {
+    session.current?.stop()
+  }
+
   function toggle() {
-    if (session.current) session.current.stop()
+    if (session.current) stop()
     else start()
   }
 
-  return { supported, listening: phase !== null, phase, level, error, toggle }
+  return { supported, listening: phase !== null, phase, level, error, cleaning, toggle, start, stop }
 }
 
 const STATUS: Record<DictationPhase, string> = {
@@ -106,7 +146,7 @@ function LevelMeter({ level }: { level: number }) {
 }
 
 /** Mic toggle for the prompt footer, with the hint (or the listening / error status) next to it. */
-export function VoiceInputButton({ voice, hint }: { voice: VoiceInput; hint: string }) {
+export function VoiceInputButton({ voice, hint, locked }: { voice: VoiceInput; hint: string; locked?: string }) {
   const status = voice.error ? (
     <span role="alert" className="text-small text-warn">
       {voice.error}
@@ -114,8 +154,11 @@ export function VoiceInputButton({ voice, hint }: { voice: VoiceInput; hint: str
   ) : voice.phase ? (
     <span className="flex items-center gap-1.5">
       {(voice.phase === 'live' || voice.phase === 'recording') && <LevelMeter level={voice.level} />}
-      <span className="ai-shimmer text-small">{STATUS[voice.phase]}</span>
+      {locked && voice.phase !== 'finishing' && <Lock size={13} aria-hidden className="shrink-0 text-brand" />}
+      <span className="ai-shimmer text-small">{locked && voice.phase !== 'finishing' ? locked : STATUS[voice.phase]}</span>
     </span>
+  ) : voice.cleaning ? (
+    <span className="ai-shimmer text-small">Upravuji text…</span>
   ) : (
     <span className="text-small text-muted">{hint}</span>
   )
