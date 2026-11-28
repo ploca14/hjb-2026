@@ -77,8 +77,12 @@ export const uiHistory = createHistory(uiAgent, { within: () => document.querySe
 
 let turnSignal: AbortSignal | undefined
 
+type ActInput = Parameters<typeof uiAgent.act>[0]
+/** Checked before an `act` runs; a returned text goes back to the model instead of running the steps. */
+export type ActGuard = (input: ActInput) => Promise<string | null>
+
 /** The UI SDK tools for the model, run in this browser. */
-export function uiTools(signal: AbortSignal) {
+export function uiTools(signal: AbortSignal, guard?: ActGuard) {
   turnSignal = signal
   return Object.fromEntries(
     agentTools.map(({ name, description, inputSchema }) => [
@@ -87,7 +91,11 @@ export function uiTools(signal: AbortSignal) {
         description,
         inputSchema: jsonSchema(inputSchema as Parameters<typeof jsonSchema>[0]),
         execute: async (input: unknown) => {
-          if (name === 'act') return uiAgent.act(input as Parameters<typeof uiAgent.act>[0], { signal: turnSignal })
+          if (name === 'act') {
+            const stop = await guard?.(input as ActInput)
+            if (stop) return { error: stop }
+            return uiAgent.act(input as ActInput, { signal: turnSignal })
+          }
           if (name === 'query') return uiAgent.query(input as Parameters<typeof uiAgent.query>[0])
           return uiAgent.snapshot()
         },
@@ -98,8 +106,30 @@ export function uiTools(signal: AbortSignal) {
 
 if (import.meta.env.DEV) (window as unknown as { __uiAgent: typeof uiAgent }).__uiAgent = uiAgent
 
+type Items = { items?: { value?: unknown; label?: string }[] }
+const itemsOf = (ref: string) => (uiAgent.snapshot().find((e) => e.ref === ref) as Items | undefined)?.items ?? []
+
+/**
+ * The item a step picks, the way a table resolves it: by value ("74"), by its whole label, or by a part of the label
+ * that only one item has ("Tuvshin Dana"). -1 when it's ambiguous or unknown.
+ */
+function findItem(ref: string, value: unknown): number {
+  const items = itemsOf(ref)
+  const want = String(value ?? '').trim().toLowerCase()
+  if (!want) return -1
+  const exact = items.findIndex((i) => String(i.value) === String(value) || (i.label ?? '').toLowerCase() === want)
+  if (exact >= 0) return exact
+  const partial = items.flatMap((i, n) => ((i.label ?? '').toLowerCase().includes(want) ? [n] : []))
+  return partial.length === 1 ? partial[0] : -1
+}
+
 /** The visible label of the item a step picks, when the step names it by value ("44", "_r_7_"). */
 export function itemLabel(ref: string, value: unknown): string | undefined {
-  const entry = uiAgent.snapshot().find((e) => e.ref === ref) as { items?: { value?: unknown; label?: string }[] } | undefined
-  return entry?.items?.find((i) => String(i.value) === String(value))?.label
+  const i = findItem(ref, value)
+  return i >= 0 ? itemsOf(ref)[i].label : undefined
+}
+
+/** Where that item sits in the component's list (a table's rows are listed in the order they show), or -1. */
+export function itemIndex(ref: string, value: unknown): number {
+  return findItem(ref, value)
 }

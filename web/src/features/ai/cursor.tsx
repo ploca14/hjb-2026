@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { elementOf } from '@ui-sdk/react/observe'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { itemLabel } from './agent'
+import { itemIndex, itemLabel } from './agent'
 
 /**
  * A second pointer that shows where the agent works. It only points and pulses: the step itself runs through
@@ -63,11 +63,8 @@ function rawTargetOf(step: AgentAction): HTMLElement | null {
       return findByText(root, 'th,[role=columnheader]', arg) ?? root.querySelector<HTMLElement>('thead') ?? root
     case 'openRow':
     case 'selectRow':
-    case 'toggleRow': {
-      const rows = Array.from(root.querySelectorAll<HTMLElement>('tbody tr, [role=row]')).filter((r) => !r.querySelector('th'))
-      const want = norm(String(arg ?? ''))
-      return rows.find((r) => want && (r.dataset.rowId === String(arg) || norm(r.textContent).includes(want))) ?? rows[0] ?? root
-    }
+    case 'toggleRow':
+      return rowOf(root, step) ?? root
     case 'setValue':
       if (step.component === 'tabs' || step.component === 'segmented-control' || step.component === 'navigation-menu')
         return findByText(root, '[role=tab],[role=radio],button,a', arg) ?? root
@@ -75,6 +72,25 @@ function rawTargetOf(step: AgentAction): HTMLElement | null {
     default:
       return root
   }
+}
+
+/**
+ * The row a row step names. Never a guess: pointing at (and naming) the wrong patient is worse than pointing at the
+ * table. The item label reads "Příjmení Jméno · RČ · C1"; a row is matched by that name, else by its position.
+ */
+function rowOf(root: HTMLElement, step: AgentAction): HTMLElement | null {
+  const rows = Array.from(root.querySelectorAll<HTMLElement>('tbody tr, [role=row]')).filter((r) => !r.querySelector('th') && !r.dataset.detailFor)
+  const text = (r: HTMLElement) => norm(Array.from(r.children, (c) => c.textContent ?? '').join(' '))
+  const label = itemLabel(step.ref, step.args[0])
+  if (label) {
+    // The name alone when only one row has it; the series code isn't always a column.
+    const parts = label.split(' · ').map(norm).filter(Boolean)
+    const hits = rows.filter((r) => text(r).includes(parts[0]))
+    if (hits.length === 1) return hits[0]
+  }
+  // Same order as the component's items: the aria-rowindex of item i is i + 2 (the header is row 1).
+  const i = itemIndex(step.ref, step.args[0])
+  return i >= 0 ? (root.querySelector<HTMLElement>(`[aria-rowindex="${i + 2}"]`) ?? null) : null
 }
 
 /** The part of the window the assistant bar doesn't cover. */
@@ -96,16 +112,24 @@ function showAboveBar(el: HTMLElement, smooth = !reduce()) {
   return true
 }
 
+/** A mention may only point at one control or row: a whole table or region says nothing about what is meant. */
+function mentionable(ref: string): HTMLElement | null {
+  const el = elementOf(ref) as HTMLElement | null
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  return r.width <= RING_MAX.width && r.height <= RING_MAX.height ? el : null
+}
+
 /** Point at what an answer mentions: hover shows it, click scrolls to it. Separate from the agent's pointer. */
 export const mention = {
   show(ref: string | null) {
     clearTimeout(mentionTimer)
-    const el = ref ? ((elementOf(ref) as HTMLElement | null) ?? null) : null
+    const el = ref ? mentionable(ref) : null
     if (el) showAboveBar(el)
     setMention?.(el)
   },
   reveal(ref: string, ms = 2200) {
-    const el = elementOf(ref) as HTMLElement | null
+    const el = mentionable(ref)
     if (!el) return false
     showAboveBar(el)
     clearTimeout(mentionTimer)
@@ -113,7 +137,8 @@ export const mention = {
     mentionTimer = setTimeout(() => setMention?.(null), ms)
     return true
   },
-  exists: (ref: string) => !!elementOf(ref),
+  /** Whether the ref is on the page and small enough to point at. */
+  exists: (ref: string) => !!mentionable(ref),
 }
 
 export const cursor = {
