@@ -8,11 +8,17 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldDescription, FieldError, FieldLabel, TextArea, TextInput } from '../../components/ui/Field'
 import { Pill } from '../../components/ui/Pill'
 import { toast } from '../../components/ui/toast'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { cn } from '../../lib/cn'
 import { Checkbox, ErrorNotice, TableSkeleton } from './pageKit'
 import { toastError } from './toastError'
 
 type Role = Schemas['RoleDto']
+
+/** Role column: one width for all (wider from 1280 px), content starts at the same inset in the header, the checkboxes and the save button. */
+const roleCol = 'w-40 min-w-40 pr-2 pl-4 xl:w-56 xl:min-w-56'
+
+const userCount = (n: number) => `${n} ${n === 1 ? 'uživatel' : n >= 2 && n <= 4 ? 'uživatelé' : 'uživatelů'}`
 
 /** Permission matrix: rows = permissions (grouped), columns = roles. Changes are saved per role. */
 export function RolesPage() {
@@ -64,22 +70,31 @@ export function RolesPage() {
         {roles.data && perms.data && (
           <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
             <div className="max-h-[calc(100dvh-14rem)] overflow-auto">
-              <table className="w-full min-w-[44rem] border-separate border-spacing-0 text-small">
+              <table className="w-full border-separate border-spacing-0 text-small">
                 <caption className="sr-only">Oprávnění podle rolí</caption>
                 <thead>
                   <tr>
-                    <th scope="col" className="sticky top-0 left-0 z-20 border-b border-line bg-surface px-4 py-3 text-left align-bottom text-label font-semibold text-muted uppercase">
+                    <th scope="col" className="sticky top-0 left-0 z-20 w-full min-w-44 border-b border-line bg-surface px-4 py-3 text-left align-top text-label font-semibold text-muted uppercase">
                       Oprávnění
                     </th>
                     {roles.data.map((r) => (
-                      <th key={r.id} scope="col" className="sticky top-0 z-10 min-w-32 border-b border-line bg-surface px-3 py-3 text-center align-bottom font-normal">
-                        <div className="flex items-center justify-center gap-0.5">
-                          <span className="text-body font-semibold text-ink">{r.displayName}</span>
-                          <IconButton size="sm" icon={Pencil} aria-label={`Upravit roli ${r.displayName}`} onClick={() => setEditing(r)} className="-my-1.5 size-7" />
-                        </div>
-                        <div className="font-mono text-caption text-muted">{r.name}</div>
-                        <div className="text-caption text-muted">
-                          {r.userCount} uživ.{r.isSystem && ' · systémová'}
+                      <th key={r.id} scope="col" className={cn(roleCol, 'sticky top-0 z-10 border-b border-line bg-surface py-3 text-left align-top font-normal')}>
+                        {/* Left-aligned like the checkboxes below; the edit button sits at the same top-right spot in every column. */}
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 gap-y-0.5">
+                          <span className="text-body font-semibold break-words text-ink">{r.displayName}</span>
+                          <Tooltip
+                            interactive
+                            type="description"
+                            content="Upravit roli"
+                            aria-label={`Upravit roli ${r.displayName}`}
+                            onClick={() => setEditing(r)}
+                            className={cn(buttonClass({ variant: 'ghost', size: 'sm' }), '-my-[3px] size-7 px-0 text-muted hover:text-ink')}
+                          >
+                            <Pencil aria-hidden size={15} />
+                          </Tooltip>
+                          <span className="col-span-2 text-caption break-words text-muted">
+                            <span className="font-mono">{r.name}</span> · <span className="whitespace-nowrap">{userCount(r.userCount)}</span>
+                          </span>
                         </div>
                       </th>
                     ))}
@@ -98,8 +113,8 @@ export function RolesPage() {
                     {roles.data.map((r) => {
                       const pending = !!draft[r.id]
                       return (
-                        <td key={r.id} className={cn('sticky bottom-0 z-10 border-t border-line px-3 py-3 text-center', pending ? 'bg-caution-bg' : 'bg-surface')}>
-                          <div className="flex flex-col items-center gap-1.5">
+                        <td key={r.id} className={cn(roleCol, 'sticky bottom-0 z-10 border-t border-line py-3 text-left', pending ? 'bg-caution-bg' : 'bg-surface')}>
+                          <div className="flex flex-col items-start gap-1.5">
                             <div className="flex items-center gap-1">
                               <Button
                                 size="sm"
@@ -152,13 +167,15 @@ function GroupRows({
   return (
     <>
       <tr>
-        <th scope="colgroup" colSpan={roles.length + 1} className="border-b border-line bg-canvas px-4 py-2 text-left text-label font-semibold text-muted uppercase">
-          {group}
+        {/* A white band with a quiet uppercase label; the label stays in view when the table scrolls sideways. */}
+        <th scope="colgroup" colSpan={roles.length + 1} className="border-b border-line bg-surface px-4 pt-5 pb-2 text-left text-label font-semibold text-muted uppercase">
+          <span className="sticky left-4">{group}</span>
         </th>
       </tr>
       {perms.map((p) => (
-        <tr key={p.code} className="transition-colors duration-100 hover:bg-canvas/60 motion-reduce:transition-none">
-          <th scope="row" className="sticky left-0 z-[1] border-b border-line bg-surface px-4 py-2 text-left font-normal">
+        // Hover tints every cell (the sticky name cell has its own background), so the whole row lights up.
+        <tr key={p.code} className="group/row">
+          <th scope="row" className="sticky left-0 z-[1] border-b border-line bg-surface px-4 py-2 text-left font-normal group-hover/row:bg-canvas">
             <div className="text-body text-ink">{p.displayName}</div>
             <div className="font-mono text-caption text-muted">{p.code}</div>
           </th>
@@ -166,7 +183,7 @@ function GroupRows({
             const on = current(r).includes(p.code)
             const changed = on !== r.permissions.includes(p.code)
             return (
-              <td key={r.id} className={cn('border-b border-line px-3 py-2 text-center', changed && 'bg-caution-bg')}>
+              <td key={r.id} className={cn(roleCol, 'border-b border-line py-2 text-left', changed ? 'bg-caution-bg' : 'group-hover/row:bg-canvas')}>
                 <Checkbox aria-label={`${r.displayName}: ${p.displayName}`} checked={on} onCheckedChange={(v) => onChange(r, p.code, v === true)} />
               </td>
             )
