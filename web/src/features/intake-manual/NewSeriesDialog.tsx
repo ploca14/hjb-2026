@@ -879,10 +879,11 @@ function NewSeriesForm({
               </Button>
             )}
             {isLast ? (
-              <Button key="create" type="button" pendingAnnouncement="Zakládám sérii" onClick={submit}>
+              <Button key="create" type="button" pendingAnnouncement="Zakládám sérii" onClick={submit} data-agent-confirm="Založí novou sérii (a pacienta, je-li nový) se zadanými kurzy.">
                 Založit sérii
               </Button>
             ) : (
+              // agent-confirm-ok: „Další“ only moves to the next step of the wizard; „Založit sérii“ saves
               <Button key="next" type="submit">
                 Další
               </Button>

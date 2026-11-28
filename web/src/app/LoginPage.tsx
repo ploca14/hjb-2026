@@ -87,6 +87,7 @@ export function LoginPage() {
 
         <Button
           type="submit"
+          data-agent-confirm="Přihlásí se zadaným jménem a heslem."
           disabled={login.isPending}
           focusableWhenDisabled
           className={cn(

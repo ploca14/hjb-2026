@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { elementOf } from '@ui-sdk/react/observe'
 import type { AgentAction } from '@ui-sdk/react/agent'
 import { itemIndex, itemLabel, uiAgent } from './agent'
+import { cn } from '../../lib/cn'
+import { aboveModals, popoverReset } from './layer'
 
 /**
  * A second pointer that shows where the agent works. It only points and pulses: the step itself runs through
@@ -103,7 +105,7 @@ function freeArea() {
  * Bring the element into view *above* the bar: first inside any inner scroll area, then the page, so it lands in
  * the middle of the free space. Returns whether it had to move.
  */
-function showAboveBar(el: HTMLElement, smooth = !reduce()) {
+export function showAboveBar(el: HTMLElement, smooth = !reduce()) {
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const r = el.getBoundingClientRect()
   const { top, bottom } = freeArea()
@@ -258,7 +260,7 @@ export function AgentCursor() {
   const y = ring ? ring.top + Math.min(ring.height / 2, 22) : s.y
 
   return createPortal(
-    <div aria-hidden data-agent-hidden className="pointer-events-none fixed inset-0 z-[70]">
+    <div ref={aboveModals} aria-hidden data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-0 z-[70]')}>
       {mentionRect && (
         <div
           className="absolute animate-[ai-mention_1.6s_var(--ease-in-out)_infinite] bg-info/10 outline-2 outline-offset-2 outline-info motion-reduce:animate-none"

@@ -19,3 +19,6 @@
 - [ ] Added
 - [ ] Fixed
 - [ ] Changed
+
+#### Checks
+- [ ] New saving controls have data-agent-confirm

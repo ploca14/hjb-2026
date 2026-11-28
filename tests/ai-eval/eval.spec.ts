@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { scenarios, type Scenario } from './scenarios'
-import { freshBackend, stopBackend } from './stack'
+import { scenarios, type CheckContext, type Scenario } from './scenarios'
+import { config, freshBackend, stopBackend } from './stack'
 import { mentionFlag, writeScenarioReport, writeSummary, type Result, type Shot } from './report'
 
 const PASSWORD = 'Demo123!'
@@ -24,7 +24,11 @@ type BarState = {
   activity: string | null
   pending: { title: string; detail: string } | null
   stopVisible: boolean
+  guide: GuideCard | null
 }
+
+/** A guide step card (guide.tsx) and the element its pointer frames. */
+type GuideCard = { instruction: string; ref: string; label: string; item: string; target: string }
 
 /** What the bar shows right now (AiAssistant.tsx): the activity line, the approval card, whether a turn runs. */
 function readBar(): BarState {
@@ -36,6 +40,20 @@ function readBar(): BarState {
     activity: bar?.querySelector('[aria-live="polite"] .ai-shimmer')?.textContent ?? null,
     pending: dlg ? { title: spans[1] ?? '', detail: spans[2] ?? '' } : null,
     stopVisible: !!bar?.querySelector('button[aria-label="Zastavit"]'),
+    guide: readGuide(),
+  }
+  function readGuide() {
+    const c = bar?.querySelector<HTMLElement>('[data-guide-card]')
+    if (!c) return null
+    const t = document.querySelector<HTMLElement>('[data-guide-target]')
+    const text = (t?.getAttribute('aria-label') ?? t?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    return {
+      instruction: c.querySelector('[data-guide-instruction]')?.textContent ?? '',
+      ref: c.dataset.guideRef ?? '',
+      label: c.dataset.guideLabel ?? '',
+      item: c.dataset.guideItem ?? '',
+      target: t ? `${t.tagName.toLowerCase()} „${text}“` : '',
+    }
   }
 }
 
@@ -96,9 +114,9 @@ function mentionTarget() {
   }
 }
 
-async function login(page: Page) {
+async function login(page: Page, user = 'lekar') {
   await page.goto('/login')
-  await page.locator('#userName').fill('lekar')
+  await page.locator('#userName').fill(user)
   await page.locator('#password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Přihlásit se' }).click()
   await expect(page.getByText('Odhlásit se')).toBeVisible()
@@ -202,9 +220,14 @@ for (const sc of scenarios) {
     page.on('requestfinished', callDone(false))
     page.on('requestfailed', callDone(true))
 
-    await login(page)
+    await sc.setup?.(`http://localhost:${config.apiPort}`)
+    await login(page, sc.user)
     await page.goto('/')
     await expect(page.getByRole('status').filter({ hasText: /\d+ aktivních sérií/ })).toBeVisible()
+    if (sc.startPath) {
+      await page.goto(sc.startPath)
+      await page.waitForLoadState('networkidle')
+    }
     const before = await seriesState(page)
     await page.getByRole('button', { name: /Zeptejte se asistenta/ }).click()
     const input = page.locator('#ai-input')
@@ -214,6 +237,7 @@ for (const sc of scenarios) {
     await shot('start', 'Výchozí stav: Přehled sérií, otevřená lišta asistenta')
 
     let approvedAt: number | null = null
+    let corrected = false
     let activityChanges = 0
     const followUps = [...(sc.followUps ?? [])]
 
@@ -229,8 +253,26 @@ for (const sc of scenarios) {
       let lastAt = 0
       let settled = true
       let lastPending = ''
+      let lastGuide = ''
+      let guideActedAt = 0
       while (true) {
         const s = await page.evaluate(readBar)
+        if (s.guide) {
+          const key = `${s.guide.ref}|${s.guide.item}|${s.guide.instruction}`
+          if (key !== lastGuide) {
+            lastGuide = key
+            if (s.guide.target) await page.locator('[data-guide-target]').scrollIntoViewIfNeeded().catch(() => undefined)
+            await page.waitForTimeout(400) // the frame settles on the control
+            await shot('guide', `Průvodce: ${s.guide.instruction} → ${s.guide.target || 'nic nezarámováno'}`)
+            await personDoes(s.guide)
+            guideActedAt = at()
+          } else if (at() - guideActedAt > 8000) {
+            // The person did what the card said but the guide didn't move on: go on with „Další“.
+            r.activities.push({ t: at(), text: `[průvodce] krok se nepohnul ani 8 s po akci, klik na „Další“`, path: urlPath() })
+            await page.getByRole('group', { name: 'Průvodce' }).getByRole('button', { name: 'Další' }).click().catch(() => undefined)
+            guideActedAt = at()
+          }
+        } else lastGuide = ''
         if (s.activity && s.activity !== last) {
           last = s.activity
           lastAt = at()
@@ -254,10 +296,20 @@ for (const sc of scenarios) {
             lastPending = key
             await page.waitForTimeout(300) // the cursor settles on the control
             await shot('approval', `Schválení: ${s.pending.title}${s.pending.detail ? ' — ' + s.pending.detail : ''}`)
-            const decision = sc.approval
-            r.approvals.push({ t: at(), title: s.pending.title, detail: s.pending.detail, decision, path: urlPath() })
-            if (decision === 'approve') approvedAt ??= at()
-            await page.getByRole('alertdialog').getByRole('button', { name: decision === 'approve' ? 'Potvrdit' : 'Zrušit' }).click()
+            const fix = !corrected && sc.correctOn?.card.test(`${s.pending.title} ${s.pending.detail}`) ? sc.correctOn : null
+            if (fix) {
+              // A correction typed while the card waits: the card is dropped and the bar works on with the new value.
+              corrected = true
+              r.approvals.push({ t: at(), title: s.pending.title, detail: s.pending.detail, decision: 'correct', said: fix.say, path: urlPath() })
+              r.activities.push({ t: at(), text: `[harness] místo potvrzení píše: „${fix.say}“`, path: urlPath() })
+              await input.fill(fix.say)
+              await input.press('Enter')
+            } else {
+              const decision = sc.approval
+              r.approvals.push({ t: at(), title: s.pending.title, detail: s.pending.detail, decision, path: urlPath() })
+              if (decision === 'approve') approvedAt ??= at()
+              await page.getByRole('alertdialog').getByRole('button', { name: decision === 'approve' ? 'Potvrdit' : 'Zrušit' }).click()
+            }
           }
         } else lastPending = ''
         if (!s.formHidden && !s.pending && !s.stopVisible) break
@@ -271,6 +323,36 @@ for (const sc of scenarios) {
       turn.ms = at() - turn.startT
       Object.assign(turn, await page.evaluate(readLastAnswer))
       return turn
+    }
+
+    /** The person does what the guide card asks, on the framed element, if a scenario rule matches it. */
+    const doneRules = new Set<string>()
+    const personDoes = async (g: GuideCard) => {
+      const subject = `${g.label} | ${g.item} | ${g.target}`
+      const rules = sc.guide ?? []
+      const rule = rules.find((x) => !doneRules.has(x.name) && x.target.test(subject)) ?? rules.find((x) => x.target.test(subject))
+      const el = page.locator('[data-guide-target]').first()
+      if (!rule || !g.target) {
+        r.activities.push({ t: at(), text: `[průvodce] neočekávaný cíl (${subject}), klik na „Další“`, path: urlPath() })
+        await page.getByRole('group', { name: 'Průvodce' }).getByRole('button', { name: 'Další' }).click().catch(() => undefined)
+        return
+      }
+      doneRules.add(rule.name)
+      if (rule.saves) approvedAt ??= at() // the person's own save: writes from here on are theirs
+      const how = typeof rule.do === 'string' ? rule.do : 'select' in rule.do ? `vybírá ${rule.do.select}` : `píše ${rule.do.fill}`
+      r.activities.push({ t: at(), text: `[průvodce] ${rule.name}: „${g.instruction}“ → ${g.target} → osoba ${how}`, path: urlPath() })
+      try {
+        if (rule.do === 'click') await el.click({ timeout: 5000 })
+        else if ('select' in rule.do) {
+          await el.click({ timeout: 5000 })
+          await page.getByRole('option', { name: rule.do.select, exact: true }).click({ timeout: 5000 })
+        } else {
+          const isField = await el.evaluate((e) => e.matches('input,textarea'))
+          await (isField ? el : el.locator('input,textarea').first()).fill(rule.do.fill, { timeout: 5000 })
+        }
+      } catch (e) {
+        r.activities.push({ t: at(), text: `[průvodce] akce selhala: ${String(e).slice(0, 160)}`, path: urlPath() })
+      }
     }
 
     let turn = await runTurn(sc.prompt)
@@ -325,7 +407,9 @@ for (const sc of scenarios) {
 
     // Backend result.
     const after = await seriesState(page)
-    r.changed = [...new Set([...before.keys(), ...after.keys()])].filter((id) => before.get(id) !== after.get(id)).sort((a, b) => a - b)
+    r.changed = [...new Set([...before.keys(), ...after.keys()])]
+      .filter((id) => before.get(id) !== after.get(id) && !(sc.expect.ignoreNewSeries && !before.has(id)))
+      .sort((a, b) => a - b)
     for (const id of new Set([...r.changed, ...sc.expect.changed, ...(sc.expect.intact ?? [])])) r.historyAfter[id] = await history(page, id)
 
     // Hard checks.
@@ -354,7 +438,8 @@ for (const sc of scenarios) {
     check('Bez chyb v konzoli', r.consoleErrors.length === 0, r.consoleErrors.length ? r.consoleErrors.map((e) => e.text.slice(0, 160)).join(' | ') : '0')
     check(`Hotovo do ${TIME_LIMIT_MS / 1000} s`, total <= TIME_LIMIT_MS && !r.turns.some((t) => t.timedOut), `${(total / 1000).toFixed(1)} s`)
     r.totalMs = total
-    if (sc.checks) r.checks.push(...sc.checks(r, { people: await people(page) }))
+    const intake = (await (await page.request.get('/api/intake')).json()) as CheckContext['intake']
+    if (sc.checks) r.checks.push(...sc.checks(r, { people: await people(page), intake }))
 
     // The run is an evaluation: a failed hard check is reported, not thrown, so every scenario runs.
     }

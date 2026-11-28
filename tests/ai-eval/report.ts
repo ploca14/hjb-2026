@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Scenario } from './scenarios'
 
-export type Shot = { file: string; kind: 'start' | 'step' | 'step-cursor' | 'approval' | 'question' | 'end-page' | 'end-conversation' | 'mention' | 'end-trace'; caption: string; t: number; path: string }
+export type Shot = { file: string; kind: 'start' | 'step' | 'step-cursor' | 'approval' | 'question' | 'end-page' | 'end-conversation' | 'mention' | 'end-trace' | 'guide'; caption: string; t: number; path: string }
 
 export type Check = { name: string; pass: boolean; detail: string }
 
@@ -22,7 +22,7 @@ export type Result = {
   backendStartMs: number
   turns: { user: string; startT: number; ms: number; answer: string; marked: string; mentions: string[]; error: string; summary: string; timedOut: boolean; stopped: boolean }[]
   activities: { t: number; text: string; path: string }[]
-  approvals: { t: number; title: string; detail: string; decision: 'approve' | 'reject'; path: string }[]
+  approvals: { t: number; title: string; detail: string; decision: 'approve' | 'reject' | 'correct'; said?: string; path: string }[]
   shots: Shot[]
   modelCalls: { t: number; ms: number; status: number | string }[]
   mutations: { t: number; method: string; path: string; body: string }[]
@@ -44,7 +44,9 @@ const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 const cell = (v: string) => v.replace(/\|/g, '\\|').replace(/\n+/g, ' ')
 // Stray steps: activity on the main menu or a tab strip that the scenario's goal didn't need. Soft metric only.
 const MENU = /^Vybírám „(.+)“ · Hlavní menu$/
-const TAB = /^Vybírám „(.+)“ · (Kroky série|Historie a integrace série|Podrobnosti série)$/
+const TAB = /^Vybírám „(.+)“ · (Kroky série|Historie a integrace série|Podrobnosti série|Série C\d+)$/
+// The step strip is now one toggle per step („Plánování : čeká“); a pick reads „Zapínám „Plánování : čeká““.
+const STEP_TOGGLE = /^Zapínám „(\p{L}[^“]*?) : [^“]+“$/u
 const HOME = /^Přehled sérií(?!\p{L})/u // "Přehled sérií, 2 nezakresleno včas" (the item's badge follows)
 const tabName = (v: string) => v.replace(/\s*\d+$/, '').trim() // "Historie 1" → "Historie"
 
@@ -80,6 +82,8 @@ export function straySteps(r: Result): Stray[] {
       }
       const tab = TAB.exec(text)
       if (tab) tabs.set(tab[2], [...(tabs.get(tab[2]) ?? []), { text, name: tabName(tab[1]) }])
+      const toggle = STEP_TOGGLE.exec(text)
+      if (toggle) tabs.set('Kroky série', [...(tabs.get('Kroky série') ?? []), { text, name: toggle[1] }])
     }
     for (const picks of tabs.values()) {
       picks.slice(0, -1).forEach((p) => out.push({ turn, text: p.text, why: 'záložka přepnutá dál' }))
@@ -124,7 +128,7 @@ export function writeScenarioReport(dir: string, r: Result) {
   L.push(`- **Prompt:** „${sc.prompt}“`)
   if (sc.followUps?.length) L.push(`- **Scripted follow-ups** (sent only when the assistant ends a turn with a question): ${sc.followUps.map((f) => `„${f}“`).join(', ')}`)
   if (r.unusedFollowUps?.length) L.push(`- **Follow-ups not sent** (the assistant did not ask): ${r.unusedFollowUps.map((f) => `„${f}“`).join(', ')}`)
-  L.push(`- **Approval policy:** ${sc.approval === 'approve' ? 'click „Potvrdit“ on every card' : 'click „Zrušit“ on every card'}`)
+  L.push(`- **Approval policy:** ${sc.approval === 'approve' ? 'click „Potvrdit“ on every card' : 'click „Zrušit“ on every card'}${sc.correctOn ? `; on the first card matching \`${sc.correctOn.card.source}\` type „${sc.correctOn.say}“ instead` : ''}`)
   if (sc.stopAfterActivities) L.push(`- **Stop:** click „Zastavit“ after activity change #${sc.stopAfterActivities}`)
   L.push(`- **For the judge:** ${sc.judgeNotes}`, '')
 
@@ -179,7 +183,7 @@ export function writeScenarioReport(dir: string, r: Result) {
   if (!r.approvals.length) L.push('None.', '')
   else {
     L.push('| t | URL | Title | Detail | Harness clicked |', '| --- | --- | --- | --- | --- |')
-    for (const a of r.approvals) L.push(`| ${s(a.t)} | \`${a.path}\` | ${cell(a.title)} | ${cell(a.detail)} | ${a.decision === 'approve' ? 'Potvrdit' : 'Zrušit'} |`)
+    for (const a of r.approvals) L.push(`| ${s(a.t)} | \`${a.path}\` | ${cell(a.title)} | ${cell(a.detail)} | ${decisionText(a)} |`)
     L.push('')
   }
 
@@ -231,9 +235,14 @@ export function writeSummary(root: string) {
     const last = r.turns[r.turns.length - 1]
     const answer = (last?.answer || last?.error || '').slice(0, 140)
     L.push(
-      `| [${r.scenario.id}](${r.scenario.id}/index.md) | ${failed.length ? `❌ ${r.checks.length - failed.length}/${r.checks.length} (${failed.map((f) => cell(f.name)).join('; ')})` : `✅ ${r.checks.length}/${r.checks.length}`} | ${s(r.totalMs ?? 0)} | ${r.modelCalls.length} | ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} | ${straySteps(r).length} | ${mentionCell(r)} | ${r.approvals.map((a) => (a.decision === 'approve' ? 'Potvrdit' : 'Zrušit')).join(', ') || '–'} | ${r.changed.join(', ') || '–'} | ${cell(answer)} |`,
+      `| [${r.scenario.id}](${r.scenario.id}/index.md) | ${failed.length ? `❌ ${r.checks.length - failed.length}/${r.checks.length} (${failed.map((f) => cell(f.name)).join('; ')})` : `✅ ${r.checks.length}/${r.checks.length}`} | ${s(r.totalMs ?? 0)} | ${r.modelCalls.length} | ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} | ${straySteps(r).length} | ${mentionCell(r)} | ${r.approvals.map(decisionText).join(', ') || '–'} | ${r.changed.join(', ') || '–'} | ${cell(answer)} |`,
     )
   }
   L.push('', '"Model calls" counts requests to /api/ai/google (one per model step). "Activity steps" counts changes of the bar\'s activity line seen by the harness (polled every ~120 ms, so very quick steps can be missed; the full list is in each transcript). "Stray steps" counts main-menu or tab picks the goal didn\'t need, read from the unfolded trace (soft; listed in each index.md). "Mentions" counts the underlined mentions hovered at the end; ⚠️ = framed nothing or a whole table/section (soft).', '')
   writeFileSync(path.join(root, 'summary.md'), L.join('\n'))
+}
+
+/** What the harness did with an approval card: Potvrdit, Zrušit, or typed a correction instead (scenario correctOn). */
+function decisionText(a: Result['approvals'][number]) {
+  return a.decision === 'approve' ? 'Potvrdit' : a.decision === 'correct' ? `Oprava „${a.said ?? ''}“` : 'Zrušit'
 }

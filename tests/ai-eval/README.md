@@ -39,7 +39,8 @@ checkout share `src/RtCareFlow.App/bin`, so build once and start the second with
 
 ## What a scenario does
 
-Logs in as `lekar`, opens Přehled sérií at 1280×800, opens the bar and types the prompt. While the turn runs it polls
+Logs in as `lekar`, opens Přehled sérií at 1280×800 (or the scenario's `startPath`, e.g. `/series/70` in 16–18, which
+check that the assistant goes straight back through the main menu instead of searching other pages), opens the bar and types the prompt. While the turn runs it polls
 the bar every ~120 ms:
 
 - **Activity line changed** → screenshot (`NN-step.png`), and another one 0.7 s later when the cursor sits on the
@@ -70,8 +71,8 @@ Scenario-specific checks (`checks` in `scenarios.ts`):
 ## Soft metrics (reported, never a failure)
 
 - **Stray steps:** main-menu or tab picks the goal didn't need, read per act from the unfolded trace: a „Hlavní menu“
-  pick other than Přehled sérií (and the pick back after such a detour); on a tab strip („Kroky série“,
-  „Podrobnosti série“, „Historie a integrace série“) every pick but the last, and the last too when it returns to the
+  pick other than Přehled sérií (and the pick back after such a detour); on a tab strip („Kroky série“
+  toggles such as „Plánování : čeká“, „Série C1“ tabs, and the older „Podrobnosti série“, „Historie a integrace série“) every pick but the last, and the last too when it returns to the
   first (A→B→A). A scenario's `neededSteps` are never counted. Rules: `report.ts` → `straySteps`.
 - **Mention targets:** every underlined mention is hovered; the harness finds the page element whose box matches the
   info ring and logs tag, role, name, size and how many controls/rows it holds, with a screenshot. Flagged ⚠️ when
@@ -91,3 +92,14 @@ Scenario-specific checks (`checks` in `scenarios.ts`):
 - `<scenario>/result.json`, `<scenario>/backend.log`, `vite.log`.
 
 Scenarios and the seed facts they rely on are in `scenarios.ts`.
+
+## "The user always wins" (mocked model)
+
+`takeover.spec.ts` checks that using the page while the agent works stops it: a menu click, a select change, the
+page's own „Potvrdit“ while an approval card waits (saved once, by the person), and that scrolling or moving the mouse
+doesn't. The model is mocked (route interception of `/api/ai/google/**`), so it costs nothing and is deterministic.
+It runs against a running stack; case 3 completes Konturace of series 70, so use a fresh database:
+
+```sh
+EVAL_WEB_PORT=5207 npx playwright test -c takeover.config.ts
+```

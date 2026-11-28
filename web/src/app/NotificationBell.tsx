@@ -97,7 +97,7 @@ export function NotificationBell({ variant = 'icon' }: { variant?: 'icon' | 'nav
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
           <PopoverTitle className="m-0 text-h3 font-semibold">Upozornění</PopoverTitle>
           {unread > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => markAll.mutateAsync().catch(() => undefined)}>
+            <Button variant="ghost" size="sm" data-agent-confirm={`Označí ${unread} upozornění jako přečtená.`} onClick={() => markAll.mutateAsync().catch(() => undefined)}>
               Označit vše jako přečtené
             </Button>
           )}
@@ -108,6 +108,7 @@ export function NotificationBell({ variant = 'icon' }: { variant?: 'icon' | 'nav
           <ul className="m-0 max-h-[60vh] list-none overflow-y-auto p-0">
             {items.map((n) => (
               <li key={n.id} className="border-b border-line last:border-b-0">
+                {/* agent-confirm-ok: opening an upozornění only marks it read and opens its series */}
                 <UiButton
                   onClick={() => openItem(n)}
                   className={cn(
@@ -157,6 +158,7 @@ function ChannelSetting() {
         <span className="text-muted">Doručovat</span>
         <Select
           label="Doručovat upozornění"
+          data-agent-confirm="Uloží, kam vám budou chodit upozornění."
           options={CHANNELS}
           value={channel ?? null}
           disabled={!data || save.isPending}

@@ -115,6 +115,7 @@ function UploadCard({ children }: { children: ReactNode }) {
   const uploading = upload.isPending
 
   return (
+    // agent-confirm-ok: marked on FileInputTrigger; this root wraps the batch table, which the assistant may read
     <FileInput
       value={[]}
       accept={['.csv', 'text/csv']}
@@ -162,7 +163,7 @@ function UploadCard({ children }: { children: ReactNode }) {
                 >
                   Stáhnout vzor
                 </Button>
-                <FileInputTrigger className={buttonClass()} aria-label="Nahrát CSV">
+                <FileInputTrigger className={buttonClass()} aria-label="Nahrát CSV" data-agent-confirm="Nahraje CSV a přidá z něj CT záznamy k potvrzení.">
                   <FileUp aria-hidden size={18} className="shrink-0" />
                   Nahrát CSV
                 </FileInputTrigger>

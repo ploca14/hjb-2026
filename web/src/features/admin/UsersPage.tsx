@@ -215,7 +215,7 @@ function UserForm({ user, roles, onDone }: { user: User | null; roles: Schemas['
         {save.error && <ErrorNotice error={save.error} className="sm:col-span-2" />}
         <DialogFooter className="sm:col-span-2">
           <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-          <Button type="submit" icon={Save} disabled={save.isPending}>
+          <Button type="submit" icon={Save} disabled={save.isPending} data-agent-confirm={user ? `Uloží změny uživatele ${user.displayName}.` : 'Založí nového uživatele.'}>
             Uložit
           </Button>
         </DialogFooter>

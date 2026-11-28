@@ -2,6 +2,7 @@ import { tool } from 'ai'
 import { z } from 'zod'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { roleLabel } from '../../ui/format'
+import { P } from '../../app/permissions'
 
 const STEP_CS: Record<Schemas['WorkflowStep'], string> = {
   CtSimulation: 'CT simulace',
@@ -33,7 +34,7 @@ function compact(s: Schemas['SeriesListItemDto'], roles: Map<string, string | nu
     patient: `${s.lastName} ${s.firstName}`,
     series: s.code,
     currentStep: s.currentStep ? STEP_CS[s.currentStep] : null,
-    // Who may press „Hotovo“ on the current step; null = the system completes it.
+    // Who may press the done button („Konturace je hotová“) on the current step; null = the system completes it.
     currentStepRole: s.currentStep ? (roles.get(s.currentStep) ?? null) : null,
     // Whose the open step is, decided here from user ids, so the model never has to match (or invent) names.
     currentAssignee: mine ? `${s.currentAssigneeName} (přihlášený uživatel)` : s.currentAssigneeName,
@@ -83,7 +84,7 @@ export const FILTER_LABEL: Record<string, string> = {
 const findPeople = tool({
   description:
     'Najde pracovníky podle jména nebo příjmení a vrátí jejich roli. Použij, když uživatel chce kroku přiřadit ' +
-    'člověka, který mezi možnostmi pole „Řešitel – <krok>“ není, abys mohl říct proč (jiná role).',
+    'člověka, který mezi možnostmi pole řešitele kroku („Řešitel kroku <krok>“ / „Řešitel – <krok>“) není, abys mohl říct proč (jiná role).',
   inputSchema: z.object({ name: z.string().describe('Jméno nebo příjmení, stačí část.') }),
   execute: async ({ name }) => {
     const l = await unwrap(api.GET('/api/lookups'))
@@ -96,7 +97,85 @@ const findPeople = tool({
   },
 })
 
-export const assistantTools = { findSeries, findPeople }
+const PROPOSAL_CS: Record<Schemas['IntakeProposal'], string> = {
+  NewPatientAndSeries: 'nový pacient + série',
+  ExistingPatientNewSeries: 'existující pacient – jen nová série',
+  SeriesExists: 'série už existuje – potvrzení ji přeskočí',
+}
+
+const plainName = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+
+/** One pending CT intake row as the model sees it (no birth number): what confirming it would do and why it isn't safe. */
+export type IntakeRowInfo = {
+  id: number
+  patient: string
+  course: string
+  ctDate: string
+  proposal: string
+  /** The patient already in the system with the same birth number, or null for a new patient. */
+  existingPatient: string | null
+  warnings: string[]
+  /** Matches an existing patient (same birth number and name) and adds a new series: safe to confirm. */
+  safe: boolean
+}
+
+/** Pending rows of „Import z CT“, each checked against the patient the birth number belongs to. */
+export async function pendingIntake(): Promise<IntakeRowInfo[]> {
+  const rows = await unwrap(api.GET('/api/intake', { params: { query: { status: 'Pending' } } }))
+  const ids = [...new Set(rows.flatMap((r) => (r.patientId ? [r.patientId] : [])))]
+  const patients = new Map(
+    await Promise.all(
+      ids.map(async (id) => [id, await unwrap(api.GET('/api/patients/{id}', { params: { path: { id } } })).catch(() => null)] as const),
+    ),
+  )
+  return rows.map((r) => {
+    const p = r.patientId ? patients.get(r.patientId) : null
+    const warnings: string[] = []
+    const sameName = !p || (plainName(p.lastName) === plainName(r.lastName) && plainName(p.firstName) === plainName(r.firstName))
+    if (p && !sameName)
+      warnings.push(
+        `Rodné číslo z CT patří v aplikaci pacientovi ${p.lastName} ${p.firstName}, ale CT posílá jméno ${r.lastName} ${r.firstName}. ` +
+          'Potvrzení by založilo sérii k pacientovi ' + `${p.lastName} ${p.firstName}; nejdřív je potřeba ověřit, kdo to je.`,
+      )
+    if (r.proposal === 'SeriesExists')
+      warnings.push(`Série ${r.courseCode.replace(/\..*/, '')} u pacienta už existuje; potvrzení nic nezaloží, záznam se jen přeskočí.`)
+    return {
+      id: r.id,
+      patient: `${r.lastName} ${r.firstName}`,
+      course: r.courseCode,
+      ctDate: r.ctSimulationDate,
+      proposal: PROPOSAL_CS[r.proposal],
+      existingPatient: p ? `${p.lastName} ${p.firstName}` : null,
+      warnings,
+      safe: r.proposal === 'ExistingPatientNewSeries' && warnings.length === 0,
+    }
+  })
+}
+
+const findIntake = tool({
+  description:
+    'Záznamy z CT simulátoru čekající na potvrzení (stránka „Import z CT“). U každého: pacient, kurz, datum CT, co potvrzení ' +
+    'udělá (proposal), existující pacient se stejným rodným číslem (existingPatient, null = nový pacient), upozornění (warnings) ' +
+    'a safe = sedí na existujícího pacienta a dá se bezpečně potvrdit. canConfirm = přihlášený smí potvrzovat import.',
+  inputSchema: z.object({}),
+  execute: async () => {
+    const [rows, me] = await Promise.all([pendingIntake(), unwrap(api.GET('/api/auth/me')).catch(() => null)])
+    const count = (f: (r: IntakeRowInfo) => boolean) => rows.filter(f).length
+    return {
+      canConfirm: !!me?.permissions.includes(P.intakeConfirm),
+      whoCanConfirm: 'radiologický fyzik nebo administrátor (oprávnění „Potvrzovat a zamítat import“)',
+      total: rows.length,
+      counts: {
+        safeExistingPatient: count((r) => r.safe),
+        newPatient: count((r) => r.existingPatient === null),
+        withWarnings: count((r) => r.warnings.length > 0),
+      },
+      rows,
+    }
+  },
+})
+
+export const assistantTools = { findSeries, findPeople, findIntake }
 
 export type FindSeriesInput = { search?: string; filter?: string }
 export type FindSeriesOutput = { total: number; items: ReturnType<typeof compact>[] }

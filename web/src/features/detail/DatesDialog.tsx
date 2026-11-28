@@ -73,7 +73,12 @@ export function DatesDialog({ s }: { s: SeriesDetail }) {
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Zrušit
             </Button>
-            <Button type="submit" disabled={!dirty} onClick={save}>
+            <Button
+              type="submit"
+              disabled={!dirty}
+              onClick={save}
+              data-agent-confirm={`Uloží termíny série ${s.code}${f.start && f.start !== initial.start ? ` – nové datum zahájení ${formatDate(f.start)}` : ''}.`}
+            >
               Uložit data
             </Button>
           </DialogFooter>

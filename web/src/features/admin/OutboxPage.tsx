@@ -95,7 +95,7 @@ export function OutboxPage() {
         subtitle="ARIA (REST a dávkové soubory) a e-maily; obnovuje se každé 3 s"
         actions={
           has(P.jobsRun) && (
-            <Button variant="secondary" icon={CalendarClock} onClick={() => job.mutateAsync().catch(() => undefined)}>
+            <Button variant="secondary" icon={CalendarClock} data-agent-confirm="Spustí kontrolu termínů a rozešle upozornění na zmeškané kroky." onClick={() => job.mutateAsync().catch(() => undefined)}>
               Spustit kontrolu termínů
             </Button>
           )
@@ -171,7 +171,7 @@ function MessageDetail({ message: m, canRetry, onRetry }: { message: Message; ca
             </ButtonLink>
           )}
           {canRetry && (m.status === 'Failed' || m.status === 'Dead') && (
-            <Button size="sm" icon={RotateCw} onClick={onRetry}>
+            <Button size="sm" icon={RotateCw} onClick={onRetry} data-agent-confirm="Znovu odešle tuto zprávu.">
               Odeslat znovu
             </Button>
           )}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { stepCountIs, streamText, type ModelMessage } from 'ai'
+import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
 import { ChevronDown, Eye, MousePointerClick, Search, Sparkles, Square, Undo2, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
@@ -8,10 +8,12 @@ import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
 import { Button as UiButton } from '@ui-sdk/react/button'
 import { cn } from '../../lib/cn'
+import { formatDate } from '../../ui/format'
 import { api, unwrap } from '../../app/api'
-import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
+import { ASSIGNEE_FIELD, assigneeStep, connectStepHooks, DONE_BUTTON, itemLabel, needsPerson, pageControls, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
 import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
+import { aboveModals, popoverReset } from './layer'
 import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
@@ -22,32 +24,45 @@ import { assistantModel, assistantProviderOptions } from './model'
 import { useEscapeToClose } from './escape'
 import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput } from './tools'
+import { TAKEN_OVER, watchTakeover } from './takeover'
+import { datesConfirm, todayContext } from './dates'
+import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
+import { GUIDE_RULES, GuideCard, GuidePointer, guide, guideGuard, guideTools, useGuiding } from './guide'
+import { batch, planBatch } from './batch'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
 type Turn = { id: string; role: 'user' | 'assistant'; text: string; steps: Activity[]; startedAt: number; ms?: number; error?: string }
-type Pending = { title: string; detail: string; answer: (yes: boolean) => void }
+/** keepFocus: the step's control is in a popover („Vrátit k úpravě“), which closes when focus leaves it. */
+type Pending = { title: string; detail: string; keepFocus: boolean; tally: string | null; answer: (yes: boolean, correcting?: boolean) => void }
 
 const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow (Masarykův onkologický ústav), která sleduje konturování a plánování radioterapie (série → kroky: stažení dat, konturace, plánování, ověření, zadání do R&V, zahájení).
 Pracuješ v aplikaci stejně jako uživatel: ovládáš skutečné prvky stránky nástroji snapshot, query a act. Uživatel vidí každý tvůj krok, proto postupuj po stránkách jako člověk.
 Odpovídej česky, krátce (1–2 věty), prostý text bez Markdownu.
 
+Mapa aplikace (jiné stránky nepotřebuješ):
+- Na začátku každé zprávy je seznam „Prvky na stránce“ (ref, popisek, druh). Ber prvky z něj; snapshot dělej jen po změně stránky nebo když něco chybí.
+- Přejít na jinou stránku: act { ref: „Hlavní menu“, action: „setValue“, args: [„Přehled sérií“] } (další položky: „Moje konturace“/„Moje úkoly“, „Moji pacienti“, „Import z CT“, „Provoz LU1–LU5“). Detail série nemá odkaz zpět, na přehled vede jen tohle.
+- Přehled sérií (/): dlaždice (např. „Nezakresleno včas“, „Zahájení do 3 dnů“, „Čeká na plánujícího“; zapínají se setPressed), „Filtr sérií“ (hodnoty jako „K plánování“), „Přístroj“, „Hledat“ (příjmení pacienta), tabulka „Série“ (řádek otevřeš akcí openRow), „Stránky sérií“.
+- Detail série (/series/<id>): nahoře „Teď na řadě“ s aktuálním krokem: tlačítko dokončení pojmenované podle kroku („CT simulace je hotová“, „Data jsou stažená“, „Konturace je hotová“, „Plán je hotový“, „Ověření je hotové“, „Zadáno do R&V“, „Léčba zahájena“; u víc kurzů s „: <kurz>“), pole „Řešitel kroku <krok>“ (jeho popisek končí jménem současného řešitele, např. „Řešitel kroku Konturace: K-anonym Aleš“) a „Kontury kurzu …“. Tlačítko dokončení jen otevře formulář s „Předat – <další krok>“ a „Potvrdit“/„Zrušit“. Pod tím „Kroky série“: přepínač pro každý krok („Konturace : aktuální“, „Plánování : čeká“; zapíná se setPressed true), který ukáže podrobnosti kroku včetně pole „Řešitel – <krok>“. Dále „Upravit termíny“, „Přidat kurz“, „Kurzy série“, „Celá historie“ a záložky „Série C<n>“.
+- Kolik sérií čeká na plánování: to je hodnota „K plánování“ ve „Filtr sérií“ (konturace hotová, plánování ještě ne); zapni ji a řekni její číslo. Dlaždice „Čeká na plánujícího“ je něco jiného: série se zadaným datem zakreslení, u kterých plánování ještě nemá přiřazeného fyzika (to není podmnožina „K plánování“, neříkej „z toho“). Rozdíl vysvětli jednou krátkou větou, např. „Na plánování čeká 43 sérií; dlaždice Čeká na plánujícího (2) počítá série se zadaným zakreslením, které ještě nemají přiřazeného plánujícího fyzika.“ Čísla vezmi ze stránky.
+- Prvek, který na této stránce není, nikdy nehledej po jiných stránkách, menu ani záložkách: nejdřív přejdi na stránku, kde je (podle mapy), pak ho použij. Záložku nebo položku menu otevírej, jen když ji úkol opravdu potřebuje.
+
 Jak na to:
 - Na začátku zprávy uživatele je v hranatých závorkách, kdo je přihlášený (jméno a role), stránka, na které je, a co mezitím na stránce sám změnil. Když si nejsi jistý, co na stránce je, udělej snapshot.
-- Nejdřív přejdi na správnou stránku, teprve pak používej její prvky (jinak je aplikace hledá po ostatních stránkách a záložkách). Na Přehled sérií vede „Přehled sérií“ v menu nebo „Zpět na seznam“ na detailu série. Prvky přehledu: dlaždice, „Filtr sérií“, „Hledat“, tabulka „Série“.
 - Otázky typu „co hoří“: na Přehledu sérií zapni odpovídající dlaždici nebo hodnotu v „Filtr sérií“, ať je výsledek vidět, a výsledek shrň. Čísla rychle dá findSeries.
-- Najít pacienta: na Přehledu sérií (když tam nejsi, stiskni „Přehled sérií“) napiš příjmení do pole „Hledat“, pak zjisti řádky přes query within „Série“ a otevři ten správný akcí openRow na „Série“. Když odpovídá víc pacientů nebo sérií, zeptej se, kterého uživatel myslí (jméno a série), i když jen jeden z nich má otevřený zmíněný krok: stav kroku není potvrzení totožnosti.
+- Najít pacienta: na Přehledu sérií (když tam nejsi, přejdi tam přes „Hlavní menu“) napiš příjmení do pole „Hledat“, pak zjisti řádky přes query within „Série“ a otevři ten správný akcí openRow na „Série“. Když odpovídá víc pacientů nebo sérií, zeptej se, kterého uživatel myslí (jméno a série), i když jen jeden z nich má otevřený zmíněný krok: stav kroku není potvrzení totožnosti.
 - Než cokoli připravíš k uložení, ověř na detailu série, že jsi u správného pacienta a série a že otevřený krok je ten, o kterém uživatel mluví. Když ne, vrať se a nic nevyplňuj.
 - Než začneš dokončovat krok, zjisti přes findSeries, jaký je to krok (currentStep), která role ho dokončuje (currentStepRole) a kdo je řešitel (currentAssignee):
   - Když currentStepRole není role přihlášeného uživatele (a nemá právo dokončovat kroky jiných rolí), krok za něj dokončit nejde. Jednou až dvěma větami řekni, že krok <krok> dokončuje <role>, a když je přiřazený, že je u <řešitel>. Pak skonči: nic neotevírej, nic nezkoušej.
   - Čí je krok, říká currentStepOwner u té konkrétní série; jméno řešitele ber jen z jejího currentAssignee (nebo z pole „Řešitel – <krok>“), nikdy ze sloupce Lékař, z jiné série ani z paměti. Když je currentStepOwner „přihlášený uživatel“ nebo „nikdo“, pokračuj bez ptaní.
   - Když je currentStepOwner „jiný uživatel“, je to krok člověka z currentAssignee. Než cokoli otevřeš, řekni, čí krok to je, a zeptej se, jestli ho má uživatel dokončit za něj. Pokračuj až po souhlasu.
-- Dokončit krok: na detailu série stiskni „Hotovo“ (tlačítko v řádku otevřeného kroku). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel.
+- Dokončit krok: na detailu série stiskni tlačítko dokončení v „Teď na řadě“ (např. „Konturace je hotová“). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel.
 - Když uživatel schválení odmítne (Zrušit), nic se neuložilo. Řekni to jednou větou a skonči; nenabízej opakování a nevyzývej k Potvrdit.
-- Když prvek, který potřebuješ, chybí nebo je neaktivní (disabled, např. „Hotovo“ s vysvětlivkou), nehledej jinou cestu: řekni, proč to nejde, a skonči.
-- Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit data“, „Nová série“), a neprocházej záložky naslepo.
+- Když prvek, který potřebuješ, chybí nebo je neaktivní (např. místo tlačítka dokončení je jen věta, kdo může krok dokončit), nehledej jinou cestu: řekni, proč to nejde, a skonči.
+- Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit termíny“, „Nová série“), a neprocházej záložky naslepo.
 - „fyzik D“ znamená radiologického fyzika, jehož jméno nebo příjmení začíná na D. Když odpovídá víc lidí, nehádej: zeptej se a vyjmenuj je. Formulář nech otevřený, po odpovědi pokračuj.
-- Pole „Řešitel – <krok>“ ukládá hned, i to schvaluje uživatel.
+- Pole „Řešitel – <krok>“ i „Řešitel kroku <krok>“ ukládají hned, i to schvaluje uživatel.
 - Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
 - Počty ber z čísla na dlaždici nebo ve „Filtr sérií“, případně z total ve findSeries, nikdy z počtu řádků v tabulce (ta má stránky).
 - Když v odpovědi mluvíš o něčem, co je na stránce vidět (krok, pole, řádek, dlaždice), označ to odkazem [text](ref:c52) s ref z posledního snapshotu nebo act. Uživatel pak na stránce uvidí, o čem mluvíš. Text odkazu musí popisovat přesně ten prvek, na který ref ukazuje: u pole „Řešitel – Plánování“ je to jméno řešitele („fyzik David D.“), ne název kroku; u tlačítka jeho text. Odkazuj jen na ref, které na stránce opravdu jsou; nejvýš 3 v odpovědi. Odkaz vždy na jeden konkrétní prvek (pole, tlačítko, dlaždici, řádek), nikdy na celou tabulku, seznam nebo oblast; když věc nemá vlastní ref (např. jméno uvnitř tabulky), odkaz nedávej. Na „Potvrdit“ neodkazuj.
@@ -56,20 +71,56 @@ Jak na to:
 - Vždy skonči krátkou odpovědí uživateli, nikdy bez textu.
 
 Schopnost: přiřazení řešitele (např. „Plánování u Nagye dej Davidovi“, „Kdo má Pham ověření? Přehoď to na Petra“, „Přiřaď konturaci Mitchell mně“):
-- Je to změna řešitele kroku, ne dokončení: „Hotovo“ ani formulář dokončení nepoužívej. Pravidla pro dokončování (role přihlášeného, čí je krok, ptát se před dokončením za jiného) tady neplatí; přiřazovat smí každý, kdo vidí pole „Řešitel – <krok>“.
+- Je to změna řešitele kroku, ne dokončení: tlačítko dokončení („… je hotová“) ani formulář dokončení nepoužívej. Pravidla pro dokončování (role přihlášeného, čí je krok, ptát se před dokončením za jiného) tady neplatí; přiřazovat smí každý, kdo vidí pole „Řešitel – <krok>“.
 - Pacienta najdi a sérii otevři stejně jako jinde (víc pacientů → zeptej se). Krok je ten, který uživatel jmenuje; když žádný nejmenuje („přehoď to“), je to aktuální krok série.
-- Na detailu série je vidět jen jeden krok: nejdřív v „Kroky série“ vyber záložku toho kroku (např. „Plánování: čeká“), jinou ne, a teprve pak vezmi pole „Řešitel – <krok>“ a jeho možnosti zjisti přes query within to pole. Pole nabízí jen lidi z role, která krok dělá, plus „Nepřiřazeno“.
+- Podrobnosti jsou vidět jen u jednoho kroku: nejdřív v „Kroky série“ zapni přepínač toho kroku (setPressed true, např. „Plánování : čeká“, u aktuálního kroku „Konturace : aktuální“), jiný ne, a teprve pak vezmi pole „Řešitel – <krok>“ a jeho možnosti zjisti přes query within to pole. Pole nabízí jen lidi z role, která krok dělá, plus „Nepřiřazeno“.
 - Osobu vyber z těch možností podle jména nebo příjmení (i ve tvaru „Davidovi“, „na Petra“); „mně“, „mi“, „sobě“ znamená přihlášeného uživatele. Když odpovídá víc možností (např. dva Petrové), nic nevybírej: vyjmenuj je celými jmény a zeptej se, kterého. Po odpovědi pokračuj.
 - Když mezi možnostmi nikdo takový není, nic nevybírej. Zjisti přes findPeople, kdo to je a jakou má roli, a jednou až dvěma větami řekni, že krok <krok> dělá <role>, a proto ho <jméno> (<jeho role>) převzít nemůže; když nikoho nenajdeš, řekni, že takového pracovníka aplikace nezná. Pak skonči.
 - Když už je vybraný člověk řešitelem, nic neměň a řekni to.
 - Změnu udělej akcí setValue na tom poli s value vybrané možnosti; odebrání řešitele je výběr „Nepřiřazeno“. Pole ukládá hned, proto vše schvaluje uživatel v kartě; nic dalšího nemačkej.
 - Když pole u kroku není (krok je hotový nebo ho dělá systém), řekni to a skonči.
-- Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.`
+- Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.
+
+Schopnost: kurzy a kontury (např. „Přidej Nagymu kurz na LU3, hlava – mozek, technika RA“, „Schval kontury kurzu C1.1 u Pham“, „Vrať kontury u Kuznetsové k úpravě, chybí PTV“):
+- Přidat kurz: otevři sérii pacienta (u kurzu stačí ověřit pacienta a sérii, na kroku nezáleží) a stiskni „Přidat kurz“ (záložka „Kurzy“ pod přehledem série, když není vybraná, vyber ji). Otevře se formulář, nic se tím neukládá. Lokalitu, techniku a přístroj vyber v polích „Lokalita“, „Technika“ a „Přístroj“, vždy jen z jejich možností (zjistíš přes query within to pole); pomlčky a mezery nerozhodují („hlava – mozek“ je „hlava - mozek“). „Číslo kurzu“ nech prázdné, doplní se další.
+- Když uživatel lokalitu, techniku nebo přístroj neuvedl, nebo jeho hodnota v možnostech pole není či odpovídá víc možnostem, nehádej: zeptej se a vyjmenuj nejbližší možnosti (např. VMAT v nabídce techniky není, nejbližší je RA). Formulář nech otevřený, po odpovědi ho dovyplň. Pak stiskni „Uložit kurz“; uložení schvaluje uživatel.
+- Kontury: na detailu série stiskni „Kontury kurzu <kód>“ u kurzu, o kterém uživatel mluví (když má série víc kurzů a kurz neuvedl, zeptej se). Otevře se panel kontur, nic se tím neukládá.
+- Schválit kontury: v panelu stiskni „Schválit kontury“; schvaluje uživatel. Schválením se dokončí krok Konturace, takže pro něj platí stejná pravidla jako pro dokončení kroku (findSeries: currentStep musí být Konturace, role, čí je krok). Když je „Schválit kontury“ neaktivní, řekni důvod z jeho vysvětlivky a skonči; nehledej jinou cestu (nedokončuj krok jiným tlačítkem).
+- Vrátit kontury k úpravě: v panelu stiskni „Vrátit k úpravě“ (otevře formulář), do pole „Důvod“ napiš důvod uživatele a stiskni „Vrátit“; vrácení schvaluje uživatel. Když uživatel důvod neuvedl, zeptej se na něj dřív, než cokoli vyplníš.
+- Netvrď, že je kurz přidaný nebo kontury schválené či vrácené, dokud act nevrátí úspěch u „Uložit kurz“, „Schválit kontury“ nebo „Vrátit“.
+
+Změna dat série (CT simulace, zakreslení, zahájení):
+- Data se mění v dialogu „Upravit termíny“ na detailu série (tlačítko u termínů série): najdi a otevři správnou sérii, stiskni „Upravit termíny“, do pole „CT simulace“, „Zakreslení“ nebo „Zahájení“ nastav datum (setValue jen ve tvaru RRRR-MM-DD, např. 2026-09-18) a stiskni „Uložit data“. Uložení schvaluje uživatel na kartě se starým a novým datem. Měň jen pole, o která uživatel žádal, ostatní nech být.
+- Relativní data počítej od „Dnes v aplikaci“ z kontextu zprávy (ne od skutečného dne): „zítra“ = dnes + 1 den; den v týdnu („na pátek“, „v pondělí“) = nejbližší takový den po dnešku, najdi ho v seznamu dalších dnů; „o dva dny později/dřív“ = posun od dosavadního data toho pole (viz pole v dialogu nebo findSeries). Když pole zatím datum nemá a uživatel chce posun, řekni to a zeptej se na datum. Datum, které jsi spočítal, vždy řekni v odpovědi i s dnem v týdnu (např. „pátek 18. 9. 2026“).
+- Datum R&V (OVS) zadat nejde: dopočítá se samo jako předchozí pracovní den před zahájením. Když ho chce uživatel změnit, řekni to a zeptej se, jestli má posunout zahájení; nic neotevírej.
+- Když setValue datum nepřijme, nebo karta hlásí „Pozor“ (např. zahájení dřív než zakreslení, víkend) a uživatel ji odmítne, řekni proč a nic dalšího nezkoušej.
+
+Schopnost: import z CT (např. „Co dnes přišlo z CT?“, „Potvrď ty, které sedí na existující pacienty“, „Proč nejde potvrdit Novák?“):
+- Přejdi na stránku „Import z CT“ (položka v menu). Záznamy čekající na potvrzení jsou v tabulce „Záznamy z CT“ (filtr „Stav importu“ je na „Ke kontrole“, neměň ho). Fakta o řádcích ber z findIntake: počty z total a counts, u řádku proposal, existingPatient, warnings a safe; nikdy nepočítej řádky ani nehádej.
+- Shrnutí: jednou až dvěma větami kolik záznamů čeká, kolik sedí na existující pacienty (safe), kolik je nových pacientů a které mají upozornění a proč. Řádky označ odkazem na jejich zaškrtávátko „Vybrat <příjmení>“ (ref ze snapshotu); text odkazu je jméno pacienta (např. [Nagy](ref:c70)), nikdy slovo „Vybrat“.
+- Potvrdit smí jen ten, kdo má canConfirm. Když ho nemá (zaškrtávátka a „Potvrdit vybrané“ na stránce chybí), nic nezkoušej: řekni, že import potvrzuje whoCanConfirm, a skonči.
+- „Ty, které sedí“ / „bezpečné“ = jen řádky se safe = true. Vyber je zaškrtnutím „Vybrat <příjmení>“ (setChecked true) nebo setValue na „Vybrané záznamy“ s jejich id, nic jiného nezaškrtávej, a stiskni „Potvrdit vybrané“; potvrzení schvaluje uživatel v kartě se seznamem řádků. Nové pacienty potvrď, jen když o ně uživatel požádal.
+- Řádek s upozorněním (jméno nesedí na rodné číslo, série už existuje) nikdy nevybírej, pokud ho uživatel výslovně nejmenoval a po vysvětlení upozornění nepotvrdil, že ho chce i tak. Když se ptá, proč řádek nejde potvrdit, vysvětli upozornění z warnings jednou až dvěma větami, odkaž na jeho řádek a nic nevybírej ani nemačkej.
+- Když nic bezpečného nezbývá, nic nemačkej a řekni proč. Po úspěchu odpověz jednou větou, které záznamy jsi potvrdil, přesně podle „approved“ ve výsledku act.
+
+Víc sérií najednou, opravy a „vrať to“ (např. „Nagy a Pham mají hotovou konturaci, plánovat bude u obou David“, „Dokonči konturaci u všech mých pacientů, kterým začíná ozařování do tří dnů“, „Ne, plánovat bude Petr“, „Vrať to“):
+- „mně“, „mi“, „já“, „sobě“ je přihlášený uživatel (jméno je v hranatých závorkách na začátku zprávy). „Moji pacienti“ jsou série, kde je currentStepOwner „přihlášený uživatel“.
+- Když se požadavek týká dvou a více sérií, najdi je nejdřív přes findSeries (u výběru typu „začíná ozařování do tří dnů“ s filtrem a pak jen ty s požadovaným krokem a vlastníkem). Pak zavolej planBatch se všemi sériemi, kterých se týká, ještě než cokoli otevřeš. Série, jejíž krok má „jiný uživatel“, do dávky nedávej: na konci se zeptej, jestli ji má dokončit za člověka z currentAssignee. Série, kde krok dokončit nejde (jiná role, jiný krok), také ne; v závěru řekni proč.
+- Když planBatch vrátí error (moc sérií), nic neměň a udělej, co píše (vyjmenuj a zeptej se).
+- Pak série dělej po jedné v pořadí z planBatch, celý postup pro každou zvlášť (najít, otevřít, ověřit, vyplnit, „Potvrdit“). Každá změna má vlastní kartu potvrzení; nikdy nevyplňuj víc sérií naráz. Po kartě hned pokračuj další sérií, mezi sériemi se uživatele neptej a nepiš mu.
+- Položka v „approved“, která začíná „Odmítnuto:“, znamená, že uživatel změnu u té série zamítl: nic se neuložilo, sérii přeskoč a pokračuj další (formulář se zavře, až odejdeš).
+- Na konci dávky jednou až třemi větami shrň: u kterých sérií se co uložilo (podle „approved“), které jsi přeskočil nebo uživatel zamítl a proč, a případnou otázku.
+- Když na začátku zprávy stojí, že uživatel místo potvrzení karty napsal opravu, nic se neuložilo a vyplněný formulář (nebo pole) je pořád otevřený na stejné sérii. Změň jen to, co opravuje (např. osobu v „Předat – <krok>“), ostatní nech, a znovu stiskni „Potvrdit“ (u pole „Řešitel – <krok>“ znovu setValue), aby se ukázala nová karta. Původní hodnotu nikdy neukládej. V dávce pak pokračuj zbylými sériemi.
+- „Vrať to“, „zruš to“ po uložené změně: uloženou změnu přes aplikaci vzít zpět nejde a sám nic nemaž ani nevracej. Řekni to jednou větou. Když šlo o změnu řešitele, nabídni, že řešitele vrátíš na předchozího (z karty „… řešitel A → B“), a po souhlasu to udělej jako novou změnu s kartou. Dokončený krok znovu otevřít neumíš: řekni, ať se obrátí na správce. Když se nic neuložilo (karta byla zamítnutá), řekni, že není co vracet.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
+/** Said when the person pressed „Ukončit průvodce“. */
+const GUIDE_ENDED = 'Průvodce jsem ukončil. Kdykoli se můžete zeptat znovu.'
 /** Last resort when the model ended a turn without a word. */
-const NO_ANSWER = 'Tohle se mi nepodařilo dokončit, nic jsem neuložil. Zkuste to prosím říct jinak, nebo krok udělejte sami.'
+/** Said when the person typed a correction instead of answering a card: the next turn applies it. */
+const CORRECTING = 'Rozumím, kartu jsem zahodil a opravím to.'
+const NO_ANSWER ='Tohle se mi nepodařilo dokončit, nic jsem neuložil. Zkuste to prosím říct jinak, nebo krok udělejte sami.'
 const SUMMARY_SYSTEM = `${SYSTEM}
 
 Teď už nepoužívej žádné nástroje. Jednou až dvěma větami česky řekni uživateli, co jsi udělal, proč jsi skončil (co nešlo nebo chybělo) a jestli se něco uložilo. Prostý text, bez odkazů.`
@@ -106,10 +157,13 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
       const named = itemLabel(s.ref, v) ?? lastLabel.get(`${s.ref}|${String(v)}`)
       if (v !== undefined && !named && !looksLikeId(v)) lastLabel.set(s.ref, String(v))
       const shown = named ?? (looksLikeId(v) ? (lastLabel.get(s.ref) ?? v) : v)
+      if (s.component === 'date-input') return `Zadávám ${quote(v ? formatDate(String(v)) : 'bez data')} do pole ${quote(label)}`
       return s.component === 'input' ? `Píšu ${quote(shown)} do pole ${quote(label)}` : `Vybírám ${quote(shown)} · ${label}`
     }
     case 'setPressed':
       return `Zapínám ${quote(label)}`
+    case 'setChecked':
+      return v === false ? `Odškrtávám ${quote(label)}` : `Zaškrtávám ${quote(label)}`
     case 'openRow': {
       // The row's own label ("Příjmení Jméno · RČ · C1"): name and series, never the birth number.
       const parts = itemLabel(s.ref, v)?.split(' · ')
@@ -130,23 +184,94 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
   }
 }
 
-/** Whose series the page shows ("Tuvshin Dana · série C1"), read through the API, so the card names the patient. */
-async function seriesOnPage(): Promise<string | null> {
+/** The series the page shows, read through the API, so the card names the patient (and the course). */
+async function seriesDetailOnPage() {
   const id = /^\/series\/(\d+)/.exec(window.location.pathname)?.[1]
   if (!id) return null
   try {
-    const s = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: Number(id) } } }))
-    return `${s.patient.lastName} ${s.patient.firstName} · série ${s.code}`
+    return await unwrap(api.GET('/api/series/{id}', { params: { path: { id: Number(id) } } }))
   } catch {
     return null
   }
 }
 
-/** What the person is asked to approve: the patient and series, then the form's own sentence ("Dokončit „Konturace“. Předat krok Plánování: …"). */
+/** The course whose contours drawer is open (`?kontury=<courseId>`), as "kurz C1.1 (hlava - mozek)". */
+function contoursCourse(s: Awaited<ReturnType<typeof seriesDetailOnPage>>) {
+  const id = Number(new URLSearchParams(window.location.search).get('kontury'))
+  const c = s?.courses.find((x) => x.id === id)
+  return c ? `kurz ${c.code}${c.siteName ? ` (${c.siteName})` : ''}` : null
+}
+
+/** Text a control shows, without its aria-hidden parts (a select's sizer lists every option there). */
+function shownText(node: HTMLElement) {
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  let out = ''
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest('[aria-hidden="true"]')) out += n.textContent
+  return out.trim()
+}
+
+/** What the course form will save: each filled field by its label, the way it shows ("Lokalita: hlava - mozek"). */
+function courseFormFields(form: HTMLFormElement, lastLabel: Map<string, string>) {
+  return uiAgent
+    .snapshot()
+    .flatMap((e) => {
+      const node = elementOf(e.ref) as HTMLElement | null
+      if (!node || !form.contains(node) || !e.label || (e.component !== 'select' && e.component !== 'input')) return []
+      const v =
+        e.component === 'select'
+          ? (itemLabel(e.ref, e.value) ?? lastLabel.get(`${e.ref}|${String(e.value)}`) ?? shownText(node))
+          : String(e.value ?? '')
+      return v && v !== '–' ? [`${e.label}: ${v}`] : []
+    })
+    .join(', ')
+}
+
+/**
+ * What the person is asked to approve. The control's own `data-agent-confirm` sentence comes first when it has one
+ * („Dokončí krok Konturace a předá krok Plánování: …“), then the patient and series. Unmarked controls fall back to
+ * the form's own text or a description of the step.
+ */
 async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
-  const whose = await seriesOnPage()
+  const series = await seriesDetailOnPage()
+  const whose = series ? `${series.patient.lastName} ${series.patient.firstName} · série ${series.code}` : null
   const withWhose = (detail: string) => [whose, detail].filter(Boolean).join(' · ')
   const form = el?.closest('form')
+  // Courses and contours: the card names patient, series, course and what happens, not the form's labels.
+  const pressed = s.action === 'press' ? String(s.args[0] ?? s.label ?? '') : ''
+  if (s.confirm) {
+    // The mark is the title; several marks in one step arrive joined by semicolons, each shown once.
+    const title = [...new Set(s.confirm.split(/;\s*/).filter(Boolean))].join(' ')
+    if ((s.action === 'setValue' || s.action === 'clear') && ASSIGNEE_FIELD.test(s.label ?? '')) {
+      // The mark already names the step and today's assignee; the card adds who it becomes.
+      const v = s.action === 'clear' ? 'none' : s.args[0]
+      const to = String(v) === 'none' ? 'nepřiřazen' : (itemLabel(s.ref, v) ?? lastLabel.get(`${s.ref}|${String(v)}`) ?? String(v))
+      return { title, detail: withWhose(`nový řešitel: ${to}`) }
+    }
+    if (pressed === 'Uložit kurz' && form) return { title, detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
+    if (pressed === 'Schválit kontury') return { title, detail: withWhose(contoursCourse(series) ?? '') }
+    if (pressed === 'Vrátit' && form) {
+      const reason = form.querySelector('textarea')?.value.trim()
+      return { title, detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
+    }
+    // Dates: the dialog's changes, the R&V recalculation and the app-rule warnings stay on the card.
+    const dated = s.action === 'press' ? await datesConfirm(form ?? null, pressed) : null
+    if (dated) return { title, detail: dated.detail }
+    // CT import: every selected row and what confirming it creates.
+    if (isIntakeConfirm(s)) {
+      const intake = await intakeConfirmText()
+      return { title, detail: intake.detail || intake.title }
+    }
+    return { title, detail: withWhose('') }
+  }
+  if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
+  if (pressed === 'Schválit kontury')
+    return { title: 'Schválit kontury', detail: withWhose([contoursCourse(series), 'krok Konturace bude hotový'].filter(Boolean).join(' · ')) }
+  if (pressed === 'Vrátit' && form) {
+    const reason = form.querySelector('textarea')?.value.trim()
+    return { title: 'Vrátit kontury k úpravě', detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
+  }
+  const dates = s.action === 'press' ? await datesConfirm(form ?? null, String(s.args[0] ?? s.label ?? '')) : null
+  if (dates) return dates
   if (form) {
     const lines = form.innerText
       .split('\n')
@@ -154,17 +279,18 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
       .filter((l) => l && !/^(Zrušit|Potvrdit)$/.test(l))
     return { title: lines[0] ?? 'Potvrdit změnu', detail: withWhose(lines.slice(1).join(' ')) }
   }
-  if ((s.action === 'setValue' || s.action === 'clear') && /^Řešitel/.test(s.label ?? '')) return assigneeText(s, lastLabel)
+  if ((s.action === 'setValue' || s.action === 'clear') && ASSIGNEE_FIELD.test(s.label ?? '')) return assigneeText(s, lastLabel)
+  if (isIntakeConfirm(s)) return intakeConfirmText()
   return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: withWhose('') }
 }
 
 /**
- * The card for a „Řešitel – <krok>“ change, which saves at once: „Plánování · Nagy Vlastimil C1: řešitel
+ * The card for a „Řešitel – <krok>“ / „Řešitel kroku <krok>“ change, which saves at once: „Plánování · Nagy Vlastimil C1: řešitel
  * nepřiřazen → D-anonym David“. The current assignee comes from the API, so the card shows from → to even when the
  * select lists only a few of its items.
  */
 async function assigneeText(s: AgentAction, lastLabel: Map<string, string>) {
-  const step = (s.label ?? '').replace(/^Řešitel – /, '')
+  const step = assigneeStep(s.label ?? '')
   const v = s.action === 'clear' ? 'none' : s.args[0]
   const to = String(v) === 'none' ? 'nepřiřazen' : (itemLabel(s.ref, v) ?? (looksLikeId(v) ? lastLabel.get(`${s.ref}|${String(v)}`) : undefined) ?? String(v))
   const id = Number(/^\/series\/(\d+)/.exec(window.location.pathname)?.[1])
@@ -184,11 +310,11 @@ async function assigneeText(s: AgentAction, lastLabel: Map<string, string>) {
   return { title, detail: 'Změna řešitele se uloží hned po potvrzení.' }
 }
 
-/** Series whose owner the agent has already named to the person; pressing „Hotovo“ there is fine from then on. */
+/** Series whose owner the agent has already named to the person; pressing the done button there is fine from then on. */
 const ownerNamed = new Set<number>()
 
 /**
- * Someone else's step is completed only after the person heard whose it is. The first „Hotovo“ on such a step goes
+ * Someone else's step is completed only after the person heard whose it is. The first done button („Konturace je hotová“) on such a step goes
  * back to the model with the owner's name; the prompt has it ask, and after a yes the same press goes through.
  */
 function ownerGuard(me: { id: number; roleName: string } | null | undefined): ActGuard {
@@ -196,7 +322,7 @@ function ownerGuard(me: { id: number; roleName: string } | null | undefined): Ac
     const steps = (input as { steps?: { ref?: unknown; action?: unknown; args?: unknown[] }[] }).steps ?? []
     const page = uiAgent.snapshot()
     const named = (s: (typeof steps)[number]) => String(s.args?.[0] ?? page.find((e) => e.ref === s.ref)?.label ?? s.ref ?? '').trim()
-    const pressesDone = steps.some((s) => s.action === 'press' && /^Hotovo$/i.test(named(s)))
+    const pressesDone = steps.some((s) => s.action === 'press' && DONE_BUTTON.test(named(s)))
     const id = Number(/^\/series\/(\d+)/.exec(window.location.pathname)?.[1])
     if (!pressesDone || !id || !me || ownerNamed.has(id)) return null
     try {
@@ -214,6 +340,17 @@ function ownerGuard(me: { id: number; roleName: string } | null | undefined): Ac
   }
 }
 
+/** Runs the guards in order; the first one that stops the act wins. */
+const bothGuards =
+  (...guards: ActGuard[]): ActGuard =>
+  async (input) => {
+    for (const g of guards) {
+      const stop = await g(input)
+      if (stop) return stop
+    }
+    return null
+  }
+
 /** After a refused save: close the form the agent filled, with the form's own non-saving „Zrušit“. */
 async function discardForm(form: HTMLFormElement | null, signal: AbortSignal) {
   if (!form?.isConnected) return
@@ -221,6 +358,11 @@ async function discardForm(form: HTMLFormElement | null, signal: AbortSignal) {
     .snapshot()
     .find((e) => e.component === 'button' && e.label === 'Zrušit' && form.contains(elementOf(e.ref) as Node | null))
   if (cancel) await uiAgent.act({ steps: [{ ref: cancel.ref, action: 'press' }] }, { signal })
+  // A popover's form („Vrátit k úpravě“) has no kit „Zrušit“: close the open popover instead (setOpen saves nothing).
+  else {
+    const popover = uiAgent.snapshot().find((e) => e.component === 'popover' && e.open === true)
+    if (popover) await uiAgent.act({ steps: [{ ref: popover.ref, action: 'setOpen', args: [false] }] }, { signal })
+  }
 }
 
 const MENTION = /\[([^\]]+)\]\(ref:([A-Za-z0-9_-]+)\)/g
@@ -275,6 +417,9 @@ export default function AiAssistant() {
   const lastLabel = useRef(new Map<string, string>())
   const refused = useRef<{ form: HTMLFormElement | null } | null>(null)
   const approvedCards = useRef<string[]>([])
+  /** What the person did to take over the running turn; told to the model with the next message. */
+  const takenOver = useRef<string | null>(null)
+  const correction = useRef<{ text: string; card: string } | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceInput(input, setInput)
   // Hold ⌥/Alt: dictate until the key goes up. Double-tap: hands-free until a tap (long pauses allowed).
@@ -299,6 +444,7 @@ export default function AiAssistant() {
   useEffect(() => {
     if (pttMode) inputRef.current?.focus()
   }, [pttMode, open])
+  const guiding = useGuiding()
 
   const patch = (id: string, fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t) => (t.id === id ? fn(t) : t)))
   const addActivity = (a: Omit<Activity, 'id' | 'status'>) => {
@@ -344,9 +490,11 @@ export default function AiAssistant() {
   useEffect(
     () =>
       connectStepHooks({
+        paused: () => guide.active,
         before: async (step, signal) => {
           const el = targetOf(step)
-          addActivity({ kind: 'ui', text: describe(step, el, lastLabel.current) })
+          const tally = batch.tally()
+          addActivity({ kind: 'ui', text: `${tally ? `${tally} · ` : ''}${describe(step, el, lastLabel.current)}` })
           if (el) {
             await cursor.point(el, signal)
             if (!needsPerson(step)) await cursor.click(signal)
@@ -356,12 +504,21 @@ export default function AiAssistant() {
         confirm: async (step, signal) => {
           const el = targetOf(step)
           const { title, detail } = await confirmText(step, el, lastLabel.current)
+          const card = [title, detail].filter(Boolean).join(' · ')
           return new Promise<boolean>((resolve) => {
-            const finish = (yes: boolean) => {
+            const finish = (yes: boolean, correcting = false) => {
               setPending(null)
-              if (!yes && !signal.aborted) refused.current = { form: el?.closest('form') ?? null }
+              // A typed correction isn't a refusal: the filled form stays, the next turn changes it and asks again.
+              if (!yes && !signal.aborted && !correcting) {
+                // In a batch, one refused card skips that series; the others still go ahead.
+                if (batch.othersPending()) {
+                  batch.record('refused')
+                  approvedCards.current.push(`Odmítnuto: ${card}`)
+                } else refused.current = { form: el?.closest('form') ?? null }
+              }
               if (yes) {
-                approvedCards.current.push([title, detail].filter(Boolean).join(' · '))
+                approvedCards.current.push(card)
+                batch.record('approved')
                 void cursor.click()
                 setAgentChanged(false)
               }
@@ -369,7 +526,7 @@ export default function AiAssistant() {
             }
             if (signal.aborted) return finish(false)
             signal.addEventListener('abort', () => finish(false))
-            setPending({ title, detail, answer: finish })
+            setPending({ title, detail, keepFocus: !!el?.closest('[data-slot="popover-content"]'), tally: batch.tally(), answer: finish })
           })
         },
       }),
@@ -379,9 +536,10 @@ export default function AiAssistant() {
 
   if (!has(P.seriesRead)) return null
 
-  async function ask(question: string) {
+  /** `fix` is set when the person typed a correction instead of answering a card; that message continues the work. */
+  async function ask(question: string, fix?: string) {
     const text = question.trim()
-    if (!text || busy) return
+    if (!text || (busy && !fix)) return
     setInput('')
     setBusy(true)
     setLogOpen(true)
@@ -389,26 +547,49 @@ export default function AiAssistant() {
     const abort = new AbortController()
     turn.current = { id: answerId, abort }
     cursor.begin()
+    guide.begin(text)
     setTurns((ts) => [
       ...ts,
       { id: crypto.randomUUID(), role: 'user', text, steps: [], startedAt: Date.now() },
       { id: answerId, role: 'assistant', text: '', steps: [], startedAt: Date.now() },
     ])
     const changes = takeObservedChanges()
+    const tookOver = takenOver.current
+    takenOver.current = null
     const who = me
       ? `Přihlášen: ${me.displayName}, role ${me.roleDisplayName}${me.permissions.includes(P.stepOverride) ? ' (smí dokončovat kroky všech rolí)' : ''}; `
       : ''
-    const context = `[${who}Stránka: ${window.location.pathname}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
-    const userMessage: ModelMessage = { role: 'user', content: `${context}\n${text}` }
+    const day = await todayContext().catch(() => '')
+    const context = `[${who}${day ? `${day}; ` : ''}Stránka: ${window.location.pathname}${tookOver ? `; uživatel převzal řízení a sám udělal: ${tookOver} (co se tím uložilo, uložil on, ne asistent)` : ''}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}${fix ? `; uživatel místo potvrzení karty „${fix}“ napsal opravu, nic se neuložilo a vyplněné hodnoty zůstaly na stránce` : ''}]`
+    // What's on this page right now, so the model acts on it directly instead of looking around first.
+    const controls = `[Prvky na stránce: ${pageControls() || 'žádné'}]`
+    const userMessage: ModelMessage = { role: 'user', content: `${context}\n${controls}\n${text}` }
     refused.current = null
+    correction.current = null
+    batch.begin()
+    // The person always wins: using the page while the agent works stops the turn, like Stop.
+    const unwatch = watchTakeover((what) => {
+      // In a guide the person is meant to use the page: their clicks are the steps, not a takeover.
+      if (guide.active || turn.current?.abort !== abort) return
+      takenOver.current = what
+      abort.abort()
+      cursor.end()
+    })
     try {
       const result = streamText({
         model: assistantModel,
-        system: SYSTEM,
+        system: `${SYSTEM}\n\n${GUIDE_RULES}`,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, ...uiTools(abort.signal, ownerGuard(me), () => approvedCards.current.splice(0)) },
+        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0)), ...guideTools(abort.signal) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
-        stopWhen: [stepCountIs(16), () => refused.current !== null],
+        // A guided task waits for the person at every step, so it gets more model steps; „Ukončit průvodce“ ends it.
+        // A typed correction ends it too; the correction is the next turn. A batch gets steps for each of its series.
+        stopWhen: [
+          ({ steps }) => steps.length >= (guide.active ? Math.max(40, batch.stepLimit()) : batch.stepLimit()),
+          () => refused.current !== null,
+          () => guide.cancelled,
+          () => correction.current !== null,
+        ],
         abortSignal: abort.signal,
         providerOptions: assistantProviderOptions,
       })
@@ -417,8 +598,13 @@ export default function AiAssistant() {
         else if (part.type === 'tool-call' && part.toolName === 'findSeries') {
           const q = part.input as FindSeriesInput
           addActivity({ kind: 'search', text: `Hledám v sériích: ${q.search ? quote(q.search) : (FILTER_LABEL[q.filter ?? 'All'] ?? q.filter)}` })
-        } else if (part.type === 'tool-call' && part.toolName === 'findPeople')
+        } else if (part.type === 'tool-call' && part.toolName === 'findIntake') addActivity({ kind: 'search', text: 'Čtu záznamy z CT' })
+        else if (part.type === 'tool-call' && part.toolName === 'findPeople')
           addActivity({ kind: 'search', text: `Hledám pracovníka: ${quote((part.input as { name?: string }).name ?? '')}` })
+        else if (part.type === 'tool-call' && part.toolName === 'guideStep')
+          addActivity({ kind: 'ui', text: `Ukazuji: ${(part.input as { instruction?: string }).instruction ?? ''}` })
+        else if (part.type === 'tool-result' && part.toolName === 'planBatch' && (part.output as { plan?: string }).plan)
+          addActivity({ kind: 'search', text: (part.output as { plan: string }).plan })
         else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
           addActivity({ kind: 'look', text: 'Prohlížím stránku' })
         else if (part.type === 'tool-result' && (part.toolName === 'snapshot' || part.toolName === 'query'))
@@ -429,13 +615,21 @@ export default function AiAssistant() {
       let answer = await result.text
       // Set by the approval card while the stream ran (TypeScript can't see that).
       const refusal = refused.current as { form: HTMLFormElement | null } | null
-      if (refusal) {
+      if (correction.current as { text: string } | null) {
+        answer = CORRECTING
+        patch(answerId, (t) => ({ ...t, text: CORRECTING }))
+        history.current.push({ role: 'assistant', content: CORRECTING })
+      } else if (refusal) {
         // Whatever the model was about to suggest, the answer is the plain fact, and the filled form goes away.
         await discardForm(refusal.form, abort.signal)
         setAgentChanged(false)
         answer = REFUSED
         patch(answerId, (t) => ({ ...t, text: REFUSED }))
         history.current.push({ role: 'assistant', content: REFUSED })
+      } else if (guide.cancelled) {
+        answer = GUIDE_ENDED
+        patch(answerId, (t) => ({ ...t, text: GUIDE_ENDED }))
+        history.current.push({ role: 'assistant', content: GUIDE_ENDED })
       } else if (!answer.trim()) answer = await finalWord(answerId, abort.signal)
       // Show the first thing the answer talks about, so the person sees it on the page without hunting.
       const first = [...answer.matchAll(MENTION)].map((m) => m[2]).find((ref) => mention.exists(ref))
@@ -444,20 +638,39 @@ export default function AiAssistant() {
     } catch (e) {
       const stopped = abort.signal.aborted
       if (!stopped) console.error('AI assistant error', e)
+      // Keep the stopped turn in the conversation, so the model knows its steps didn't finish.
+      if (takenOver.current && !history.current.includes(userMessage)) history.current.push(userMessage, { role: 'assistant', content: `(${TAKEN_OVER})` })
       patch(answerId, (t) => ({
         ...t,
         ms: Date.now() - t.startedAt,
         steps: t.steps.map((s) => ({ ...s, status: s.status === 'running' ? 'error' : s.status })),
-        error: stopped ? 'Zastaveno.' : 'Asistent teď neodpovídá. Zkuste to znovu.',
+        error: takenOver.current ? TAKEN_OVER : stopped ? 'Zastaveno.' : 'Asistent teď neodpovídá. Zkuste to znovu.',
       }))
     } finally {
+      unwatch()
       cursor.end()
+      guide.end()
       turn.current = null
-      setBusy(false)
       setPending(null)
-      // The field was hidden while the agent worked; give it back so the person can answer straight away.
-      requestAnimationFrame(() => inputRef.current?.focus())
+      // Set by correct() while the stream ran (TypeScript can't see that).
+      const next = abort.signal.aborted ? null : (correction.current as { text: string; card: string } | null)
+      correction.current = null
+      if (next) void ask(next.text, next.card)
+      else {
+        setBusy(false)
+        // The field was hidden while the agent worked; give it back so the person can answer straight away.
+        requestAnimationFrame(() => inputRef.current?.focus())
+      }
     }
+  }
+
+  /** Typed while a card waits: the card is dropped (nothing saved) and the message goes on as a correction. */
+  function correct(message: string) {
+    const text = message.trim()
+    if (!text || !pending) return
+    setInput('')
+    correction.current = { text, card: pending.title }
+    pending.answer(false, true)
   }
 
   /** The turn ended without text (step limit, or the model just stopped): one call without tools for an honest summary. */
@@ -506,7 +719,7 @@ export default function AiAssistant() {
     return (
       <>
         <AgentCursor />
-        <div data-agent-hidden className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
+        <div ref={aboveModals} data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-5 z-40 flex justify-center px-4')}>
           <UiButton
             data-ai-bar
             type="button"
@@ -526,10 +739,12 @@ export default function AiAssistant() {
   return (
     <>
       <AgentCursor />
+      <GuidePointer />
       <section
+        ref={aboveModals}
         data-agent-hidden
         aria-label="Asistent"
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
+        className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-4 z-40 flex justify-center px-4')}
       >
         <div
           data-ai-bar
@@ -589,7 +804,7 @@ export default function AiAssistant() {
                         </Trace>
                       )}
                       {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
-                      {t.error && <p className="m-0 text-small text-warn">{t.error}</p>}
+                      {t.error && <p className={cn('m-0 text-small', t.error === TAKEN_OVER ? 'text-muted' : 'text-warn')}>{t.error}</p>}
                     </>
                   )}
                 </Message>
@@ -600,22 +815,34 @@ export default function AiAssistant() {
           {pending && (
             <div role="alertdialog" aria-label="Potvrďte změnu" className="flex shrink-0 flex-col gap-3 px-4 py-3">
               <div className="flex flex-col gap-0.5">
-                <span className="text-small text-muted">Asistent čeká na vaše potvrzení</span>
+                <span className="text-small text-muted">Asistent čeká na vaše potvrzení{pending.tally ? ` · ${pending.tally}` : ''}</span>
                 <span className="leading-5 font-medium">{pending.title}</span>
                 {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
               </div>
               <div className="flex gap-2">
-                <Button size="sm" autoFocus onClick={() => pending.answer(true)}>
+                <Button
+                  size="sm"
+                  autoFocus={!pending.keepFocus}
+                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                  onClick={() => pending.answer(true)}
+                >
                   Potvrdit
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => pending.answer(false)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                  onClick={() => pending.answer(false)}
+                >
                   Zrušit
                 </Button>
               </div>
             </div>
           )}
 
-          {busy && !pending && (
+          {busy && <GuideCard />}
+
+          {busy && !pending && !guiding && (
             <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2 pr-1.5 pl-4 text-small text-muted">
               <MousePointerClick size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
               <span className="ai-shimmer min-w-0 flex-1 truncate">{running?.text ?? 'Přemýšlím…'}</span>
@@ -634,11 +861,12 @@ export default function AiAssistant() {
           )}
 
           <form
-            hidden={busy}
+            hidden={busy && !pending}
             className="shrink-0 p-2"
             onSubmit={(e) => {
               e.preventDefault()
-              void ask(input)
+              if (pending) correct(input)
+              else void ask(input)
             }}
           >
             <div className="flex flex-col rounded-xl bg-subtle p-1.5">
@@ -647,8 +875,8 @@ export default function AiAssistant() {
                 inputRef={inputRef}
                 value={input}
                 onValueChange={setInput}
-                onSubmit={() => void ask(input)}
-                placeholder={voice.listening ? 'Poslouchám…' : 'Napište nebo nadiktujte, co potřebujete…'}
+                onSubmit={() => (pending ? correct(input) : void ask(input))}
+                placeholder={voice.listening ? 'Poslouchám…' : pending ? 'Nebo napište opravu, např. „ne, Petrovi“…' : 'Napište nebo nadiktujte, co potřebujete…'}
                 label="Zpráva asistentovi"
               />
               <div className="flex items-center justify-between gap-2 pl-2.5">

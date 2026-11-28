@@ -195,7 +195,7 @@ function AddCourseForm({ s, onDone }: { s: SeriesDetail; onDone: () => void }) {
         <Button type="button" variant="ghost" onClick={onDone}>
           Zrušit
         </Button>
-        <Button type="submit" onClick={save}>
+        <Button type="submit" onClick={save} data-agent-confirm={`Přidá k sérii ${s.code} nový kurz.`}>
           Uložit kurz
         </Button>
       </div>

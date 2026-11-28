@@ -22,6 +22,7 @@ export function UserBlock({ me }: { me: Me }) {
       </div>
       <Button
         onClick={signOut}
+        data-agent-confirm="Odhlásí vás z aplikace."
         className="flex h-8 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 text-small whitespace-nowrap text-ink-2 outline-none transition-[color,background-color,opacity,scale] duration-150 ease-(--ease-out) hover:bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ink data-pending:opacity-60"
       >
         <LogOut size={16} strokeWidth={1.75} aria-hidden className="text-muted" />

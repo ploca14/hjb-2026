@@ -166,7 +166,7 @@ function IssueDetail({ d, onResolved }: { d: Issue; onResolved: () => void }) {
               <FieldLabel>Poznámka k řešení</FieldLabel>
               <TextInput value={note} onValueChange={(v) => setNote(v)} placeholder="např. přečíslováno na C1.2" />
             </Field>
-            <Button type="submit" icon={CircleCheck} disabled={resolve.isPending}>
+            <Button type="submit" icon={CircleCheck} disabled={resolve.isPending} data-agent-confirm="Označí problém v datech jako vyřešený.">
               Označit jako vyřešené
             </Button>
           </form>

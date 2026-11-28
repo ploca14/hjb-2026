@@ -211,6 +211,7 @@ function StepRow({
                 ) : canAssign ? (
                   <Select
                     label={`Řešitel – ${label}`}
+                    data-agent-confirm={`Hned uloží nového řešitele kroku ${label} (teď: ${st.assigneeName ?? 'nepřiřazeno'}).`}
                     options={options}
                     value={assignee}
                     disabled={assign.isPending}
@@ -318,6 +319,7 @@ export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st:
     ? [{ value: NONE, label: 'Bez předání' }, ...candidates(next.responsibleRole).map((u) => ({ value: String(u.id), label: u.displayName }))]
     : []
 
+  const handoverTo = options.find((o) => o.value === nextAssignee && o.value !== NONE)?.label
   const confirm = () =>
     complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: nextAssignee === NONE ? null : Number(nextAssignee) }).then(
       () => {
@@ -344,7 +346,13 @@ export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st:
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           Zrušit
         </Button>
-        <Button type="submit" size="sm" onClick={confirm} pendingAnnouncement="Dokončuji krok">
+        <Button
+          type="submit"
+          size="sm"
+          onClick={confirm}
+          pendingAnnouncement="Dokončuji krok"
+          data-agent-confirm={`Dokončí krok ${label}${next ? (handoverTo ? ` a předá krok ${next.displayName}: ${handoverTo}` : ` a otevře krok ${next.displayName} bez předání`) : ''}.`}
+        >
           Potvrdit
         </Button>
       </span>
