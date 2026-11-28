@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
 import { BotAvatar, type BotAvatarState } from 'bot-avatars'
-import { ArrowUp, BarChart3, Check, ChevronRight, Database, LayoutTemplate, List, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
+import { ArrowUp, BarChart3, Check, ChevronRight, Database, List, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
 import { Button as UiButton } from '@ui-sdk/react/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
@@ -12,7 +12,7 @@ import { cn } from '../../../lib/cn'
 import { Trace, TraceLine } from '../elements/trace'
 import '../elements/shimmer.css'
 import { widgetApi, type SaveWidget, type WidgetDto } from './api'
-import { generateWidget, type BuiltWidget, type Progress } from './generate'
+import { generateWidget, prefetchSchema, STEPS, type BuiltWidget, type Progress } from './generate'
 import { WidgetHtml } from './WidgetCard'
 
 /** A card that exists but isn't on the dashboard: a prepared view or a saved widget. */
@@ -44,8 +44,10 @@ const EXAMPLES: { icon: LucideIcon; label: string; request: string }[] = [
   { icon: List, label: 'Seznam: moje kroky na týden', request: 'Seznam mých kroků s termínem do konce týdne, seřazený podle termínu.' },
 ]
 
-const STEPS = ['Čtu popis dat', 'Zkouším dotaz nad daty', 'Sestavuji zobrazení'] as const
-const stepIcon = (label: string): LucideIcon => (label.includes('dotaz') ? Database : label.includes('zobrazení') ? LayoutTemplate : Sparkles)
+const STEP_ICONS: Record<string, LucideIcon> = { [STEPS[0]]: PencilRuler, [STEPS[1]]: Database, [STEPS[2]]: MessageSquareText }
+const stepIcon = (label: string): LucideIcon => STEP_ICONS[label] ?? Sparkles
+
+type Running = { progress: Progress[]; startedAt: number; preview: boolean }
 
 type Turn =
   | { role: 'user'; text: string }
@@ -123,13 +125,16 @@ function Builder({
   const [draft, setDraft] = useState(editing?.prompt ?? '')
   const [turns, setTurns] = useState<Turn[]>([])
   const [result, setResult] = useState<{ widget: BuiltWidget; html: string } | null>(null)
-  const [running, setRunning] = useState<{ progress: Progress[]; startedAt: number } | null>(null)
+  const [running, setRunning] = useState<Running | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  // The result shown before the running build, to go back to when it's stopped or fails.
+  const before = useRef<{ widget: BuiltWidget; html: string } | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
+  useEffect(prefetchSchema, [])
   useEffect(() => {
     onBusy(!!running || saving)
   }, [running, saving, onBusy])
@@ -150,7 +155,8 @@ function Builder({
     setSaveError(null)
     setDraft('')
     setTurns((t) => [...t, { role: 'user', text }])
-    setRunning({ progress: [], startedAt: Date.now() })
+    setRunning({ progress: [], startedAt: Date.now(), preview: false })
+    before.current = result
     let progress: Progress[] = []
     const bot = (turn: Omit<Extract<Turn, { role: 'bot' }>, 'role' | 'progress'>) =>
       setTurns((t) => [...t, { role: 'bot', progress, ...turn }])
@@ -162,6 +168,12 @@ function Builder({
           progress = p
           if (!ctrl.signal.aborted) setRunning((s) => s && { ...s, progress: p })
         },
+        // The widget passed; show it while Gemini writes the reply.
+        onPreview: (preview) => {
+          if (ctrl.signal.aborted) return
+          setResult(preview)
+          setRunning((s) => s && { ...s, preview: true })
+        },
       })
       if (ctrl.signal.aborted) return
       if (r.ok) {
@@ -170,6 +182,7 @@ function Builder({
       } else bot({ ok: false, text: r.reason, suggestions: r.alternatives })
     } catch (e) {
       if (ctrl.signal.aborted) return
+      setResult(before.current)
       bot({ ok: false, text: e instanceof Error ? e.message : 'Widget se nepodařilo vytvořit.', suggestions: [] })
     } finally {
       if (!ctrl.signal.aborted) {
@@ -183,6 +196,7 @@ function Builder({
   const stop = () => {
     abort.current?.abort()
     setRunning(null)
+    setResult(before.current)
     setTurns((t) => {
       const last = t.at(-1)
       if (last?.role === 'user') setDraft(last.text)
@@ -230,7 +244,7 @@ function Builder({
             <Stage
               stageRef={stageRef}
               result={result}
-              refining={!!running && !!result}
+              refining={!!running && !!result && !running.preview}
               cardPx={cardPx}
               cardCells={cardCells}
             />
@@ -394,7 +408,7 @@ function Composer({
   draft: string
   setDraft: (v: string) => void
   turns: Turn[]
-  running: { progress: Progress[]; startedAt: number } | null
+  running: Running | null
   hasResult: boolean
   lastBot: Extract<Turn, { role: 'bot' }> | null
   saving: boolean
@@ -521,7 +535,7 @@ function Pill({
   onToggleTrace,
   onStop,
 }: {
-  running: { progress: Progress[]; startedAt: number }
+  running: Running
   traceOpen: boolean
   onToggleTrace: () => void
   onStop: () => void
@@ -648,12 +662,10 @@ function Chat({
 /** „Jak jsem to spočítal“: the steps of that answer, folded. */
 function HowIDidIt({ progress }: { progress: Progress[] }) {
   if (progress.length === 0) return null
-  const queries = progress.filter((p) => p.label.includes('dotaz')).reduce((n, p) => n + p.count, 0)
-  const templates = progress.filter((p) => p.label.includes('zobrazení')).reduce((n, p) => n + p.count, 0)
+  const tries = progress.filter((p) => p.label === STEPS[1]).reduce((n, p) => n + p.count, 0)
   const summary = [
     'Jak jsem to spočítal',
-    queries ? `${queries} ${queries === 1 ? 'dotaz' : queries < 5 ? 'dotazy' : 'dotazů'}` : null,
-    templates ? `${templates} ${templates === 1 ? 'šablona' : templates < 5 ? 'šablony' : 'šablon'}` : null,
+    tries ? `${tries} ${tries === 1 ? 'pokus' : tries < 5 ? 'pokusy' : 'pokusů'} na datech` : null,
   ]
     .filter(Boolean)
     .join(' · ')
