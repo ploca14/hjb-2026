@@ -1,36 +1,175 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
+import { Check, ChevronsDownUp, ChevronsUpDown, Download } from 'lucide-react'
 import { api } from '../../app/api'
-import { Button } from '../../ui/Button'
+import { SeriesToolbar } from '../../components/series/SeriesToolbar'
+import { ViewSwitch } from '../../components/series/ViewSwitch'
+import { PageHeader } from '../../components/shell/PageHeader'
+import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
+import { Avatar } from '../../components/ui/Avatar'
+import { Button } from '../../components/ui/Button'
+import { Pill } from '../../components/ui/Pill'
+import { StepStrip } from '../../components/ui/StepStrip'
+import { toast } from '../../components/ui/toast'
 import { formatDate } from '../../ui/format'
-import { PageHeader } from '../../ui/PageHeader'
 import { Empty, ErrorBox, Loading } from '../../ui/States'
 import { errorText } from '../../ui/errors'
-import { FilterBar } from '../series/filters'
 import { useSeriesFilters } from '../series/useSeriesFilters'
 import { useSeriesList, type SeriesListItem } from '../series/queries'
-import { ViewSwitch } from '../series/ViewSwitch'
+
+function Person({ name }: { name: string | null }) {
+  if (!name) return null
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Avatar name={name} />
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
+function Missing({ children }: { children: string }) {
+  return <Pill tone="caution">{children}</Pill>
+}
+
+const columns: DataTableColumn<SeriesListItem>[] = [
+  {
+    id: 'birthNumber',
+    header: 'RČ',
+    width: 112,
+    sortValue: (s) => s.birthNumber,
+    cell: (s) => <span className="tabular-nums">{s.birthNumber}</span>,
+  },
+  {
+    id: 'lastName',
+    header: 'Příjmení',
+    width: 136,
+    sortValue: (s) => s.lastName,
+    cell: (s) => <span className="font-medium">{s.lastName}</span>,
+  },
+  { id: 'firstName', header: 'Jméno', width: 104, sortValue: (s) => s.firstName, cell: (s) => s.firstName },
+  {
+    id: 'steps',
+    header: 'Kroky',
+    width: 164,
+    text: (s) =>
+      [
+        s.currentStep ? `aktuální ${s.steps.find((x) => x.step === s.currentStep)?.shortCode ?? s.currentStep}` : '',
+        s.highlights.hasOverdueStep ? 'po termínu' : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    sortValue: (s) => (s.highlights.hasOverdueStep ? 0 : 1),
+    // Overdue shows as the purple step and the row's edge, so the strip needs no extra pill.
+    cell: (s) => <StepStrip steps={s.steps} size="sm" />,
+  },
+  {
+    id: 'dataDownloadedBy',
+    header: 'Staženo',
+    width: 132,
+    sortValue: (s) => s.dataDownloadedByName,
+    cell: (s) => s.dataDownloadedByName,
+  },
+  { id: 'physician', header: 'Lékař', width: 152, sortValue: (s) => s.physicianName, cell: (s) => <Person name={s.physicianName} /> },
+  {
+    id: 'recordAndVerifyDate',
+    header: 'OVS',
+    width: 100,
+    sortValue: (s) => s.recordAndVerifyDate,
+    text: (s) => formatDate(s.recordAndVerifyDate),
+    cell: (s) => <span className="tabular-nums">{formatDate(s.recordAndVerifyDate)}</span>,
+  },
+  {
+    id: 'startDate',
+    header: 'Zahájení',
+    width: 112,
+    sortValue: (s) => s.startDate,
+    text: (s) => formatDate(s.startDate),
+    cell: (s) => <span className="tabular-nums">{formatDate(s.startDate)}</span>,
+  },
+  {
+    id: 'contouringDate',
+    header: 'Zakreslení',
+    width: 124,
+    sortValue: (s) => s.contouringDate,
+    text: (s) => (s.highlights.missingContouringDate ? 'chybí' : formatDate(s.contouringDate)),
+    cellTitle: (s) => (s.highlights.missingContouringDate ? 'Chybí datum zakreslení' : undefined),
+    cell: (s) =>
+      s.highlights.missingContouringDate ? <Missing>Chybí</Missing> : <span className="tabular-nums">{formatDate(s.contouringDate)}</span>,
+  },
+  {
+    id: 'planner',
+    header: 'Plánuje',
+    width: 152,
+    sortValue: (s) => s.plannerName,
+    text: (s) => (s.highlights.missingPlanner ? 'chybí' : s.plannerName),
+    cellTitle: (s) => (s.highlights.missingPlanner ? 'Chybí plánující' : undefined),
+    cell: (s) => (s.highlights.missingPlanner ? <Missing>Chybí</Missing> : <Person name={s.plannerName} />),
+  },
+  {
+    id: 'archived',
+    header: 'Archiv',
+    width: 92,
+    align: 'center',
+    sortValue: (s) => s.isArchived,
+    text: (s) => (s.isArchived ? 'archivováno' : null),
+    cell: (s) =>
+      s.isArchived ? (
+        <>
+          <Check size={16} aria-hidden className="inline-block text-ink" />
+          <span className="sr-only">Archivováno</span>
+        </>
+      ) : null,
+  },
+  {
+    id: 'note',
+    header: 'Poznámka',
+    text: (s) => s.note,
+    className: 'text-muted',
+    cell: (s) => s.note,
+  },
+]
+
+function Courses({ s }: { s: SeriesListItem }) {
+  if (s.courses.length === 0) return <span className="text-small text-muted">Série {s.code} nemá kurz.</span>
+  return (
+    <table className="border-separate border-spacing-0 text-caption">
+      <thead>
+        <tr>
+          {['Kurz', 'Lokalita', 'Technika', 'Přístroj', 'Naplánováno', 'Ověřeno'].map((h) => (
+            <th key={h} className="px-2 py-1 text-left text-label font-semibold text-muted uppercase">
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {s.courses.map((c) => (
+          <tr key={c.id}>
+            <td className="px-2 py-1 font-semibold">{c.legacyCode ?? c.code}</td>
+            <td className="px-2 py-1">{c.siteName}</td>
+            <td className="px-2 py-1">{c.techniqueName}</td>
+            <td className="px-2 py-1">{c.machineName}</td>
+            <td className="px-2 py-1">{c.isPlanned ? <Pill tone="ok">Ano</Pill> : <span className="text-muted">ne</span>}</td>
+            <td className="px-2 py-1">{c.isVerified ? <Pill tone="ok">Ano</Pill> : <span className="text-muted">ne</span>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+const rowId = (s: SeriesListItem) => s.id
+const rowLabel = (s: SeriesListItem) => `${s.lastName} ${s.firstName} · ${s.birthNumber} · ${s.legacyCode ?? s.code}`
 
 /** Read-only grid laid out like the Access main screen ("Plánování radioterapie"). */
 export function ClassicTablePage() {
+  const navigate = useNavigate()
   const { filter, machineId, search } = useSeriesFilters()
   const { data, isLoading, error } = useSeriesList({ filter, machineId, search, pageSize: 500, sort: 'LastName' })
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  const [allOpen, setAllOpen] = useState(false)
-  const [exporting, setExporting] = useState(false)
-  const [exportError, setExportError] = useState<string | null>(null)
-
-  const toggle = (id: number) =>
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+  const [expanded, setExpanded] = useState<string[]>([])
+  const allOpen = !!data && data.items.length > 0 && data.items.every((s) => expanded.includes(String(s.id)))
 
   const exportCsv = async () => {
-    setExporting(true)
-    setExportError(null)
     try {
       const { data: blob, response } = await api.GET('/api/series/export.csv', {
         params: { query: { filter, machineId, search: search || undefined, sort: 'LastName' } },
@@ -44,9 +183,7 @@ export function ClassicTablePage() {
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
-      setExportError(errorText(e))
-    } finally {
-      setExporting(false)
+      toast({ tone: 'warn', title: 'Export se nepovedl', description: errorText(e) })
     }
   }
 
@@ -57,152 +194,49 @@ export function ClassicTablePage() {
         subtitle={data ? `${data.total} sérií · jen pro čtení, jako v Accessu` : undefined}
         actions={<ViewSwitch current="classic" />}
       />
-      <FilterBar>
-        <Button variant="secondary" className="px-3 py-1.5" onClick={() => setAllOpen(!allOpen)}>
+      <SeriesToolbar counts={data ? { [filter]: data.total } : undefined}>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={allOpen ? ChevronsDownUp : ChevronsUpDown}
+          onClick={() => setExpanded(allOpen ? [] : (data?.items ?? []).map((s) => String(s.id)))}
+        >
           {allOpen ? 'Sbalit kurzy' : 'Rozbalit kurzy'}
         </Button>
-        <Button className="px-3 py-1.5" onClick={exportCsv} disabled={exporting}>
-          {exporting ? 'Exportuji…' : 'Export do Excelu'}
+        <Button size="sm" icon={Download} onClick={exportCsv}>
+          Export do Excelu
         </Button>
-      </FilterBar>
-      {exportError && <div className="mb-2"><ErrorBox error={new Error(exportError)} /></div>}
+      </SeriesToolbar>
       {error && <ErrorBox error={error} />}
       {isLoading && <Loading />}
       {data && (
-        <div className="overflow-auto rounded border border-line bg-white" style={{ maxHeight: 'calc(100vh - 13rem)' }}>
-          <table className="w-full min-w-[64rem] border-collapse text-[13px] leading-tight">
-            <thead className="sticky top-0 z-10 bg-canvas text-left">
-              <tr>
-                <Th className="w-7" />
-                <Th>RČ</Th>
-                <Th>Příjmení</Th>
-                <Th>Jméno</Th>
-                <Th>Staženo</Th>
-                <Th>Lékař</Th>
-                <Th>OVS</Th>
-                <Th>Zahájení</Th>
-                <Th>Zakreslení</Th>
-                <Th>Plánuje</Th>
-                <Th className="text-center">Archiv</Th>
-                <Th>Poznámka</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.length === 0 && (
-                <tr>
-                  <td colSpan={12}>
-                    <Empty>Žádné série neodpovídají filtru.</Empty>
-                  </td>
-                </tr>
-              )}
-              {data.items.map((s) => (
-                <Row key={s.id} s={s} open={allOpen || expanded.has(s.id)} onToggle={() => toggle(s.id)} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Klasická tabulka sérií"
+          columns={columns}
+          rows={data.items}
+          getRowId={rowId}
+          rowLabel={rowLabel}
+          defaultSort={{ column: 'lastName', direction: 'asc' }}
+          onOpenRow={(s) => void navigate({ to: '/series/$id', params: { id: String(s.id) } })}
+          renderExpanded={(s) => <Courses s={s} />}
+          expandLabel={(_s, open) => (open ? 'Skrýt kurzy' : 'Zobrazit kurzy')}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
+          isRowLate={(s) => s.highlights.hasOverdueStep}
+          empty={<Empty>Žádné série neodpovídají filtru.</Empty>}
+          maxHeight="calc(100dvh - 16rem)"
+          layout="fixed"
+          stickyColumns={2}
+          tableClassName="min-w-[1600px]"
+        />
       )}
-      <p className="mt-2 text-xs text-muted">
-        <span className="mr-1 inline-block h-3 w-3 rounded-sm border border-warn/40 bg-warn-bg align-middle" /> chybí datum zakreslení / chybí plánující
-        · tučně = série s krokem po termínu · klik na řádek otevře detail
+      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="h-3 w-[3px] rounded-full bg-warn" /> série s krokem po termínu
+        </span>
+        <span>„Chybí“ = chybí datum zakreslení / plánující</span>
+        <span>klik nebo Enter na řádku otevře detail · šipky se pohybují po buňkách</span>
       </p>
     </div>
-  )
-}
-
-function Th({ children, className = '' }: { children?: React.ReactNode; className?: string }) {
-  return <th className={`border border-line px-1.5 py-1 font-bold whitespace-nowrap ${className}`}>{children}</th>
-}
-
-function Td({ children, className = '', title }: { children?: React.ReactNode; className?: string; title?: string }) {
-  return (
-    <td title={title} className={`border border-line px-1.5 py-0.5 whitespace-nowrap ${className}`}>
-      {children}
-    </td>
-  )
-}
-
-function Row({ s, open, onToggle }: { s: SeriesListItem; open: boolean; onToggle: () => void }) {
-  const navigate = useNavigate()
-  const hl = s.highlights
-  return (
-    <Fragment>
-      <tr
-        className={`cursor-pointer hover:bg-action/5 ${hl.hasOverdueStep ? 'font-bold' : ''}`}
-        onClick={() => navigate({ to: '/series/$id', params: { id: String(s.id) } })}
-      >
-        <Td className="text-center">
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={open ? 'Sbalit kurzy' : 'Rozbalit kurzy'}
-            className="h-4 w-4 rounded-sm border border-line bg-white text-[11px] leading-none text-muted hover:border-action"
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggle()
-            }}
-          >
-            {open ? '−' : '+'}
-          </button>
-        </Td>
-        <Td className="tabular-nums">{s.birthNumber}</Td>
-        <Td>{s.lastName}</Td>
-        <Td>{s.firstName}</Td>
-        <Td>{s.dataDownloadedByName}</Td>
-        <Td>{s.physicianName}</Td>
-        <Td className="tabular-nums">{formatDate(s.recordAndVerifyDate)}</Td>
-        <Td className="tabular-nums">{formatDate(s.startDate)}</Td>
-        <Td className={`tabular-nums ${hl.missingContouringDate ? 'bg-warn-bg' : ''}`} title={hl.missingContouringDate ? 'Chybí datum zakreslení' : undefined}>
-          {formatDate(s.contouringDate)}
-        </Td>
-        <Td className={hl.missingPlanner ? 'bg-warn-bg' : ''} title={hl.missingPlanner ? 'Chybí plánující' : undefined}>
-          {s.plannerName}
-        </Td>
-        <Td className="text-center">
-          <input type="checkbox" checked={s.isArchived} readOnly tabIndex={-1} aria-label="Archivováno" className="pointer-events-none" />
-        </Td>
-        <Td className="max-w-64 truncate font-normal" title={s.note ?? undefined}>
-          {s.note}
-        </Td>
-      </tr>
-      {open && (
-        <tr className="bg-canvas">
-          <td className="border border-line" />
-          <td colSpan={11} className="border border-line px-2 py-1.5">
-            {s.courses.length === 0 ? (
-              <span className="text-muted">Série {s.code} nemá kurz.</span>
-            ) : (
-              <table className="border-collapse text-[12px]">
-                <thead className="bg-white text-left">
-                  <tr>
-                    {['Kurz', 'Lokalita', 'Technika', 'Přístroj', 'Naplánováno', 'Ověřeno'].map((h) => (
-                      <th key={h} className="border border-line px-1.5 py-0.5 font-bold">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {s.courses.map((c) => (
-                    <tr key={c.id} className="bg-white">
-                      <td className="border border-line px-1.5 py-0.5 font-bold">{c.legacyCode ?? c.code}</td>
-                      <td className="border border-line px-1.5 py-0.5">{c.siteName}</td>
-                      <td className="border border-line px-1.5 py-0.5">{c.techniqueName}</td>
-                      <td className="border border-line px-1.5 py-0.5">{c.machineName}</td>
-                      <td className="border border-line px-1.5 py-0.5 text-center">
-                        <input type="checkbox" checked={c.isPlanned} readOnly tabIndex={-1} aria-label="Naplánováno" className="pointer-events-none" />
-                      </td>
-                      <td className="border border-line px-1.5 py-0.5 text-center">
-                        <input type="checkbox" checked={c.isVerified} readOnly tabIndex={-1} aria-label="Ověřeno" className="pointer-events-none" />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </td>
-        </tr>
-      )}
-    </Fragment>
   )
 }

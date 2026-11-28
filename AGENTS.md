@@ -59,6 +59,12 @@ Don't edit another lane's folder; ask its owner (or the orchestrator) instead.
 - **Frontend uses the generated client** (`src/app/api.ts` over `src/api/schema.d.ts`); never hand-write fetch calls
   or DTO copies. Colours only from the MOÚ tokens in `web/src/index.css`; warnings use `warn`/`warn-bg`, never the
   brand orange.
+- **Frontend is built on UI SDK** (`@ui-sdk/react`, beta). Everything interactive is a UI SDK component or a custom
+  primitive built with `definePrimitive` from `@ui-sdk/core` (kanban board, data tables), because the AI assistant
+  operates the app through UI SDK's agent bridge / WebMCP and sees nothing else. Before using it, follow the `ui-sdk`
+  skill if installed and read `web/node_modules/@ui-sdk/react/docs/llms.txt` (for custom primitives search
+  `docs/core.md` by heading). Routing: TanStack Router (`web/src/routes`), server state: TanStack Query, forms:
+  TanStack Form + zod, UI state: zustand, motion: CSS transitions + Motion for React, icons: lucide-react.
 - **No patient data in logs** (no birth numbers or names in log messages, e-mails or exceptions). Only the pack's
   anonymized data; never send it to external services.
 - **Contracts are frozen.** Need a change to `docs/CONTRACTS.md`, an entity or an API shape? Stop and raise a change

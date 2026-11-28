@@ -1,4 +1,5 @@
 import createClient from 'openapi-fetch'
+import createQueryClient from 'openapi-react-query'
 import type { components, paths } from '../api/schema'
 
 /** The one API client. Same-origin: the auth cookie is sent automatically. */
@@ -27,3 +28,11 @@ export class ApiError extends Error {
     this.detail = detail
   }
 }
+
+/**
+ * Typed TanStack Query hooks straight from the OpenAPI schema (openapi-react-query), e.g.
+ * `$api.useQuery('get', '/api/series', { params: { query: { filter } } })`,
+ * `$api.useMutation('post', '/api/series/{id}/steps/{step}/complete')`,
+ * `$api.queryOptions(...)` for route loaders. Prefer these in new code.
+ */
+export const $api = createQueryClient(api)

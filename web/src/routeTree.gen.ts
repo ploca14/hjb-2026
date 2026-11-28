@@ -20,7 +20,9 @@ import { Route as AppAdminDataIssuesRouteImport } from './routes/_app/admin/data
 import { Route as AppAdminOutboxRouteImport } from './routes/_app/admin/outbox'
 import { Route as AppAdminRolesRouteImport } from './routes/_app/admin/roles'
 import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
+import { Route as AppDevUiRouteImport } from './routes/_app/dev.ui'
 import { Route as AppSeriesIdRouteImport } from './routes/_app/series.$id'
+import { Route as AppSeriesNewRouteImport } from './routes/_app/series.new'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -76,9 +78,19 @@ const AppAdminUsersRoute = AppAdminUsersRouteImport.update({
   path: '/admin/users',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDevUiRoute = AppDevUiRouteImport.update({
+  id: '/dev/ui',
+  path: '/dev/ui',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSeriesIdRoute = AppSeriesIdRouteImport.update({
   id: '/series/$id',
   path: '/series/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSeriesNewRoute = AppSeriesNewRouteImport.update({
+  id: '/series/new',
+  path: '/series/new',
   getParentRoute: () => AppRoute,
 } as any)
 
@@ -93,7 +105,9 @@ export interface FileRoutesByFullPath {
   '/admin/outbox': typeof AppAdminOutboxRoute
   '/admin/roles': typeof AppAdminRolesRoute
   '/admin/users': typeof AppAdminUsersRoute
+  '/dev/ui': typeof AppDevUiRoute
   '/series/$id': typeof AppSeriesIdRoute
+  '/series/new': typeof AppSeriesNewRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -106,7 +120,9 @@ export interface FileRoutesByTo {
   '/admin/outbox': typeof AppAdminOutboxRoute
   '/admin/roles': typeof AppAdminRolesRoute
   '/admin/users': typeof AppAdminUsersRoute
+  '/dev/ui': typeof AppDevUiRoute
   '/series/$id': typeof AppSeriesIdRoute
+  '/series/new': typeof AppSeriesNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -121,7 +137,9 @@ export interface FileRoutesById {
   '/_app/admin/outbox': typeof AppAdminOutboxRoute
   '/_app/admin/roles': typeof AppAdminRolesRoute
   '/_app/admin/users': typeof AppAdminUsersRoute
+  '/_app/dev/ui': typeof AppDevUiRoute
   '/_app/series/$id': typeof AppSeriesIdRoute
+  '/_app/series/new': typeof AppSeriesNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -136,7 +154,9 @@ export interface FileRouteTypes {
     | '/admin/outbox'
     | '/admin/roles'
     | '/admin/users'
+    | '/dev/ui'
     | '/series/$id'
+    | '/series/new'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -149,7 +169,9 @@ export interface FileRouteTypes {
     | '/admin/outbox'
     | '/admin/roles'
     | '/admin/users'
+    | '/dev/ui'
     | '/series/$id'
+    | '/series/new'
   id:
     | '__root__'
     | '/_app'
@@ -163,7 +185,9 @@ export interface FileRouteTypes {
     | '/_app/admin/outbox'
     | '/_app/admin/roles'
     | '/_app/admin/users'
+    | '/_app/dev/ui'
     | '/_app/series/$id'
+    | '/_app/series/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -250,11 +274,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminUsersRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/dev/ui': {
+      id: '/_app/dev/ui'
+      path: '/dev/ui'
+      fullPath: '/dev/ui'
+      preLoaderRoute: typeof AppDevUiRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/series/$id': {
       id: '/_app/series/$id'
       path: '/series/$id'
       fullPath: '/series/$id'
       preLoaderRoute: typeof AppSeriesIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/series/new': {
+      id: '/_app/series/new'
+      path: '/series/new'
+      fullPath: '/series/new'
+      preLoaderRoute: typeof AppSeriesNewRouteImport
       parentRoute: typeof AppRoute
     }
   }
@@ -270,7 +308,9 @@ interface AppRouteChildren {
   AppAdminOutboxRoute: typeof AppAdminOutboxRoute
   AppAdminRolesRoute: typeof AppAdminRolesRoute
   AppAdminUsersRoute: typeof AppAdminUsersRoute
+  AppDevUiRoute: typeof AppDevUiRoute
   AppSeriesIdRoute: typeof AppSeriesIdRoute
+  AppSeriesNewRoute: typeof AppSeriesNewRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -283,7 +323,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppAdminOutboxRoute: AppAdminOutboxRoute,
   AppAdminRolesRoute: AppAdminRolesRoute,
   AppAdminUsersRoute: AppAdminUsersRoute,
+  AppDevUiRoute: AppDevUiRoute,
   AppSeriesIdRoute: AppSeriesIdRoute,
+  AppSeriesNewRoute: AppSeriesNewRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
