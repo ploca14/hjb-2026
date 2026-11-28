@@ -57,6 +57,17 @@
   box-shadow: var(--shadow-pop);
 }
 
+/* The card being resized stays above the landing place too (the library puts it under, z-index 1 against 2, so the
+   opaque placeholder hid its content and size badge). Slightly see-through, so a smaller target still shows. No scale:
+   the handle has to stay under the pointer. */
+.ai-grid .react-grid-item.resizing {
+  z-index: 3;
+}
+.ai-grid .react-grid-item.resizing > .ai-card {
+  opacity: 0.92;
+  box-shadow: var(--shadow-pop);
+}
+
 /* Landed: one ring spreads out from the card and fades. A fixed ring that only scales and fades, so the compositor
    runs it; an animated box-shadow would repaint the card's whole area every frame. */
 @keyframes ai-ripple {
