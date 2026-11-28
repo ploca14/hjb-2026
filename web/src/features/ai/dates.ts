@@ -2,7 +2,7 @@ import { api, unwrap } from '../../app/api'
 import { formatDate } from '../../ui/format'
 import { uiAgent } from './agent'
 
-// Changing a series' dates (CT simulace, zakreslení, zahájení) through the „Upravit data“ dialog: the app's own
+// Changing a series' dates (CT simulace, zakreslení, zahájení) through the „Upravit termíny“ dialog: the app's own
 // „today“ for resolving „na pátek“ / „zítra“, and the approval card that names every date that changes.
 
 const DAY = 86_400_000

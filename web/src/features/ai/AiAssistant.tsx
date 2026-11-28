@@ -50,7 +50,7 @@ Jak na to:
 - Dokončit krok: na detailu série stiskni „Hotovo“ (tlačítko v řádku otevřeného kroku). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel.
 - Když uživatel schválení odmítne (Zrušit), nic se neuložilo. Řekni to jednou větou a skonči; nenabízej opakování a nevyzývej k Potvrdit.
 - Když prvek, který potřebuješ, chybí nebo je neaktivní (disabled, např. „Hotovo“ s vysvětlivkou), nehledej jinou cestu: řekni, proč to nejde, a skonči.
-- Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit data“, „Nová série“), a neprocházej záložky naslepo.
+- Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit termíny“, „Nová série“), a neprocházej záložky naslepo.
 - „fyzik D“ znamená radiologického fyzika, jehož jméno nebo příjmení začíná na D. Když odpovídá víc lidí, nehádej: zeptej se a vyjmenuj je. Formulář nech otevřený, po odpovědi pokračuj.
 - Pole „Řešitel – <krok>“ ukládá hned, i to schvaluje uživatel.
 - Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
