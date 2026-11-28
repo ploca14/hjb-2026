@@ -24,3 +24,6 @@ tests/e2e/playwright-report/
 
 # MOÚ challenge pack (anonymized, not ours to publish)
 07-rt-careflow/
+
+# Playwright MCP scratch
+.playwright-mcp/

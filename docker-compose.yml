@@ -74,3 +74,10 @@ services:
 
 volumes:
   db-data:
+
+# Fixed subnet: works even when Docker's default address pools are exhausted. Override with COMPOSE_SUBNET.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${COMPOSE_SUBNET:-10.213.7.0/24}
