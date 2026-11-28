@@ -359,6 +359,14 @@ function seed0() {
       if (missingContouring) level = Math.min(level, 3)
       if (s.isArchived) level = 8
       advance(s, level, i)
+      // make some open steps late, so overdue highlights show up (as in the real pack)
+      if (!s.isArchived && i % 4 === 1 && s.contouringDate && level <= 3) {
+        s.contouringDate = addDays(MOCK_TODAY, -1 - (i % 3))
+        recalcDueDates(s)
+      } else if (!s.isArchived && i % 7 === 2 && level === 4) {
+        s.contouringDate = addDays(MOCK_TODAY, -8)
+        recalcDueDates(s)
+      }
     }
   }
 }
@@ -406,7 +414,7 @@ function seedSide() {
     notifyAssignment(st, ts(addDays(MOCK_TODAY, -(k % 4)), 8 + (k % 8), (k * 7) % 60))
   })
   outbox.forEach((m, k) => {
-    if (k % 7 === 3) Object.assign(m, { status: 'Failed', attempts: 3, lastError: 'ARIA: 503 Service Unavailable (fail mode)', nextAttemptAt: ts(MOCK_TODAY, 12) })
+    if (k % 7 === 3) Object.assign(m, { status: 'Failed', attempts: 3, lastError: m.channel === 'Email' ? 'SMTP 421: služba dočasně nedostupná' : 'ARIA: 503 Service Unavailable (fail mode)', nextAttemptAt: ts(MOCK_TODAY, 12) })
     else if (k % 11 === 5) Object.assign(m, { status: 'Dead', attempts: 10, lastError: 'Timeout after 30 s' })
     else if (k % 5 !== 4) Object.assign(m, { status: 'Sent', attempts: 1, sentAt: m.createdAt.replace(':00Z', ':02Z'), nextAttemptAt: null })
   })

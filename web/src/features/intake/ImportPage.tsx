@@ -200,7 +200,7 @@ function Batches() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['intake'] }),
   })
   return (
-    <Card className="mt-6 p-0">
+    <Card flush className="mt-6">
       <h2 className="px-4 pt-4 font-bold">Dávky z CSV složky</h2>
       {batches.isLoading && <Loading />}
       {batches.error && <div className="p-4"><ErrorBox error={batches.error} /></div>}

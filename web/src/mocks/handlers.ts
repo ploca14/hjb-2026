@@ -352,7 +352,7 @@ export const handlers: HttpHandler[] = [
     const channel = url.searchParams.get('channel')
     const take = Number(url.searchParams.get('take')) || 200
     return HttpResponse.json(
-      db.outbox.filter((m) => (!status || m.status === status) && (!channel || m.channel === channel)).sort((a, b) => b.id - a.id).slice(0, take),
+      db.outbox.filter((m) => (!status || m.status === status) && (!channel || m.channel === channel)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id).slice(0, take),
     )
   }),
   http.post('/api/outbox/:id/retry', ({ params }) => {

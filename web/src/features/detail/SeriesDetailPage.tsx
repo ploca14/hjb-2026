@@ -113,7 +113,7 @@ function Header({ s }: { s: SeriesDetail }) {
 function StepsCard({ s }: { s: SeriesDetail }) {
   const steps = s.steps
   return (
-    <Card className="p-0">
+    <Card flush>
       <h2 className="px-4 pt-4 font-bold">Kroky</h2>
       <div className="overflow-x-auto">
         <table className="mt-2 w-full min-w-[40rem] text-sm">
@@ -170,13 +170,15 @@ function StepRow({ st, s }: { st: Step; s: SeriesDetail }) {
     <>
       <tr className={`border-b border-line last:border-b-0 ${st.isLate ? 'bg-warn-bg/60' : st.status === 'Open' ? 'bg-action/5' : ''}`}>
         <td className="px-4 py-2">
-          <div className="font-bold">
-            <span className="mr-1.5 inline-block w-5 text-center text-xs text-muted">{st.shortCode}</span>
-            {label}
-          </div>
-          <div className="pl-6.5 text-xs text-muted">
-            {st.responsibleRole ? roleLabel[st.responsibleRole] ?? st.responsibleRole : 'systém'}
-            {st.isReportedToAria && ' · hlásí se do ARIA'}
+          <div className="flex gap-2">
+            <span className="w-5 shrink-0 pt-0.5 text-center text-xs font-bold text-muted">{st.shortCode}</span>
+            <div>
+              <div className="font-bold">{label}</div>
+              <div className="text-xs text-muted">
+                {st.responsibleRole ? roleLabel[st.responsibleRole] ?? st.responsibleRole : 'systém'}
+                {st.isReportedToAria && ' · ARIA'}
+              </div>
+            </div>
           </div>
         </td>
         <td className="px-2 py-2">
@@ -212,7 +214,7 @@ function StepRow({ st, s }: { st: Step; s: SeriesDetail }) {
           )}
           {assign.error && <div className="mt-1 text-xs text-warn">{errorText(assign.error)}</div>}
         </td>
-        <td className={`px-2 py-2 tabular-nums ${st.isLate ? 'font-bold text-warn' : ''}`}>{formatDate(st.dueDate) || '–'}</td>
+        <td className={`whitespace-nowrap px-2 py-2 tabular-nums ${st.isLate ? 'font-bold text-warn' : ''}`}>{formatDate(st.dueDate) || '–'}</td>
         <td className="px-4 py-2 text-right">
           {st.status === 'Open' && st.responsibleRole && (
             <Button
@@ -274,7 +276,7 @@ function CoursesCard({ s }: { s: SeriesDetail }) {
   const has = useHasPermission()
   const [adding, setAdding] = useState(false)
   return (
-    <Card className="p-0">
+    <Card flush>
       <div className="flex items-center justify-between px-4 pt-4">
         <h2 className="font-bold">Kurzy</h2>
         {has(P.seriesEdit) && !adding && (

@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../../ui/Button'
 import { Badge } from '../../ui/Badge'
-import { formatDate, relativeDays } from '../../ui/format'
+import { formatDate, formatDateShort, relativeDays } from '../../ui/format'
 import { PageHeader } from '../../ui/PageHeader'
 import { Empty, ErrorBox, Loading } from '../../ui/States'
 import { FilterBar } from './filters'
@@ -31,7 +31,7 @@ export function OverviewPage() {
       {isLoading && <Loading />}
       {data && (
         <div className="overflow-hidden rounded-lg border border-line bg-white">
-          <div className="hidden grid-cols-[minmax(10rem,1.4fr)_minmax(6rem,0.8fr)_minmax(8rem,1fr)_auto_minmax(11rem,1fr)_minmax(9rem,1fr)] gap-3 border-b border-line bg-canvas px-3 py-2 text-xs font-bold uppercase tracking-wide text-muted lg:grid">
+          <div className="hidden grid-cols-[minmax(9rem,1.2fr)_minmax(5.5rem,0.7fr)_minmax(8rem,1fr)_9.5rem_minmax(10rem,0.9fr)_minmax(9rem,1fr)] gap-3 border-b border-line bg-canvas px-3 py-2 text-xs font-bold uppercase tracking-wide text-muted lg:grid">
             <span>Pacient</span>
             <span>Série / kurzy</span>
             <span>Lokalita · technika · přístroj</span>
@@ -116,7 +116,7 @@ function SeriesRow({ s }: { s: SeriesListItem }) {
 
   return (
     <li
-      className={`grid cursor-pointer grid-cols-1 gap-2 border-b border-line px-3 py-2.5 last:border-b-0 hover:bg-canvas sm:grid-cols-2 lg:grid-cols-[minmax(10rem,1.4fr)_minmax(6rem,0.8fr)_minmax(8rem,1fr)_auto_minmax(11rem,1fr)_minmax(9rem,1fr)] lg:items-center lg:gap-3 ${
+      className={`grid cursor-pointer grid-cols-1 gap-2 border-b border-line px-3 py-2.5 last:border-b-0 hover:bg-canvas sm:grid-cols-2 lg:grid-cols-[minmax(9rem,1.2fr)_minmax(5.5rem,0.7fr)_minmax(8rem,1fr)_9.5rem_minmax(10rem,0.9fr)_minmax(9rem,1fr)] lg:items-center lg:gap-3 ${
         late ? 'border-l-4 border-l-warn' : 'border-l-4 border-l-transparent'
       }`}
       onClick={() => navigate(`/series/${s.id}`)}
@@ -149,11 +149,11 @@ function SeriesRow({ s }: { s: SeriesListItem }) {
           <span className="text-xs text-muted">Zakr. </span>
           {s.contouringDate ? formatDate(s.contouringDate) : <span className="rounded bg-warn-bg px-1 text-xs font-bold">chybí</span>}
         </div>
-        <div>
+        <div className="whitespace-nowrap">
           <span className="text-xs text-muted">R&amp;V </span>
-          {formatDate(s.recordAndVerifyDate) || '–'}
+          {formatDateShort(s.recordAndVerifyDate) || '–'}
           <span className="text-xs text-muted"> · Start </span>
-          {formatDate(s.startDate) || '–'}
+          {formatDateShort(s.startDate) || '–'}
         </div>
         {s.daysToStart !== null && s.daysToStart >= 0 && (
           <div className={`text-xs font-bold ${s.daysToStart <= 3 ? 'text-action-dark' : 'text-muted'}`}>{relativeDays(s.daysToStart)}</div>
