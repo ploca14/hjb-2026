@@ -3,6 +3,25 @@
   "plugins": ["react", "typescript", "oxc"],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "react/forbid-elements": [
+      "error",
+      {
+        "forbid": [
+          { "element": "button", "message": "use Button / IconButton from components/ui (UI SDK), so people with assistive tech and the agent can find it by name" },
+          { "element": "input", "message": "use the UI SDK Input / Checkbox / NumberInput inside a Field (components/ui)" },
+          { "element": "textarea", "message": "use the UI SDK Textarea inside a Field" },
+          { "element": "select", "message": "use Select from components/ui (UI SDK)" },
+          { "element": "a", "message": "use ButtonLink from components/ui (a UI SDK button rendered as a router link)" },
+          { "element": "Link", "message": "use ButtonLink from components/ui, or <Button render={...}> inside components/ for custom cases" }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/components/**"],
+      "rules": { "react/forbid-elements": "off" }
+    }
+  ]
 }
