@@ -72,33 +72,50 @@ function instruction(v: Vocabulary): string {
 
 // ---- Audio capture: AudioWorklet → 16 kHz PCM16 chunks + level ----
 
-// Box-filter decimation from the context rate (44.1/48 kHz) to 16 kHz; works for non-integer ratios.
+// Resampling from the context rate (44.1/48 kHz) to 16 kHz: a 32-tap windowed-sinc low-pass at 7.2 kHz on every input
+// sample, then linear interpolation at the 16 kHz instants (works for non-integer ratios such as 44.1 → 16).
 const WORKLET = `
 class Pcm16Capture extends AudioWorkletProcessor {
   constructor() {
     super()
+    const taps = 32, fc = Math.min(0.5, 7200 / sampleRate), mid = (taps - 1) / 2
+    this.kernel = new Float32Array(taps)
+    let sum = 0
+    for (let k = 0; k < taps; k++) {
+      const x = k - mid
+      const sinc = x === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * x) / (Math.PI * x)
+      this.kernel[k] = sinc * (0.54 - 0.46 * Math.cos((2 * Math.PI * k) / (taps - 1)))
+      sum += this.kernel[k]
+    }
+    for (let k = 0; k < taps; k++) this.kernel[k] /= sum
+    this.ring = new Float32Array(taps); this.at = 0
     this.ratio = sampleRate / ${SAMPLE_RATE}
-    this.pos = 0; this.acc = 0; this.accN = 0
+    this.i = 0; this.next = 0; this.prev = 0
     this.out = new Int16Array(${CHUNK_SAMPLES}); this.n = 0
     this.sq = 0; this.sqN = 0
   }
   process(inputs) {
     const ch = inputs[0] && inputs[0][0]
     if (!ch) return true
-    for (let i = 0; i < ch.length; i++) {
-      const s = ch[i]
+    const taps = this.kernel.length
+    for (let j = 0; j < ch.length; j++) {
+      const s = ch[j]
       this.sq += s * s; this.sqN++
-      this.acc += s; this.accN++; this.pos++
-      if (this.pos >= this.ratio) {
-        this.pos -= this.ratio
-        const v = Math.max(-1, Math.min(1, this.acc / this.accN))
-        this.acc = 0; this.accN = 0
+      this.ring[this.at] = s
+      this.at = (this.at + 1) % taps
+      let y = 0
+      for (let k = 0; k < taps; k++) y += this.kernel[k] * this.ring[(this.at + k) % taps]
+      while (this.next <= this.i) {
+        const v = Math.max(-1, Math.min(1, this.prev + (y - this.prev) * (this.next - (this.i - 1))))
         this.out[this.n++] = v < 0 ? v * 0x8000 : v * 0x7fff
+        this.next += this.ratio
         if (this.n === this.out.length) {
           this.port.postMessage({ pcm: this.out.buffer, level: Math.sqrt(this.sq / this.sqN) }, [this.out.buffer])
           this.out = new Int16Array(${CHUNK_SAMPLES}); this.n = 0; this.sq = 0; this.sqN = 0
         }
       }
+      this.prev = y
+      this.i++
     }
     return true
   }
