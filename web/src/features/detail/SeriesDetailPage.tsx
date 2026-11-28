@@ -2,10 +2,11 @@ import { useParams } from '@tanstack/react-router'
 import { MotionConfig, useReducedMotion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { PageHeader } from '../../components/shell/PageHeader'
-import { ErrorBox, Loading } from '../../ui/States'
+import { ErrorBox } from '../../ui/States'
 import { useSeriesDetail, type SeriesDetail } from '../series/queries'
 import { Card } from './Card'
 import { CoursesSection } from './CoursesSection'
+import { DetailAsideSkeleton, DetailHeaderSkeleton, DetailMainSkeleton } from './DetailSkeleton'
 import { DetailTabs, type DetailTab } from './DetailTabs'
 import { DetailTree } from './DetailTree'
 import { NowCard } from './NowCard'
@@ -62,6 +63,7 @@ export function SeriesDetailPage() {
       <div className="grid items-start gap-x-6 xl:grid-cols-[16rem_minmax(0,1fr)]">
         {/* Sticky under the page's top padding; taller than the viewport, it scrolls on its own (px/pb keep the card shadows). */}
         <aside className="max-xl:hidden xl:sticky xl:top-7 xl:-mx-1 xl:flex xl:max-h-[calc(100dvh-3.5rem)] xl:flex-col xl:gap-5 xl:overflow-y-auto xl:px-1 xl:pb-1 xl:[scrollbar-width:none]">
+          {!treeSeries && isLoading && <DetailAsideSkeleton />}
           {treeSeries && (
             <DetailTree
               s={treeSeries}
@@ -76,17 +78,17 @@ export function SeriesDetailPage() {
           {s && <SeriesDates key={`dates-${s.id}`} s={s} layout="list" />}
         </aside>
         <div className="min-w-0">
-          <PageHeader
-            title={s ? `${s.patient.lastName} ${s.patient.firstName}` : 'Detail série'}
-            titleAside={s && <SeriesSwitcher s={s} className="xl:hidden" />}
-            subtitle={s && <SeriesSubtitle s={s} />}
-            actions={s && <SeriesActions s={s} />}
-          />
-          {isLoading && (
-            <Card>
-              <Loading />
-            </Card>
+          {!s && isLoading ? (
+            <DetailHeaderSkeleton />
+          ) : (
+            <PageHeader
+              title={s ? `${s.patient.lastName} ${s.patient.firstName}` : 'Detail série'}
+              titleAside={s && <SeriesSwitcher s={s} className="xl:hidden" />}
+              subtitle={s && <SeriesSubtitle s={s} />}
+              actions={s && <SeriesActions s={s} />}
+            />
           )}
+          {isLoading && <DetailMainSkeleton />}
           {error && (
             <Card className="p-4">
               <ErrorBox error={error} />
