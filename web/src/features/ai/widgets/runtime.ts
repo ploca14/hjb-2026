@@ -104,12 +104,30 @@ function tailwind() {
         }),
       }),
     )
-    .then((c) => (candidates: string[]) => c.build(candidates))
+    .then((c) => (candidates: string[]) => scopeUtilities(c.build(candidates)))
     .catch((e) => {
       compiler = null
       throw e
     })
   return compiler
+}
+
+/**
+ * Limits the generated utilities to widgets. They share the `utilities` layer with the app's and come later, so an
+ * unscoped `.flex` would beat the app's `md:hidden` (same specificity) and, for one, show the mobile header on desktop.
+ */
+function scopeUtilities(css: string): string {
+  const open = css.indexOf('@layer utilities {')
+  if (open < 0) return css
+  const start = css.indexOf('{', open) + 1
+  let depth = 1
+  let i = start
+  for (; i < css.length && depth > 0; i++) {
+    if (css[i] === '{') depth++
+    else if (css[i] === '}') depth--
+  }
+  const end = i - 1
+  return `${css.slice(0, start)} @scope (.ai-widget) {${css.slice(start, end)}} ${css.slice(end)}`
 }
 
 /** Every token of every class attribute in the HTML. */
