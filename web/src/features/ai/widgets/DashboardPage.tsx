@@ -514,7 +514,7 @@ function LandedToast({ title, onUndo, onClose }: { title?: string; onUndo: () =>
     return () => window.clearTimeout(t)
   }, [onClose])
   return (
-    <div role="status" className="ai-landed-toast fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-ink py-1.5 pr-2 pl-1.5 text-small text-on-strong shadow-pop">
+    <div role="status" className="ai-landed-toast fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-ink py-1.5 pr-2 pl-1.5 text-small text-on-strong shadow-pop">
       <Bot size={28} />
       <span className="max-w-[40ch] truncate">{title ? `„${title}“ je na nástěnce.` : 'Widget je na nástěnce.'}</span>
       <UiButton
