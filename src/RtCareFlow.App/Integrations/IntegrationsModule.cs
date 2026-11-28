@@ -14,6 +14,7 @@ public static class IntegrationsModule
     public static IServiceCollection AddIntegrations(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<AriaOptions>(config.GetSection("Aria"));
+        services.PostConfigure<AriaOptions>(o => o.BatchFolder = LanePaths.Resolve(o.BatchFolder));
         services.Configure<SmtpOptions>(config.GetSection("Smtp"));
         services.Configure<EmailOptions>(config.GetSection("Email"));
         services.Configure<OutboxOptions>(config.GetSection("Outbox"));

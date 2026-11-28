@@ -16,6 +16,7 @@ public static class IntakeModule
     public static IServiceCollection AddIntake(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<IntakeOptions>(config.GetSection("Intake"));
+        services.PostConfigure<IntakeOptions>(o => o.Folder = Integrations.LanePaths.Resolve(o.Folder));
         services.AddScoped<IIntakeService, IntakeService>();
         services.AddScoped<IntakeFolderProcessor>();
         if (!BuildContext.IsOpenApiGeneration && config.GetValue("Intake:WatcherEnabled", true))

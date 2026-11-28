@@ -9,6 +9,11 @@ public static class DashboardModule
     public static IServiceCollection AddDashboard(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<DashboardOptions>(config.GetSection("Dashboard"));
+        services.PostConfigure<DashboardOptions>(o =>
+        {
+            o.PatientActivityPath = Integrations.LanePaths.Resolve(o.PatientActivityPath);
+            if (o.ActivityLookupPath is not null) o.ActivityLookupPath = Integrations.LanePaths.Resolve(o.ActivityLookupPath);
+        });
         services.AddSingleton<MachineDashboardService>();
         return services;
     }
