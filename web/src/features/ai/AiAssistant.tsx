@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, ShieldAlert, SquarePen, Square, X } from 'lucide-react'
+import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, ShieldAlert, SquarePen, Sparkles, Square, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -966,9 +966,9 @@ export default function AiAssistant() {
               setOpen(true)
               requestAnimationFrame(() => inputRef.current?.focus())
             }}
-            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2.5 rounded-full border border-line bg-surface pr-5 pl-2.5 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none in-data-widget-builder:invisible"
+            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface pr-5 pl-4 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none in-data-widget-builder:invisible"
           >
-            <Bot size={26} />
+            <Sparkles size={16} aria-hidden className="text-ink" />
             Zeptejte se asistenta nebo řekněte, co je hotové…
           </UiButton>
         </div>
@@ -986,136 +986,147 @@ export default function AiAssistant() {
         aria-label="Asistent"
         className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-4 z-40 flex justify-center px-4')}
       >
-        <div
-          data-ai-bar
+        <VoiceBeam
+          active={voice.listening}
           className={cn(
-            'pointer-events-auto flex max-h-[calc(100dvh-2rem)] w-full animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop transition-[max-width] duration-300 ease-(--ease-out) motion-reduce:animate-none motion-reduce:transition-none',
+            'pointer-events-auto w-full transition-[max-width] duration-300 ease-(--ease-out) motion-reduce:transition-none',
             busy ? 'max-w-[440px]' : 'max-w-[680px]',
           )}
         >
-          {turns.length > 0 && !busy && (
-            <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-3 text-small text-muted">
-              <span className="mr-1 inline-flex">
-                <Bot size={22} />
-              </span>
-              <span className="font-medium text-ink">Asistent</span>
-              <span className="mx-1">·</span>
-              <span className="truncate">{busy ? 'pracuje v aplikaci' : turns.at(-1)?.failure ? 'nedostupný' : 'hotovo, čeká na vás'}</span>
-              <span className="ml-auto flex items-center">
-                <IconButton icon={SquarePen} size="sm" aria-label="Nová konverzace" title="Nová konverzace" onClick={newConversation} className="text-muted" />
-                <IconButton
-                  icon={ChevronDown}
-                  size="sm"
-                  aria-label={logOpen ? 'Skrýt konverzaci' : 'Zobrazit konverzaci'}
-                  aria-expanded={logOpen}
-                  onClick={() => setLogOpen((v) => !v)}
-                  className={cn('text-muted transition-[rotate] duration-150', !logOpen && 'rotate-180')}
-                />
-                <IconButton icon={X} size="sm" aria-label="Zavřít asistenta" onClick={close} className="text-muted" />
-              </span>
-            </div>
-          )}
-
-          {showLog && (
-            <Conversation label="Konverzace s asistentem" className="max-h-[min(42vh,380px)]">
-              {turns.map((t) => (
-                <Message key={t.id} from={t.role}>
-                  {t.role === 'user' ? (
-                    <MessageContent from="user">{t.text}</MessageContent>
-                  ) : (
+          <div
+            data-ai-bar
+            className="flex max-h-[calc(100dvh-2rem)] w-full animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop motion-reduce:animate-none"
+          >
+            {!busy && (
+              <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-3 text-small text-muted">
+                <span className="mr-1 inline-flex">
+                  <Bot size={22} />
+                </span>
+                <span className="font-medium text-ink">Asistent</span>
+                {turns.length > 0 && (
+                  <>
+                    <span className="mx-1">·</span>
+                    <span className="truncate">{turns.at(-1)?.failure ? 'nedostupný' : 'hotovo, čeká na vás'}</span>
+                  </>
+                )}
+                <span className="ml-auto flex items-center">
+                  {turns.length > 0 && (
                     <>
-                      {t.steps.length > 0 && (
-                        <Trace>
-                          <TraceGroup
-                            running={t.ms === undefined}
-                            summary={t.ms === undefined ? 'Pracuji…' : `${stepCount(t.steps.length)} · ${seconds(t.ms)}`}
-                          >
-                            {t.steps.map((s) => (
-                              <TraceLine
-                                key={s.id}
-                                icon={s.kind === 'ui' ? MousePointerClick : s.kind === 'look' ? Eye : Search}
-                                status={s.status}
-                                title={s.text}
-                              />
-                            ))}
-                          </TraceGroup>
-                        </Trace>
-                      )}
-                      {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
-                      {t.failure ? (
-                        <FailureNotice failure={t.failure} onRetry={t.retry && t.id === current?.id && !busy ? () => retry(t.id, t.retry!) : undefined} />
-                      ) : t.error === BLOCKED ? (
-                        <BlockedNotice />
-                      ) : (
-                        t.error && <p className="m-0 text-small text-muted">{t.error}</p>
-                      )}
+                      <IconButton icon={SquarePen} size="sm" aria-label="Nová konverzace" title="Nová konverzace" onClick={newConversation} className="text-muted" />
+                      <IconButton
+                        icon={ChevronDown}
+                        size="sm"
+                        aria-label={logOpen ? 'Skrýt konverzaci' : 'Zobrazit konverzaci'}
+                        aria-expanded={logOpen}
+                        onClick={() => setLogOpen((v) => !v)}
+                        className={cn('text-muted transition-[rotate] duration-150', !logOpen && 'rotate-180')}
+                      />
                     </>
                   )}
-                </Message>
-              ))}
-            </Conversation>
-          )}
-
-          {pending && (
-            <div role="alertdialog" aria-label="Potvrďte změnu" className="flex shrink-0 flex-col gap-3 px-4 py-3">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-small text-muted">Asistent čeká na vaše potvrzení{pending.tally ? ` · ${pending.tally}` : ''}</span>
-                <span className="leading-5 font-medium">{pending.title}</span>
-                {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
-                {pending.scope && <span className="text-small leading-5 text-muted">{pending.scope}</span>}
+                  <IconButton icon={X} size="sm" aria-label="Zavřít asistenta" onClick={close} className="text-muted" />
+                </span>
               </div>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  autoFocus={!pending.keepFocus}
-                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
-                  onClick={() => pending.answer(true)}
-                >
-                  Potvrdit
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
-                  onClick={() => pending.answer(false)}
-                >
-                  Zrušit
-                </Button>
-              </div>
-            </div>
-          )}
+            )}
 
-          {busy && <GuideCard />}
-
-          {busy && !pending && !guiding && (
-            <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2.5 pr-1.5 pl-2.5 text-small text-muted">
-              <Bot state="working" size={26} />
-              <span className="ai-shimmer min-w-0 flex-1 truncate">{running?.text ?? 'Přemýšlím…'}</span>
-              <IconButton type="button" icon={SquarePen} aria-label="Nová konverzace" title="Nová konverzace" variant="ghost" size="sm" onClick={newConversation} className="rounded-full text-muted" />
-              <IconButton type="button" icon={Square} aria-label="Zastavit" variant="ghost" size="sm" onClick={stop} className="rounded-full text-muted" />
-            </div>
-          )}
-
-          {turns.length === 0 && (
-            <div className="shrink-0 px-3 pt-3">
-              <Suggestions>
-                {SUGGESTIONS.map((s) => (
-                  <Suggestion key={s} suggestion={s} onPick={(q) => void ask(q)} />
+            {showLog && (
+              <Conversation label="Konverzace s asistentem" className="max-h-[min(42vh,380px)]">
+                {turns.map((t) => (
+                  <Message key={t.id} from={t.role}>
+                    {t.role === 'user' ? (
+                      <MessageContent from="user">{t.text}</MessageContent>
+                    ) : (
+                      <>
+                        {t.steps.length > 0 && (
+                          <Trace>
+                            <TraceGroup
+                              running={t.ms === undefined}
+                              summary={t.ms === undefined ? 'Pracuji…' : `${stepCount(t.steps.length)} · ${seconds(t.ms)}`}
+                            >
+                              {t.steps.map((s) => (
+                                <TraceLine
+                                  key={s.id}
+                                  icon={s.kind === 'ui' ? MousePointerClick : s.kind === 'look' ? Eye : Search}
+                                  status={s.status}
+                                  title={s.text}
+                                />
+                              ))}
+                            </TraceGroup>
+                          </Trace>
+                        )}
+                        {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
+                        {t.failure ? (
+                          <FailureNotice failure={t.failure} onRetry={t.retry && t.id === current?.id && !busy ? () => retry(t.id, t.retry!) : undefined} />
+                        ) : t.error === BLOCKED ? (
+                          <BlockedNotice />
+                        ) : (
+                          t.error && <p className="m-0 text-small text-muted">{t.error}</p>
+                        )}
+                      </>
+                    )}
+                  </Message>
                 ))}
-              </Suggestions>
-            </div>
-          )}
+              </Conversation>
+            )}
 
-          <form
-            hidden={busy && !pending}
-            className="shrink-0 p-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (pending) correct(input)
-              else void ask(input)
-            }}
-          >
-            <VoiceBeam active={voice.listening}>
+            {pending && (
+              <div role="alertdialog" aria-label="Potvrďte změnu" className="flex shrink-0 flex-col gap-3 px-4 py-3">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-small text-muted">Asistent čeká na vaše potvrzení{pending.tally ? ` · ${pending.tally}` : ''}</span>
+                  <span className="leading-5 font-medium">{pending.title}</span>
+                  {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
+                  {pending.scope && <span className="text-small leading-5 text-muted">{pending.scope}</span>}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    autoFocus={!pending.keepFocus}
+                    onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                    onClick={() => pending.answer(true)}
+                  >
+                    Potvrdit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                    onClick={() => pending.answer(false)}
+                  >
+                    Zrušit
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {busy && <GuideCard />}
+
+            {busy && !pending && !guiding && (
+              <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2.5 pr-1.5 pl-2.5 text-small text-muted">
+                <Bot state="working" size={26} />
+                <span className="ai-shimmer min-w-0 flex-1 truncate">{running?.text ?? 'Přemýšlím…'}</span>
+                <IconButton type="button" icon={SquarePen} aria-label="Nová konverzace" title="Nová konverzace" variant="ghost" size="sm" onClick={newConversation} className="rounded-full text-muted" />
+                <IconButton type="button" icon={Square} aria-label="Zastavit" variant="ghost" size="sm" onClick={stop} className="rounded-full text-muted" />
+              </div>
+            )}
+
+            {turns.length === 0 && (
+              <div className="shrink-0 px-3 pt-3">
+                <Suggestions>
+                  {SUGGESTIONS.map((s) => (
+                    <Suggestion key={s} suggestion={s} onPick={(q) => void ask(q)} />
+                  ))}
+                </Suggestions>
+              </div>
+            )}
+
+            <form
+              hidden={busy && !pending}
+              className="shrink-0 p-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (pending) correct(input)
+                else void ask(input)
+              }}
+            >
               <div className="flex flex-col rounded-xl bg-subtle p-1.5">
                 <PromptInputTextarea
                   id="ai-input"
@@ -1135,9 +1146,9 @@ export default function AiAssistant() {
                   <PromptInputSubmit disabled={!input.trim()} />
                 </div>
               </div>
-            </VoiceBeam>
-          </form>
-        </div>
+            </form>
+          </div>
+        </VoiceBeam>
       </section>
     </>
   )
