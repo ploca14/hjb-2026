@@ -26,7 +26,7 @@ export function courseRegion(c: Course): BodyRegion | null {
 
 const row = cn(
   'grid grid-cols-1 items-center gap-x-4 gap-y-2 border-t border-line px-6 py-3 first:border-t-0',
-  '@2xl:grid-cols-[minmax(0,1fr)_9.5rem_8.5rem_auto]',
+  '@xl:grid-cols-[minmax(0,1fr)_9.5rem_8.5rem_auto]',
   'transition-colors duration-150 ease-out motion-reduce:transition-none has-[[data-pressed]]:bg-brand-bg/60',
 )
 
@@ -80,7 +80,7 @@ export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; sel
             orientation="vertical"
             value={selected !== null ? [String(selected)] : []}
             onValueChange={(next) => next[0] && onSelect(Number(next[0]))}
-            className="flex min-w-0 flex-col self-start"
+            className="@container flex min-w-0 flex-col self-start"
           >
             {s.courses.map((c) => (
               <CourseRow key={c.id} c={c} mapped={courseRegion(c) !== null} onSelect={() => onSelect(c.id)} />
@@ -129,7 +129,7 @@ function CourseRow({ c, mapped, onSelect }: { c: Course; mapped: boolean; onSele
           <span>{gear || 'technika a přístroj nezadány'}</span>
         </span>
       </Toggle>
-      <div className="col-span-full flex flex-wrap items-center gap-2 @2xl:contents">
+      <div className="col-span-full flex flex-wrap items-center gap-2 @xl:contents">
         <span>{c.isPlanned ? <Badge tone="ok">Naplánováno</Badge> : <Badge tone="missing">Nenaplánováno</Badge>}</span>
         <span>
           {!c.requiresVerification ? (
