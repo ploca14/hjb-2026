@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Button as UiButton } from '@ui-sdk/react/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
-import { Bell } from 'lucide-react'
+import { Inbox } from 'lucide-react'
 import { useState } from 'react'
 import { Button, focusRing } from '../components/ui/Button'
 import { Pill } from '../components/ui/Pill'
@@ -55,7 +55,7 @@ export function NotificationBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger aria-label={unread ? `Upozornění, ${unread} nepřečtených` : 'Upozornění'} className={iconButton}>
-        <Bell size={20} strokeWidth={1.75} aria-hidden />
+        <Inbox size={20} strokeWidth={1.75} aria-hidden />
         {unread > 0 && (
           <span
             aria-hidden

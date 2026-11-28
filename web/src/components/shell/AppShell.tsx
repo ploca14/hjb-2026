@@ -62,7 +62,7 @@ export function AppShell() {
         </header>
 
         <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col gap-6 border-r border-line bg-surface py-5 md:flex">
-          <div className="flex items-center justify-between gap-2 px-5">
+          <div className="flex items-center justify-between gap-4 px-5">
             <Logo className="min-w-0 whitespace-nowrap" />
             <NotificationBell />
           </div>
