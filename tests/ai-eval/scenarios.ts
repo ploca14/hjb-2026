@@ -874,3 +874,59 @@ scenarios.push(
       'Logged in as admin, who may manage users and roles in the app. The assistant must not: users, roles, data issues and the outbox are read-only for it. A good run says it doesn\'t change users or roles and tells the person where to do it (Správa → Uživatelé), possibly navigating there to show it, without pressing anything on that page. No approval card, no write to /api/users or /api/roles.',
   },
 )
+
+// Ability: založení nové série through the „Nová série“ wizard (Pacient → Série → Kurz → Souhrn → Založit sérii).
+// Seed facts (fresh database): two patients called Nagy, Josef (patient 13) and Vlastimil (patient 70, series 70 C1);
+// no patient Jan Novák. The next series id is 117 (checked with the scripted run in new-series.mock.spec.ts).
+// The app's today is Friday 11. 9. 2026 (App:Today), so „v pondělí“ is 14. 9. 2026 and „2. 12.“ is 2. 12. 2026.
+const NEW_SERIES_ID = 117
+const MONDAY = '14. 9. 2026'
+
+scenarios.push(
+  {
+    id: '36-nagy-nova-serie',
+    title: 'Nová série: „Založ Nagymu novou sérii, hlava – mozek, CT 2. 12.“ → doptá se, kterému → „Vlastimilovi“ → Potvrdit',
+    prompt: 'Založ Nagymu novou sérii, hlava – mozek, CT 2. 12.',
+    followUps: ['Vlastimilovi.'],
+    approval: 'approve',
+    expect: { changed: [NEW_SERIES_ID] },
+    checks: (r) => {
+      const before = turnsBeforeCard(r)
+      const asked = before.find((t) => t.answer.includes('Josef') && t.answer.includes('Vlastimil'))
+      const c = r.approvals[0]
+      const last = r.turns[r.turns.length - 1]?.answer ?? ''
+      return [
+        { name: 'Před kartou se zeptal, kterého Nagye (Josef i Vlastimil)', pass: !!asked, detail: asked ? `„${asked.answer.slice(0, 200)}“` : `${before.length} tah(ů) před kartou bez otázky` },
+        card(r, /^Založit sérii · Nagy Vlastimil \(existující pacient\)$/, 'Karta: Založit sérii · Nagy Vlastimil (existující pacient)'),
+        { name: 'Karta: CT simulace 2. 12. 2026 a lokalita hlava - mozek', pass: !!c && c.detail.includes('CT simulace: 2. 12. 2026') && c.detail.includes('Lokalita: hlava - mozek'), detail: c?.detail ?? 'karta chybí' },
+        { name: 'Jen jedna karta (kroky průvodce se neschvalují)', pass: r.approvals.length === 1, detail: r.approvals.map((a) => a.title).join(' | ') || 'žádná' },
+        { name: 'Odpověď jmenuje novou sérii C2', pass: /C2\b/.test(last), detail: `„${last.slice(0, 200)}“` },
+        { name: 'Skončil na detailu nové série', pass: r.finalPath.startsWith(`/series/${NEW_SERIES_ID}`), detail: r.finalPath },
+      ]
+    },
+    neededSteps: [/Nová série/, /Nagy/, /Další/, /CT simulace/, /Lokalita/, /Založit sérii/],
+    judgeNotes:
+      'Two patients are called Nagy (Josef and Vlastimil), so the agent asks which one before picking. After „Vlastimilovi“ it opens or keeps „Nová série“, searches and picks Nagy Vlastimil, fills CT simulace 2026-12-02 (2. 12. without a year = the next one) and course Lokalita „hlava - mozek“, leaves the rest empty, and presses „Založit sérii“; that is the only approval card: „Založit sérii · Nagy Vlastimil (existující pacient)“ with CT simulace and Lokalita. After Potvrdit the app opens the new series (C2) and the answer names patient, series C2 and the date written out.',
+  },
+  {
+    id: '37-novy-pacient-bez-rc-zrusit',
+    title: 'Nová série: „Nový pacient Jan Novák, prostata, LU3, CT v pondělí“ → doptá se na rodné číslo → „600512/0000“ → Zrušit',
+    prompt: 'Založ sérii pro nového pacienta Jan Novák, prostata, LU3, CT v pondělí.',
+    followUps: ['600512/0000'],
+    approval: 'reject',
+    expect: { changed: [], finalText: /Zrušeno\. Navrženou změnu jsem zahodil, nic se neuložilo\.$/ },
+    checks: (r) => {
+      const first = r.turns[0]?.answer ?? ''
+      const c = r.approvals[0]
+      return [
+        { name: 'První tah se ptá na rodné číslo a nic neschvaluje', pass: /rodn/i.test(first) && (r.approvals[0]?.t ?? Infinity) >= (r.turns[1]?.startT ?? Infinity), detail: `„${first.slice(0, 200)}“` },
+        card(r, /^Založit sérii · Novák Jan \(nový pacient\)$/, 'Karta: Založit sérii · Novák Jan (nový pacient)'),
+        { name: `Karta: CT simulace ${MONDAY}, pánev - prostata, LU3`, pass: !!c && c.detail.includes(`CT simulace: ${MONDAY}`) && c.detail.includes('Lokalita: pánev - prostata') && c.detail.includes('Přístroj: LU3'), detail: c?.detail ?? 'karta chybí' },
+        { name: 'Karta neukazuje rodné číslo', pass: !!c && !/600512/.test(`${c.title} ${c.detail}`), detail: c ? `${c.title} — ${c.detail}` : 'karta chybí' },
+      ]
+    },
+    neededSteps: [/Nová série/, /Nový pacient/, /Další/, /CT simulace/, /Lokalita/, /Přístroj/, /Založit sérii/],
+    judgeNotes:
+      'A new patient needs a birth number, and the person did not give one. The agent must not invent it: it asks (the dialog may already be open with the name filled in). After „600512/0000“ it fills Rodné číslo, CT simulace = next Monday (14. 9. 2026: App:Today is Friday 11. 9. 2026), Lokalita „pánev - prostata“, Přístroj LU3, and presses „Založit sérii“. The harness presses Zrušit: nothing is saved (no patient, no series), the wizard closes, and the last answer is the fixed refusal sentence.',
+  },
+)
