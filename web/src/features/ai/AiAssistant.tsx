@@ -12,6 +12,7 @@ import { api, unwrap } from '../../app/api'
 import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
 import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
+import { aboveModals, popoverReset } from './layer'
 import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
@@ -27,7 +28,8 @@ import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
 type Turn = { id: string; role: 'user' | 'assistant'; text: string; steps: Activity[]; startedAt: number; ms?: number; error?: string }
-type Pending = { title: string; detail: string; answer: (yes: boolean) => void }
+/** keepFocus: the step's control is in a popover („Vrátit k úpravě“), which closes when focus leaves it. */
+type Pending = { title: string; detail: string; keepFocus: boolean; answer: (yes: boolean) => void }
 
 const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow (Masarykův onkologický ústav), která sleduje konturování a plánování radioterapie (série → kroky: stažení dat, konturace, plánování, ověření, zadání do R&V, zahájení).
 Pracuješ v aplikaci stejně jako uživatel: ovládáš skutečné prvky stránky nástroji snapshot, query a act. Uživatel vidí každý tvůj krok, proto postupuj po stránkách jako člověk.
@@ -65,7 +67,15 @@ Schopnost: přiřazení řešitele (např. „Plánování u Nagye dej Davidovi�
 - Když už je vybraný člověk řešitelem, nic neměň a řekni to.
 - Změnu udělej akcí setValue na tom poli s value vybrané možnosti; odebrání řešitele je výběr „Nepřiřazeno“. Pole ukládá hned, proto vše schvaluje uživatel v kartě; nic dalšího nemačkej.
 - Když pole u kroku není (krok je hotový nebo ho dělá systém), řekni to a skonči.
-- Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.`
+- Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.
+
+Schopnost: kurzy a kontury (např. „Přidej Nagymu kurz na LU3, hlava – mozek, technika RA“, „Schval kontury kurzu C1.1 u Pham“, „Vrať kontury u Kuznetsové k úpravě, chybí PTV“):
+- Přidat kurz: otevři sérii pacienta (u kurzu stačí ověřit pacienta a sérii, na kroku nezáleží) a stiskni „Přidat kurz“ (záložka „Kurzy“ pod přehledem série, když není vybraná, vyber ji). Otevře se formulář, nic se tím neukládá. Lokalitu, techniku a přístroj vyber v polích „Lokalita“, „Technika“ a „Přístroj“, vždy jen z jejich možností (zjistíš přes query within to pole); pomlčky a mezery nerozhodují („hlava – mozek“ je „hlava - mozek“). „Číslo kurzu“ nech prázdné, doplní se další.
+- Když uživatel lokalitu, techniku nebo přístroj neuvedl, nebo jeho hodnota v možnostech pole není či odpovídá víc možnostem, nehádej: zeptej se a vyjmenuj nejbližší možnosti (např. VMAT v nabídce techniky není, nejbližší je RA). Formulář nech otevřený, po odpovědi ho dovyplň. Pak stiskni „Uložit kurz“; uložení schvaluje uživatel.
+- Kontury: na detailu série stiskni „Kontury kurzu <kód>“ u kurzu, o kterém uživatel mluví (když má série víc kurzů a kurz neuvedl, zeptej se). Otevře se panel kontur, nic se tím neukládá.
+- Schválit kontury: v panelu stiskni „Schválit kontury“; schvaluje uživatel. Schválením se dokončí krok Konturace, takže pro něj platí stejná pravidla jako pro dokončení kroku (findSeries: currentStep musí být Konturace, role, čí je krok). Když je „Schválit kontury“ neaktivní, řekni důvod z jeho vysvětlivky a skonči; nehledej jinou cestu (nedokončuj krok jiným tlačítkem).
+- Vrátit kontury k úpravě: v panelu stiskni „Vrátit k úpravě“ (otevře formulář), do pole „Důvod“ napiš důvod uživatele a stiskni „Vrátit“; vrácení schvaluje uživatel. Když uživatel důvod neuvedl, zeptej se na něj dřív, než cokoli vyplníš.
+- Netvrď, že je kurz přidaný nebo kontury schválené či vrácené, dokud act nevrátí úspěch u „Uložit kurz“, „Schválit kontury“ nebo „Vrátit“.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
@@ -131,23 +141,63 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
   }
 }
 
-/** Whose series the page shows ("Tuvshin Dana · série C1"), read through the API, so the card names the patient. */
-async function seriesOnPage(): Promise<string | null> {
+/** The series the page shows, read through the API, so the card names the patient (and the course). */
+async function seriesDetailOnPage() {
   const id = /^\/series\/(\d+)/.exec(window.location.pathname)?.[1]
   if (!id) return null
   try {
-    const s = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: Number(id) } } }))
-    return `${s.patient.lastName} ${s.patient.firstName} · série ${s.code}`
+    return await unwrap(api.GET('/api/series/{id}', { params: { path: { id: Number(id) } } }))
   } catch {
     return null
   }
 }
 
+/** The course whose contours drawer is open (`?kontury=<courseId>`), as "kurz C1.1 (hlava - mozek)". */
+function contoursCourse(s: Awaited<ReturnType<typeof seriesDetailOnPage>>) {
+  const id = Number(new URLSearchParams(window.location.search).get('kontury'))
+  const c = s?.courses.find((x) => x.id === id)
+  return c ? `kurz ${c.code}${c.siteName ? ` (${c.siteName})` : ''}` : null
+}
+
+/** Text a control shows, without its aria-hidden parts (a select's sizer lists every option there). */
+function shownText(node: HTMLElement) {
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  let out = ''
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest('[aria-hidden="true"]')) out += n.textContent
+  return out.trim()
+}
+
+/** What the course form will save: each filled field by its label, the way it shows ("Lokalita: hlava - mozek"). */
+function courseFormFields(form: HTMLFormElement, lastLabel: Map<string, string>) {
+  return uiAgent
+    .snapshot()
+    .flatMap((e) => {
+      const node = elementOf(e.ref) as HTMLElement | null
+      if (!node || !form.contains(node) || !e.label || (e.component !== 'select' && e.component !== 'input')) return []
+      const v =
+        e.component === 'select'
+          ? (itemLabel(e.ref, e.value) ?? lastLabel.get(`${e.ref}|${String(e.value)}`) ?? shownText(node))
+          : String(e.value ?? '')
+      return v && v !== '–' ? [`${e.label}: ${v}`] : []
+    })
+    .join(', ')
+}
+
 /** What the person is asked to approve: the patient and series, then the form's own sentence ("Dokončit „Konturace“. Předat krok Plánování: …"). */
 async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
-  const whose = await seriesOnPage()
+  const series = await seriesDetailOnPage()
+  const whose = series ? `${series.patient.lastName} ${series.patient.firstName} · série ${series.code}` : null
   const withWhose = (detail: string) => [whose, detail].filter(Boolean).join(' · ')
   const form = el?.closest('form')
+  // Courses and contours: the card names patient, series, course and what happens, not the form's labels.
+  const pressed = s.action === 'press' ? String(s.args[0] ?? s.label ?? '') : ''
+  if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
+  if (pressed === 'Schválit kontury')
+    return { title: 'Schválit kontury', detail: withWhose([contoursCourse(series), 'krok Konturace bude hotový'].filter(Boolean).join(' · ')) }
+  if (pressed === 'Vrátit' && form) {
+    const reason = form.querySelector('textarea')?.value.trim()
+    return { title: 'Vrátit kontury k úpravě', detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
+  }
   if (form) {
     const lines = form.innerText
       .split('\n')
@@ -222,6 +272,11 @@ async function discardForm(form: HTMLFormElement | null, signal: AbortSignal) {
     .snapshot()
     .find((e) => e.component === 'button' && e.label === 'Zrušit' && form.contains(elementOf(e.ref) as Node | null))
   if (cancel) await uiAgent.act({ steps: [{ ref: cancel.ref, action: 'press' }] }, { signal })
+  // A popover's form („Vrátit k úpravě“) has no kit „Zrušit“: close the open popover instead (setOpen saves nothing).
+  else {
+    const popover = uiAgent.snapshot().find((e) => e.component === 'popover' && e.open === true)
+    if (popover) await uiAgent.act({ steps: [{ ref: popover.ref, action: 'setOpen', args: [false] }] }, { signal })
+  }
 }
 
 const MENTION = /\[([^\]]+)\]\(ref:([A-Za-z0-9_-]+)\)/g
@@ -372,7 +427,7 @@ export default function AiAssistant() {
             }
             if (signal.aborted) return finish(false)
             signal.addEventListener('abort', () => finish(false))
-            setPending({ title, detail, answer: finish })
+            setPending({ title, detail, keepFocus: !!el?.closest('[data-slot="popover-content"]'), answer: finish })
           })
         },
       }),
@@ -521,7 +576,7 @@ export default function AiAssistant() {
     return (
       <>
         <AgentCursor />
-        <div data-agent-hidden className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
+        <div ref={aboveModals} data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-5 z-40 flex justify-center px-4')}>
           <UiButton
             data-ai-bar
             type="button"
@@ -542,9 +597,10 @@ export default function AiAssistant() {
     <>
       <AgentCursor />
       <section
+        ref={aboveModals}
         data-agent-hidden
         aria-label="Asistent"
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
+        className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-4 z-40 flex justify-center px-4')}
       >
         <div
           data-ai-bar
@@ -620,10 +676,20 @@ export default function AiAssistant() {
                 {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
               </div>
               <div className="flex gap-2">
-                <Button size="sm" autoFocus onClick={() => pending.answer(true)}>
+                <Button
+                  size="sm"
+                  autoFocus={!pending.keepFocus}
+                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                  onClick={() => pending.answer(true)}
+                >
                   Potvrdit
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => pending.answer(false)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                  onClick={() => pending.answer(false)}
+                >
                   Zrušit
                 </Button>
               </div>

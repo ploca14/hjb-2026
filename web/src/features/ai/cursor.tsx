@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { elementOf } from '@ui-sdk/react/observe'
 import type { AgentAction } from '@ui-sdk/react/agent'
 import { itemIndex, itemLabel, uiAgent } from './agent'
+import { cn } from '../../lib/cn'
+import { aboveModals, popoverReset } from './layer'
 
 /**
  * A second pointer that shows where the agent works. It only points and pulses: the step itself runs through
@@ -258,7 +260,7 @@ export function AgentCursor() {
   const y = ring ? ring.top + Math.min(ring.height / 2, 22) : s.y
 
   return createPortal(
-    <div aria-hidden data-agent-hidden className="pointer-events-none fixed inset-0 z-[70]">
+    <div ref={aboveModals} aria-hidden data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-0 z-[70]')}>
       {mentionRect && (
         <div
           className="absolute animate-[ai-mention_1.6s_var(--ease-in-out)_infinite] bg-info/10 outline-2 outline-offset-2 outline-info motion-reduce:animate-none"
