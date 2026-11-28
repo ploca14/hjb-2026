@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Navigate, Outlet, useMatchRoute } from '@tanstack/react-router'
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from '@ui-sdk/react/drawer'
 import { Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { AiMount } from '../../app/ai-mount'
 import { api, unwrap } from '../../app/api'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
@@ -145,6 +146,7 @@ export function AppShell() {
         <Outlet />
       </main>
       <Toaster />
+      <AiMount />
     </div>
   )
 }
