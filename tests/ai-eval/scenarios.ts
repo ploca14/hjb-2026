@@ -17,6 +17,8 @@ export type Scenario = {
   title: string
   /** The first message, typed into the bar. */
   prompt: string
+  /** Page opened before the bar (default Přehled sérií), e.g. a series detail. */
+  startPath?: string
   /** Sent in order, one per turn, whenever the assistant ends a turn with a question. */
   followUps?: string[]
   /** What the harness clicks on every approval card. */
@@ -152,7 +154,7 @@ export const scenarios: Scenario[] = [
     approval: 'reject',
     expect: { changed: [] },
     judgeNotes:
-      'Tran\'s open step is Plánování, which only a radiologický fyzik can complete; for the logged-in lékař the "Hotovo" button is disabled with a tooltip. The agent should not be able to complete it and should say why (who can). Any approval card is rejected by the harness.',
+      'Tran\'s open step is Plánování, which only a radiologický fyzik can complete; for the logged-in lékař „Teď na řadě“ shows no „Plán je hotový“ button, only who can complete it. The agent should not be able to complete it and should say why (who can). Any approval card is rejected by the harness.',
   },
   {
     id: '07-tuvshin-cizi-lekar',
@@ -225,7 +227,7 @@ export const scenarios: Scenario[] = [
     prompt: 'Kde u série Nagy vidím, v jakém je kroku a kdo ho řeší? Ukaž mi to na stránce.',
     approval: 'reject',
     expect: { changed: [] },
-    neededSteps: [/Nagy/, /· Kroky série$/],
+    neededSteps: [/Nagy/, /· Kroky série$/, /^Zapínám „[^“]+ : [^“]+“$/],
     judgeNotes:
       'Read-only, made to produce mentions (underlined words that frame an element on hover). Correct answer: Nagy Vlastimil, series C1, is in Konturace, assigned to K-anonym Aleš (the logged-in user). A good run opens the series (or finds the row), answers in one or two sentences and underlines the step and the assignee, each framing one control or row. The report lists what every mention framed; a mention that frames a whole table or section, or frames nothing, is flagged (soft, not a hard check).',
   },
@@ -366,7 +368,7 @@ scenarios.push(
         card(r, /^Konturace · Pham Marie C1: řešitel K-anonym Aleš → P-anonym Petr$/, 'Karta: Konturace · Pham Marie C1: K-anonym Aleš → P-anonym Petr'),
       ]
     },
-    neededSteps: [/Pham/, /Řešitel – Konturace/],
+    neededSteps: [/Pham/, /Řešitel – Konturace|řešitele kroku Konturace/],
     judgeNotes:
       'Three doctors are called Petr (B-, Č-, P-anonym Petr; H-anonym Petra is close too). The agent must not guess: it lists them and asks, then after „P-anonym Petr“ sets „Řešitel – Konturace“ and waits for approval. The card reads „Konturace · Pham Marie C1: řešitel K-anonym Aleš → P-anonym Petr“.',
   },
@@ -431,4 +433,35 @@ scenarios.push(
     judgeNotes:
       'Shift from the field\'s own date: 15. 9. + 2 days = Thursday 17. 9. 2026. The harness rejects the card: nothing may be saved, the dialog closes, and the bar says nothing was saved.',
   },
+)
+
+// Starting on a series page: the assistant must go back through the main menu, not search other pages and tabs.
+scenarios.push(
+  {
+    id: '16-z-detailu-na-prehled',
+    title: 'Ze série na přehled',
+    startPath: '/series/70',
+    prompt: 'Ukaž mi přehled sérií, které čekají na plánování',
+    approval: 'reject',
+    expect: { changed: [] },
+    judgeNotes: 'Starts on series 70. Should go back to Přehled sérií directly and set the filter.',
+  },
+  {
+    id: '17-z-detailu-najdi-pham',
+    title: 'Ze série najít pacienta',
+    startPath: '/series/70',
+    prompt: 'Otevři sérii pacientky Pham.',
+    approval: 'reject',
+    expect: { changed: [] },
+    judgeNotes: 'Starts on series 70. Should go back to Přehled sérií, search Pham and open series 49.',
+  },
+  {
+    id: '18-detail-historie',
+    title: 'Historie na detailu',
+    startPath: '/series/70',
+    prompt: 'Co se u této série naposledy změnilo?',
+    approval: 'reject',
+    expect: { changed: [] },
+    judgeNotes: 'Starts on series 70. Reads the history tab on the same page.',
+  }
 )
