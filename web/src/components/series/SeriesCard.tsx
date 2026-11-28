@@ -5,7 +5,6 @@ import { cn } from '../../lib/cn'
 import { formatDate, formatDateShort, relativeDays } from '../../ui/format'
 import { Avatar } from '../ui/Avatar'
 import { Pill, type PillTone } from '../ui/Pill'
-import { StepStrip } from '../ui/StepStrip'
 import { Tooltip, TruncatedText } from '../ui/Tooltip'
 
 type Series = Schemas['SeriesListItemDto']
@@ -100,11 +99,13 @@ export const SeriesCard = memo(function SeriesCard({ series: s, className }: { s
     <article
       className={cn(
         '@container flex flex-col gap-2 rounded-lg border border-line bg-surface p-2.5 shadow-card',
-        late && 'border-[1.5px] border-warn',
+        // The thicker late edge is a ring, not a wider border, so a late card is exactly as tall as the others.
+        late && 'border-warn ring-[0.5px] ring-warn',
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
+      {/* min-h-5: the row is as tall with or without a flag pill. */}
+      <div className="flex min-h-5 min-w-0 items-center gap-1.5">
         <span className="shrink-0 text-small font-medium text-muted tabular-nums">{s.code}</span>
         {flag && (
           <div className="ml-auto flex min-w-0 items-center gap-1">
@@ -141,13 +142,15 @@ export const SeriesCard = memo(function SeriesCard({ series: s, className }: { s
         <div className="text-caption text-muted tabular-nums">RČ {formatBirthNumber(s.birthNumber)}</div>
       </div>
 
-      {meta && (
+      {/* Always one line, so every card in a column has the same rhythm. No step strip: the column already says the step. */}
+      {meta ? (
         <TruncatedText text={meta} className="text-caption text-ink-2" />
+      ) : (
+        <span className="text-caption text-muted">{s.courses.length ? 'Bez lokality' : 'Bez kurzu'}</span>
       )}
 
-      <StepStrip steps={s.steps} size="sm" />
-
-      <div className="flex min-w-0 items-center gap-1.5 border-t border-line pt-2">
+      {/* min-h: 24 px avatar row + pt-2 + border, so a started series (no assignee) keeps the same card height. */}
+      <div className="flex min-h-[33px] min-w-0 items-center gap-1.5 border-t border-line pt-2">
         <CalendarDays aria-hidden size={14} className={cn('shrink-0', late ? 'text-warn' : 'text-muted')} />
         <span className="shrink-0 text-caption text-ink-2 tabular-nums">
           {prefix && <span className="hidden @[11rem]:inline">{prefix} </span>}
