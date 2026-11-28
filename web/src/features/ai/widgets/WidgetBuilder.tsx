@@ -486,13 +486,19 @@ function Composer({
   // The box and the pill are one element that changes shape, so the eye follows it. It clips only while it changes
   // shape (the outgoing content must not show outside it); settled, the working bot may hop out over its edge.
   // It opens as the assistant's pill (where „Přidat widget“ comes from) and grows into the box on the next frame.
-  const [entering, setEntering] = useState(() => !reduce && !running)
+  // 2: the copy is mounted but transparent, because its bot's canvas draws only on the next frame; the real pill right
+  // under it shows meanwhile, so nothing blinks. 1: the copy is shown. 0: it grows into the box.
+  const [stage, setStage] = useState<0 | 1 | 2>(() => (!reduce && !running ? 2 : 0))
+  const entering = stage > 0
   useEffect(() => {
     if (!entering) return
-    // Two frames: the click's effects run before the first paint, so one frame would switch before the pill was ever
-    // drawn and a slow first mount would then eat the whole spring. The form renders in a transition, so building it
-    // (chips, textarea, mic) yields to the browser; the spring starts once it's committed.
-    let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => startTransition(() => setEntering(false)))))
+    // A frame per step: the click's effects run before the first paint, so switching sooner would start the spring
+    // before the pill was ever drawn. The form renders in a transition, so building it (chips, textarea, mic) yields
+    // to the browser; the spring starts once it's committed.
+    let id = requestAnimationFrame(() => {
+      setStage(1)
+      id = requestAnimationFrame(() => startTransition(() => setStage(0)))
+    })
     return () => cancelAnimationFrame(id)
   }, [entering])
   useEffect(() => {
@@ -519,7 +525,7 @@ function Composer({
         <motion.div
           layout
           className={cn('relative w-full border border-line bg-surface text-ink shadow-pop', morphing && 'overflow-hidden')}
-          style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16 }}
+          style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16, opacity: stage === 2 ? 0 : undefined }}
           transition={reduce ? { duration: 0 } : MORPH[closing ? 'fold' : shape]}
           onLayoutAnimationComplete={() => {
             setSettled(shape)
@@ -535,11 +541,13 @@ function Composer({
                 // (about 200 ms into the 350 ms fold), so the pill's text never floats in a big empty card.
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1, transition: { delay: 0.2, duration: 0.1 } }}
-                exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                // Gone at once when the box starts growing, so the pill's text never sits in a growing card.
+                exit={{ opacity: 0, transition: { duration: 0.05 } }}
               >
-                {/* A copy of the assistant's pill, so the builder starts exactly where the eye already is. */}
+                {/* A copy of the assistant's pill, so the builder starts exactly where the eye already is. The bot is
+                    the travelling one below; this keeps its place. */}
                 <div aria-hidden className="flex h-[42px] items-center gap-2.5 pr-5 pl-2.5 text-body whitespace-nowrap text-muted">
-                  <Bot calm size={26} />
+                  <span className="size-[26px] shrink-0" />
                   Zeptejte se asistenta nebo řekněte, co je hotové…
                 </div>
               </motion.div>
@@ -559,15 +567,8 @@ function Composer({
               >
                 {fresh ? (
                   <header className="flex items-start gap-3 px-5 pt-5">
-                    {/* The bot's canvas sets itself up on idle time, which would land in the middle of the morph and
-                        cost it frames; it comes in once the box has settled. */}
-                    {!morphing ? (
-                      <motion.span className="flex" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.15 } }}>
-                        <Bot size={36} />
-                      </motion.span>
-                    ) : (
-                      <span aria-hidden className="size-9 shrink-0" />
-                    )}
+                    {/* The bot's place: the travelling bot below lands here. */}
+                    <span aria-hidden className="size-9 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <p className="m-0 text-h3 font-semibold">{editing ? 'Co na widgetu změnit?' : 'Co chcete na nástěnce vidět?'}</p>
                       <p className="m-0 mt-0.5 text-small text-muted">
@@ -630,6 +631,19 @@ function Composer({
               </motion.div>
             )}
           </AnimatePresence>
+          {/* One bot for the pill and the box's header: it travels from the pill's left end up into the header and
+              grows, so the eye follows it from the pill into the form (and back on close). Being one element, it
+              never mounts a second canvas mid-morph. Hidden in a chat and in the working pill, which has its own. */}
+          <motion.div
+            layout
+            aria-hidden
+            className={cn('pointer-events-none absolute size-9', shape === 'entry' ? 'bottom-[3px] left-[5px]' : 'top-5 left-5')}
+            initial={false}
+            animate={{ scale: shape === 'entry' ? 26 / 36 : 1, opacity: shape === 'entry' || (shape === 'box' && fresh) ? 1 : 0 }}
+            transition={reduce ? { duration: 0 } : { ...MORPH[closing ? 'fold' : shape], opacity: { duration: 0.12 } }}
+          >
+            <Bot size={36} calm={shape === 'entry'} paused={shape === 'pill' || (shape === 'box' && !fresh)} />
+          </motion.div>
         </motion.div>
       </VoiceBeam>
     </div>
