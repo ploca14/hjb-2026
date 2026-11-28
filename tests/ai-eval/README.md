@@ -103,3 +103,19 @@ It runs against a running stack; case 3 completes Konturace of series 70, so use
 ```sh
 EVAL_WEB_PORT=5207 npx playwright test -c takeover.config.ts
 ```
+
+## Mocked tests (no key, no credits)
+
+`robustness.spec.ts` and `roles.spec.ts` answer every request to the AI gateway themselves (Playwright route
+interception), so they check the bar, not the model: failures (402 credit, 429 quota / too many requests, 5xx, a
+dropped connection, the Live dictation relay closing), „Zkusit znovu“, „Nová konverzace“, and a scripted model
+driving the app as `fyzik` (Plánování → Ověření (QA)), `fyzik` vs. Konturace, and `admin` on Uživatelé (read-only
+for the agent). They need a running stack on a **fresh** database (the fyzik test completes Plánování of series 52):
+
+```sh
+# backend on :5156 (fresh RtCareFlow_…_eval database) and Vite on :5206 proxying to it, then:
+EVAL_WEB_PORT=5206 npx playwright test -c playwright.mock.config.ts
+```
+
+Screenshots go to `out/robustness/` and `out/roles/`. The fake microphone comes from Chromium's
+`--use-fake-device-for-media-stream`.

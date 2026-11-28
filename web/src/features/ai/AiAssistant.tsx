@@ -387,9 +387,10 @@ const adminGuard: ActGuard = async (input) => {
   const steps = (input as { steps?: { ref?: unknown; action?: unknown; args?: unknown[] }[] }).steps ?? []
   const page = uiAgent.snapshot()
   const risky = steps.some((s) => {
+    // A step names its control by ref or by label.
     const ref = String(s.ref ?? '')
-    if (elementOf(ref)?.closest('form, [role=dialog]')) return true
-    const el = page.find((e) => e.ref === ref)
+    const el = page.find((e) => e.ref === ref) ?? page.find((e) => e.label === ref)
+    if (elementOf(el?.ref ?? ref)?.closest('form, [role=dialog]')) return true
     return !!el && needsPerson({ ...el, action: s.action, args: s.args ?? [] } as unknown as AgentAction)
   })
   return risky ? ADMIN_READ_ONLY : null
@@ -655,6 +656,7 @@ export default function AiAssistant() {
         ],
         abortSignal: abort.signal,
         providerOptions: assistantProviderOptions,
+        onError: () => {}, // the stream's error part ends the turn below with a clear message; no console noise
       })
       for await (const part of result.fullStream) {
         if (part.type === 'tool-call') toolsRunning++
@@ -761,6 +763,7 @@ export default function AiAssistant() {
         messages: history.current,
         abortSignal: signal,
         providerOptions: assistantProviderOptions,
+        onError: () => {},
       })
       for await (const delta of summary.textStream) {
         text += delta

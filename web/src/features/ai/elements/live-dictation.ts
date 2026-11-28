@@ -266,10 +266,13 @@ export function startDictation(h: DictationHandlers): Dictation {
       emit()
       end()
     } catch (e) {
+      const kind = describeAiError(e).kind
       fail(
-        describeAiError(e).kind === 'credit'
+        kind === 'credit'
           ? 'Přepis se nepovedl: asistentovi došel kredit u poskytovatele AI. Napište text.'
-          : 'Přepis se nepovedl. Zkuste to znovu nebo napište text.',
+          : kind === 'quota'
+            ? 'Přepis se nepovedl: vyčerpaný limit požadavků u poskytovatele AI. Napište text.'
+            : 'Přepis se nepovedl. Zkuste to znovu nebo napište text.',
       )
     }
   }
