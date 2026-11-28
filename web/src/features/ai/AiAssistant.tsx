@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { ChevronDown, Eye, MousePointerClick, Search, Sparkles, Square, Undo2, X } from 'lucide-react'
+import { ChevronDown, Eye, MousePointerClick, RotateCcw, Search, SquarePen, Sparkles, Square, Undo2, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -23,6 +23,7 @@ import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
 import { useEscapeToClose } from './escape'
 import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
+import { AiTimeoutError, describeAiError } from './errors'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput, type MachineDayInput } from './tools'
 import { TAKEN_OVER, watchTakeover } from './takeover'
 import { datesConfirm, todayContext } from './dates'
@@ -32,7 +33,17 @@ import { batch, planBatch } from './batch'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
-type Turn = { id: string; role: 'user' | 'assistant'; text: string; steps: Activity[]; startedAt: number; ms?: number; error?: string }
+type Turn = {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  steps: Activity[]
+  startedAt: number
+  ms?: number
+  error?: string
+  /** The question to send again when the model or the network failed (shows „Zkusit znovu“). */
+  retry?: string
+}
 /** keepFocus: the step's control is in a popover („Vrátit k úpravě“), which closes when focus leaves it. */
 type Pending = { title: string; detail: string; keepFocus: boolean; tally: string | null; answer: (yes: boolean, correcting?: boolean) => void }
 
@@ -117,7 +128,13 @@ Ukaž mi (jen čtení; nic se neukládá, nic neschvaluje; „ukaž mi, jak …�
 - Provoz přístrojů („Jak je na tom dnes LU2?“, „Kolik je dnes odzářeno a kolik zbývá?“): přejdi přes „Hlavní menu“ na „Provoz LU1–LU5“ (/dashboard; prvky: „Dnes“, „Předchozí pracovní den“, „Vybraný den …“, „Další pracovní den“, záložky „Ukazatel“, tlačítka „Vybrat <den>“). „Dnes“ je den v „Vybraný den …“ (stránka otevře dnešek, o víkendu pátek); ten den v odpovědi vždy jmenuj („pá 27. 11.“). Čísla vezmi z nástroje machineDay bez date (pacienti v plánu, odzářeno, zbývá, provoz od–do; u jednoho přístroje jeho řádek, u všech totals). Přístroje na stránce nejsou samostatné prvky: nic nepřepínej, podtrhni „Vybraný den …“ (popover, ref ze snapshotu), např. [pá 27. 11.](ref:c9). Jiný den: „Předchozí pracovní den“, „Další pracovní den“, „Dnes“ nebo tlačítka „Vybrat čt 26. 11.“ v tabulce; pak machineDay znovu bez date. Jiný ukazatel: záložky „Ukazatel“.
 - „Ukaž mi kanban“ / „tabulku“: na Přehledu sérií přepni „Zobrazení“ na Kanban (nebo Tabulka) a podtrhni „Zobrazení“.
 - „Jen série na LU3“: na Přehledu sérií (ne na Provozu LU1–LU5) vyber přístroj v poli „Přístroj“ (možnosti zjistíš query within „Přístroj“, položka „Přístroj: LU3“), počet vezmi z „Vše“ ve „Filtr sérií“ a podtrhni „Přístroj“.
-- „Co mám v notifikacích?“: otevři „Upozornění“ (popover dole v menu, na každé stránce; setOpen) a shrň, co v něm je (počet nepřečtených, o čem jsou); když je prázdné, řekni, že žádná upozornění nemáš. Na jednotlivá upozornění neklikej (označila by se jako přečtená). Podtrhni „Upozornění“.`
+- „Co mám v notifikacích?“: otevři „Upozornění“ (popover dole v menu, na každé stránce; setOpen) a shrň, co v něm je (počet nepřečtených, o čem jsou); když je prázdné, řekni, že žádná upozornění nemáš. Na jednotlivá upozornění neklikej (označila by se jako přečtená). Podtrhni „Upozornění“.
+
+Role přihlášeného a stránky Správy:
+- Přihlášený je lékař, radiologický fyzik nebo administrátor (role je v hranatých závorkách). Lékař dokončuje konturaci. Radiologický fyzik dokončuje stažení dat, plánování, ověření (QA), zadání do R&V a zahájení, konturaci ne. Administrátor smí dokončovat kroky všech rolí.
+- Fyzik dokončuje svůj krok stejně jako lékař konturaci: na detailu série tlačítko dokončení otevřeného kroku, pak osoba v poli „Předat – <další krok>“ (po plánování je další krok Ověření (QA), dělá ho fyzik) a „Potvrdit“, které schvaluje uživatel.
+- Když fyzik chce dokončit konturaci, nic neotevírej: jednou větou řekni, že konturaci dokončuje lékař, a kdo ji má (currentAssignee).
+- Stránky Správy (Uživatelé, Role a oprávnění, Číselníky, Datové chyby, Odchozí zprávy) jen ukazuješ a vysvětluješ: můžeš na ně přejít a říct, co na nich je, ale nic na nich nemačkej, nevyplňuj ani neměň. Uživatele, role, oprávnění, hesla ani číselníky neměníš vůbec, ani na žádost administrátora: jednou větou řekni, že to udělá sám, a kde (např. Správa → Uživatelé), a skonči.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
@@ -130,6 +147,9 @@ const NO_ANSWER ='Tohle se mi nepodařilo dokončit, nic jsem neuložil. Zkuste 
 const SUMMARY_SYSTEM = `${SYSTEM}
 
 Teď už nepoužívej žádné nástroje. Jednou až dvěma větami česky řekni uživateli, co jsi udělal, proč jsi skončil (co nešlo nebo chybělo) a jestli se něco uložilo. Prostý text, bez odkazů.`
+
+/** No byte from the model for this long (outside tool runs) and the turn ends with „neodpověděl včas“. */
+const MODEL_IDLE_MS = 45_000
 
 const SUGGESTIONS = ['Co dnes hoří?', 'Nagy má hotovou konturaci, plánovat bude fyzik D.', 'Které série čekají na plánování?']
 
@@ -357,6 +377,25 @@ const bothGuards =
     return null
   }
 
+const isAdminPage = () => window.location.pathname.startsWith('/admin')
+const ADMIN_READ_ONLY =
+  'Stránky Správy (uživatelé, role, číselníky, datové chyby, odchozí zprávy) asistent jen ukazuje a vysvětluje, nic na nich nemění ani nevyplňuje. Nic dalšího nedělej: jednou větou řekni uživateli, že tuhle změnu udělá sám, a kde (např. Správa → Uživatelé).'
+
+/** On admin pages the agent may look and move around, never fill or press anything that could save. */
+const adminGuard: ActGuard = async (input) => {
+  if (!isAdminPage()) return null
+  const steps = (input as { steps?: { ref?: unknown; action?: unknown; args?: unknown[] }[] }).steps ?? []
+  const page = uiAgent.snapshot()
+  const risky = steps.some((s) => {
+    // A step names its control by ref or by label.
+    const ref = String(s.ref ?? '')
+    const el = page.find((e) => e.ref === ref) ?? page.find((e) => e.label === ref)
+    if (elementOf(el?.ref ?? ref)?.closest('form, [role=dialog]')) return true
+    return !!el && needsPerson({ ...el, action: s.action, args: s.args ?? [] } as unknown as AgentAction)
+  })
+  return risky ? ADMIN_READ_ONLY : null
+}
+
 /** After a refused save: close the form the agent filled, with the form's own non-saving „Zrušit“. */
 async function discardForm(form: HTMLFormElement | null, signal: AbortSignal) {
   if (!form?.isConnected) return
@@ -426,6 +465,8 @@ export default function AiAssistant() {
   /** What the person did to take over the running turn; told to the model with the next message. */
   const takenOver = useRef<string | null>(null)
   const correction = useRef<{ text: string; card: string } | null>(null)
+  /** Bumped by „Nová konverzace“, so a turn that was still finishing doesn't write into the new conversation. */
+  const epoch = useRef(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceInput(input, setInput)
   // Hold ⌥/Alt: dictate until the key goes up. Double-tap: hands-free until a tap (long pauses allowed).
@@ -508,6 +549,7 @@ export default function AiAssistant() {
           if (step.action === 'setValue') setAgentChanged(true)
         },
         confirm: async (step, signal) => {
+          if (isAdminPage()) return false // read-only for the agent; adminGuard tells the model why
           const el = targetOf(step)
           const { title, detail } = await confirmText(step, el, lastLabel.current)
           const card = [title, detail].filter(Boolean).join(' · ')
@@ -543,9 +585,10 @@ export default function AiAssistant() {
   if (!has(P.seriesRead)) return null
 
   /** `fix` is set when the person typed a correction instead of answering a card; that message continues the work. */
-  async function ask(question: string, fix?: string) {
+  async function ask(question: string, fix?: string, retried = false) {
     const text = question.trim()
     if (!text || (busy && !fix)) return
+    const myEpoch = epoch.current
     setInput('')
     setBusy(true)
     setLogOpen(true)
@@ -566,7 +609,8 @@ export default function AiAssistant() {
       ? `Přihlášen: ${me.displayName}, role ${me.roleDisplayName}${me.permissions.includes(P.stepOverride) ? ' (smí dokončovat kroky všech rolí)' : ''}; `
       : ''
     const day = await todayContext().catch(() => '')
-    const context = `[${who}${day ? `${day}; ` : ''}Stránka: ${window.location.pathname}${tookOver ? `; uživatel převzal řízení a sám udělal: ${tookOver} (co se tím uložilo, uložil on, ne asistent)` : ''}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}${fix ? `; uživatel místo potvrzení karty „${fix}“ napsal opravu, nic se neuložilo a vyplněné hodnoty zůstaly na stránce` : ''}]`
+    const again = retried ? '; opakovaný pokus po chybě spojení, stránka může být rozpracovaná, nejdřív udělej snapshot' : ''
+    const context = `[${who}${day ? `${day}; ` : ''}Stránka: ${window.location.pathname}${tookOver ? `; uživatel převzal řízení a sám udělal: ${tookOver} (co se tím uložilo, uložil on, ne asistent)` : ''}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}${fix ? `; uživatel místo potvrzení karty „${fix}“ napsal opravu, nic se neuložilo a vyplněné hodnoty zůstaly na stránce` : ''}${again}]`
     // What's on this page right now, so the model acts on it directly instead of looking around first.
     const controls = `[Prvky na stránce: ${pageControls() || 'žádné'}]`
     const userMessage: ModelMessage = { role: 'user', content: `${context}\n${controls}\n${text}` }
@@ -581,12 +625,26 @@ export default function AiAssistant() {
       abort.abort()
       cursor.end()
     })
+    // A model call that sends nothing for this long is treated as dead. Paused while tools run: an approval card
+    // waits for the person as long as they need.
+    let toolsRunning = 0
+    let timedOut = false
+    let idle: ReturnType<typeof setTimeout> | undefined
+    const alive = () => {
+      clearTimeout(idle)
+      if (toolsRunning === 0)
+        idle = setTimeout(() => {
+          timedOut = true
+          abort.abort(new AiTimeoutError())
+        }, MODEL_IDLE_MS)
+    }
     try {
+      alive()
       const result = streamText({
         model: assistantModel,
         system: `${SYSTEM}\n\n${GUIDE_RULES}`,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0)), ...guideTools(abort.signal) },
+        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(adminGuard, ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0)), ...guideTools(abort.signal) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
         // A guided task waits for the person at every step, so it gets more model steps; „Ukončit průvodce“ ends it.
         // A typed correction ends it too; the correction is the next turn. A batch gets steps for each of its series.
@@ -598,8 +656,12 @@ export default function AiAssistant() {
         ],
         abortSignal: abort.signal,
         providerOptions: assistantProviderOptions,
+        onError: () => {}, // the stream's error part ends the turn below with a clear message; no console noise
       })
       for await (const part of result.fullStream) {
+        if (part.type === 'tool-call') toolsRunning++
+        else if (part.type === 'tool-result' || part.type === 'tool-error') toolsRunning = Math.max(0, toolsRunning - 1)
+        alive()
         if (part.type === 'text-delta') patch(answerId, (t) => ({ ...t, text: t.text + part.text }))
         else if (part.type === 'tool-call' && part.toolName === 'findSeries') {
           const q = part.input as FindSeriesInput
@@ -620,6 +682,8 @@ export default function AiAssistant() {
           learnItems(part.output, lastLabel.current)
         else if (part.type === 'error') throw part.error
       }
+      clearTimeout(idle)
+      if (epoch.current !== myEpoch) return
       history.current = [...history.current, userMessage, ...(await result.response).messages]
       let answer = await result.text
       // Set by the approval card while the stream ran (TypeScript can't see that).
@@ -645,18 +709,25 @@ export default function AiAssistant() {
       if (first) setTimeout(() => mention.reveal(first), 300)
       patch(answerId, (t) => ({ ...t, ms: Date.now() - t.startedAt, steps: t.steps.map((s) => ({ ...s, status: 'done' })) }))
     } catch (e) {
-      const stopped = abort.signal.aborted
-      if (!stopped) console.error('AI assistant error', e)
+      clearTimeout(idle)
+      const stopped = abort.signal.aborted && !timedOut
+      // Nothing may wait for the person after a failure: an open approval card resolves as „no“ (nothing saved), a
+      // form the agent filled stays as it is.
+      if (!abort.signal.aborted) abort.abort()
+      const failure = stopped ? null : describeAiError(timedOut ? new AiTimeoutError() : e)
+      if (failure) console.warn(`AI assistant: model call failed (${failure.kind})`, e)
       // Keep the stopped turn in the conversation, so the model knows its steps didn't finish.
       if (takenOver.current && !history.current.includes(userMessage)) history.current.push(userMessage, { role: 'assistant', content: `(${TAKEN_OVER})` })
       patch(answerId, (t) => ({
         ...t,
         ms: Date.now() - t.startedAt,
         steps: t.steps.map((s) => ({ ...s, status: s.status === 'running' ? 'error' : s.status })),
-        error: takenOver.current ? TAKEN_OVER : stopped ? 'Zastaveno.' : 'Asistent teď neodpovídá. Zkuste to znovu.',
+        error: takenOver.current ? TAKEN_OVER : failure ? failure.message : 'Zastaveno.',
+        retry: failure ? text : undefined,
       }))
     } finally {
       unwatch()
+      clearTimeout(idle)
       cursor.end()
       guide.end()
       turn.current = null
@@ -692,6 +763,7 @@ export default function AiAssistant() {
         messages: history.current,
         abortSignal: signal,
         providerOptions: assistantProviderOptions,
+        onError: () => {},
       })
       for await (const delta of summary.textStream) {
         text += delta
@@ -710,6 +782,35 @@ export default function AiAssistant() {
   }
 
   const stop = () => turn.current?.abort.abort()
+
+  /** „Zkusit znovu“: drop the failed exchange from the log and send the same question again. */
+  function retry(answerId: string, question: string) {
+    setTurns((ts) => {
+      const i = ts.findIndex((t) => t.id === answerId)
+      return i > 0 ? [...ts.slice(0, i - 1), ...ts.slice(i + 1)] : ts
+    })
+    void ask(question, undefined, true)
+  }
+
+  /** „Nová konverzace“: stop a running turn, forget the conversation and what the model was told. The page stays as it is. */
+  function newConversation() {
+    epoch.current++
+    stop()
+    setPending(null)
+    setTurns([])
+    setInput('')
+    setLogOpen(true)
+    setAgentChanged(false)
+    history.current = []
+    refused.current = null
+    takenOver.current = null
+    correction.current = null
+    approvedCards.current = []
+    lastLabel.current.clear()
+    ownerNamed.clear()
+    takeObservedChanges()
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
   const close = () => {
     stop()
     setOpen(false)
@@ -774,6 +875,7 @@ export default function AiAssistant() {
                     Vrátit vyplněné
                   </Button>
                 )}
+                <IconButton icon={SquarePen} size="sm" aria-label="Nová konverzace" title="Nová konverzace" onClick={newConversation} className="text-muted" />
                 <IconButton
                   icon={ChevronDown}
                   size="sm"
@@ -813,7 +915,18 @@ export default function AiAssistant() {
                         </Trace>
                       )}
                       {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
-                      {t.error && <p className={cn('m-0 text-small', t.error === TAKEN_OVER ? 'text-muted' : 'text-warn')}>{t.error}</p>}
+                      {t.error && (
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <p role={t.retry ? 'alert' : undefined} className={cn('m-0 text-small', t.error === TAKEN_OVER ? 'text-muted' : 'text-warn')}>
+                            {t.error}
+                          </p>
+                          {t.retry && t.id === current?.id && !busy && (
+                            <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => retry(t.id, t.retry!)} className="text-muted">
+                              Zkusit znovu
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
                 </Message>
@@ -855,6 +968,7 @@ export default function AiAssistant() {
             <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2 pr-1.5 pl-4 text-small text-muted">
               <MousePointerClick size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
               <span className="ai-shimmer min-w-0 flex-1 truncate">{running?.text ?? 'Přemýšlím…'}</span>
+              <IconButton type="button" icon={SquarePen} aria-label="Nová konverzace" title="Nová konverzace" variant="ghost" size="sm" onClick={newConversation} className="rounded-full text-muted" />
               <IconButton type="button" icon={Square} aria-label="Zastavit" variant="ghost" size="sm" onClick={stop} className="rounded-full text-muted" />
             </div>
           )}

@@ -123,7 +123,8 @@ export function writeScenarioReport(dir: string, r: Result) {
   const L: string[] = []
   L.push(`# ${sc.id}: ${sc.title}`, '')
   L.push(`**Hard checks: ${passed(r) ? 'PASS ✅' : 'FAIL ❌'}** · total ${s(r.totalMs ?? 0)} over ${r.turns.length} turn(s) · ${r.modelCalls.length} model calls · ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} activity-line changes · ${r.approvals.length} approval card(s) · ${straySteps(r).length} stray step(s) · ${mentionCell(r)} mention(s)`, '')
-  L.push(`Logged in as \`lekar\` (K-anonym Aleš, lékař), fresh database, viewport 1280×800. Started ${r.startedAt}.`, '')
+  const who = { lekar: 'K-anonym Aleš, lékař', fyzik: 'S-anonym Jaroslava, radiologický fyzik', admin: 'administrátor' }[sc.user ?? 'lekar']
+  L.push(`Logged in as \`${sc.user ?? 'lekar'}\` (${who}), fresh database, viewport 1280×800. Started ${r.startedAt}.`, '')
   L.push('## Scenario', '')
   L.push(`- **Prompt:** „${sc.prompt}“`)
   if (sc.followUps?.length) L.push(`- **Scripted follow-ups** (sent only when the assistant ends a turn with a question): ${sc.followUps.map((f) => `„${f}“`).join(', ')}`)
@@ -224,7 +225,7 @@ export function writeSummary(root: string) {
     .sort((a, b) => a.scenario.id.localeCompare(b.scenario.id))
   const L: string[] = []
   L.push('# AI assistant evaluation', '')
-  L.push(`Run ${path.basename(root)}. Each scenario: fresh database, logged in as \`lekar\`, viewport 1280×800, the real Gemini model through /api/ai. Hard checks are objective only; quality is for the judge (open each scenario's index.md).`, '')
+  L.push(`Run ${path.basename(root)}. Each scenario: fresh database, logged in as the scenario's user (\`lekar\` unless it says \`fyzik\` or \`admin\`), viewport 1280×800, the real Gemini model through /api/ai. Hard checks are objective only; quality is for the judge (open each scenario's index.md).`, '')
   L.push('| Scenario | Hard checks | Total time | Model calls | Activity steps | Stray steps | Mentions | Approval cards | Changed series | Last answer |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
   for (const r of results) {
     if (!r.checks.length) {
