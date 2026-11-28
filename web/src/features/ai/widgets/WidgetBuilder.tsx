@@ -115,11 +115,11 @@ export function WidgetBuilder(props: Props) {
       <DialogBackdrop
         className={cn(
           'fixed inset-0 z-50 bg-ink/50',
-          // Timed to the composer's morph (pill → box ~0.4 s, fold back 0.35 s) with an ease-in-out, so the page dims
+          // Timed to the composer's morph (pill → box 0.34 s, fold back 0.28 s) with an ease-in-out, so the page dims
           // as the box grows and comes back as it folds. A quick ease-out here finished before the box had moved and,
           // on close, left the big card hanging over an already bright page: that read as a flicker.
-          'transition-opacity duration-[350ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] data-starting-style:opacity-0 data-ending-style:opacity-0',
-          closing && 'opacity-0 duration-300',
+          'transition-opacity duration-300 ease-[cubic-bezier(0.645,0.045,0.355,1)] data-starting-style:opacity-0 data-ending-style:opacity-0',
+          closing && 'opacity-0 duration-[250ms]',
           'motion-reduce:duration-150',
         )}
       />
@@ -316,10 +316,10 @@ function Builder({
  * without bounce.
  */
 const MORPH = {
-  box: { type: 'spring', duration: 0.42, bounce: 0.08 },
-  pill: { type: 'spring', duration: 0.4, bounce: 0.08 },
-  entry: { type: 'spring', duration: 0.42, bounce: 0.08 },
-  fold: { type: 'spring', duration: 0.35, bounce: 0 },
+  box: { type: 'spring', duration: 0.34, bounce: 0.06 },
+  pill: { type: 'spring', duration: 0.34, bounce: 0.06 },
+  entry: { type: 'spring', duration: 0.34, bounce: 0.06 },
+  fold: { type: 'spring', duration: 0.28, bounce: 0 },
 } as const
 
 /**
@@ -491,8 +491,8 @@ function Composer({
   // shape (the outgoing content must not show outside it); settled, the working bot may hop out over its edge.
   // It opens as the assistant's pill (where „Přidat widget“ comes from) and grows into the box on the next frame.
   // 2: the copy is mounted but transparent, because its bot's canvas draws only on the next frame; the real pill right
-  // under it shows meanwhile, so nothing blinks. 1: the copy is shown. 0: it grows into the box.
-  const [stage, setStage] = useState<0 | 1 | 2>(() => (!reduce && !running ? 2 : 0))
+  // under it shows meanwhile, so nothing blinks. 0: the copy is shown and grows into the box in the same frame.
+  const [stage, setStage] = useState<0 | 2>(() => (!reduce && !running ? 2 : 0))
   const entering = stage > 0
   // The real pill sits above the dialog. Once the copy is drawn, the real one goes, or it would stay inside the growing
   // box until the dialog reports it's open.
@@ -501,17 +501,14 @@ function Composer({
   }, [stage])
   useEffect(() => {
     if (!entering) return
-    // A frame per step: the click's effects run before the first paint, so switching sooner would start the spring
-    // before the pill was ever drawn. The form renders in a transition, so building it (chips, textarea, mic) yields
-    // to the browser; the spring starts once it's committed.
-    let id = requestAnimationFrame(() => {
-      setStage(1)
-      id = requestAnimationFrame(() => startTransition(() => setStage(0)))
-    })
+    // One frame: the click's effects run before the first paint, so switching sooner would start the spring before
+    // the copy's bot was ever drawn. The form renders in a transition, so building it (chips, textarea, mic) yields to
+    // the browser while the real pill still shows; the spring starts as soon as it's committed.
+    const id = requestAnimationFrame(() => startTransition(() => setStage(0)))
     return () => cancelAnimationFrame(id)
   }, [entering])
   useEffect(() => {
-    if (!entering && !running) inputRef.current?.focus()
+    if (!entering && !running) inputRef.current?.focus({ preventScroll: true })
   }, [entering, running, inputRef])
   const asEntry = entering || closing
   const shape = asEntry ? 'entry' : running ? 'pill' : 'box'
@@ -575,9 +572,9 @@ function Composer({
                 key="entry"
                 layout="position"
                 // Shown at once on open (initial={false} above). Folding back it waits until the box is pill-sized
-                // (about 200 ms into the 350 ms fold), so the pill's text never floats in a big empty card.
+                // (about 160 ms into the 280 ms fold), so the pill's text never floats in a big empty card.
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { delay: 0.2, duration: 0.1 } }}
+                animate={{ opacity: 1, transition: { delay: 0.16, duration: 0.1 } }}
                 // Gone at once when the box starts growing, so the pill's text never sits in a growing card.
                 exit={{ opacity: 0, transition: { duration: 0.05 } }}
               >
@@ -599,7 +596,7 @@ function Composer({
                 // The content lands while the box is still settling. Opacity only: a blur on this whole subtree would
                 // repaint it on every frame of the morph.
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { delay: 0.1, duration: 0.2, ease: [0.23, 1, 0.32, 1] } }}
+                animate={{ opacity: 1, transition: { delay: 0.06, duration: 0.16, ease: [0.23, 1, 0.32, 1] } }}
                 exit={{ opacity: 0, transition: { duration: 0.06 } }}
               >
                 <div ref={formRef}>
