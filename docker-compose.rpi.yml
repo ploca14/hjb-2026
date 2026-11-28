@@ -74,7 +74,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=kjclhahpg52degcsgybdhtoj"
-      - "traefik.http.middlewares.fake-aria-auth.basicauth.users=demo:$$2y$$05$$02rMTJ/N4y4l1saYSuDS0eFq.8yWpkCuWtFV4oto0gNlQUachAnIK"
+      # {SHA} format on purpose: a bcrypt hash's "$" characters get mangled by Coolify's compose processing.
+      - "traefik.http.middlewares.fake-aria-auth.basicauth.users=demo:{SHA}XH/3IuYc2CMaL2t0q06MkG6tT94="
       - "traefik.http.routers.fabled-aria.rule=Host(`fabled-aria.onlymilan.fans`)"
       - "traefik.http.routers.fabled-aria.entrypoints=http"
       - "traefik.http.routers.fabled-aria.priority=1000"
