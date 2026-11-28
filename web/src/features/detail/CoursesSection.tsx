@@ -159,7 +159,10 @@ function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; map
   )
 }
 
-function AddCourseForm({ s, onDone }: { s: SeriesDetail; onDone: () => void }) {
+/** What the form needs of a series; the detail and a list row (Přehled sérií, „Rozbalit kurzy“) both have it. */
+export type CourseTarget = Pick<SeriesDetail, 'id' | 'number' | 'code' | 'startDate' | 'ctSimulationDate'>
+
+export function AddCourseForm({ s, onDone }: { s: CourseTarget; onDone: () => void }) {
   const { data: lookups } = useLookups()
   const add = useAddCourse()
   const [number, setNumber] = useState('')
