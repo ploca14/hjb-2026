@@ -160,7 +160,7 @@ test('A: summary – findIntake counts, Import z CT opens, mentions point at the
   const log: Seen['responses'] = []
   await fakeModel(page, [
     () => ({ call: 'snapshot', args: {} }),
-    (s) => menuTo(s, 'Import z CT'),
+    (s) => menuTo(s, 'Import'),
     () => ({ call: 'findIntake', args: {} }),
     () => ({ call: 'snapshot', args: {} }),
     (s) => ({
@@ -200,7 +200,7 @@ test('B: confirm the safe rows – the card lists exactly them, nothing saved be
   const log: Seen['responses'] = []
   await fakeModel(page, [
     () => ({ call: 'snapshot', args: {} }),
-    (s) => menuTo(s, 'Import z CT'),
+    (s) => menuTo(s, 'Import'),
     () => ({ call: 'findIntake', args: {} }),
     () => ({ call: 'snapshot', args: {} }),
     (s) => ({
@@ -251,7 +251,7 @@ test('C: a row with a warning is held back – guard explains, no card, nothing 
   // A model that ignores the rules and selects Novák with Nagy: the guard must stop the press once.
   await fakeModel(page, [
     () => ({ call: 'snapshot', args: {} }),
-    (s) => menuTo(s, 'Import z CT'),
+    (s) => menuTo(s, 'Import'),
     () => ({ call: 'snapshot', args: {} }),
     (s) => ({
       call: 'act',

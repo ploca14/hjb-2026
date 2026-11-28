@@ -79,7 +79,7 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   })
   expect((await replay.json()).replayed).toBe(true)
 
-  await page.getByRole('link', { name: 'Import z CT' }).click()
+  await page.getByRole('link', { name: 'Import', exact: true }).click()
   await expect(page.getByText('Nový pacient + série').first()).toBeVisible()
   await page.getByLabel(`Vybrat ${lastName}`).check()
   await page.getByRole('button', { name: 'Potvrdit vybrané' }).click()
