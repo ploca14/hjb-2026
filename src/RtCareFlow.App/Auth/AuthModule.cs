@@ -39,10 +39,11 @@ public static class AuthModule
         });
 
         // Cookies survive restarts: keep the Data Protection key ring in a folder (Auth:KeysPath).
-        // Not during `dotnet build` (OpenAPI generation runs in the project folder, where ./data = ./Data on macOS).
+        // A relative path is resolved against the app's base directory (/app in Docker, bin/… locally), never the
+        // working directory: `dotnet run` uses the project folder, where ./data would be the source ./Data on macOS.
         var dataProtection = services.AddDataProtection().SetApplicationName("RtCareFlow");
         if (!BuildContext.IsOpenApiGeneration)
-            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(config["Auth:KeysPath"] is { Length: > 0 } keys ? keys : "./data/keys"));
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(KeysPath(config)));
 
         services.AddScoped<IUserClaimsPrincipalFactory<User>, AppUserClaimsPrincipalFactory>();
         services.Configure<LdapOptions>(config.GetSection("Auth:Ldap"));
@@ -59,6 +60,10 @@ public static class AuthModule
         services.AddScoped<ICurrentActor, HttpCurrentActor>();
         return services;
     }
+
+    /// <summary>Folder of the Data Protection key ring (config <c>Auth:KeysPath</c>, default <c>data/keys</c>).</summary>
+    public static string KeysPath(IConfiguration config) =>
+        Path.GetFullPath(config["Auth:KeysPath"] is { Length: > 0 } path ? path : Path.Combine("data", "keys"), AppContext.BaseDirectory);
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
