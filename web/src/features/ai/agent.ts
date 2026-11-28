@@ -3,6 +3,7 @@ import { agentTools, createAgent, type AgentAction } from '@ui-sdk/react/agent'
 import { createHistory } from '@ui-sdk/react/history'
 import { elementOf, withSource, type ObservedChange } from '@ui-sdk/react/observe'
 import { api, unwrap } from '../../app/api'
+import { BLOCKED, grantStep, revokeGrant, settleGrant, takeBlockedWrites } from './write-gate'
 
 /**
  * The assistant works in the app the way a person does: through the same UI SDK components, by name.
@@ -150,13 +151,21 @@ export const uiAgent = createAgent({
     const link = menuLink(step)
     if (link) {
       await hooks.before(step, signal)
+      revokeGrant()
       await follow(link, signal)
       // The bridge's own setValue would only leave the menu "open"; the link was followed instead.
       return false
     }
     await hooks.before(step, signal)
     if (step.action === 'setQuery' && step.component === 'combobox') await typeQuery(step.ref, String(step.args[0] ?? ''), signal)
-    if (needsPerson(step)) return hooks.confirm(step, signal)
+    // The write gate (write-gate.ts) lets a save through only inside a step the person approved here.
+    if (needsPerson(step)) {
+      const yes = await hooks.confirm(step, signal)
+      if (yes) grantStep()
+      else revokeGrant()
+      return yes
+    }
+    revokeGrant()
     return true
   },
 })
@@ -236,7 +245,7 @@ type ActInput = Parameters<typeof uiAgent.act>[0]
 export type ActGuard = (input: ActInput) => Promise<string | null>
 
 /** The UI SDK tools for the model, run in this browser. */
-export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => string[]) {
+export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => string[], onBlocked?: (writes: string[]) => void) {
   turnSignal = signal
   return Object.fromEntries(
     agentTools.map(({ name, description, inputSchema }) => [
@@ -255,7 +264,17 @@ export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => 
               actingUntil = Infinity
               const raw = await uiAgent.act(input as ActInput, { signal: turnSignal }).finally(() => {
                 actingUntil = Date.now() + 300
+                settleGrant()
               })
+              // A save a step set off goes out a few microtasks after the press; let the gate see it.
+              await new Promise((r) => setTimeout(r, 200))
+              const stopped = takeBlockedWrites()
+              if (stopped.length) {
+                onBlocked?.(stopped)
+                return {
+                  error: `${BLOCKED} Krok spustil uložení (${stopped.join(', ')}), které člověk neschválil, a to se neodeslalo; nic se neuložilo. Řekni to člověku po pravdě a nic dalšího neukládej.`,
+                }
+              }
               const skipped = raw.error && raw.error.step < steps.length - 1
               const result = navigatedTo
                 ? {

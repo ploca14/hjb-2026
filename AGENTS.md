@@ -104,6 +104,11 @@ by the hook in `.claude/hooks/guard.mjs`.
 - **AI frontend code never writes core data.** It reads through the generated client; its only own endpoint is
   `/api/ai/*`. A data change happens only when the user confirms a proposal, by calling the same core mutation a
   button would.
+- **Writes during an agent turn need the person's approval**, enforced by the write gate in the API client
+  (`web/src/app/writeGate.ts`, a generic policy hook; the AI registers its policy in `features/ai/write-gate.ts`
+  only while a turn runs). A save goes out only inside a step the person approved on the card, or once the person
+  has the page (takeover, guide mode); anything else is blocked in the browser and reported to the agent and the
+  bar. Card names and `data-agent-confirm` marks decide what the card says, not whether a save is possible.
 - **No feature flag.** AI is always on in this codebase; shipping the core means deleting the two AI folders and the
   `AddAi()`/`MapAi()` lines, nothing else. Keep it that way.
 - **No keys in the repo.** The provider key is only in the environment (`Ai__ApiKey`). The browser never gets it.

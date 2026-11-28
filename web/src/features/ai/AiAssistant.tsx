@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { ChevronDown, Eye, MousePointerClick, RotateCcw, Search, SquarePen, Sparkles, Square, Undo2, X } from 'lucide-react'
+import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, SquarePen, Sparkles, Square, Undo2, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -23,9 +23,10 @@ import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
 import { useEscapeToClose } from './escape'
 import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
-import { AiTimeoutError, describeAiError } from './errors'
+import { AiTimeoutError, describeAiError, type AiFailure } from './errors'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput, type MachineDayInput } from './tools'
 import { TAKEN_OVER, watchTakeover } from './takeover'
+import { BLOCKED, guardAgentTurn } from './write-gate'
 import { datesConfirm, todayContext } from './dates'
 import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
 import { GUIDE_RULES, GuideCard, GuidePointer, guide, guideGuard, guideTools, useGuiding } from './guide'
@@ -41,6 +42,8 @@ type Turn = {
   startedAt: number
   ms?: number
   error?: string
+  /** Set when the model or the network failed: the notice with title, detail and „Zkusit znovu“. */
+  failure?: AiFailure
   /** The question to send again when the model or the network failed (shows „Zkusit znovu“). */
   retry?: string
 }
@@ -460,6 +463,33 @@ async function discardForm(form: HTMLFormElement | null, signal: AbortSignal) {
 const MENTION = /\[([^\]]+)\]\(ref:([A-Za-z0-9_-]+)\)/g
 
 /** "[krok Plánování](ref:c52)" becomes a phrase that shows c52 on the page; an unfinished link while streaming is hidden. */
+/**
+ * The failed turn in the log: icon, a short title, one muted detail line and „Zkusit znovu“. Wide: the button sits
+ * right of both lines. Narrow (container under 28rem): the button stays on the title row and the detail takes the
+ * full width under it, so the button never hangs on a line of its own.
+ */
+function FailureNotice({ failure, onRetry }: { failure: AiFailure; onRetry?: () => void }) {
+  const Icon = failure.kind === 'unavailable' || failure.kind === 'timeout' ? CloudOff : CircleAlert
+  return (
+    <div role="alert" className="@container rounded-xl border border-line bg-subtle/60 py-2.5 pr-2.5 pl-3">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
+        <span aria-hidden className="col-start-1 row-span-2 row-start-1 flex size-8 items-center justify-center self-center rounded-lg bg-warn-bg text-warn">
+          <Icon size={16} strokeWidth={2} />
+        </span>
+        <span className="col-start-2 row-start-1 text-small leading-5 font-medium text-ink">{failure.title}</span>
+        <span className={cn('col-start-2 row-start-2 text-small leading-5 text-muted', onRetry && 'col-span-2 @md:col-span-1')}>{failure.detail}</span>
+        {onRetry && (
+          <span className="col-start-3 row-start-1 @md:row-span-2">
+            <Button size="sm" variant="secondary" icon={RotateCcw} onClick={onRetry}>
+              Zkusit znovu
+            </Button>
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function withMentions(text: string) {
   const clean = text.replace(/\[[^\]]*\]?(\(r?e?f?:?[A-Za-z0-9_-]*)?$/, '')
   const parts: ReactNode[] = []
@@ -685,13 +715,15 @@ export default function AiAssistant() {
           abort.abort(new AiTimeoutError())
         }, MODEL_IDLE_MS)
     }
+    // During the turn a write goes out only inside a step the person approved, or once the person has the page.
+    const endWriteGuard = guardAgentTurn(() => guide.active || takenOver.current !== null)
     try {
       alive()
       const result = streamText({
         model: assistantModel,
         system: `${SYSTEM}\n\n${GUIDE_RULES}`,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(adminGuard, ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0)), ...guideTools(abort.signal) },
+        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(adminGuard, ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0), () => patch(answerId, (t) => ({ ...t, error: BLOCKED }))), ...guideTools(abort.signal) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
         // A guided task waits for the person at every step, so it gets more model steps; „Ukončit průvodce“ ends it.
         // A typed correction ends it too; the correction is the next turn. A batch gets steps for each of its series.
@@ -770,9 +802,11 @@ export default function AiAssistant() {
         ms: Date.now() - t.startedAt,
         steps: t.steps.map((s) => ({ ...s, status: s.status === 'running' ? 'error' : s.status })),
         error: takenOver.current ? TAKEN_OVER : failure ? failure.message : 'Zastaveno.',
+        failure: takenOver.current ? undefined : (failure ?? undefined),
         retry: failure ? text : undefined,
       }))
     } finally {
+      endWriteGuard()
       unwatch()
       clearTimeout(idle)
       cursor.end()
@@ -915,7 +949,7 @@ export default function AiAssistant() {
               <Sparkles size={14} aria-hidden className="text-ink" />
               <span className="font-medium text-ink">Asistent</span>
               <span className="mx-1">·</span>
-              <span className="truncate">{busy ? 'pracuje v aplikaci' : 'hotovo, čeká na vás'}</span>
+              <span className="truncate">{busy ? 'pracuje v aplikaci' : turns.at(-1)?.failure ? 'nedostupný' : 'hotovo, čeká na vás'}</span>
               <span className="ml-auto flex items-center">
                 {agentChanged && !busy && (
                   <Button size="sm" variant="ghost" icon={Undo2} onClick={undoAgent} className="text-muted">
@@ -962,17 +996,10 @@ export default function AiAssistant() {
                         </Trace>
                       )}
                       {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
-                      {t.error && (
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <p role={t.retry ? 'alert' : undefined} className={cn('m-0 text-small', t.error === TAKEN_OVER ? 'text-muted' : 'text-warn')}>
-                            {t.error}
-                          </p>
-                          {t.retry && t.id === current?.id && !busy && (
-                            <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => retry(t.id, t.retry!)} className="text-muted">
-                              Zkusit znovu
-                            </Button>
-                          )}
-                        </div>
+                      {t.failure ? (
+                        <FailureNotice failure={t.failure} onRetry={t.retry && t.id === current?.id && !busy ? () => retry(t.id, t.retry!) : undefined} />
+                      ) : (
+                        t.error && <p className="m-0 text-small text-muted">{t.error}</p>
                       )}
                     </>
                   )}
