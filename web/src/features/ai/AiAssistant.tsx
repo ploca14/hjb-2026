@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, ShieldAlert, SquarePen, Sparkles, Square, X } from 'lucide-react'
+import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, ShieldAlert, SquarePen, Square, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -966,9 +966,9 @@ export default function AiAssistant() {
               setOpen(true)
               requestAnimationFrame(() => inputRef.current?.focus())
             }}
-            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface pr-5 pl-4 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none in-data-widget-builder:invisible"
+            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2.5 rounded-full border border-line bg-surface pr-5 pl-2.5 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none in-data-widget-builder:invisible"
           >
-            <Sparkles size={16} aria-hidden className="text-ink" />
+            <Bot calm size={26} />
             Zeptejte se asistenta nebo řekněte, co je hotové…
           </UiButton>
         </div>
