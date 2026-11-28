@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint src && node ../tools/guards/check-ai-boundary.mjs",
+    "lint": "oxlint src && node ../tools/guards/check-ai-boundary.mjs && node ../tools/lint/check-agent-confirm.mjs --self-test && node ../tools/lint/check-agent-confirm.mjs",
     "typecheck": "tsc -b",
     "gen:api": "openapi-typescript openapi.json -o src/api/schema.d.ts",
     "preview": "vite preview"
