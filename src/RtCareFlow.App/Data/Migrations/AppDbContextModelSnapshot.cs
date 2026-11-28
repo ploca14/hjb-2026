@@ -289,12 +289,22 @@ namespace RtCareFlow.App.Data.Migrations
                     b.Property<int>("RowsRead")
                         .HasColumnType("int");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<int?>("UploadedByUserId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UploadedByUserId");
 
                     b.ToTable("IntakeBatches", (string)null);
                 });
@@ -1074,6 +1084,16 @@ namespace RtCareFlow.App.Data.Migrations
                     b.Navigation("Site");
 
                     b.Navigation("Technique");
+                });
+
+            modelBuilder.Entity("RtCareFlow.App.Domain.IntakeBatch", b =>
+                {
+                    b.HasOne("RtCareFlow.App.Domain.User", "UploadedBy")
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("UploadedBy");
                 });
 
             modelBuilder.Entity("RtCareFlow.App.Domain.IntakeRecord", b =>

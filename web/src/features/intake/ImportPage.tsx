@@ -18,6 +18,7 @@ import { TruncatedText } from '../../components/ui/Tooltip'
 import { formatDate, formatDateTime } from '../../ui/format'
 import { Card, Checkbox, ChipButtons, type ChipButton, EmptyState, ErrorNotice, TableSkeleton } from '../admin/pageKit'
 import { toastError } from '../admin/toastError'
+import { UploadCsv } from './UploadCsv'
 
 type Status = Schemas['IntakeStatus']
 type Record_ = Schemas['IntakeRecordDto']
@@ -37,6 +38,12 @@ const statusLabel: Record<Status, [string, PillTone]> = {
   Failed: ['Chyba', 'warn'],
 }
 const SKIPPED_HINT = 'Duplicitní záznam, který už v systému je.'
+const sourceLabel: Record<Schemas['IntakeSource'], string> = {
+  Api: 'API',
+  CsvFolder: 'CSV složka',
+  Upload: 'CSV nahráno ručně',
+}
+const recordSource = (r: Record_) => (r.source === 'Upload' ? sourceLabel.Upload : `${sourceLabel[r.source]} · ${r.sourceSystem}`)
 
 const filters: ChipButton<StatusFilter>[] = [
   { value: 'Pending', label: 'Ke kontrole' },
@@ -163,14 +170,12 @@ export function ImportPage() {
     {
       id: 'source',
       header: 'Zdroj',
-      headerHint: 'Odkud záznam přišel: API CT simulátoru, nebo CSV soubor ve sdílené složce.',
+      headerHint: 'Odkud záznam přišel: API CT simulátoru, CSV soubor ve sdílené složce, nebo CSV nahrané na této stránce.',
       sortValue: (r) => r.receivedAt,
-      text: (r) => `${r.source === 'Api' ? 'API' : 'CSV'} ${r.sourceSystem}, ${formatDateTime(r.receivedAt)}`,
+      text: (r) => `${recordSource(r)}, ${formatDateTime(r.receivedAt)}`,
       cell: (r) => (
         <div className="flex flex-col text-caption text-muted">
-          <span>
-            {r.source === 'Api' ? 'API' : 'CSV'} · {r.sourceSystem}
-          </span>
+          <span>{recordSource(r)}</span>
           <span className="tabular-nums">{formatDateTime(r.receivedAt)}</span>
         </div>
       ),
@@ -181,8 +186,9 @@ export function ImportPage() {
 
   return (
     <>
-      <PageHeader title="Import z CT" subtitle="Pacienti z CT simulátoru (API a CSV složka) čekající na kontrolu" />
+      <PageHeader title="Import z CT" subtitle="Pacienti z CT simulátoru (API, CSV složka, ruční nahrání) čekající na kontrolu" />
       <div className="flex flex-col gap-6">
+        {canDecide && <UploadCsv />}
         <ChipButtons
           label="Stav importu"
           options={filters}
@@ -284,6 +290,19 @@ function Batches() {
   const columns: DataTableColumn<Batch>[] = [
     { id: 'file', header: 'Soubor', sortValue: (b) => b.fileName, cell: (b) => <span className="font-mono text-caption">{b.fileName}</span> },
     {
+      id: 'source',
+      header: 'Zdroj',
+      text: (b) => (b.source === 'Upload' ? `Nahrál(a) ${b.uploadedByName ?? ''}`.trim() : 'CSV složka'),
+      cell: (b) =>
+        b.source === 'Upload' ? (
+          <span className="text-small">
+            <span className="text-muted">Nahrál(a)</span> {b.uploadedByName}
+          </span>
+        ) : (
+          <span className="text-small text-muted">CSV složka</span>
+        ),
+    },
+    {
       id: 'received',
       header: 'Přijato',
       sortValue: (b) => b.receivedAt,
@@ -310,12 +329,12 @@ function Batches() {
   ]
 
   return (
-    <Card title="Dávky z CSV složky">
+    <Card title="Dávky CSV">
       {batches.error && <ErrorNotice error={batches.error} />}
       {batches.isLoading && <TableSkeleton rows={3} cols={4} />}
       {batches.data && (
         <DataTable
-          label="Dávky z CSV složky"
+          label="Dávky CSV"
           columns={columns}
           rows={batches.data}
           getRowId={(b) => b.id}
@@ -328,7 +347,7 @@ function Batches() {
                 <>
                   <FileWarning aria-hidden size={16} className="shrink-0 text-warn" />
                   <span className="min-w-0 flex-1 text-small text-ink">{b.error ?? 'Dávku se nepodařilo zpracovat.'}</span>
-                  {has(P.intakeConfirm) && (
+                  {has(P.intakeConfirm) && b.source !== 'Upload' && (
                     <Button size="sm" variant="secondary" icon={RotateCw} onClick={() => retry.mutateAsync(b.id).catch(() => undefined)}>
                       Zkusit znovu
                     </Button>
@@ -342,7 +361,7 @@ function Batches() {
               )}
             </div>
           )}
-          empty={<EmptyState icon={Inbox} title="Zatím žádné dávky" hint="CSV soubory z CT se zpracují, jakmile se objeví ve složce." />}
+          empty={<EmptyState icon={Inbox} title="Zatím žádné dávky" hint="CSV soubory z CT se zpracují, jakmile se objeví ve složce nebo je nahrajete." />}
         />
       )}
     </Card>

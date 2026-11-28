@@ -168,6 +168,7 @@ public class IntakeBatchConfiguration : IEntityTypeConfiguration<IntakeBatch>
     {
         e.ToTable("IntakeBatches");
         e.Property(x => x.FileName).HasMaxLength(260);
+        e.HasOne(x => x.UploadedBy).WithMany().HasForeignKey(x => x.UploadedByUserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

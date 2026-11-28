@@ -67,8 +67,10 @@ public sealed class IntakeService(
             return new IntakeReceipt(winner, true);
         }
 
-        // System actor: intake arrives from a machine, not a logged-in user. No names in the payload.
-        new EventLog(db, new SystemActor(IntakeActor), TimeProvider.System).Append(
+        // API and folder intake come from a machine: system actor. A manual upload is the logged-in user's action,
+        // so the event names who uploaded it. No patient names in the payload either way.
+        var eventLog = source == IntakeSource.Upload ? events : new EventLog(db, new SystemActor(IntakeActor), TimeProvider.System);
+        eventLog.Append(
             EventTypes.IntakeReceived, nameof(IntakeRecord), record.Id,
             data: new { source = record.Source.ToString(), sourceSystem, requestId = record.RequestId, proposal = record.Proposal.ToString() });
         await db.SaveChangesAsync(ct);

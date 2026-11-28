@@ -1,11 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RtCareFlow.App.Auth;
 using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
+using RtCareFlow.App.Events;
 using RtCareFlow.App.Features.Shared;
 
 namespace RtCareFlow.App.Intake;
@@ -46,16 +48,59 @@ public static class IntakeModule
             .RequirePermission(Permissions.IntakeConfirm).Produces<List<IntakeDecisionResultDto>>().WithStandardErrors();
         intake.MapGet("/batches", async (AppDbContext db, CancellationToken ct) =>
                 Results.Ok(await db.IntakeBatches.AsNoTracking().OrderByDescending(b => b.Id).Take(200)
-                    .Select(b => ToDto(b)).ToListAsync(ct)))
+                    .Select(b => new IntakeBatchDto(b.Id, b.FileName, b.ReceivedAt, b.Status, b.RowsRead, b.RowsAccepted, b.Error,
+                        b.Source, b.UploadedBy == null ? null : b.UploadedBy.LastName + " " + b.UploadedBy.FirstName))
+                    .ToListAsync(ct)))
             .RequirePermission(Permissions.IntakeRead).Produces<List<IntakeBatchDto>>().WithStandardErrors();
         intake.MapPost("/batches/{id:int}/retry", async (int id, IntakeFolderProcessor processor, CancellationToken ct) =>
-                await processor.RetryAsync(id, ct) is { } batch ? Results.Ok(ToDto(batch)) : Results.NotFound())
-            .RequirePermission(Permissions.IntakeConfirm).Produces<IntakeBatchDto>().WithStandardErrors();
+                await processor.RetryAsync(id, ct) is { } batch ? Results.Ok(ToDto(batch, null)) : Results.NotFound())
+            .RequirePermission(Permissions.IntakeConfirm).Produces<IntakeBatchDto>().WithStandardErrors()
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        // A user uploads a CSV batch by hand. Same parser and queueing path as the folder watcher (IntakeFolderProcessor).
+        // intake.confirm, not intake.read: uploading puts records into the queue, a write that read-only roles must not do.
+        // No antiforgery token: the auth cookie is SameSite=Lax, so a cross-site form post arrives without a session.
+        intake.MapPost("/upload", UploadCsv)
+            .RequirePermission(Permissions.IntakeConfirm)
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(IntakeCsv.MaxUploadBytes + 64 * 1024))
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces<IntakeUploadResultDto>()
+            .WithStandardErrors();
         return app;
     }
 
-    private static IntakeBatchDto ToDto(IntakeBatch b) =>
-        new(b.Id, b.FileName, b.ReceivedAt, b.Status, b.RowsRead, b.RowsAccepted, b.Error);
+    private static IntakeBatchDto ToDto(IntakeBatch b, string? uploadedByName) =>
+        new(b.Id, b.FileName, b.ReceivedAt, b.Status, b.RowsRead, b.RowsAccepted, b.Error, b.Source, uploadedByName);
+
+    private static IResult UploadProblem(string message) =>
+        Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: message);
+
+    private static async Task<IResult> UploadCsv(IFormFile? file, IntakeFolderProcessor processor, ICurrentActor actor,
+        CancellationToken ct)
+    {
+        if (file is null) return UploadProblem("Vyberte soubor CSV.");
+        var fileName = Path.GetFileName(file.FileName).Trim();
+        if (!fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            return UploadProblem("Nahrát jde jen soubor s příponou .csv.");
+        if (fileName.Length > 260) fileName = fileName[^260..];
+        if (file.Length > IntakeCsv.MaxUploadBytes) return UploadProblem("Soubor je větší než 1 MB. Rozdělte ho na menší dávky.");
+        if (file.Length == 0) return UploadProblem("Soubor je prázdný.");
+
+        IntakeCsvFile parsed;
+        await using (var stream = file.OpenReadStream()) parsed = await IntakeCsv.ReadAsync(stream, ct);
+        // A file that can't be read at all (encoding, separator, header, no rows) is refused whole: no batch, nothing queued.
+        if (parsed.Error is not null) return UploadProblem(parsed.Error);
+
+        var result = await processor.ImportAsync(parsed, fileName, IntakeSource.Upload, actor.UserId, existingBatchId: null, ct);
+        var rows = result.Rows;
+        return Results.Ok(new IntakeUploadResultDto(
+            ToDto(result.Batch, actor.Name),
+            rows.Count(r => r.Outcome == IntakeCsvRowOutcome.Queued),
+            rows.Count(r => r.Outcome == IntakeCsvRowOutcome.Duplicate),
+            rows.Count(r => r.Outcome == IntakeCsvRowOutcome.Rejected),
+            rows.Where(r => r.Outcome != IntakeCsvRowOutcome.Queued).Take(200).ToList()));
+    }
 
     private static async Task<IResult> ListIntake(IntakeStatus? status, AppDbContext db, CancellationToken ct)
     {
@@ -157,6 +202,8 @@ public record RejectIntakeRequest(IReadOnlyList<int> Ids, string? Reason);
 
 public record IntakeDecisionResultDto(int Id, IntakeStatus Status, int? PatientId, int? SeriesId, string? Error);
 
+/// <param name="Source">CsvFolder (the watched folder) or Upload (a user uploaded it on the Import page).</param>
+/// <param name="UploadedByName">Who uploaded the file; null for the folder.</param>
 public record IntakeBatchDto(
     int Id,
     string FileName,
@@ -164,4 +211,18 @@ public record IntakeBatchDto(
     IntakeBatchStatus Status,
     int RowsRead,
     int RowsAccepted,
-    string? Error);
+    string? Error,
+    IntakeSource Source,
+    string? UploadedByName);
+
+/// <summary>Result of a manual CSV upload.</summary>
+/// <param name="RowsQueued">New records in the queue, ready to confirm.</param>
+/// <param name="RowsDuplicate">Rows already in the queue (same birth number, course and CT date); nothing new created.</param>
+/// <param name="RowsRejected">Invalid rows, not queued.</param>
+/// <param name="Rows">The rows that were not newly queued (rejected or duplicate), with Czech reasons; at most 200.</param>
+public record IntakeUploadResultDto(
+    IntakeBatchDto Batch,
+    int RowsQueued,
+    int RowsDuplicate,
+    int RowsRejected,
+    IReadOnlyList<IntakeCsvRowResult> Rows);

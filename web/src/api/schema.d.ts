@@ -2905,6 +2905,92 @@ export interface paths {
                         "application/problem+json": components["schemas"]["ProblemDetails"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/intake/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        file?: components["schemas"]["IFormFile"];
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IntakeUploadResultDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -3833,6 +3919,8 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /** Format: binary */
+        IFormFile: string;
         IntakeAcceptedDto: {
             /** Format: int32 */
             intakeId: number;
@@ -3853,9 +3941,33 @@ export interface components {
             /** Format: int32 */
             rowsAccepted: number;
             error: null | string;
+            /** @description CsvFolder (the watched folder) or Upload (a user uploaded it on the Import page). */
+            source: components["schemas"]["IntakeSource"];
+            /** @description Who uploaded the file; null for the folder. */
+            uploadedByName: null | string;
         };
         /** @enum {unknown} */
         IntakeBatchStatus: "Processed" | "Failed";
+        /**
+         * @description How one data line of a CSV batch ended.
+         * @enum {unknown}
+         */
+        IntakeCsvRowOutcome: "Queued" | "Duplicate" | "Rejected";
+        IntakeCsvRowResult: {
+            /**
+             * Format: int32
+             * @description 1-based line number in the file (the header is line 1).
+             */
+            line: number;
+            outcome: components["schemas"]["IntakeCsvRowOutcome"];
+            /**
+             * Format: int32
+             * @description The queued record (new, or the existing one for a duplicate); null when rejected.
+             */
+            intakeId: null | number;
+            /** @description Czech reasons for a rejected row. Field rules only, never the values (patient data). */
+            errors: string[];
+        };
         IntakeDecisionRequest: {
             ids: number[];
         };
@@ -3899,9 +4011,30 @@ export interface components {
             seriesId: null | number;
         };
         /** @enum {unknown} */
-        IntakeSource: "Api" | "CsvFolder";
+        IntakeSource: "Api" | "CsvFolder" | "Upload";
         /** @enum {unknown} */
         IntakeStatus: "Pending" | "Confirmed" | "Rejected" | "Skipped" | "Failed";
+        /** @description Result of a manual CSV upload. */
+        IntakeUploadResultDto: {
+            batch: components["schemas"]["IntakeBatchDto"];
+            /**
+             * Format: int32
+             * @description New records in the queue, ready to confirm.
+             */
+            rowsQueued: number;
+            /**
+             * Format: int32
+             * @description Rows already in the queue (same birth number, course and CT date); nothing new created.
+             */
+            rowsDuplicate: number;
+            /**
+             * Format: int32
+             * @description Invalid rows, not queued.
+             */
+            rowsRejected: number;
+            /** @description The rows that were not newly queued (rejected or duplicate), with Czech reasons; at most 200. */
+            rows: components["schemas"]["IntakeCsvRowResult"][];
+        };
         JobResultDto: {
             job: string;
             /** Format: date-time */

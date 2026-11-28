@@ -22,7 +22,8 @@ public class ApiCollection : ICollectionFixture<ApiFactory>;
 
 /// <summary>
 /// The real app against a dedicated SQL Server database (dropped and re-created per test run), with a fixed
-/// "today", no legacy import, and a notifier that records calls. Override the server with env RTCF_TEST_SQL.
+/// "today", no legacy import, and a notifier that records calls. Override the server with env RTCF_TEST_SQL and the
+/// database with RTCF_TEST_DB (so parallel worktrees don't drop each other's test database).
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
@@ -31,7 +32,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public static string ConnectionString =>
         (Environment.GetEnvironmentVariable("RTCF_TEST_SQL") ?? "Server=localhost,1433;User Id=sa;Password=RtCareFlow!2026;TrustServerCertificate=True;Encrypt=False")
-        + ";Database=RtCareFlow_B_Tests";
+        + ";Database=" + (Environment.GetEnvironmentVariable("RTCF_TEST_DB") ?? "RtCareFlow_B_Tests");
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
