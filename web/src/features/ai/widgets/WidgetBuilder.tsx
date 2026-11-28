@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
 import { BotAvatar, type BotAvatarState } from 'bot-avatars'
 import { ArrowUp, BarChart3, Check, ChevronRight, Database, LayoutTemplate, List, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
+import { Button as UiButton } from '@ui-sdk/react/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
 import { Textarea } from '@ui-sdk/react/textarea'
@@ -522,8 +523,7 @@ function Pill({
   const step = Math.max(1, STEPS.indexOf(label as (typeof STEPS)[number]) + 1)
   return (
     <div className="flex h-14 items-center gap-2 px-2" aria-live="polite">
-      <button
-        type="button"
+      <UiButton
         aria-expanded={traceOpen}
         aria-controls="builder-trace"
         onClick={onToggleTrace}
@@ -536,7 +536,7 @@ function Pill({
             Krok {step} ze {STEPS.length} · {seconds} s · {traceOpen ? 'Skrýt postup' : 'Postup'}
           </span>
         </span>
-      </button>
+      </UiButton>
       <IconButton icon={Square} aria-label="Zastavit" variant="primary" size="sm" className="rounded-full [&_svg]:fill-current" onClick={onStop} />
     </div>
   )
@@ -677,15 +677,14 @@ function Chips({ items, onPick }: { items: { icon: LucideIcon; label: string; re
   return (
     <div className="flex flex-wrap gap-2 px-5 pt-3">
       {items.map(({ icon: Icon, label, request }) => (
-        <button
+        <UiButton
           key={label}
-          type="button"
           onClick={() => onPick(request)}
           className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-small text-ink outline-none transition-[background-color,scale] duration-150 ease-(--ease-out) hover:bg-subtle active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
         >
           <Icon size={14} aria-hidden className="text-muted" />
           {label}
-        </button>
+        </UiButton>
       ))}
     </div>
   )

@@ -4,6 +4,7 @@ import { Responsive, useContainerWidth, type Layout, type ResizeHandleAxis, type
 import 'react-grid-layout/css/styles.css'
 import './widgets.css'
 import { Check, LayoutGrid, Plus } from 'lucide-react'
+import { Button as UiButton } from '@ui-sdk/react/button'
 import { accentChain } from 'glimm'
 import { GlimmScope, type GlimmScopeHandle } from 'glimm/react'
 import { PageHeader } from '../../../components/shell/PageHeader'
@@ -516,13 +517,12 @@ function LandedToast({ title, onUndo, onClose }: { title?: string; onUndo: () =>
     <div role="status" className="ai-landed-toast fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-ink py-1.5 pr-2 pl-1.5 text-small text-on-strong shadow-pop">
       <Bot size={28} />
       <span className="max-w-[40ch] truncate">{title ? `„${title}“ je na nástěnce.` : 'Widget je na nástěnce.'}</span>
-      <button
-        type="button"
+      <UiButton
         onClick={onUndo}
         className="h-7 cursor-pointer rounded-full border-0 bg-transparent px-2.5 text-small font-medium text-on-strong underline-offset-2 outline-none hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-on-strong"
       >
         Vrátit
-      </button>
+      </UiButton>
     </div>
   )
 }
