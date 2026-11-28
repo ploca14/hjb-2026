@@ -7,10 +7,10 @@ import { cn } from '../../lib/cn'
 import { DONE, REST, completedOf, dayFull, dayLong, formatOperating, isActive, niceScale, num, remainingOf, type DayData } from './data'
 
 // Label column (machine name) and the gutter for the total after the bar; the plot is what's left.
-const LABEL_W = 48
-const END_W = 40
+const LABEL_W = 44
+const END_W = 36
 /** A segment narrower than this keeps its number in the tooltip only. */
-const MIN_LABEL_PX = 26
+const MIN_LABEL_PX = 24
 /** The axis never ends below 60 patients, so the days compare at one scale. */
 const AXIS_FLOOR = 60
 const GAP = 2
@@ -19,9 +19,10 @@ const GAP = 2
 const grow: Transition = { duration: 0.22, ease: easeOut }
 
 /**
- * „Průběh ozařování“: one horizontal bar per machine for the selected day, from a shared baseline. Blue is what is
+ * „Průběh ozařování“: one 18 px bar per machine for the selected day, from a shared baseline. Blue is what is
  * already irradiated, then a 2 px gap and orange for the patients still waiting; each segment carries its number when
- * it is wide enough, the day's total follows the bar. Hovering a row shows all numbers and the operating time.
+ * it is wide enough, the day's total follows the bar. Hovering a row shows all numbers and the operating time. In a
+ * card taller than the bars (beside the table) the rows spread over the height.
  */
 export function MachineBars({ machines, day, latest }: { machines: string[]; day: DayData; latest: string }) {
   const { ref, width } = useElementWidth<HTMLDivElement>()
@@ -56,26 +57,26 @@ export function MachineBars({ machines, day, latest }: { machines: string[]; day
   const emptyNote = day.day > latest ? `Bez dat. Data z ARIA jsou do ${dayFull(latest)}.` : 'Ten den žádný přístroj neozařoval.'
 
   return (
-    <div ref={ref} className="relative" onPointerLeave={() => setHover(null)}>
-      <div role="img" aria-label={`Průběh ozařování, ${dayLong(day.day)}: ${empty ? emptyNote : `${summary}.`}`}>
-        <div className="relative">
+    <div ref={ref} className="relative flex h-full flex-col" onPointerLeave={() => setHover(null)}>
+      <div role="img" aria-label={`Průběh ozařování, ${dayLong(day.day)}: ${empty ? emptyNote : `${summary}.`}`} className="flex flex-1 flex-col">
+        <div className="relative flex-1">
           {/* gridlines behind the bars */}
           <div aria-hidden className="pointer-events-none absolute inset-y-0" style={{ left: LABEL_W, right: END_W }}>
             {scale.ticks.map((t) => (
               <span key={t} className={cn('absolute inset-y-0 w-px', t === 0 ? 'bg-line-strong' : 'bg-line')} style={{ left: pct(t) }} />
             ))}
           </div>
-          <ul className="relative m-0 flex list-none flex-col gap-2.5 p-0">
+          <ul className="relative m-0 flex h-full list-none flex-col justify-around gap-1 p-0">
             {rows.map((r) => (
               <li
                 key={r.m}
-                className="flex h-8 items-center"
+                className="flex h-4 items-center"
                 onPointerEnter={(e) => !empty && setHover({ m: r.m, y: e.currentTarget.offsetTop + e.currentTarget.offsetHeight / 2 })}
               >
-                <span className="shrink-0 text-small font-semibold text-ink" style={{ width: LABEL_W }}>
+                <span className="shrink-0 text-caption font-semibold text-ink" style={{ width: LABEL_W }}>
                   {r.m}
                 </span>
-                <span className="relative h-6 flex-1" style={{ marginRight: END_W }}>
+                <span className="relative h-4 flex-1" style={{ marginRight: END_W }}>
                   {r.active ? (
                     <>
                       {r.done > 0 && (
@@ -104,7 +105,7 @@ export function MachineBars({ machines, day, latest }: { machines: string[]; day
                         <motion.span
                           layout={reduce ? false : 'position'}
                           transition={grow}
-                          className="absolute inset-y-0 flex items-center pr-2 text-caption font-semibold text-on-strong tabular-nums"
+                          className="absolute inset-y-0 flex items-center pr-1.5 text-caption font-semibold text-on-strong tabular-nums"
                           style={{ right: `calc(100% - ${pct(r.done)})` }}
                         >
                           {num(r.done)}
@@ -114,7 +115,7 @@ export function MachineBars({ machines, day, latest }: { machines: string[]; day
                         <motion.span
                           layout={reduce ? false : 'position'}
                           transition={grow}
-                          className="absolute inset-y-0 flex items-center pr-2 text-caption font-semibold text-ink tabular-nums"
+                          className="absolute inset-y-0 flex items-center pr-1.5 text-caption font-semibold text-ink tabular-nums"
                           style={{ right: `calc(100% - ${pct(r.total)})` }}
                         >
                           {num(r.rest)}
@@ -123,7 +124,7 @@ export function MachineBars({ machines, day, latest }: { machines: string[]; day
                       <motion.span
                         layout={reduce ? false : 'position'}
                         transition={grow}
-                        className="absolute inset-y-0 flex items-center pl-2 text-small font-semibold whitespace-nowrap text-ink tabular-nums"
+                        className="absolute inset-y-0 flex items-center pl-1.5 text-caption font-semibold whitespace-nowrap text-ink tabular-nums"
                         style={{ left: pct(r.total) }}
                       >
                         {num(r.total)}
@@ -144,16 +145,13 @@ export function MachineBars({ machines, day, latest }: { machines: string[]; day
           )}
         </div>
         {/* value axis */}
-        <div aria-hidden className="relative mt-2 h-4" style={{ marginLeft: LABEL_W, marginRight: END_W }}>
+        <div aria-hidden className="relative mt-1 h-4" style={{ marginLeft: LABEL_W, marginRight: END_W }}>
           {scale.ticks.map((t) => (
             <span key={t} className="absolute -translate-x-1/2 text-caption text-muted tabular-nums" style={{ left: pct(t) }}>
               {num(t)}
             </span>
           ))}
         </div>
-        <p aria-hidden className="m-0 mt-1 text-center text-caption text-muted" style={{ marginLeft: LABEL_W, marginRight: END_W }}>
-          Počet pacientů
-        </p>
       </div>
       {tip && hover && (
         <ChartTooltip
