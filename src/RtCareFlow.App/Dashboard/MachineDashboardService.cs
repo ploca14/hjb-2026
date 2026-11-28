@@ -18,11 +18,15 @@ public sealed class DashboardOptions
     public string UploadFolder { get; set; } = "./data/aria-activity";
 
     public string UploadedPath => Path.Combine(UploadFolder, "PatientActivity.csv");
+    /// <summary>Load forecast and machine suggestion (MachineForecast.cs).</summary>
+    public ForecastOptions Forecast { get; set; } = new();
 }
 
-/// <summary>One row of PatientActivity.csv (ARIA machine appointment export). Machine = ARIA MachineId ("TrueBeam_LU1").</summary>
+/// <summary>One row of PatientActivity.csv (ARIA machine appointment export).</summary>
+/// <param name="Machine">The export's machine without its type prefix ("TrueBeam_LU3" → "LU3").</param>
+/// <param name="MachineExternalId">The export's machine id as it is ("TrueBeam_LU3"), matched to Machines.ExternalId.</param>
 public sealed record PatientActivity(DateTime Appointment, DateTime? Start, DateTime? End, string Activity, string PatientId,
-    string Status, string Machine);
+    string Status, string Machine, string MachineExternalId = "");
 
 /// <summary>A machine with an ARIA id (Machine.ExternalId, Správa → Číselníky).</summary>
 public sealed record DashboardMachine(string ExternalId, string Name, bool IsActive);
@@ -64,9 +68,9 @@ public static class MachineDashboardCalculator
         var nameOf = MachineNames(machines ?? []);
         var days = Enumerable.Range(-2, 5).Select(date.AddDays).ToList();
         var relevant = rows.Where(r => r.Status != "Cancelled" && (knownActivities is null || knownActivities.Contains(r.Activity)))
-            .ToLookup(r => (nameOf(r.Machine), DateOnly.FromDateTime(r.Appointment)));
+            .ToLookup(r => (nameOf(AriaId(r)), DateOnly.FromDateTime(r.Appointment)));
         var columns = (machines is { Count: > 0 } ? machines.Where(m => m.IsActive).Select(m => m.Name) : DefaultMachines)
-            .Concat(rows.Select(r => nameOf(r.Machine)))
+            .Concat(rows.Select(r => nameOf(AriaId(r))))
             .Where(n => n.Length > 0).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
 
         var cells = new List<MachineDayCellDto>();
@@ -109,6 +113,9 @@ public static class MachineDashboardCalculator
             return name;
         };
     }
+
+    /// <summary>The row's ARIA MachineId: the export's id as it is, else the short name (rows built in code).</summary>
+    public static string AriaId(PatientActivity r) => string.IsNullOrEmpty(r.MachineExternalId) ? r.Machine : r.MachineExternalId;
 
     /// <summary>"TrueBeam_LU1" → "LU1": the fallback when no machine has that ARIA id.</summary>
     public static string SuffixName(string machineId)
@@ -178,6 +185,9 @@ public sealed class MachineDashboardService(
         return await db.Machines.AsNoTracking().Where(m => m.ExternalId != null).OrderBy(m => m.Id)
             .Select(m => new DashboardMachine(m.ExternalId!, m.Name, m.IsActive)).ToListAsync(ct);
     }
+
+    /// <summary>The parsed export and the known activity names (null when the lookup file is missing).</summary>
+    public (IReadOnlyList<PatientActivity> Rows, ISet<string>? Known) Activities() => Load();
 
     /// <summary>The uploaded export when there is one (Import → ARIA), else the configured file (the pack's).</summary>
     public (string Path, bool Uploaded) ActiveFile()

@@ -336,6 +336,170 @@
         }
       }
     },
+    "/api/dashboard/machines/forecast": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Expected machine minutes, utilisation and new patients per machine and working day (export bookings + estimate).",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineForecastDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/machines/suggestion": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Machines by group, ranked by expected load over a new course's days; the least loaded per group is recommended.",
+        "parameters": [
+          {
+            "name": "startDate",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "ctSimulationDate",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "techniqueId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineSuggestionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/fhir/r4/metadata": {
       "get": {
         "tags": [
@@ -4752,6 +4916,32 @@
   },
   "components": {
     "schemas": {
+      "ActivityMinutesDto": {
+        "required": [
+          "activity",
+          "minutes",
+          "samples",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "activity": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "number",
+            "format": "double"
+          },
+          "samples": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "source": {
+            "type": "string",
+            "description": "History (median of completed sessions) | Config."
+          }
+        }
+      },
       "ArchiveSeriesRequest": {
         "required": [
           "isArchived",
@@ -4824,6 +5014,48 @@
           }
         },
         "description": "AssigneeUserId null → unassign. The assignee's role must match the step's ResponsibleRole."
+      },
+      "BacktestDto": {
+        "required": [
+          "cutoff",
+          "days",
+          "pooledError",
+          "segmentedError",
+          "meanActual"
+        ],
+        "type": "object",
+        "properties": {
+          "cutoff": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pooledError": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "segmentedError": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "meanActual": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "description": "The estimate tested on the export's last days (held out): mean absolute error in patients per machine and day."
       },
       "CompleteStepRequest": {
         "required": [
@@ -5328,6 +5560,66 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ForecastAssumptionsDto": {
+        "required": [
+          "method",
+          "pooledExitRate",
+          "segments",
+          "backtest",
+          "activityMinutes",
+          "changeoverMinutes",
+          "changeoverSource",
+          "newPatientActivities",
+          "pipelineCourses"
+        ],
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "description": "Segmented (exit rate per patient category) or Pooled (one rate): the one with the smaller backtest error."
+          },
+          "pooledExitRate": {
+            "type": "number",
+            "description": "Share of all patients finishing their course on a working day.",
+            "format": "double"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PatientSegmentDto"
+            }
+          },
+          "backtest": {
+            "$ref": "#/components/schemas/BacktestDto"
+          },
+          "activityMinutes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityMinutesDto"
+            }
+          },
+          "changeoverMinutes": {
+            "type": "number",
+            "format": "double"
+          },
+          "changeoverSource": {
+            "type": "string",
+            "description": "History (measured gap between patients) | Config | Fallback."
+          },
+          "newPatientActivities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Activities counted as a new patient."
+          },
+          "pipelineCourses": {
+            "type": "integer",
+            "description": "Courses from our workflow counted as upcoming starts.",
+            "format": "int32"
           }
         }
       },
@@ -6008,6 +6300,458 @@
           }
         }
       },
+      "MachineForecastCellDto": {
+        "required": [
+          "machine",
+          "day",
+          "booked",
+          "continuing",
+          "pipeline",
+          "patients",
+          "minutes",
+          "shiftMinutes",
+          "utilisation",
+          "newPatients",
+          "newPatientLimit",
+          "isChallenging",
+          "isEstimate",
+          "hasData"
+        ],
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "booked": {
+            "type": "integer",
+            "description": "Patients booked in the export that day (only when IsEstimate = false).",
+            "format": "int32"
+          },
+          "continuing": {
+            "type": "number",
+            "description": "Expected export patients still on treatment after the machine's horizon.",
+            "format": "double"
+          },
+          "pipeline": {
+            "type": "number",
+            "description": "Expected patients from our courses that start after the horizon.",
+            "format": "double"
+          },
+          "patients": {
+            "type": "number",
+            "description": "All expected patients.",
+            "format": "double"
+          },
+          "minutes": {
+            "type": "number",
+            "description": "Expected machine minutes: sessions by activity type + changeover.",
+            "format": "double"
+          },
+          "shiftMinutes": {
+            "type": "number",
+            "format": "double"
+          },
+          "utilisation": {
+            "type": "number",
+            "description": "Minutes ÷ ShiftMinutes (1 = the shift is full).",
+            "format": "double"
+          },
+          "newPatients": {
+            "type": "number",
+            "description": "New patients (activities flagged as new patient) that day.",
+            "format": "double"
+          },
+          "newPatientLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isChallenging": {
+            "type": "boolean",
+            "description": "NewPatients above the soft limit: possible, but a hard day."
+          },
+          "isEstimate": {
+            "type": "boolean"
+          },
+          "hasData": {
+            "type": "boolean",
+            "description": "False for a machine without export data or shift: show \"no data\", not 0 %."
+          }
+        }
+      },
+      "MachineForecastDto": {
+        "required": [
+          "asOf",
+          "from",
+          "to",
+          "days",
+          "machines",
+          "groups",
+          "bookedUntil",
+          "cells",
+          "assumptions"
+        ],
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "description": "The forecast's \"today\": the app's today, never before the export was taken.",
+            "format": "date"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "machines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineSetupDto"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineGroupDto"
+            }
+          },
+          "bookedUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The earliest machine horizon in the export; days after a machine's horizon are estimates.",
+            "format": "date"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineForecastCellDto"
+            }
+          },
+          "assumptions": {
+            "$ref": "#/components/schemas/ForecastAssumptionsDto"
+          }
+        },
+        "description": "Expected machine load per machine and working day."
+      },
+      "MachineGroupDto": {
+        "required": [
+          "name",
+          "index",
+          "machines",
+          "loads",
+          "spread",
+          "mostLoaded",
+          "leastLoaded",
+          "isBalanced",
+          "threshold"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "description": "The group's position (groups with data first): the page's group colour, the same in the suggestion.",
+            "format": "int32"
+          },
+          "machines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "loads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineLoadDto"
+            }
+          },
+          "spread": {
+            "type": "number",
+            "description": "Most-loaded minus least-loaded average utilisation inside the group (0 with fewer than two machines with data).",
+            "format": "double"
+          },
+          "mostLoaded": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "leastLoaded": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isBalanced": {
+            "type": "boolean",
+            "description": "Spread ≤ Threshold."
+          },
+          "threshold": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "MachineLoadDto": {
+        "required": [
+          "machine",
+          "averageUtilisation",
+          "averagePatients",
+          "challengingDays"
+        ],
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string"
+          },
+          "averageUtilisation": {
+            "type": "number",
+            "format": "double"
+          },
+          "averagePatients": {
+            "type": "number",
+            "format": "double"
+          },
+          "challengingDays": {
+            "type": "integer",
+            "description": "Days in the period above the new-patient limit.",
+            "format": "int32"
+          }
+        }
+      },
+      "MachineSetupDto": {
+        "required": [
+          "machine",
+          "group",
+          "shiftStart",
+          "shiftEnd",
+          "shiftSource",
+          "shiftMinutes",
+          "newPatientLimit",
+          "hasData",
+          "changeoverMinutes",
+          "groupIndex"
+        ],
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string",
+            "description": "Equivalent machines share a group; balance and recommendations stay inside it."
+          },
+          "shiftStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "time"
+          },
+          "shiftEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "time"
+          },
+          "shiftSource": {
+            "type": "string",
+            "description": "Config (fixed shift) | History (median working window in the export) | None."
+          },
+          "shiftMinutes": {
+            "type": "number",
+            "format": "double"
+          },
+          "newPatientLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hasData": {
+            "type": "boolean",
+            "description": "The export has activities for the machine."
+          },
+          "changeoverMinutes": {
+            "type": "number",
+            "description": "Measured gap between two patients on this machine (how tightly it is scheduled).",
+            "format": "double"
+          },
+          "groupIndex": {
+            "type": "integer",
+            "description": "The group's position (groups with data first): the page's group colour.",
+            "format": "int32"
+          },
+          "exportMachineId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The export's machine id feeding this machine (\"TrueBeam_LU3\"); null without data."
+          },
+          "matchedBy": {
+            "type": "string",
+            "description": "ExternalId (Machines.ExternalId = the export id) | Name (no ExternalId set; Name = the id without its prefix) | None.",
+            "default": "None"
+          }
+        }
+      },
+      "MachineSuggestionDto": {
+        "required": [
+          "asOf",
+          "startDate",
+          "startDateSource",
+          "category",
+          "courseDays",
+          "from",
+          "to",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "description": "The forecast's \"today\".",
+            "format": "date"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "startDateSource": {
+            "type": "string",
+            "description": "Given | FromCtSimulation (CT date + median lead) | Default (AsOf + lead) | AsOf (a past date moved to AsOf)."
+          },
+          "category": {
+            "type": "string",
+            "description": "Patient category from the technique (SBRT → Stereotactic…), which sets the course length and minutes."
+          },
+          "courseDays": {
+            "type": "integer",
+            "description": "Working days the course is assumed to take.",
+            "format": "int32"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineSuggestionItemDto"
+            },
+            "description": "Active machines by group, least loaded first."
+          }
+        }
+      },
+      "MachineSuggestionItemDto": {
+        "required": [
+          "machineId",
+          "name",
+          "group",
+          "groupIndex",
+          "averageUtilisation",
+          "peakUtilisation",
+          "averagePatients",
+          "newPatientsOnStart",
+          "newPatientLimit",
+          "isChallengingStart",
+          "earliestCalmStart",
+          "isRecommended"
+        ],
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "integer",
+            "description": "Machines.Id, the value of Course.MachineId.",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "groupIndex": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Same number as MachineGroupDto.Index (the group colour); null for a machine the forecast doesn't know.",
+            "format": "int32"
+          },
+          "averageUtilisation": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Average expected utilisation (minutes ÷ shift) over the course's days, the new patient included; null without data.",
+            "format": "double"
+          },
+          "peakUtilisation": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "averagePatients": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "newPatientsOnStart": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "New patients on the start day, this one included.",
+            "format": "double"
+          },
+          "newPatientLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isChallengingStart": {
+            "type": "boolean",
+            "description": "NewPatientsOnStart above the soft limit."
+          },
+          "earliestCalmStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "First working day from the start where one more new patient stays within the limit.",
+            "format": "date"
+          },
+          "isRecommended": {
+            "type": "boolean",
+            "description": "The least loaded machine of its group (groups with at least two machines with data)."
+          }
+        }
+      },
       "MarkReadResultDto": {
         "required": [
           "updated"
@@ -6175,6 +6919,14 @@
           }
         }
       },
+      "NotificationChannel": {
+        "enum": [
+          "Both",
+          "InApp",
+          "Email"
+        ],
+        "description": "How a user wants hand-overs and missed deadlines delivered."
+      },
       "NotificationDto": {
         "required": [
           "id",
@@ -6221,14 +6973,6 @@
             "format": "date-time"
           }
         }
-      },
-      "NotificationChannel": {
-        "enum": [
-          "Both",
-          "InApp",
-          "Email"
-        ],
-        "description": "How a user wants hand-overs and missed deadlines delivered."
       },
       "NotificationListDto": {
         "required": [
@@ -6546,6 +7290,39 @@
             "type": "string"
           },
           "seriesCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PatientSegmentDto": {
+        "required": [
+          "category",
+          "exitRate",
+          "courseDays",
+          "patients",
+          "exits"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "Standard | Stereotactic | Paediatric | NonStandard | Tbi (from the patient's activities)."
+          },
+          "exitRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "courseDays": {
+            "type": "integer",
+            "description": "1 ÷ ExitRate: expected working days on the machine.",
+            "format": "int32"
+          },
+          "patients": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "exits": {
             "type": "integer",
             "format": "int32"
           }

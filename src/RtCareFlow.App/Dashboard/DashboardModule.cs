@@ -18,6 +18,7 @@ public static class DashboardModule
         });
         services.AddSingleton<MachineDashboardService>();
         services.AddScoped<PatientActivityImporter>();
+        services.AddScoped<MachineForecastService>();
         return services;
     }
 
@@ -47,6 +48,17 @@ public static class DashboardModule
                     : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Provoz už počítá z dat ze zadání."))
             .RequirePermission(Permissions.IntakeConfirm)
             .Produces<PatientActivityImportDto>().WithStandardErrors().ProducesProblem(StatusCodes.Status409Conflict);
+        app.MapGet("/api/dashboard/machines/forecast",
+                (DateOnly? from, int? days, MachineForecastService svc, CancellationToken ct) => svc.GetForecastAsync(from, days, ct))
+            .WithTags("Dashboard").RequirePermission(Permissions.DashboardRead)
+            .WithSummary("Expected machine minutes, utilisation and new patients per machine and working day (export bookings + estimate).")
+            .Produces<MachineForecastDto>().WithStandardErrors();
+        app.MapGet("/api/dashboard/machines/suggestion",
+                (DateOnly? startDate, DateOnly? ctSimulationDate, int? techniqueId, MachineForecastService svc, CancellationToken ct) =>
+                    svc.SuggestAsync(startDate, ctSimulationDate, techniqueId, ct))
+            .WithTags("Dashboard").RequirePermission(Permissions.DashboardRead)
+            .WithSummary("Machines by group, ranked by expected load over a new course's days; the least loaded per group is recommended.")
+            .Produces<MachineSuggestionDto>().WithStandardErrors();
         return app;
     }
 

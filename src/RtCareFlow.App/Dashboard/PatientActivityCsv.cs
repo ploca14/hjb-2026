@@ -87,7 +87,7 @@ public static class PatientActivityCsv
             rows.Add(new PatientActivity(appointment,
                 TryDate(Col(at[1]), out var s) ? s : null,
                 TryDate(Col(at[2]), out var e) ? e : null,
-                Col(at[3]), Col(at[4]), Col(at[5]), machine));
+                Col(at[3]), Col(at[4]), Col(at[5]), MachineDashboardCalculator.SuffixName(machine), machine));
         }
         if (header is null) return PatientActivityCsvFile.Failed("Soubor je prázdný.");
         if (rows.Count == 0)
