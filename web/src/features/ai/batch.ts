@@ -31,11 +31,11 @@ export const batch = {
   stepLimit() {
     return BASE_STEPS + STEPS_PER_SERIES * Math.max(0, items.length - 1)
   },
-  /** The series being worked on: the one on the page when it's in the batch, else the next one not finished. */
+  /** The series being worked on: the unfinished one on the page, else the next unfinished one, else the one on the page. */
   current(): Item | null {
     if (items.length < 2) return null
     const id = seriesOnPage()
-    return items.find((i) => i.seriesId === id) ?? items.find((i) => !i.outcome) ?? null
+    return items.find((i) => i.seriesId === id && !i.outcome) ?? items.find((i) => !i.outcome) ?? items.find((i) => i.seriesId === id) ?? null
   },
   /** „1 ze 2 · Nagy C1“ for the activity line and the card, or null outside a batch. */
   tally(): string | null {
