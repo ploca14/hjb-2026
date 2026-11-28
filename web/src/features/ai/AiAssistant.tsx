@@ -168,6 +168,34 @@ export default function AiAssistant() {
     })
   }
 
+  // Keep room at the bottom of the page for the bar, so any row can be scrolled above it.
+  useEffect(() => {
+    const main = document.querySelector('main')
+    if (!main) return
+    const before = main.style.paddingBottom
+    let observed: Element | null = null
+    const ro = new ResizeObserver(() => {
+      const bar = document.querySelector('[data-ai-bar]')
+      if (bar) main.style.paddingBottom = `${Math.ceil(bar.getBoundingClientRect().height) + 40}px`
+    })
+    const watch = () => {
+      const bar = document.querySelector('[data-ai-bar]')
+      if (bar && bar !== observed) {
+        if (observed) ro.unobserve(observed)
+        ro.observe(bar)
+        observed = bar
+      }
+    }
+    watch()
+    const mo = new MutationObserver(watch)
+    mo.observe(document.body, { childList: true, subtree: true })
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+      main.style.paddingBottom = before
+    }
+  }, [])
+
   // The bridge asks before every step; that's where the cursor flies and where saving waits for the person.
   useEffect(
     () =>
@@ -287,6 +315,7 @@ export default function AiAssistant() {
         <AgentCursor />
         <div data-agent-hidden className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
           <UiButton
+            data-ai-bar
             type="button"
             onClick={() => {
               setOpen(true)
@@ -313,6 +342,7 @@ export default function AiAssistant() {
         className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
       >
         <div
+          data-ai-bar
           className={cn(
             'pointer-events-auto flex w-full animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop transition-[max-width] duration-300 ease-(--ease-out) motion-reduce:animate-none motion-reduce:transition-none',
             busy ? 'max-w-[440px]' : 'max-w-[680px]',
