@@ -647,7 +647,9 @@ function Composer({
             animate={{ scale: shape === 'entry' ? 26 / 36 : 1, opacity: shape === 'entry' || (shape === 'box' && fresh) ? 1 : 0 }}
             transition={reduce ? { duration: 0 } : { ...MORPH[closing ? 'fold' : shape], opacity: { duration: 0.12 } }}
           >
-            <Bot size={36} calm={shape === 'entry'} paused={shape === 'pill' || (shape === 'box' && !fresh)} />
+            {/* Paused while it travels: a paused bot builds its plastic at once (in the copy's hidden first frame),
+                while a running one starts flat and pale and bakes it on idle time, i.e. in the middle of the morph. */}
+            <Bot size={36} calm={shape === 'entry'} paused={entering || morphing || shape === 'pill' || (shape === 'box' && !fresh)} />
           </motion.div>
         </motion.div>
       </VoiceBeam>
