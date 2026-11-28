@@ -29,6 +29,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public static readonly DateOnly Today = new(2026, 9, 14); // Monday
     public const string Password = "Demo123!";
+    public const string AriaApiKey = "test-aria-ingest-key";
 
     public static string ConnectionString =>
         (Environment.GetEnvironmentVariable("RTCF_TEST_SQL") ?? "Server=localhost,1433;User Id=sa;Password=RtCareFlow!2026;TrustServerCertificate=True;Encrypt=False")
@@ -50,6 +51,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("App:Today", Today.ToString("yyyy-MM-dd"));
         builder.UseSetting("Auth:KeysPath", _keysPath);
         builder.UseSetting("Dashboard:UploadFolder", ActivityFolder);
+        builder.UseSetting("Dashboard:IncomingActivityPath", Path.Combine(ActivityFolder, "incoming.ndjson"));
+        builder.UseSetting("Dashboard:ApiKeys:aria", AriaApiKey);
         builder.ConfigureTestServices(s =>
         {
             s.AddScoped<ILegacyImporter, NoLegacyImport>();

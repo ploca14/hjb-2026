@@ -82,7 +82,7 @@ export function MonthCalendar({
               data-off={offDay?.(cell.date) || undefined}
               className={cn(
                 'h-9 w-9 cursor-pointer rounded-md p-0 text-center align-middle text-small tabular-nums text-ink outline-none',
-                'hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink',
+                'hover:bg-subtle focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ink',
                 'data-outside:text-muted/70 data-today:font-semibold data-today:underline data-today:underline-offset-4',
                 'data-off:not-data-selected:not-data-disabled:not-data-unavailable:text-muted',
                 'data-selected:bg-action data-selected:font-semibold data-selected:text-on-strong data-selected:hover:bg-action-hover',

@@ -35,7 +35,7 @@ export type FilterChipsProps<T extends string> = {
 const chipClass = cn(
   'group relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-small font-medium whitespace-nowrap text-ink select-none',
   'transition-[scale] duration-150 ease-out outline-none not-data-checked:hover:border-muted active:scale-[0.97] motion-reduce:transition-none',
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+  'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink',
   'data-checked:border-action data-checked:bg-action data-checked:text-on-strong',
 )
 

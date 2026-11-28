@@ -225,7 +225,7 @@ export function MyPatientsPage() {
                 className={cn(
                   'flex cursor-pointer flex-col items-stretch gap-1.5 rounded-md border border-transparent px-3 py-2.5 text-left select-none',
                   'transition-[scale,border-color,background-color] duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none',
-                  'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                  'outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink',
                   'hover:border-line-strong data-pressed:border-ink data-pressed:ring-1 data-pressed:ring-ink',
                   atMe ? 'bg-brand-bg' : 'bg-canvas',
                 )}

@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+using Microsoft.OpenApi;
 using RtCareFlow.App.Auth;
 using RtCareFlow.App.Features.Shared;
 
@@ -8,6 +10,9 @@ namespace RtCareFlow.App.Dashboard;
 /// <summary>Lane D: LU1–LU5 operations dashboard from PatientActivity.csv.</summary>
 public static class DashboardModule
 {
+    private const string ApiKeyHeader = "X-Api-Key";
+    private const string CsvMediaType = "text/csv";
+
     public static IServiceCollection AddDashboard(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<DashboardOptions>(config.GetSection("Dashboard"));
@@ -53,9 +58,8 @@ public static class DashboardModule
         app.MapPost("/api/v1/dashboard/patient-activities", async (HttpContext http, PatientActivityRequest row,
                 IOptions<DashboardOptions> options, PatientActivityImporter importer, CancellationToken ct) =>
             {
-                if (!MachineDashboardService.IsValidApiKey(http.Request.Headers["X-Api-Key"], options.Value.ApiKeys))
-                    return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Unauthorized",
-                        detail: "Missing or invalid X-Api-Key.");
+                if (!MachineDashboardService.IsValidApiKey(http.Request.Headers[ApiKeyHeader], options.Value.ApiKeys))
+                    return InvalidApiKey();
                 var errors = new Dictionary<string, string[]>();
                 if (row.AppointmentDateTime == default) errors["appointmentDateTime"] = ["A valid appointment date and time is required."];
                 if (string.IsNullOrWhiteSpace(row.ActivityNameENU)) errors["activityNameENU"] = ["Activity name is required."];
@@ -69,6 +73,32 @@ public static class DashboardModule
             .Accepts<PatientActivityRequest>("application/json")
             .Produces<PatientActivityAcceptedDto>(StatusCodes.Status202Accepted)
             .ProducesValidationProblem().ProducesProblem(StatusCodes.Status401Unauthorized);
+        app.MapPost("/api/v1/dashboard/patient-activities/csv", UploadFromAriaAsync)
+            .WithTags("Dashboard").AllowAnonymous()
+            .WithSummary("Replace the dashboard's ARIA appointment export using X-Api-Key.")
+            .WithMetadata(new RequestSizeLimitAttribute(PatientActivityCsv.MaxUploadBytes))
+            .AddOpenApiOperationTransformer((operation, _, _) =>
+            {
+                operation.Parameters =
+                [
+                    new OpenApiParameter { Name = ApiKeyHeader, In = ParameterLocation.Header, Required = true,
+                        Schema = new OpenApiSchema { Type = JsonSchemaType.String } },
+                ];
+                operation.RequestBody = new OpenApiRequestBody
+                {
+                    Required = true,
+                    Content = new Dictionary<string, OpenApiMediaType>
+                    {
+                        [CsvMediaType] = new() { Schema = new OpenApiSchema { Type = JsonSchemaType.String } },
+                    },
+                };
+                return Task.CompletedTask;
+            })
+            .Produces<PatientActivityImportDto>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType);
         app.MapGet("/api/dashboard/machines/forecast",
                 (DateOnly? from, int? days, MachineForecastService svc, CancellationToken ct) => svc.GetForecastAsync(from, days, ct))
             .WithTags("Dashboard").RequirePermission(Permissions.DashboardRead)
@@ -84,6 +114,45 @@ public static class DashboardModule
     }
 
     private static IResult UploadProblem(string message) => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: message);
+
+    private static IResult InvalidApiKey() => Results.Problem(statusCode: StatusCodes.Status401Unauthorized,
+        title: "Unauthorized", detail: "Missing or invalid X-Api-Key.");
+
+    private static IResult UploadTooLarge() => Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge,
+        title: $"The CSV exceeds {PatientActivityCsv.MaxUploadLabel}.");
+
+    private static async Task<IResult> UploadFromAriaAsync(HttpRequest request, IOptions<DashboardOptions> options,
+        PatientActivityImporter importer, CancellationToken ct)
+    {
+        if (!MachineDashboardService.IsValidApiKey(request.Headers[ApiKeyHeader], options.Value.ApiKeys))
+            return InvalidApiKey();
+        if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var contentType) ||
+            !string.Equals(contentType.MediaType.Value, CsvMediaType, StringComparison.OrdinalIgnoreCase))
+            return Results.Problem(statusCode: StatusCodes.Status415UnsupportedMediaType, title: "Use Content-Type: text/csv.");
+        if (request.ContentLength > PatientActivityCsv.MaxUploadBytes) return UploadTooLarge();
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[64 * 1024];
+        try
+        {
+            int read;
+            while ((read = await request.Body.ReadAsync(chunk, ct)) > 0)
+            {
+                if (buffer.Length + read > PatientActivityCsv.MaxUploadBytes) return UploadTooLarge();
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return UploadTooLarge();
+        }
+
+        buffer.Position = 0;
+        var parsed = await PatientActivityCsv.ReadAsync(buffer, ct);
+        if (parsed.Error is not null) return UploadProblem(parsed.Error);
+        var bytes = buffer.GetBuffer().AsMemory(0, (int)buffer.Length);
+        return Results.Accepted(value: await importer.UploadFromAriaAsync(parsed, bytes, ct));
+    }
 
     private static async Task<IResult> UploadAsync(IFormFile? file, PatientActivityImporter importer, CancellationToken ct)
     {

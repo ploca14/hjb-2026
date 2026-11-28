@@ -189,7 +189,7 @@ export function KanbanCard({
       className: cn(
         'group/card relative cursor-grab scroll-mt-[calc(var(--sticky-top,0px)+3.5rem)] rounded-lg outline-none select-none active:cursor-grabbing md:touch-none',
         'data-pending:cursor-progress',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+        'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink',
         // The card left behind while a pointer drags its copy is the insertion slot.
         'data-dragging:bg-brand-bg data-dragging:outline-2 data-dragging:-outline-offset-2 data-dragging:outline-brand/60 data-dragging:outline-dashed',
         typeof className === 'string' ? className : undefined,

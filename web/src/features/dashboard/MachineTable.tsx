@@ -239,7 +239,7 @@ function DayHeader({ day, noData, onDay }: { day: WindowDay; noData: boolean; on
         box,
         'cursor-pointer border-0 bg-transparent font-medium text-ink-2 transition-colors duration-150 ease-out hover:bg-ink/[0.05] motion-reduce:transition-none',
         'data-disabled:cursor-default data-disabled:text-muted data-disabled:hover:bg-transparent',
-        'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
+        'outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink',
       )}
     >
       {label}

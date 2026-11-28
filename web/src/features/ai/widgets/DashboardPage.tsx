@@ -533,7 +533,7 @@ function LandedToast({ title, onUndo, onClose }: { title?: string; onUndo: () =>
       <span className="max-w-[40ch] truncate">{title ? `„${title}“ je na nástěnce.` : 'Widget je na nástěnce.'}</span>
       <UiButton
         onClick={onUndo}
-        className="h-7 cursor-pointer rounded-full border-0 bg-transparent px-2.5 text-small font-medium text-on-strong underline-offset-2 outline-none hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-on-strong"
+        className="h-7 cursor-pointer rounded-full border-0 bg-transparent px-2.5 text-small font-medium text-on-strong underline-offset-2 outline-none hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-on-strong"
       >
         Vrátit
       </UiButton>

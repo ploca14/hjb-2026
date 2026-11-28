@@ -13,6 +13,14 @@ public class PatientActivityUploadApiTests(ApiFactory app)
 {
     private const string Header =
         "AppointmentDateTime,ActivityStartDateTime,ActivityEndDateTime,ActivityNameENU1,DimPatientID,PatientFirstName,AppointmentStatus,AppointmentStatus1,MachineId,ctrPrimaryOncologistSer";
+    private const string CsvEndpoint = "/api/v1/dashboard/patient-activities/csv";
+
+    private static HttpRequestMessage CsvRequest(string csv, string? key = ApiFactory.AriaApiKey, string mediaType = "text/csv")
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, CsvEndpoint) { Content = new StringContent(csv, Encoding.UTF8, mediaType) };
+        if (key is not null) request.Headers.Add("X-Api-Key", key);
+        return request;
+    }
 
     private static MultipartFormDataContent Form(string fileName, string text)
     {
@@ -100,5 +108,61 @@ public class PatientActivityUploadApiTests(ApiFactory app)
         Assert.Equal(HttpStatusCode.Forbidden,
             (await lekar.PostAsync("/api/dashboard/patient-activity", Form("a.csv", Header))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await lekar.DeleteAsync("/api/dashboard/patient-activity")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Aria_can_replace_the_export_with_a_csv_and_invalid_uploads_leave_it_active()
+    {
+        using var aria = app.CreateClient();
+        using var fyzik = await app.LoginAsync("fyzik");
+        var csv = $"\uFEFF{Header}\r\n" +
+                  "1/8/2030 7:00:00 AM,,,2_Daily Treatment,DEMO-ARIA-1,Sample,Completed,Completed,TrueBeam_LU1,1\r\n" +
+                  "1/8/2030 8:00:00 AM,,,1_New Start,DEMO-ARIA-2,Sample,Open,Open,TrueBeam_LU1,1\r\n" +
+                  "unreadable,,,2_Daily Treatment,DEMO-ARIA-3,Sample,Open,Open,TrueBeam_LU1,1\r\n";
+        using var request = CsvRequest(csv);
+        var upload = await ApiFactory.Read<PatientActivityImportDto>(await aria.SendAsync(request), HttpStatusCode.Accepted);
+        try
+        {
+            var date = new DateOnly(2030, 1, 8);
+            Assert.Equal((2, 1, "system:aria", date, date), (upload.Rows, upload.Skipped, upload.By, upload.FirstDay, upload.LastDay));
+
+            var record = Assert.Single(await app.EventsAsync(q => q.Where(e => e.Id == upload.Id)));
+            Assert.Equal(EventTypes.PatientActivityImported, record.Type);
+            Assert.Null(record.UserId);
+            Assert.DoesNotContain("DEMO-ARIA-", record.Payload);
+
+            using var invalid = CsvRequest("invalid,header\n");
+            Assert.Equal(HttpStatusCode.BadRequest, (await aria.SendAsync(invalid)).StatusCode);
+            var source = await ApiFactory.Read<PatientActivitySourceDto>(await fyzik.GetAsync("/api/dashboard/patient-activity"));
+            Assert.Equal(upload.Id, source.History[0].Id);
+
+            using var retry = CsvRequest(csv);
+            Assert.Equal(HttpStatusCode.Accepted, (await aria.SendAsync(retry)).StatusCode);
+            var dashboard = await ApiFactory.Read<MachineDashboardDto>(await fyzik.GetAsync("/api/dashboard/machines?date=2030-01-08"));
+            var cell = Assert.Single(dashboard.Cells, c => c.Day == date && c.Machine == "LU1");
+            Assert.Equal((2, 1), (cell.TreatedPatients, cell.NewSetups));
+            var current = await ApiFactory.Read<PatientActivitySourceDto>(await fyzik.GetAsync("/api/dashboard/patient-activity"));
+            Assert.Equal(2, current.Rows);
+        }
+        finally
+        {
+            await fyzik.DeleteAsync("/api/dashboard/patient-activity");
+        }
+    }
+
+    [Fact]
+    public async Task Aria_csv_requires_an_api_key_and_the_csv_media_type_and_enforces_the_size_limit()
+    {
+        using var aria = app.CreateClient();
+        using var missingKey = CsvRequest(Header, key: null);
+        using var wrongKey = CsvRequest(Header, key: "wrong-key");
+        using var wrongMedia = CsvRequest(Header, mediaType: "application/json");
+        using var tooLarge = CsvRequest(Header);
+        tooLarge.Content!.Headers.ContentLength = PatientActivityCsv.MaxUploadBytes + 1;
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await aria.SendAsync(missingKey)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await aria.SendAsync(wrongKey)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await aria.SendAsync(wrongMedia)).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await aria.SendAsync(tooLarge)).StatusCode);
     }
 }

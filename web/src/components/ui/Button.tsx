@@ -6,7 +6,7 @@ import { cn } from '../../lib/cn'
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost'
 export type ButtonSize = 'md' | 'sm'
 
-export const focusRing = 'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
+export const focusRing = 'outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink'
 
 /** Press feedback shared by every pressable control. */
 export const pressable =

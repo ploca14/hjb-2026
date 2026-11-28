@@ -64,7 +64,7 @@ const tabClass = cn(
   'relative z-10 inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 border-0 bg-transparent px-3 text-body font-medium text-muted outline-none',
   // `scale` too, so the global 0.97 press eases instead of snapping.
   'transition-[color,scale] duration-150 ease-(--ease-out) hover:text-ink data-selected:text-ink motion-reduce:transition-none motion-reduce:active:scale-100',
-  'focus-visible:rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
+  'focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink',
 )
 
 /**

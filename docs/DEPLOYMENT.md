@@ -123,6 +123,20 @@ else `PatientActivityPath`). Columns are found by name (`AppointmentDateTime`, `
 `AppointmentStatus`, `MachineId`, optional `ActivityStartDateTime`/`ActivityEndDateTime`; ARIA's `…1` twins such as
 `ActivityNameENU1` work too), separator `,` or `;`. "Vrátit data ze zadání" on the ARIA tab removes the upload.
 
+ARIA can send a complete UTF-8 export (up to 50 MB) as a `text/csv` request body. Set the API key via
+`Dashboard__ApiKeys__aria` (compose: `ARIA_INGEST_API_KEY`).
+
+```sh
+curl -X POST http://localhost:8080/api/v1/dashboard/patient-activities/csv \
+  -H "X-Api-Key: ${ARIA_INGEST_API_KEY}" \
+  -H 'Content-Type: text/csv' \
+  --data-binary @PatientActivity.csv
+```
+
+A successful upload returns `202 Accepted` with the imported and skipped row counts and the appointment date range.
+It replaces the active dashboard export. Appointments from the single-row JSON endpoint are still included.
+An unreadable export returns `400 Bad Request` and leaves the active export in place.
+
 ## Folders and backups
 
 | Path (container) | Content | Back up? |
