@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { stepCountIs, streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
 import { ChevronDown, Eye, MousePointerClick, Search, Sparkles, Square, Undo2, X } from 'lucide-react'
-import { useHasPermission } from '../../app/auth'
+import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
 import { Button as UiButton } from '@ui-sdk/react/button'
 import { cn } from '../../lib/cn'
-import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiHistory, uiTools } from './agent'
+import { api, unwrap } from '../../app/api'
+import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
+import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
 import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
@@ -28,18 +30,35 @@ Pracuješ v aplikaci stejně jako uživatel: ovládáš skutečné prvky stránk
 Odpovídej česky, krátce (1–2 věty), prostý text bez Markdownu.
 
 Jak na to:
-- Na začátku zprávy uživatele je v hranatých závorkách stránka, na které je, a co mezitím na stránce sám změnil. Když si nejsi jistý, co na stránce je, udělej snapshot.
+- Na začátku zprávy uživatele je v hranatých závorkách, kdo je přihlášený (jméno a role), stránka, na které je, a co mezitím na stránce sám změnil. Když si nejsi jistý, co na stránce je, udělej snapshot.
 - Nejdřív přejdi na správnou stránku, teprve pak používej její prvky (jinak je aplikace hledá po ostatních stránkách a záložkách). Na Přehled sérií vede „Přehled sérií“ v menu nebo „Zpět na seznam“ na detailu série. Prvky přehledu: dlaždice, „Filtr sérií“, „Hledat“, tabulka „Série“.
 - Otázky typu „co hoří“: na Přehledu sérií zapni odpovídající dlaždici nebo hodnotu v „Filtr sérií“, ať je výsledek vidět, a výsledek shrň. Čísla rychle dá findSeries.
-- Najít pacienta: na Přehledu sérií (když tam nejsi, stiskni „Přehled sérií“) napiš příjmení do pole „Hledat“, pak zjisti řádky přes query within „Série“ a otevři ten správný akcí openRow na „Série“. Když odpovídá víc pacientů nebo sérií, zeptej se, kterého uživatel myslí.
-- Dokončit krok: na detailu série stiskni „Hotovo“ (tlačítko v řádku otevřeného kroku). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel; když odmítne, nic se neuložilo a řekni to.
+- Najít pacienta: na Přehledu sérií (když tam nejsi, stiskni „Přehled sérií“) napiš příjmení do pole „Hledat“, pak zjisti řádky přes query within „Série“ a otevři ten správný akcí openRow na „Série“. Když odpovídá víc pacientů nebo sérií, zeptej se, kterého uživatel myslí (jméno a série), i když jen jeden z nich má otevřený zmíněný krok: stav kroku není potvrzení totožnosti.
+- Než cokoli připravíš k uložení, ověř na detailu série, že jsi u správného pacienta a série a že otevřený krok je ten, o kterém uživatel mluví. Když ne, vrať se a nic nevyplňuj.
+- Než začneš dokončovat krok, zjisti přes findSeries, jaký je to krok (currentStep), která role ho dokončuje (currentStepRole) a kdo je řešitel (currentAssignee):
+  - Když currentStepRole není role přihlášeného uživatele (a nemá právo dokončovat kroky jiných rolí), krok za něj dokončit nejde. Jednou až dvěma větami řekni, že krok <krok> dokončuje <role>, a když je přiřazený, že je u <řešitel>. Pak skonči: nic neotevírej, nic nezkoušej.
+  - Řešitele ber jen z currentAssignee nebo z pole „Řešitel – <krok>“, nikdy ze sloupce Lékař. Když je řešitel přihlášený uživatel nebo nikdo, pokračuj bez ptaní.
+  - Když je řešitelem někdo jiný než přihlášený uživatel, je to jeho krok. Než cokoli otevřeš, řekni, čí krok to je, a zeptej se, jestli ho má uživatel dokončit za něj. Pokračuj až po souhlasu.
+- Dokončit krok: na detailu série stiskni „Hotovo“ (tlačítko v řádku otevřeného kroku). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel.
+- Když uživatel schválení odmítne (Zrušit), nic se neuložilo. Řekni to jednou větou a skonči; nenabízej opakování a nevyzývej k Potvrdit.
+- Když prvek, který potřebuješ, chybí nebo je neaktivní (disabled, např. „Hotovo“ s vysvětlivkou), nehledej jinou cestu: řekni, proč to nejde, a skonči.
+- Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit data“, „Nová série“), a neprocházej záložky naslepo.
 - „fyzik D“ znamená radiologického fyzika, jehož jméno nebo příjmení začíná na D. Když odpovídá víc lidí, nehádej: zeptej se a vyjmenuj je. Formulář nech otevřený, po odpovědi pokračuj.
 - Pole „Řešitel – <krok>“ ukládá hned, i to schvaluje uživatel.
 - Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
 - Počty ber z čísla na dlaždici nebo ve „Filtr sérií“, případně z total ve findSeries, nikdy z počtu řádků v tabulce (ta má stránky).
-- Když v odpovědi mluvíš o něčem, co je na stránce vidět (krok, pole, řádek, dlaždice), označ to odkazem [text](ref:c52) s ref z posledního snapshotu nebo act. Uživatel pak na stránce uvidí, o čem mluvíš. Text odkazu musí popisovat přesně ten prvek, na který ref ukazuje: u pole „Řešitel – Plánování“ je to jméno řešitele („fyzik David D.“), ne název kroku; u tlačítka jeho text. Odkazuj jen na ref, které na stránce opravdu jsou; nejvýš 3 v odpovědi.
+- Když v odpovědi mluvíš o něčem, co je na stránce vidět (krok, pole, řádek, dlaždice), označ to odkazem [text](ref:c52) s ref z posledního snapshotu nebo act. Uživatel pak na stránce uvidí, o čem mluvíš. Text odkazu musí popisovat přesně ten prvek, na který ref ukazuje: u pole „Řešitel – Plánování“ je to jméno řešitele („fyzik David D.“), ne název kroku; u tlačítka jeho text. Odkazuj jen na ref, které na stránce opravdu jsou; nejvýš 3 v odpovědi. Odkaz vždy na jeden konkrétní prvek (pole, tlačítko, dlaždici, řádek), nikdy na celou tabulku, seznam nebo oblast; když věc nemá vlastní ref (např. jméno uvnitř tabulky), odkaz nedávej. Na „Potvrdit“ neodkazuj.
 - Rodná čísla nevypisuj; pacienty rozlišuj jménem, sérií a stavem.
-- Netvrď, že je něco uložené, dokud act nevrátí úspěch u „Potvrdit“. Nic nemaž, nearchivuj a neměň nic, o co uživatel nežádal.`
+- Netvrď, že je něco uložené, dokud act nevrátí úspěch u „Potvrdit“. Nic nemaž, nearchivuj a neměň nic, o co uživatel nežádal.
+- Vždy skonči krátkou odpovědí uživateli, nikdy bez textu.`
+
+/** Said when the person refused an approval card: the turn ends there, nothing was saved. */
+const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
+/** Last resort when the model ended a turn without a word. */
+const NO_ANSWER = 'Tohle se mi nepodařilo dokončit, nic jsem neuložil. Zkuste to prosím říct jinak, nebo krok udělejte sami.'
+const SUMMARY_SYSTEM = `${SYSTEM}
+
+Teď už nepoužívej žádné nástroje. Jednou až dvěma větami česky řekni uživateli, co jsi udělal, proč jsi skončil (co nešlo nebo chybělo) a jestli se něco uložilo. Prostý text, bez odkazů.`
 
 const SUGGESTIONS = ['Co dnes hoří?', 'Nagy má hotovou konturaci, plánovat bude fyzik D.', 'Které série čekají na plánování?']
 
@@ -78,7 +97,11 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
     case 'setPressed':
       return `Zapínám ${quote(label)}`
     case 'openRow': {
-      const row = el?.closest('tr') ?? el
+      // The row's own label ("Příjmení Jméno · RČ · C1"): name and series, never the birth number.
+      const parts = itemLabel(s.ref, v)?.split(' · ')
+      if (parts?.length) return `Otevírám sérii ${quote(parts.length > 2 ? `${parts[0]} · ${parts[parts.length - 1]}` : parts[0])}`
+      const row = el?.closest('tr')
+      if (!row) return 'Otevírám řádek'
       const cells = Array.from(row?.querySelectorAll('td') ?? [])
         .filter((c) => !c.querySelector('button'))
         .map((c) => c.textContent?.trim() ?? '')
@@ -93,21 +116,74 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
   }
 }
 
-/** What the person is asked to approve: the form's own sentence ("Dokončit „Konturace“. Předat krok Plánování: …"). */
-function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
+/** Whose series the page shows ("Tuvshin Dana · série C1"), read through the API, so the card names the patient. */
+async function seriesOnPage(): Promise<string | null> {
+  const id = /^\/series\/(\d+)/.exec(window.location.pathname)?.[1]
+  if (!id) return null
+  try {
+    const s = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: Number(id) } } }))
+    return `${s.patient.lastName} ${s.patient.firstName} · série ${s.code}`
+  } catch {
+    return null
+  }
+}
+
+/** What the person is asked to approve: the patient and series, then the form's own sentence ("Dokončit „Konturace“. Předat krok Plánování: …"). */
+async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
+  const whose = await seriesOnPage()
+  const withWhose = (detail: string) => [whose, detail].filter(Boolean).join(' · ')
   const form = el?.closest('form')
   if (form) {
     const lines = form.innerText
       .split('\n')
       .map((l) => l.trim())
       .filter((l) => l && !/^(Zrušit|Potvrdit)$/.test(l))
-    return { title: lines[0] ?? 'Potvrdit změnu', detail: lines.slice(1).join(' ') }
+    return { title: lines[0] ?? 'Potvrdit změnu', detail: withWhose(lines.slice(1).join(' ')) }
   }
   if (s.action === 'setValue' && /^Řešitel/.test(s.label ?? '')) {
     const who = itemLabel(s.ref, s.args[0]) ?? (looksLikeId(s.args[0]) ? lastLabel.get(s.ref) : s.args[0])
-    return { title: `Změnit řešitele: ${(s.label ?? '').replace(/^Řešitel – /, '')}`, detail: `Nový řešitel: ${who ?? s.args[0]}` }
+    return { title: `Změnit řešitele: ${(s.label ?? '').replace(/^Řešitel – /, '')}`, detail: withWhose(`Nový řešitel: ${who ?? s.args[0]}`) }
   }
-  return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: '' }
+  return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: withWhose('') }
+}
+
+/** Series whose owner the agent has already named to the person; pressing „Hotovo“ there is fine from then on. */
+const ownerNamed = new Set<number>()
+
+/**
+ * Someone else's step is completed only after the person heard whose it is. The first „Hotovo“ on such a step goes
+ * back to the model with the owner's name; the prompt has it ask, and after a yes the same press goes through.
+ */
+function ownerGuard(me: { id: number; roleName: string } | null | undefined): ActGuard {
+  return async (input) => {
+    const steps = (input as { steps?: { ref?: unknown; action?: unknown; args?: unknown[] }[] }).steps ?? []
+    const page = uiAgent.snapshot()
+    const named = (s: (typeof steps)[number]) => String(s.args?.[0] ?? page.find((e) => e.ref === s.ref)?.label ?? s.ref ?? '').trim()
+    const pressesDone = steps.some((s) => s.action === 'press' && /^Hotovo$/i.test(named(s)))
+    const id = Number(/^\/series\/(\d+)/.exec(window.location.pathname)?.[1])
+    if (!pressesDone || !id || !me || ownerNamed.has(id)) return null
+    try {
+      const s = await unwrap(api.GET('/api/series/{id}', { params: { path: { id } } }))
+      const theirs = s.steps.filter(
+        (st) => st.status === 'Open' && st.responsibleRole === me.roleName && st.assigneeUserId && st.assigneeUserId !== me.id,
+      )
+      if (!theirs.length) return null
+      ownerNamed.add(id)
+      const who = theirs.map((st) => `${st.displayName}: ${st.assigneeName ?? 'jiný uživatel'}`).join(', ')
+      return `Krok má přiřazený někdo jiný (${who}). Pokud uživatel v této konverzaci ještě výslovně nesouhlasil, že ho dokončí za tohoto člověka, nic nemačkej: řekni, čí krok to je, zeptej se a skonči. Pokud už souhlasil, zopakuj stejný krok.`
+    } catch {
+      return null
+    }
+  }
+}
+
+/** After a refused save: close the form the agent filled, with the form's own non-saving „Zrušit“. */
+async function discardForm(form: HTMLFormElement | null, signal: AbortSignal) {
+  if (!form?.isConnected) return
+  const cancel = uiAgent
+    .snapshot()
+    .find((e) => e.component === 'button' && e.label === 'Zrušit' && form.contains(elementOf(e.ref) as Node | null))
+  if (cancel) await uiAgent.act({ steps: [{ ref: cancel.ref, action: 'press' }] }, { signal })
 }
 
 const MENTION = /\[([^\]]+)\]\(ref:([A-Za-z0-9_-]+)\)/g
@@ -120,6 +196,12 @@ function withMentions(text: string) {
   for (const m of clean.matchAll(MENTION)) {
     parts.push(clean.slice(last, m.index))
     const [, label, ref] = m
+    // Only a link when it points at one control or row; a whole table or a ref that's gone stays plain text.
+    if (!mention.exists(ref)) {
+      parts.push(label)
+      last = m.index + m[0].length
+      continue
+    }
     parts.push(
       <UiButton
         key={`${m.index}-${ref}`}
@@ -143,6 +225,7 @@ function withMentions(text: string) {
 /** Demo-only assistant (AGENTS.md § "AI features"): a floating bar; the agent works in the real UI, the person commits. */
 export default function AiAssistant() {
   const has = useHasPermission()
+  const { data: me } = useMe()
   const [open, setOpen] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
@@ -153,6 +236,7 @@ export default function AiAssistant() {
   const history = useRef<ModelMessage[]>([])
   const turn = useRef<{ id: string; abort: AbortController } | null>(null)
   const lastLabel = useRef(new Map<string, string>())
+  const refused = useRef<{ form: HTMLFormElement | null } | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceInput(input, setInput)
 
@@ -209,21 +293,24 @@ export default function AiAssistant() {
           }
           if (step.action === 'setValue') setAgentChanged(true)
         },
-        confirm: (step, signal) =>
-          new Promise<boolean>((resolve) => {
-            const el = targetOf(step)
-            const { title, detail } = confirmText(step, el, lastLabel.current)
+        confirm: async (step, signal) => {
+          const el = targetOf(step)
+          const { title, detail } = await confirmText(step, el, lastLabel.current)
+          return new Promise<boolean>((resolve) => {
             const finish = (yes: boolean) => {
               setPending(null)
+              if (!yes && !signal.aborted) refused.current = { form: el?.closest('form') ?? null }
               if (yes) {
                 void cursor.click()
                 setAgentChanged(false)
               }
               resolve(yes)
             }
+            if (signal.aborted) return finish(false)
             signal.addEventListener('abort', () => finish(false))
             setPending({ title, detail, answer: finish })
-          }),
+          })
+        },
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -247,15 +334,20 @@ export default function AiAssistant() {
       { id: answerId, role: 'assistant', text: '', steps: [], startedAt: Date.now() },
     ])
     const changes = takeObservedChanges()
-    const context = `[Stránka: ${window.location.pathname}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
+    const who = me
+      ? `Přihlášen: ${me.displayName}, role ${me.roleDisplayName}${me.permissions.includes(P.stepOverride) ? ' (smí dokončovat kroky všech rolí)' : ''}; `
+      : ''
+    const context = `[${who}Stránka: ${window.location.pathname}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
     const userMessage: ModelMessage = { role: 'user', content: `${context}\n${text}` }
+    refused.current = null
     try {
       const result = streamText({
         model: assistantModel,
         system: SYSTEM,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, ...uiTools(abort.signal) },
-        stopWhen: stepCountIs(16),
+        tools: { ...assistantTools, ...uiTools(abort.signal, ownerGuard(me)) },
+        // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
+        stopWhen: [stepCountIs(16), () => refused.current !== null],
         abortSignal: abort.signal,
         providerOptions: assistantProviderOptions,
       })
@@ -271,8 +363,19 @@ export default function AiAssistant() {
         else if (part.type === 'error') throw part.error
       }
       history.current = [...history.current, userMessage, ...(await result.response).messages]
+      let answer = await result.text
+      // Set by the approval card while the stream ran (TypeScript can't see that).
+      const refusal = refused.current as { form: HTMLFormElement | null } | null
+      if (refusal) {
+        // Whatever the model was about to suggest, the answer is the plain fact, and the filled form goes away.
+        await discardForm(refusal.form, abort.signal)
+        setAgentChanged(false)
+        answer = REFUSED
+        patch(answerId, (t) => ({ ...t, text: REFUSED }))
+        history.current.push({ role: 'assistant', content: REFUSED })
+      } else if (!answer.trim()) answer = await finalWord(answerId, abort.signal)
       // Show the first thing the answer talks about, so the person sees it on the page without hunting.
-      const first = [...(await result.text).matchAll(MENTION)].map((m) => m[2]).find((ref) => mention.exists(ref))
+      const first = [...answer.matchAll(MENTION)].map((m) => m[2]).find((ref) => mention.exists(ref))
       if (first) setTimeout(() => mention.reveal(first), 300)
       patch(answerId, (t) => ({ ...t, ms: Date.now() - t.startedAt, steps: t.steps.map((s) => ({ ...s, status: 'done' })) }))
     } catch (e) {
@@ -292,6 +395,33 @@ export default function AiAssistant() {
       // The field was hidden while the agent worked; give it back so the person can answer straight away.
       requestAnimationFrame(() => inputRef.current?.focus())
     }
+  }
+
+  /** The turn ended without text (step limit, or the model just stopped): one call without tools for an honest summary. */
+  async function finalWord(answerId: string, signal: AbortSignal) {
+    let text = ''
+    try {
+      const summary = streamText({
+        model: assistantModel,
+        system: SUMMARY_SYSTEM,
+        messages: history.current,
+        abortSignal: signal,
+        providerOptions: assistantProviderOptions,
+      })
+      for await (const delta of summary.textStream) {
+        text += delta
+        patch(answerId, (t) => ({ ...t, text: t.text + delta }))
+      }
+    } catch (e) {
+      if (signal.aborted) throw e
+      console.warn('AI assistant: no summary', e)
+    }
+    if (!text.trim()) {
+      text = NO_ANSWER
+      patch(answerId, (t) => ({ ...t, text: NO_ANSWER }))
+    }
+    history.current.push({ role: 'assistant', content: text })
+    return text
   }
 
   const stop = () => turn.current?.abort.abort()
