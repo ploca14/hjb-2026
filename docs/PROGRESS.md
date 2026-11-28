@@ -9,10 +9,10 @@
 
 | Lane | Status |
 | --- | --- |
-| A – Data | not started |
-| B – API | not started |
-| C – Frontend | not started |
-| D – Integrations | not started |
+| A – Data | Phase 1 running (branch `lane/a-data`) |
+| B – API | Phase 1 running (branch `lane/b-api`) |
+| C – Frontend | Phase 1 running (branch `lane/c-frontend`, MSW mocks) |
+| D – Integrations | Phase 1 running (branch `lane/d-integrations`) |
 
 **Last verified:** `dotnet build` ✅ · `dotnet test` ✅ (3) · `npm run build` ✅ · `npm run lint` ✅ · `docker compose up --build` ✅ (health 200, login → Hello page, 401 anon, 403 missing permission, 501 stubs; fake ARIA :8090, Mailpit :8025)
 
