@@ -618,7 +618,7 @@ scenarios.push(
     guide: [
       { name: 'Hledat', target: /^Hledat\b/, do: { fill: 'Nagy' } },
       { name: 'řádek Nagy', target: /Nagy/, do: 'click' },
-      { name: 'Hotovo', target: /\bHotovo\b/, do: 'click' },
+      { name: 'Hotovo', target: /\bHotovo\b|Konturace je hotová/, do: 'click' },
       { name: 'Předat – Plánování', target: /^Předat – Plánování/, do: { select: 'D-anonym David' } },
       { name: 'Potvrdit', target: /\bPotvrdit\b/, do: 'click', saves: true },
       { name: 'Přehled sérií', target: /Přehled sérií|Hlavní menu/, do: 'click' },

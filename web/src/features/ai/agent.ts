@@ -13,6 +13,8 @@ export type StepHooks = {
   before: (step: AgentAction, signal: AbortSignal) => Promise<void>
   /** Runs for steps that need a person; resolves with their answer. */
   confirm: (step: AgentAction, signal: AbortSignal) => Promise<boolean>
+  /** True while the agent must not touch the page at all (guide mode), including the bridge's own search. */
+  paused?: () => boolean
 }
 
 let hooks: StepHooks | null = null
@@ -131,9 +133,10 @@ async function follow(link: HTMLAnchorElement, signal: AbortSignal) {
 
 export const uiAgent = createAgent({
   allow: async (step, { signal }) => {
+    // Guide mode: the agent doesn't touch the page at all, not even a menu link or the bridge's own search.
+    if (!hooks || hooks.paused?.()) return false
     // Refused quietly: no cursor, no activity line, no card. The step then fails as "not found" (see uiTools).
     if (isProbe(step)) return false
-    if (!hooks) return false
     const link = menuLink(step)
     if (link) {
       await hooks.before(step, signal)

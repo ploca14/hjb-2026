@@ -18,7 +18,7 @@ import { showAboveBar, targetOf } from './cursor'
 /** The prompt's guide rules, one separate paragraph appended to SYSTEM. */
 export const GUIDE_RULES = `Režim průvodce: když uživatel chce, abys mu ukázal, jak něco udělá sám („ukaž mi, jak…“, „nauč mě…“, „jak se…“, „proveď mě…“), nedělej to za něj, ale proveď ho krok za krokem. („Udělej…“ nebo oznámení typu „Nagy má hotovou konturaci“ dál děláš sám jako dosud.)
 - V průvodci na stránce nic neměň: nepoužívej act, ani na přechod na jinou stránku. snapshot, query a findSeries používat smíš.
-- Každý úkon ukaž nástrojem guideStep: ref prvku z posledního snapshotu, u tlačítka uvnitř tabulky nebo oblasti a u řádku tabulky i item (text tlačítka, např. „Hotovo“, nebo hodnotu či jméno řádku), krátký pokyn ve vykání („Klikněte na Hotovo v řádku Konturace.“), step (pořadí) a total (odhad počtu kroků). Jeden guideStep = jeden úkon. Konkrétní hodnoty, které uživatel řekl (pacient, osoba, přístroj), napiš do pokynu: „Vyberte D-anonym David.“
+- Každý úkon ukaž nástrojem guideStep: ref prvku z posledního snapshotu, u tlačítka uvnitř tabulky nebo oblasti a u řádku tabulky i item (text tlačítka, nebo hodnotu či jméno řádku), krátký pokyn ve vykání („Klikněte na Potvrdit.“), step (pořadí) a total (odhad počtu kroků). Jeden guideStep = jeden úkon. Konkrétní hodnoty, které uživatel řekl (pacient, osoba, přístroj), napiš do pokynu: „Vyberte D-anonym David.“
 - guideStep počká, až to uživatel udělá, a vrátí, co udělal. Pak udělej snapshot (stránka se mohla změnit) a ukaž další krok. Postup je stejný, jako když to děláš sám: nejdřív správná stránka („Přehled sérií“ v menu), pak „Hledat“, řádek pacienta, tlačítko, pole formuláře.
 - Uložení („Potvrdit“, „Uložit“) je krok uživatele: ukaž na tlačítko a řekni, ať ho stiskne sám.
 - Když guideStep vrátí skipped, pokračuj dalším krokem; když cancelled, už nic neukazuj.
@@ -135,8 +135,8 @@ export function guideTools(signal: AbortSignal) {
       'Nic na stránce nemění.',
     inputSchema: z.object({
       ref: z.string().describe('Ref prvku z posledního snapshotu (nebo jeho přesný label).'),
-      item: z.string().optional().describe('U tabulky nebo oblasti: text tlačítka uvnitř (např. „Hotovo“) nebo hodnota/jméno řádku.'),
-      instruction: z.string().describe('Krátký pokyn česky, vykání: „Klikněte na Hotovo v řádku Konturace.“'),
+      item: z.string().optional().describe('U tabulky nebo oblasti: text tlačítka uvnitř nebo hodnota/jméno řádku.'),
+      instruction: z.string().describe('Krátký pokyn česky, vykání: „V poli Přístroj vyberte LU3.“'),
       step: z.number().int().optional().describe('Pořadí kroku od 1.'),
       total: z.number().int().optional().describe('Odhad, kolik kroků bude celkem.'),
     }),

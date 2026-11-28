@@ -447,6 +447,7 @@ export default function AiAssistant() {
   useEffect(
     () =>
       connectStepHooks({
+        paused: () => guide.active,
         before: async (step, signal) => {
           const el = targetOf(step)
           addActivity({ kind: 'ui', text: describe(step, el, lastLabel.current) })
