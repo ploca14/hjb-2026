@@ -48,7 +48,13 @@ public enum DeadlineRule
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<IntakeSource>))]
-public enum IntakeSource { Api, CsvFolder }
+public enum IntakeSource
+{
+    Api,
+    CsvFolder,
+    /// <summary>A user uploaded a CSV file on the Import page (same format as the folder batches).</summary>
+    Upload,
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter<IntakeStatus>))]
 public enum IntakeStatus { Pending, Confirmed, Rejected, Skipped, Failed }

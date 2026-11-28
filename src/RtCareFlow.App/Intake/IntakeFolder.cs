@@ -1,4 +1,4 @@
-using System.Text;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
@@ -17,7 +17,29 @@ public sealed class IntakeOptions
     public string FailedFolder => Path.Combine(Folder, "failed");
 }
 
-/// <summary>Processes CSV batch files from the intake folder into the intake queue.</summary>
+/// <summary>How one data line of a CSV batch ended.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<IntakeCsvRowOutcome>))]
+public enum IntakeCsvRowOutcome
+{
+    /// <summary>New record in the queue.</summary>
+    Queued,
+    /// <summary>The same CT simulation (birth number, course, CT date) is already in the queue; nothing new was created.</summary>
+    Duplicate,
+    /// <summary>Invalid row, not queued.</summary>
+    Rejected,
+}
+
+/// <param name="Line">1-based line number in the file (the header is line 1).</param>
+/// <param name="IntakeId">The queued record (new, or the existing one for a duplicate); null when rejected.</param>
+/// <param name="Errors">Czech reasons for a rejected row. Field rules only, never the values (patient data).</param>
+public sealed record IntakeCsvRowResult(int Line, IntakeCsvRowOutcome Outcome, int? IntakeId, IReadOnlyList<string> Errors);
+
+public sealed record IntakeCsvImport(IntakeBatch Batch, IReadOnlyList<IntakeCsvRowResult> Rows);
+
+/// <summary>
+/// Turns CSV batches into the intake queue: files from the intake folder, and files users upload on the Import page.
+/// Both go through <see cref="IntakeCsv"/> and <see cref="ImportAsync"/>, so the rules can't drift.
+/// </summary>
 public sealed class IntakeFolderProcessor(
     AppDbContext db,
     IIntakeService intake,
@@ -26,9 +48,7 @@ public sealed class IntakeFolderProcessor(
     ILogger<IntakeFolderProcessor> log)
 {
     public const string SourceSystem = "csv-folder";
-    /// <summary>Comma-separated only; a file using ';' fails on the header and goes to failed/.</summary>
-    public const char Separator = ',';
-    public const string ExpectedHeader = "PatientId,LastName,FirstName,CourseId,CtSimDate";
+    public const string UploadSourceSystem = "csv-upload";
     private IntakeOptions Options => options.Value;
 
     /// <summary>Picks up every *.csv in the folder. Returns the number of files handled.</summary>
@@ -49,6 +69,9 @@ public sealed class IntakeFolderProcessor(
     {
         var batch = await db.IntakeBatches.FirstOrDefaultAsync(b => b.Id == batchId, ct);
         if (batch is null) return null;
+        // An uploaded file is never kept on disk, and a same-named file in failed/ belongs to the folder.
+        if (batch.Source == IntakeSource.Upload)
+            throw new DomainException("UploadNotRetryable", "Ručně nahraný soubor nelze zpracovat znovu. Opravte ho a nahrajte znovu.");
         var failedPath = Path.Combine(Options.FailedFolder, batch.FileName);
         var inboxPath = Path.Combine(Options.Folder, batch.FileName);
         if (File.Exists(failedPath))
@@ -67,8 +90,37 @@ public sealed class IntakeFolderProcessor(
     private async Task<IntakeBatch> ProcessFileAsync(string path, int? existingBatchId, CancellationToken ct)
     {
         var fileName = Path.GetFileName(path);
+        IntakeCsvFile file;
+        try
+        {
+            await using var stream = File.OpenRead(path);
+            file = await IntakeCsv.ReadAsync(stream, ct);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            file = IntakeCsvFile.Failed($"Zpracování selhalo: {ex.GetType().Name}");
+        }
+
+        var saved = (await ImportAsync(file, fileName, IntakeSource.CsvFolder, uploadedByUserId: null, existingBatchId, ct)).Batch;
+
+        var target = Path.Combine(saved.Status == IntakeBatchStatus.Processed ? Options.ProcessedFolder : Options.FailedFolder, fileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        if (File.Exists(path)) File.Move(path, target, overwrite: true);
+        return saved;
+    }
+
+    /// <summary>
+    /// Records a batch and queues every valid row through <see cref="IIntakeService.ReceiveAsync"/> (idempotent: a row
+    /// already in the queue is a <see cref="IntakeCsvRowOutcome.Duplicate"/>). A file-level error or any rejected row
+    /// marks the batch Failed; the valid rows stay queued either way.
+    /// </summary>
+    public async Task<IntakeCsvImport> ImportAsync(IntakeCsvFile file, string fileName, IntakeSource source, int? uploadedByUserId,
+        int? existingBatchId, CancellationToken ct = default)
+    {
         db.ChangeTracker.Clear();
-        var batch = existingBatchId is { } id ? await db.IntakeBatches.FirstAsync(b => b.Id == id, ct) : new IntakeBatch { FileName = fileName };
+        var batch = existingBatchId is { } id
+            ? await db.IntakeBatches.FirstAsync(b => b.Id == id, ct)
+            : new IntakeBatch { FileName = fileName, Source = source, UploadedByUserId = uploadedByUserId };
         batch.ReceivedAt = clock.UtcNow;
         batch.RowsRead = 0;
         batch.RowsAccepted = 0;
@@ -76,46 +128,39 @@ public sealed class IntakeFolderProcessor(
         if (existingBatchId is null) db.IntakeBatches.Add(batch);
         await db.SaveChangesAsync(ct);
 
+        var sourceSystem = source == IntakeSource.Upload ? UploadSourceSystem : SourceSystem;
         var errors = new List<string>();
+        var rows = new List<IntakeCsvRowResult>();
+        if (file.Error is not null) errors.Add(file.Error);
         try
         {
-            var lines = (await File.ReadAllLinesAsync(path, Encoding.UTF8, ct))
-                .Select(l => l.TrimStart('﻿').TrimEnd('\r')).ToList();
-            var header = lines.FirstOrDefault()?.Trim();
-            if (header is not null && header.Contains(';'))
+            foreach (var line in file.Lines)
             {
-                errors.Add($"Soubor je oddělený středníky; použijte čárky. Očekávaná hlavička: {ExpectedHeader}");
-            }
-            else if (!string.Equals(header, ExpectedHeader, StringComparison.OrdinalIgnoreCase))
-            {
-                errors.Add($"Neplatná hlavička, očekáváno: {ExpectedHeader}");
-            }
-            else
-            {
-                for (var i = 1; i < lines.Count; i++)
+                batch.RowsRead++;
+                var cols = line.Columns;
+                if (cols.Length < IntakeCsv.Columns.Count)
                 {
-                    if (string.IsNullOrWhiteSpace(lines[i])) continue;
-                    batch.RowsRead++;
-                    var cols = lines[i].Split(Separator);
-                    if (cols.Length < 5)
-                    {
-                        errors.Add($"Řádek {i + 1}: očekáváno 5 sloupců oddělených čárkou.");
-                        continue;
-                    }
-                    var valid = IntakeRules.Validate(new IntakeRow(cols[0], cols[1], cols[2], cols[3], cols[4]), out var fieldErrors);
-                    if (valid is null)
-                    {
-                        // Field names only – never the values (patient data).
-                        errors.Add($"Řádek {i + 1}: chybná pole {string.Join(", ", fieldErrors.Keys)}.");
-                        continue;
-                    }
-                    await intake.ReceiveAsync(valid, IntakeSource.CsvFolder, SourceSystem, fileName, batch.Id, ct);
-                    batch.RowsAccepted++;
+                    errors.Add($"Řádek {line.LineNumber}: očekáváno 5 sloupců oddělených čárkou.");
+                    rows.Add(new IntakeCsvRowResult(line.LineNumber, IntakeCsvRowOutcome.Rejected, null,
+                        ["Řádek nemá 5 sloupců oddělených čárkou."]));
+                    continue;
                 }
-                if (batch.RowsRead == 0) errors.Add("Soubor neobsahuje žádné řádky.");
+                var valid = IntakeRules.Validate(new IntakeRow(cols[0], cols[1], cols[2], cols[3], cols[4]), out var fieldErrors);
+                if (valid is null)
+                {
+                    // Field names and rules only – never the values (patient data).
+                    errors.Add($"Řádek {line.LineNumber}: chybná pole {string.Join(", ", fieldErrors.Keys)}.");
+                    rows.Add(new IntakeCsvRowResult(line.LineNumber, IntakeCsvRowOutcome.Rejected, null,
+                        fieldErrors.Values.SelectMany(v => v).ToList()));
+                    continue;
+                }
+                var receipt = await intake.ReceiveAsync(valid, source, sourceSystem, fileName, batch.Id, ct);
+                batch.RowsAccepted++;
+                rows.Add(new IntakeCsvRowResult(line.LineNumber,
+                    receipt.Replayed ? IntakeCsvRowOutcome.Duplicate : IntakeCsvRowOutcome.Queued, receipt.Record.Id, []));
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DbUpdateException)
+        catch (DbUpdateException ex)
         {
             errors.Add($"Zpracování selhalo: {ex.GetType().Name}");
         }
@@ -127,12 +172,9 @@ public sealed class IntakeFolderProcessor(
         saved.Status = errors.Count == 0 ? IntakeBatchStatus.Processed : IntakeBatchStatus.Failed;
         saved.Error = errors.Count == 0 ? null : string.Join(" ", errors.Take(10));
         await db.SaveChangesAsync(ct);
-
-        var target = Path.Combine(saved.Status == IntakeBatchStatus.Processed ? Options.ProcessedFolder : Options.FailedFolder, fileName);
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        if (File.Exists(path)) File.Move(path, target, overwrite: true);
-        log.LogInformation("Intake batch {BatchId} {Status}: {Accepted}/{Read} rows", saved.Id, saved.Status, saved.RowsAccepted, saved.RowsRead);
-        return saved;
+        log.LogInformation("Intake batch {BatchId} ({Source}) {Status}: {Accepted}/{Read} rows",
+            saved.Id, saved.Source, saved.Status, saved.RowsAccepted, saved.RowsRead);
+        return new IntakeCsvImport(saved, rows);
     }
 
     private static bool IsLocked(string path)

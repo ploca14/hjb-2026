@@ -3564,6 +3564,90 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/intake/upload": {
+      "post": {
+        "tags": [
+          "Intake"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeUploadResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -4925,6 +5009,10 @@
           }
         }
       },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
       "IntakeAcceptedDto": {
         "required": [
           "intakeId",
@@ -4958,7 +5046,9 @@
           "status",
           "rowsRead",
           "rowsAccepted",
-          "error"
+          "error",
+          "source",
+          "uploadedByName"
         ],
         "type": "object",
         "properties": {
@@ -4989,6 +5079,17 @@
               "null",
               "string"
             ]
+          },
+          "source": {
+            "description": "CsvFolder (the watched folder) or Upload (a user uploaded it on the Import page).",
+            "$ref": "#/components/schemas/IntakeSource"
+          },
+          "uploadedByName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Who uploaded the file; null for the folder."
           }
         }
       },
@@ -4997,6 +5098,48 @@
           "Processed",
           "Failed"
         ]
+      },
+      "IntakeCsvRowOutcome": {
+        "enum": [
+          "Queued",
+          "Duplicate",
+          "Rejected"
+        ],
+        "description": "How one data line of a CSV batch ended."
+      },
+      "IntakeCsvRowResult": {
+        "required": [
+          "line",
+          "outcome",
+          "intakeId",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "integer",
+            "description": "1-based line number in the file (the header is line 1).",
+            "format": "int32"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/IntakeCsvRowOutcome"
+          },
+          "intakeId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The queued record (new, or the existing one for a duplicate); null when rejected.",
+            "format": "int32"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Czech reasons for a rejected row. Field rules only, never the values (patient data)."
+          }
+        }
       },
       "IntakeDecisionRequest": {
         "required": [
@@ -5169,7 +5312,8 @@
       "IntakeSource": {
         "enum": [
           "Api",
-          "CsvFolder"
+          "CsvFolder",
+          "Upload"
         ]
       },
       "IntakeStatus": {
@@ -5180,6 +5324,44 @@
           "Skipped",
           "Failed"
         ]
+      },
+      "IntakeUploadResultDto": {
+        "required": [
+          "batch",
+          "rowsQueued",
+          "rowsDuplicate",
+          "rowsRejected",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/IntakeBatchDto"
+          },
+          "rowsQueued": {
+            "type": "integer",
+            "description": "New records in the queue, ready to confirm.",
+            "format": "int32"
+          },
+          "rowsDuplicate": {
+            "type": "integer",
+            "description": "Rows already in the queue (same birth number, course and CT date); nothing new created.",
+            "format": "int32"
+          },
+          "rowsRejected": {
+            "type": "integer",
+            "description": "Invalid rows, not queued.",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntakeCsvRowResult"
+            },
+            "description": "The rows that were not newly queued (rejected or duplicate), with Czech reasons; at most 200."
+          }
+        },
+        "description": "Result of a manual CSV upload."
       },
       "JobResultDto": {
         "required": [

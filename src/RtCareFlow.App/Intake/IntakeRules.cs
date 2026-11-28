@@ -60,7 +60,7 @@ public static partial class IntakeRules
 
         DateOnly ct = default;
         if (string.IsNullOrWhiteSpace(row.CtSimDate)) errors["ctSimDate"] = ["Datum CT simulace je povinné."];
-        else if (!TryParseDate(row.CtSimDate, out ct)) errors["ctSimDate"] = ["Datum CT simulace musí být ve formátu yyyy-MM-dd."];
+        else if (!TryParseDate(row.CtSimDate, out ct)) errors["ctSimDate"] = ["Datum CT simulace musí být ve formátu yyyy-MM-dd nebo dd.MM.yyyy."];
 
         return errors.Count > 0 ? null : new ValidIntakeRow(birthNumber, last, first, code, series, course, ct);
     }

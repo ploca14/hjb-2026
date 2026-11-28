@@ -35,7 +35,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `WorkflowStepDefinition` | PK `Step`, `Order`, `DisplayName`, `ShortCode`, `ResponsibleRole`, `Scope`, `IsReportedToAria`, `DeadlineRule` | – |
 | `WorkflowStepState` | `SeriesId`, `CourseId` (course-scoped steps only), `Step`, `Status`, `AssigneeUserId`, `DueDate`, `CompletedAt`, `CompletedByUserId` | `FyzikStazeniID`/`StazenoDatumCas`, `LekarKonturaceID`/`KonturaceDatumCas`, `FyzikPlanovaniID`/`PlanovaniDatumCas`, `Kurz.Overeno` |
 | `IntakeRecord` | `Source`, `SourceSystem`, `RequestId`, `BatchId`, `IdempotencyKey` (**unique**), `ReceivedAt`, `BirthNumber`, `LastName`, `FirstName`, `CourseCode`, `CtSimulationDate`, `Status`, `Proposal`, `Error`, `ResolvedAt`, `ResolvedByUserId`, `PatientId`, `SeriesId` | `5. pacienti z externich systemu/` |
-| `IntakeBatch` | `FileName`, `ReceivedAt`, `Status`, `RowsRead`, `RowsAccepted`, `Error` | CSV folder files |
+| `IntakeBatch` | `FileName` (original name), `Source` (`CsvFolder` \| `Upload`), `UploadedByUserId` (upload only), `ReceivedAt`, `Status`, `RowsRead`, `RowsAccepted`, `Error` | CSV folder files, manual uploads |
 | `EventRecord` (`Events`) | `OccurredAt`, `UserId`, `Actor`, `Type`, `EntityType`, `EntityId`, `SeriesId`, `PatientId`, `Payload` (JSON), `Reason` | – |
 | `OutboxMessage` | `Channel`, `MessageType`, `Payload` (JSON), `Status`, `Attempts`, `NextAttemptAt`, `SentAt`, `LastError`, `SeriesId`, `EventId` | – |
 | `Notification` | `UserId` (recipient), `Type` (`StepHandover` \| `DeadlineMissed`), `Title`, `Body`, `SeriesId`, `StepStateId`, `EventId`, `DedupeKey`, `CreatedAt`, `ReadAt` | – |
@@ -159,7 +159,7 @@ Nothing is ever updated or deleted; corrections are new events.
 | `StepAssigned` | WorkflowStepState | `data: { step, courseId?, previousAssigneeUserId, assigneeUserId, assigneeName }` |
 | `StepCompleted` | WorkflowStepState | `data: { step, courseId?, completedByUserId, nextStep?, nextAssigneeUserId? }` |
 | `StepReopened` | WorkflowStepState | `data: { step }`, `reason` (compensating event) |
-| `IntakeReceived` | IntakeRecord | `data: { source, sourceSystem, requestId, proposal }` (no names) |
+| `IntakeReceived` | IntakeRecord | `data: { source, sourceSystem, requestId, proposal }` (no names); actor `system:intake`, or the uploading user for `source = Upload` |
 | `IntakeConfirmed` | IntakeRecord | `data: { patientId, seriesId, proposal }` |
 | `IntakeRejected` | IntakeRecord | `reason` |
 | `DataIssueResolved` | DataIssue | `data: { rule }`, `reason` |
@@ -267,8 +267,9 @@ Highlights per row: `missingContouringDate`, `missingPlanner` (ContouringDate se
 | `GET /api/intake?status=` | – | `IntakeRecordDto[]` | `intake.read` |
 | `POST /api/intake/confirm` | `IntakeDecisionRequest` (`ids[]`) | `IntakeDecisionResultDto[]` | `intake.confirm` |
 | `POST /api/intake/reject` | `RejectIntakeRequest` | `IntakeDecisionResultDto[]` | `intake.confirm` |
-| `GET /api/intake/batches` | – | `IntakeBatchDto[]` | `intake.read` |
-| `POST /api/intake/batches/{id}/retry` | – | `IntakeBatchDto` | `intake.confirm` |
+| `GET /api/intake/batches` | – | `IntakeBatchDto[]` (incl. `source`, `uploadedByName`) | `intake.read` |
+| `POST /api/intake/batches/{id}/retry` | – | `IntakeBatchDto`; **409** for an uploaded batch (upload the fixed file again) | `intake.confirm` |
+| `POST /api/intake/upload` | `multipart/form-data`, one file in field `file` | `IntakeUploadResultDto` (`batch`, `rowsQueued`, `rowsDuplicate`, `rowsRejected`, `rows[]` = not-queued rows: `line`, `outcome` `Duplicate`\|`Rejected`, `intakeId`, `errors[]`); **400** problem (Czech `title`) for a file that can't be read | `intake.confirm` |
 
 Rules: idempotency key = SHA-256 of (birth number, course code, CT date); a replay returns the existing record with
 `replayed = true` and creates nothing. `courseId` `C{s}.{c}` → series `s`. `Proposal` is computed at receipt and
@@ -279,6 +280,13 @@ Confirm creates the patient (if new) and the series with that number via `IWorkf
 CSV folder: `Intake:Folder` (default `./data/intake`), files `*.csv` with header
 `PatientId,LastName,FirstName,CourseId,CtSimDate` (`dd.MM.yyyy`), UTF-8, **comma-separated only** (a `;` file fails with a header error); processed files move to `processed/`,
 failed ones to `failed/` (retry moves them back).
+Manual upload (`POST /api/intake/upload`, Import page "Nahrát CSV"): the same format and the same code path as the
+folder (`IntakeCsv` + `IntakeFolderProcessor.ImportAsync`), records `Source = Upload`, `SourceSystem = csv-upload`,
+`RequestId` = file name. Limits: `.csv` only, at most 1 MB, UTF-8 with or without BOM (other encodings are refused,
+in the folder too). A file-level problem (encoding, `;` separator, missing columns, empty, no rows) is a 400 and records
+nothing; otherwise a batch is recorded, valid rows are queued (idempotent: a row already in the queue is `Duplicate`)
+and any rejected row marks the batch `Failed`, as in the folder. The file itself is not stored. Permission
+`intake.confirm`, because uploading writes to the queue (`intake.read` only shows it).
 
 ### Integrations, dashboard (lane D)
 

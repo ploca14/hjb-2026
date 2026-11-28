@@ -233,11 +233,17 @@ public class IntakeRecord
     public int? SeriesId { get; set; }
 }
 
-/// <summary>One CSV file picked up from the intake folder.</summary>
+/// <summary>One CSV file: picked up from the intake folder, or uploaded by a user on the Import page.</summary>
 public class IntakeBatch
 {
     public int Id { get; set; }
+    /// <summary>The original file name.</summary>
     public string FileName { get; set; } = "";
+    /// <summary><see cref="IntakeSource.CsvFolder"/> or <see cref="IntakeSource.Upload"/>.</summary>
+    public IntakeSource Source { get; set; } = IntakeSource.CsvFolder;
+    /// <summary>Who uploaded the file; null for the folder watcher.</summary>
+    public int? UploadedByUserId { get; set; }
+    public User? UploadedBy { get; set; }
     public DateTime ReceivedAt { get; set; }
     public IntakeBatchStatus Status { get; set; }
     public int RowsRead { get; set; }

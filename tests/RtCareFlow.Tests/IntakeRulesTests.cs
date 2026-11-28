@@ -55,4 +55,22 @@ public class IntakeRulesTests
         Assert.Null(IntakeApiKeys.Authenticate(null, options));
         Assert.Equal("ct-sim", IntakeApiKeys.Authenticate("demo-ct-key", new IntakeOptions()));
     }
+
+    [Fact]
+    public void Csv_parser_strips_bom_skips_blank_lines_and_keeps_line_numbers()
+    {
+        var file = IntakeCsv.Parse("\uFEFFPatientId,LastName,FirstName,CourseId,CtSimDate\r\n\r\n9001011234,Testová,Alena,C2.1,17.09.2026\r\n");
+        Assert.Null(file.Error);
+        var line = Assert.Single(file.Lines);
+        Assert.Equal(3, line.LineNumber);
+        Assert.Equal("17.09.2026", line.Columns[4]);
+    }
+
+    [Theory]
+    [InlineData("PatientId;LastName;FirstName;CourseId;CtSimDate\n1;2;3;4;5", "středníky")]
+    [InlineData("PatientId,LastName,CourseId\n1,2,3", "V hlavičce chybí sloupce FirstName, CtSimDate.")]
+    [InlineData("CtSimDate,PatientId,LastName,FirstName,CourseId\n1,2,3,4,5", "Neplatná hlavička")]
+    [InlineData(" \n\n", "Soubor je prázdný.")]
+    public void Csv_parser_reports_file_level_errors(string text, string expected) =>
+        Assert.Contains(expected, IntakeCsv.Parse(text).Error);
 }
