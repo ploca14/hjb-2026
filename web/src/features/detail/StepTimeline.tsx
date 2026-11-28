@@ -18,6 +18,7 @@ import { formatDate, formatDateTime, roleLabel } from '../../ui/format'
 import { useAssignStep, useCompleteStep, useLookups, type SeriesDetail } from '../series/queries'
 import { completeRefusal } from '../series/steps'
 import { Card, CardHeader } from './Card'
+import { ContoursLink } from './contours/ContoursLink'
 import { sectionId } from './DetailTree'
 
 type Step = Schemas['StepDto']
@@ -42,10 +43,13 @@ export function StepTimeline({
   s,
   completing,
   onCompletingChange,
+  contoursCourseId,
 }: {
   s: SeriesDetail
   completing: number | null
   onCompletingChange: (stepId: number | null) => void
+  /** The course whose contours the Konturace row opens. */
+  contoursCourseId: number | null
 }) {
   return (
     <Card id={sectionId.steps} aria-labelledby="steps-title" className="@container scroll-mt-6">
@@ -68,6 +72,7 @@ export function StepTimeline({
             st={st}
             open={completing === st.id}
             onOpenChange={(open) => onCompletingChange(open ? st.id : null)}
+            contoursCourseId={st.step === 'Contouring' ? contoursCourseId : null}
           />
         ))}
       </ol>
@@ -80,11 +85,13 @@ function StepRow({
   st,
   open,
   onOpenChange,
+  contoursCourseId,
 }: {
   s: SeriesDetail
   st: Step
   open: boolean
   onOpenChange: (open: boolean) => void
+  contoursCourseId: number | null
 }) {
   const { data: me } = useMe()
   const has = useHasPermission()
@@ -159,6 +166,7 @@ function StepRow({
                 Ověření plánu fyzikem, pro každý kurz zvlášť. Nevztahuje se, když technika ověření nevyžaduje.
               </InfoHint>
             )}
+            {contoursCourseId !== null && <ContoursLink courseId={contoursCourseId} code={s.courses.find((c) => c.id === contoursCourseId)?.code} />}
           </div>
           <div className="truncate text-caption text-muted">{sub.join(' · ')}</div>
         </div>

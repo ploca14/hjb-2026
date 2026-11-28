@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel, type TreeItemData } from '@ui-sdk/react/tree'
 import { ArrowUpRight, ChevronRight, Circle, CircleAlert, CircleCheck, CircleDot, CircleMinus, FileText, Layers, User, type LucideIcon } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { stepState, stepStateLabel, type StepState } from '../../components/detail/stepState'
 import { cn } from '../../lib/cn'
@@ -41,17 +41,17 @@ const stepIcon: Record<StepState, [LucideIcon, string]> = {
   na: [CircleMinus, 'text-muted'],
 }
 
-/** The patient's series, archived ones too. The list search matches the RČ. */
-function usePatientSeries(birthNumber: string) {
-  const fetchList = (filter: 'All' | 'Archived') =>
-    unwrap(api.GET('/api/series', { params: { query: { filter, search: birthNumber, page: 1, pageSize: 50 } } }))
-  const active = useQuery({ queryKey: ['series', 'patient', birthNumber, 'All'], queryFn: () => fetchList('All'), staleTime: 30_000 })
-  const archived = useQuery({ queryKey: ['series', 'patient', birthNumber, 'Archived'], queryFn: () => fetchList('Archived'), staleTime: 30_000 })
-  return useMemo(() => {
-    const rows = [...(active.data?.items ?? []), ...(archived.data?.items ?? [])]
-    return [...new Map(rows.filter((r) => r.birthNumber === birthNumber).map((r) => [r.id, r])).values()]
-  }, [active.data, archived.data, birthNumber])
+/** The patient's series, archived ones too. */
+function usePatientSeries(patientId: number) {
+  const { data } = useQuery({
+    queryKey: ['series', 'patient', patientId],
+    queryFn: () => unwrap(api.GET('/api/patients/{id}', { params: { path: { id: patientId } } })),
+    staleTime: 30_000,
+  })
+  return data?.series ?? NO_SERIES
 }
+
+const NO_SERIES: SeriesListItem[] = []
 
 const stepNode = (st: Step): Node => {
   const state = stepState(st)
@@ -154,13 +154,23 @@ function Items({ nodes }: { nodes: Node[] }) {
 }
 
 /** Patient → series → courses → steps. Choosing a node reveals its section on the page; another series opens. */
-export function DetailTree({ s, className }: { s: SeriesDetail; className?: string }) {
+/** `value` is the chosen node, owned by the page so the course map and the contours follow it. */
+export function DetailTree({
+  s,
+  value,
+  onValueChange,
+  className,
+}: {
+  s: SeriesDetail
+  value: string | null
+  onValueChange: (value: string) => void
+  className?: string
+}) {
   const navigate = useNavigate()
   const reduce = useReducedMotion()
-  const others = usePatientSeries(s.patient.birthNumber)
+  const others = usePatientSeries(s.patient.id)
   const nodes = useMemo(() => buildTree(s, others), [s, others])
   const byValue = useMemo(() => index(nodes), [nodes])
-  const [value, setValue] = useState<string | null>(`series-${s.id}`)
 
   const reveal = (n: Node) => {
     const el = n.target ? document.getElementById(n.target) : null
@@ -192,7 +202,7 @@ export function DetailTree({ s, className }: { s: SeriesDetail; className?: stri
             void navigate({ to: '/series/$id', params: { id: String(n.seriesId) } })
             return
           }
-          setValue(v)
+          if (v) onValueChange(v)
         }}
         onAction={(v) => {
           const n = byValue.get(v)

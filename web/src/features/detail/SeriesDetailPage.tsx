@@ -21,12 +21,14 @@ import { CoursesSection } from './CoursesSection'
 import { DatesDialog } from './DatesDialog'
 import { DetailTabs } from './DetailTabs'
 import { DetailTree, sectionId } from './DetailTree'
+import { ContoursDrawer } from './contours/ContoursDrawer'
+import { useContoursParam } from './contours/useContoursParam'
+import { LocationCard } from './LocationCard'
 import { StepTimeline } from './StepTimeline'
 
 export function SeriesDetailPage() {
   const id = Number(useParams({ from: '/_app/series/$id' }).id)
   const { data: s, isLoading, error } = useSeriesDetail(id)
-  const [completing, setCompleting] = useState<number | null>(null)
 
   return (
     <MotionConfig reducedMotion="user">
@@ -50,19 +52,46 @@ export function SeriesDetailPage() {
           <ErrorBox error={error} />
         </Card>
       )}
-      {s && (
-        <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] 2xl:grid-cols-[17rem_minmax(0,1fr)]">
-          <DetailTree s={s} className="max-lg:hidden lg:sticky lg:top-7 lg:max-h-[calc(100dvh-3.5rem)] lg:overflow-y-auto" />
-          <div className="flex min-w-0 flex-col gap-5">
-            <PatientCard s={s} />
-            {s.dataIssues.length > 0 && <DataIssues s={s} />}
-            <StepTimeline s={s} completing={completing} onCompletingChange={setCompleting} />
-            <CoursesSection s={s} />
-            <DetailTabs s={s} />
-          </div>
-        </div>
-      )}
+      {s && <DetailBody key={s.id} s={s} />}
     </MotionConfig>
+  )
+}
+
+/** The chosen course is shared by the tree, the course map and the contours drawer. */
+function DetailBody({ s }: { s: SeriesDetail }) {
+  const [completing, setCompleting] = useState<number | null>(null)
+  const { courseId: openCourse } = useContoursParam()
+  const [courseId, setCourseId] = useState<number | null>(
+    () => (s.courses.find((c) => c.id === openCourse) ?? s.courses.find((c) => c.isActive) ?? s.courses[0])?.id ?? null,
+  )
+  const [node, setNode] = useState<string | null>(`series-${s.id}`)
+  const course = s.courses.find((c) => c.id === courseId) ?? s.courses[0] ?? null
+
+  const selectCourse = (id: number) => {
+    setCourseId(id)
+    setNode(`course-${id}`)
+  }
+  const onTreeChange = (value: string) => {
+    setNode(value)
+    const m = /^course-(\d+)$/.exec(value)
+    if (m) setCourseId(Number(m[1]))
+  }
+
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] 2xl:grid-cols-[17rem_minmax(0,1fr)]">
+      <div className="flex flex-col gap-5 max-lg:hidden lg:sticky lg:top-7 lg:max-h-[calc(100dvh-3.5rem)] lg:overflow-y-auto">
+        <DetailTree s={s} value={node} onValueChange={onTreeChange} />
+        <LocationCard courses={s.courses} selected={course?.id ?? null} onSelect={selectCourse} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-5">
+        <PatientCard s={s} />
+        {s.dataIssues.length > 0 && <DataIssues s={s} />}
+        <StepTimeline s={s} completing={completing} onCompletingChange={setCompleting} contoursCourseId={course?.id ?? null} />
+        <CoursesSection s={s} onOpenContours={selectCourse} />
+        <DetailTabs s={s} />
+      </div>
+      <ContoursDrawer s={s} />
+    </div>
   )
 }
 

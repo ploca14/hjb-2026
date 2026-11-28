@@ -12,14 +12,15 @@ import { errorText } from '../../ui/errors'
 import { useAddCourse, useLookups, type SeriesDetail } from '../series/queries'
 import { Badge, Missing } from './Badge'
 import { Card, CardHeader } from './Card'
+import { ContoursLink } from './contours/ContoursLink'
 import { sectionId } from './DetailTree'
 
 type Course = Schemas['CourseDto']
 
-const grid = '@2xl:grid-cols-[minmax(0,1fr)_7rem_6rem_9.5rem_9.5rem] @2xl:items-center @2xl:gap-x-4'
+const grid = '@2xl:grid-cols-[minmax(0,1fr)_7rem_6rem_9.5rem_9.5rem_6.5rem] @2xl:items-center @2xl:gap-x-4'
 
 /** Courses as DoseRow-style rows: what is prescribed, and whether it is planned and verified. */
-export function CoursesSection({ s }: { s: SeriesDetail }) {
+export function CoursesSection({ s, onOpenContours }: { s: SeriesDetail; onOpenContours: (courseId: number) => void }) {
   const has = useHasPermission()
   const [adding, setAdding] = useState(false)
   return (
@@ -52,10 +53,11 @@ export function CoursesSection({ s }: { s: SeriesDetail }) {
             <span>Frakce</span>
             <span>Plán</span>
             <span>Ověření</span>
+            <span />
           </div>
           <ul className="m-0 list-none border-t border-line p-0 @2xl:border-t-0">
             {s.courses.map((c) => (
-              <CourseRow key={c.id} c={c} />
+              <CourseRow key={c.id} c={c} onOpenContours={() => onOpenContours(c.id)} />
             ))}
           </ul>
         </>
@@ -73,7 +75,7 @@ function Cell({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function CourseRow({ c }: { c: Course }) {
+function CourseRow({ c, onOpenContours }: { c: Course; onOpenContours: () => void }) {
   const sub = [c.siteName ?? 'lokalita nezadána', c.techniqueName, c.machineName].filter(Boolean).join(' · ')
   return (
     <li id={sectionId.course(c.id)} className="scroll-mt-6 border-t border-line px-5 py-3 first:border-t-0 @2xl:first:border-t">
@@ -103,6 +105,9 @@ function CourseRow({ c }: { c: Course }) {
             <Badge tone="missing">Neověřeno</Badge>
           )}
         </Cell>
+        <div className="flex @2xl:justify-end">
+          <ContoursLink courseId={c.id} code={c.code} onOpen={onOpenContours} className="ml-0" />
+        </div>
       </div>
     </li>
   )

@@ -25,6 +25,17 @@ const shapes: Record<BodyRegion, ReactNode> = {
   panev: <path d="M36 140 H104 V152 Q104 168 70 170 Q36 168 36 152 Z" />,
 }
 
+const markerAt: Record<BodyRegion, [number, number]> = {
+  hlava: [70, 22],
+  krk: [70, 45],
+  hrudnik: [70, 66],
+  'prs-p': [56, 80],
+  'prs-l': [84, 80],
+  bricho: [70, 122],
+  panev: [70, 156],
+  koncetiny: [29, 110],
+}
+
 const paintOrder: BodyRegion[] = ['koncetiny', 'hlava', 'krk', 'hrudnik', 'prs-p', 'prs-l', 'bricho', 'panev']
 
 const shapeBase = 'stroke-line-strong [stroke-width:1]'
@@ -56,6 +67,8 @@ export type BodyMapProps = {
   available?: readonly BodyRegion[]
   /** A number per region (sites, series…), shown in its name and the caption. */
   counts?: Partial<Record<BodyRegion, number>>
+  /** Dots on regions, like one per treatment course; `active` draws the chosen one. */
+  markers?: { region: BodyRegion; active?: boolean }[]
   /** Accessible name of the map. */
   label?: string
   className?: string
@@ -65,7 +78,16 @@ export type BodyMapProps = {
  * Body silhouette (front view) with selectable regions, for picking a treatment site or filtering by it.
  * A UI SDK toggle group: Tab reaches the map, arrow keys move between regions, Enter or Space selects.
  */
-export function BodyMap({ value, onChange, multiple = false, available = BODY_REGIONS, counts, label = 'Oblast těla', className }: BodyMapProps) {
+export function BodyMap({
+  value,
+  onChange,
+  multiple = false,
+  available = BODY_REGIONS,
+  counts,
+  markers,
+  label = 'Oblast těla',
+  className,
+}: BodyMapProps) {
   const [pointed, setPointed] = useState<BodyRegion | null>(null)
   const name = (r: BodyRegion) => (counts?.[r] != null ? `${regionLabel[r]} (${counts[r]})` : regionLabel[r])
   const selected = BODY_REGIONS.filter((r) => value.includes(r))
@@ -109,6 +131,19 @@ export function BodyMap({ value, onChange, multiple = false, available = BODY_RE
                 {shapes[r]}
               </g>
             ),
+          )}
+          {markers && markers.length > 0 && (
+            <g aria-hidden className="pointer-events-none">
+              {markers.map((m) => (
+                <circle
+                  key={`${m.region}-${m.active ? 'a' : 'i'}`}
+                  cx={markerAt[m.region][0]}
+                  cy={markerAt[m.region][1]}
+                  r={m.active ? 5 : 4}
+                  className={m.active ? 'fill-surface stroke-brand [stroke-width:2.5]' : 'fill-ink-2 stroke-surface [stroke-width:1.5]'}
+                />
+              ))}
+            </g>
           )}
         </ToggleGroup>
       </div>
