@@ -1,6 +1,6 @@
 import { jsonSchema, tool } from 'ai'
 import { agentTools, createAgent, type AgentAction } from '@ui-sdk/react/agent'
-import { elementOf, withSource, type ObservedChange } from '@ui-sdk/react/observe'
+import { elementOf, type ObservedChange } from '@ui-sdk/react/observe'
 import { api, unwrap } from '../../app/api'
 import { BLOCKED, grantStep, revokeGrant, settleGrant, takeBlockedWrites } from './write-gate'
 
@@ -147,8 +147,15 @@ async function follow(link: HTMLAnchorElement, signal: AbortSignal) {
  */
 let forPerson = false
 
+/** Set while the agent opens a search's results list itself (showResults): no cursor, no activity line, no card. */
+let quietly = false
+
 export const uiAgent = createAgent({
   allow: async (step, { signal }) => {
+    if (quietly) {
+      revokeGrant()
+      return true
+    }
     if (forPerson) {
       revokeGrant()
       return true
@@ -166,7 +173,6 @@ export const uiAgent = createAgent({
       return false
     }
     await hooks.before(step, signal)
-    if (step.action === 'setQuery' && step.component === 'combobox') await typeQuery(step.ref, String(step.args[0] ?? ''), signal)
     // The write gate (write-gate.ts) lets a save through only inside a step the person approved here.
     if (needsPerson(step)) {
       const yes = await hooks.confirm(step, signal)
@@ -180,25 +186,29 @@ export const uiAgent = createAgent({
 })
 
 /**
- * A search-as-you-type combobox (the patient search in „Nová série“) loads its items only when someone types: the
- * bridge's setQuery reaches it as an "imperative" change, which it ignores, so the list stays empty. Type the query
- * into the real input the way a person would, then wait for the items, so the step after it can pick one.
+ * A search-as-you-type combobox (the patient search in „Nová série“) searches on the bridge's setQuery, but its
+ * results come a moment later (debounce + request), after the act has returned. Wait for them, open the list so the
+ * person sees what was found, and put the items on the step's result, so the model can pick one in the next call.
  */
-async function typeQuery(ref: string, text: string, signal: AbortSignal) {
-  const root = elementOf(ref) as HTMLElement | null
-  const input = root instanceof HTMLInputElement ? root : root?.querySelector<HTMLInputElement>('input')
-  if (!input) return
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-  // Still the agent's step: the change must not read as the person typing (that would stop the turn as a takeover).
-  withSource('agent', () => {
-    input.focus()
-    setter?.call(input, text)
-    input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }))
-  })
-  if (text.trim().length < 2) return
-  for (let waited = 0; waited < 4000 && !signal.aborted; waited += 150) {
-    await new Promise((r) => setTimeout(r, 150))
-    if (itemsOf(ref).length) return
+async function showResults(raw: ActResult, steps: { action?: unknown; args?: unknown[] }[], signal: AbortSignal | undefined) {
+  const done = (raw.steps ?? []) as { step: number; ref?: string; items?: unknown }[]
+  for (const entry of done) {
+    const asked = steps[entry.step]
+    const ref = entry.ref
+    if (asked?.action !== 'setQuery' || !ref) continue
+    if (uiAgent.snapshot().find((e) => e.ref === ref)?.component !== 'combobox') continue
+    if (String(asked.args?.[0] ?? '').trim().length < 2) continue
+    // The search starts after its debounce; until then the list still shows the previous query's items.
+    await new Promise((r) => setTimeout(r, 400))
+    for (let waited = 0; waited < 4000 && !signal?.aborted && !itemsOf(ref).length; waited += 150) await new Promise((r) => setTimeout(r, 150))
+    if (signal?.aborted) return
+    quietly = true
+    try {
+      await uiAgent.act({ steps: [{ ref, action: 'setOpen', args: [true] }] } as Parameters<typeof uiAgent.act>[0])
+    } finally {
+      quietly = false
+    }
+    entry.items = itemsOf(ref).map((i) => ({ value: i.value, label: i.label }))
   }
 }
 
@@ -291,6 +301,7 @@ export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => 
               })
               // A save a step set off goes out a few microtasks after the press; let the gate see it.
               await new Promise((r) => setTimeout(r, 200))
+              await showResults(raw, steps as { action?: unknown; args?: unknown[] }[], turnSignal)
               const stopped = takeBlockedWrites()
               if (stopped.length) {
                 onBlocked?.(stopped)
