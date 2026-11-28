@@ -34,8 +34,8 @@ public static partial class AiModule
         services.AddDbContext<AiDbContext>(o => o.UseSqlServer(configuration.GetConnectionString("Default"),
             sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "ai")));
         services.AddSingleton<WidgetQueryRunner>();
-        // Not while the build generates openapi.json: there is no database then.
-        if (!RtCareFlow.App.Data.BuildContext.IsOpenApiGeneration)
+        // Not while the build generates openapi.json (GetDocument.Insider): there is no database then. Checked here, not via core BuildContext, to keep the AI boundary.
+        if (System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
             services.AddHostedService<AiWidgetsInitializer>();
         return services;
     }
