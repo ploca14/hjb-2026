@@ -19,7 +19,24 @@ export const METRIC_HINTS: Record<string, string> = {
   newSetups: 'Pacienti s prvním ozářením kurzu (New Start, New Start CT), tedy nové nastavení na přístroji. Jednotka: pacienti.',
 }
 
-/** Short chip labels; the API's display names („Počet ozařovaných pacientů“) stay in hints and tooltips. */
+/**
+ * The assignment's names (Dashboard.docx, „Provoz ozařovacích přístrojů“), in its order; Provozní doba is ours, sixth.
+ * They win over the API's display names, so the page says exactly what the assignment says.
+ */
+export const METRIC_ORDER = ['treatedPatients', 'newSetups', 'paediatric', 'stereotactic', 'interrupted', 'operatingHours']
+export const METRIC_LONG: Record<string, string> = {
+  treatedPatients: 'Počet ozařovaných pacientů',
+  newSetups: 'Počet nových nastavení',
+  paediatric: 'Počet dětských pacientů',
+  stereotactic: 'Počet stereotaktických pacientů',
+  interrupted: 'Počet přerušených pacientů',
+  operatingHours: 'Provozní doba přístroje',
+}
+export const metricLong = (m: Metric) => METRIC_LONG[m.code] ?? m.displayName
+const metricRank = (m: Metric) => (METRIC_ORDER.includes(m.code) ? METRIC_ORDER.indexOf(m.code) : METRIC_ORDER.length)
+export const sortMetrics = (ms: Metric[]) => [...ms].sort((a, b) => metricRank(a) - metricRank(b))
+
+/** Short chip labels; the long names stay in hints and tooltips. */
 export const METRIC_SHORT: Record<string, string> = {
   treatedPatients: 'Ozařovaní pacienti',
   operatingHours: 'Provozní doba',
@@ -62,6 +79,26 @@ export const valueOf = (cell: Cell | undefined, code: string): number => {
   return typeof v === 'number' ? v : 0
 }
 
+/** Operating time of a machine on a day: first treatment start → last treatment end („7:00–18:53“), else the duration. */
+export type OperatingTime = { hours: number; start?: string; end?: string }
+
+// „07:00:00“ → „7:00“
+const shortTime = (v: string | null | undefined) => {
+  const m = v ? /^(\d{1,2}):(\d{2})/.exec(v) : null
+  return m ? `${Number(m[1])}:${m[2]}` : undefined
+}
+
+export const operatingTime = (cell: Cell | undefined): OperatingTime | undefined =>
+  cell ? { hours: cell.operatingHours, start: shortTime(cell.firstStart), end: shortTime(cell.lastEnd) } : undefined
+
+export const formatOperating = (t: OperatingTime) => (t.start && t.end ? `${t.start}–${t.end}` : `${num(t.hours)} h`)
+
+/** Patients still to irradiate that day (Open / In Progress appointments). */
+export const remainingOf = (cell: Cell | undefined): number | undefined => cell?.remainingPatients
+
+/** Patients already irradiated that day (Completed appointments). */
+export const completedOf = (cell: Cell | undefined): number => cell?.completedPatients ?? 0
+
 /** A machine ran that day: at least one irradiation activity. Metric zeros (no children treated) are real zeros. */
 export const isActive = (cell: Cell | undefined) => !!cell && (cell.treatedPatients > 0 || cell.operatingHours > 0)
 
@@ -78,14 +115,15 @@ export type DayData = {
 export type Range = { machines: string[]; metrics: Metric[]; days: DayData[]; latest: string }
 
 /**
- * The API answers a centre day ± 2. The page needs the selected week plus the three before it, so it asks for six
- * windows anchored on Mondays: stepping inside a week hits the cache, and only crossing into a new week fetches.
+ * The API answers a centre day ± 2 calendar days. The page needs the selected week, the three before it (trend) and
+ * the next week's first days (+1/+2 working days after a Thursday or Friday), so it asks for seven windows anchored
+ * on Mondays: stepping inside a week hits the cache, and only crossing into a new week fetches.
  */
 export function useMachineRange(selected: string | undefined) {
   const base = $api.useQuery('get', '/api/dashboard/machines', { params: { query: {} } })
   const anchor = selected ?? base.data?.date
   const start = anchor ? addDays(mondayOf(anchor), -7 * (TREND_WEEKS - 1)) : undefined
-  const span = TREND_WEEKS * 7
+  const span = (TREND_WEEKS + 1) * 7
   const centres = start ? Array.from({ length: Math.ceil(span / 5) }, (_, i) => addDays(start, 2 + i * 5)) : []
 
   const windows = useQueries({
@@ -116,6 +154,36 @@ export function useMachineRange(selected: string | undefined) {
 
   return { range, anchor, error, loading: !range && !error, fetching }
 }
+
+/** The trend's days: four weeks ending with the selected day's Sunday (the fetched range runs a week further). */
+export const trendDays = (range: Range, selected: string) => {
+  const last = addDays(mondayOf(selected), 6)
+  return range.days.filter((d) => d.day <= last)
+}
+
+export type WindowDay = DayData & { offset: number }
+
+/**
+ * The assignment's „Datum −2 … Datum +2“: the selected day in the middle and two working days on each side.
+ * Weekends are skipped for the neighbours (the selected day itself may be a weekend); a neighbour outside the
+ * fetched range or without activity comes back `empty` and shows „Bez dat“.
+ */
+export function workdayWindow(range: Range, selected: string): WindowDay[] {
+  const byDay = new Map(range.days.map((d) => [d.day, d]))
+  const at = (day: string, offset: number): WindowDay => ({ ...(byDay.get(day) ?? { day, cells: new Map(), empty: true }), offset })
+  const step = (from: string, dir: 1 | -1) => {
+    let d = addDays(from, dir)
+    while (isWeekend(d)) d = addDays(d, dir)
+    return d
+  }
+  const before1 = step(selected, -1)
+  const after1 = step(selected, 1)
+  return [at(step(before1, -1), -2), at(before1, -1), at(selected, 0), at(after1, 1), at(step(after1, 1), 2)]
+}
+
+/** „−2 dny“, „−1 den“, „vybraný den“, „+1 den“, „+2 dny“ (working days, relative to the selected day). */
+export const offsetCaption = (offset: number) =>
+  offset === 0 ? 'vybraný den' : `${offset > 0 ? '+' : '−'}${Math.abs(offset)} ${Math.abs(offset) === 1 ? 'den' : 'dny'}`
 
 /** Sum of a metric over the machines that ran that day. */
 export const dayTotal = (d: DayData, code: string) => {

@@ -40,6 +40,8 @@ public static class MachineDashboardCalculator
     public static readonly HashSet<string> Paediatric = ["8_ RT DETI"];
     public static readonly HashSet<string> Stereotactic = ["10_SBRT", "10_STX", "11_STX hlava"];
     public const string Break = "Patient On Break";
+    /// <summary>Appointment statuses that mean the treatment already happened; the rest (Open, In Progress) are still to go.</summary>
+    public static readonly HashSet<string> Done = ["Completed", "Pt. CompltFinish"];
 
     public static MachineDashboardDto Compute(IReadOnlyList<PatientActivity> rows, DateOnly date, ISet<string>? knownActivities = null)
     {
@@ -54,13 +56,21 @@ public static class MachineDashboardCalculator
             var list = relevant[(machine, day)].ToList();
             int Patients(ISet<string> acts) => list.Where(r => acts.Contains(r.Activity)).Select(r => r.PatientId).Distinct().Count();
             var treatment = list.Where(r => Treatment.Contains(r.Activity)).ToList();
+            var treated = Patients(Treatment);
+            // A patient counts as done once every treatment row of theirs that day is done.
+            var completed = treatment.GroupBy(r => r.PatientId).Count(g => g.All(r => Done.Contains(r.Status)));
+            var window = OperatingWindow(treatment);
             cells.Add(new MachineDayCellDto(machine, day,
-                TreatedPatients: Patients(Treatment),
-                OperatingHours: OperatingHours(treatment),
+                TreatedPatients: treated,
+                OperatingHours: window is { } w ? Math.Round((w.To - w.From).TotalHours, 2) : 0,
                 Interrupted: list.Where(r => r.Activity == Break).Select(r => r.PatientId).Distinct().Count(),
                 Stereotactic: Patients(Stereotactic),
                 Paediatric: Patients(Paediatric),
-                NewSetups: Patients(NewSetup)));
+                NewSetups: Patients(NewSetup),
+                CompletedPatients: completed,
+                RemainingPatients: treated - completed,
+                FirstStart: window is { } a ? TimeOnly.FromDateTime(a.From) : null,
+                LastEnd: window is { } b ? TimeOnly.FromDateTime(b.To) : null));
         }
         return new MachineDashboardDto(date, days, Machines, Metrics, cells);
     }
@@ -70,9 +80,13 @@ public static class MachineDashboardCalculator
     /// (same day, within 3 h of the appointment, activity under 2 h); otherwise the appointment time (future days).
     /// 00:00 appointments are placeholders and ignored.
     /// </summary>
-    public static double OperatingHours(IReadOnlyList<PatientActivity> treatment)
+    public static double OperatingHours(IReadOnlyList<PatientActivity> treatment) =>
+        OperatingWindow(treatment) is { } w ? Math.Round((w.To - w.From).TotalHours, 2) : 0;
+
+    /// <summary>The machine's day as first start → last end, by the same rules as <see cref="OperatingHours"/>; null without treatment.</summary>
+    public static (DateTime From, DateTime To)? OperatingWindow(IReadOnlyList<PatientActivity> treatment)
     {
-        if (treatment.Count == 0) return 0;
+        if (treatment.Count == 0) return null;
         DateTime? from = null, to = null;
         foreach (var r in treatment)
         {
@@ -82,7 +96,7 @@ public static class MachineDashboardCalculator
             if (from is null || start < from) from = start;
             if (to is null || end > to) to = end;
         }
-        return from is null ? 0 : Math.Round((to!.Value - from.Value).TotalHours, 2);
+        return from is null ? null : (from.Value, to!.Value);
     }
 
     /// <summary>Default centre day: Today when there is data within ±2 days, else the latest day in the file.</summary>

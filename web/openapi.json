@@ -4284,7 +4284,11 @@
           "interrupted",
           "stereotactic",
           "paediatric",
-          "newSetups"
+          "newSetups",
+          "completedPatients",
+          "remainingPatients",
+          "firstStart",
+          "lastEnd"
         ],
         "type": "object",
         "properties": {
@@ -4318,6 +4322,32 @@
           "newSetups": {
             "type": "integer",
             "format": "int32"
+          },
+          "completedPatients": {
+            "type": "integer",
+            "description": "Treated patients whose treatment is already done (Completed / Pt. CompltFinish).",
+            "format": "int32"
+          },
+          "remainingPatients": {
+            "type": "integer",
+            "description": "Treated patients still to go that day (Open / In Progress): TreatedPatients − CompletedPatients.",
+            "format": "int32"
+          },
+          "firstStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Start of the machine's day (first treatment start), null when the machine didn't run.",
+            "format": "time"
+          },
+          "lastEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "End of the machine's day (last treatment end), null when the machine didn't run.",
+            "format": "time"
           }
         }
       },

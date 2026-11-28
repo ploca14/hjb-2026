@@ -38,6 +38,10 @@ public record MachineDashboardDto(
 /// <summary>A switchable indicator ("ukazatel"). Code = the camelCase JSON property name in MachineDayCellDto (e.g. "treatedPatients").</summary>
 public record DashboardMetricDto(string Code, string DisplayName, string Unit);
 
+/// <param name="CompletedPatients">Treated patients whose treatment is already done (Completed / Pt. CompltFinish).</param>
+/// <param name="RemainingPatients">Treated patients still to go that day (Open / In Progress): TreatedPatients − CompletedPatients.</param>
+/// <param name="FirstStart">Start of the machine's day (first treatment start), null when the machine didn't run.</param>
+/// <param name="LastEnd">End of the machine's day (last treatment end), null when the machine didn't run.</param>
 public record MachineDayCellDto(
     string Machine,
     DateOnly Day,
@@ -46,4 +50,8 @@ public record MachineDayCellDto(
     int Interrupted,
     int Stereotactic,
     int Paediatric,
-    int NewSetups);
+    int NewSetups,
+    int CompletedPatients,
+    int RemainingPatients,
+    TimeOnly? FirstStart,
+    TimeOnly? LastEnd);
