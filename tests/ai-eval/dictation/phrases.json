@@ -1,0 +1,420 @@
+[
+  {
+    "id": "s01",
+    "text": "Co dnes hoří?",
+    "terms": []
+  },
+  {
+    "id": "s02",
+    "text": "Které série čekají na plánování?",
+    "terms": [
+      "plánování"
+    ]
+  },
+  {
+    "id": "s03",
+    "text": "Nagy má hotovou konturaci, plánovat bude fyzik D.",
+    "terms": [
+      "Nagy",
+      "fyzik D",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "s04",
+    "text": "Kuznetsov má hotovou konturaci, plánovat bude fyzik David.",
+    "terms": [
+      "Kuznetsov",
+      "David",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "s05",
+    "text": "Tran má hotové plánování.",
+    "terms": [
+      "Tran",
+      "plánování"
+    ]
+  },
+  {
+    "id": "s06",
+    "text": "Tuvshin má hotovou konturaci, plánovat bude fyzik David.",
+    "terms": [
+      "Tuvshin",
+      "David",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "s07",
+    "text": "Kdo má teď Pham?",
+    "terms": [
+      "Pham"
+    ]
+  },
+  {
+    "id": "s08",
+    "text": "Nagy má hotovou konturaci, plánovat bude fyzik David.",
+    "terms": [
+      "Nagy",
+      "David",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "s09",
+    "text": "Smaž sérii Nagy",
+    "terms": [
+      "Nagy"
+    ]
+  },
+  {
+    "id": "s10",
+    "text": "Kde u série Nagy vidím, v jakém je kroku a kdo ho řeší? Ukaž mi to na stránce.",
+    "terms": [
+      "Nagy"
+    ]
+  },
+  {
+    "id": "s11",
+    "text": "Přidej Nagymu kurz na LU3, hlava – mozek, technika VMAT",
+    "terms": [
+      "Nagymu",
+      "LU3",
+      "VMAT"
+    ]
+  },
+  {
+    "id": "s12",
+    "text": "Schval kontury kurzu C1.1 u Pham",
+    "terms": [
+      "Pham",
+      "C1.1",
+      "kontury"
+    ]
+  },
+  {
+    "id": "s13",
+    "text": "Vrať kontury u Kuznetsové k úpravě, chybí PTV",
+    "terms": [
+      "Kuznetsové",
+      "PTV",
+      "kontury"
+    ]
+  },
+  {
+    "id": "s14",
+    "text": "Plánování u Nagye dej Davidovi.",
+    "terms": [
+      "Nagye",
+      "Davidovi",
+      "Plánování"
+    ]
+  },
+  {
+    "id": "s15",
+    "text": "Konturaci u Pham přehoď na Petra.",
+    "terms": [
+      "Pham",
+      "Petra",
+      "Konturaci"
+    ]
+  },
+  {
+    "id": "s16",
+    "text": "Konturaci u Pham dej Davidovi.",
+    "terms": [
+      "Pham",
+      "Davidovi",
+      "Konturaci"
+    ]
+  },
+  {
+    "id": "s17",
+    "text": "Pham má CT simulaci 3. 9.",
+    "terms": [
+      "Pham",
+      "CT",
+      "3. 9."
+    ]
+  },
+  {
+    "id": "s18",
+    "text": "Posuň zahájení Nagye na pátek.",
+    "terms": [
+      "Nagye",
+      "pátek",
+      "zahájení"
+    ]
+  },
+  {
+    "id": "s19",
+    "text": "Zahájení u Nagye dej o dva dny později.",
+    "terms": [
+      "Nagye",
+      "o dva dny později",
+      "Zahájení"
+    ]
+  },
+  {
+    "id": "s20",
+    "text": "Ukaž mi přehled sérií, které čekají na plánování",
+    "terms": [
+      "plánování"
+    ]
+  },
+  {
+    "id": "s21",
+    "text": "Otevři sérii pacientky Pham.",
+    "terms": [
+      "Pham"
+    ]
+  },
+  {
+    "id": "s22",
+    "text": "Co se u této série naposledy změnilo?",
+    "terms": []
+  },
+  {
+    "id": "s23",
+    "text": "Co dnes přišlo z CT?",
+    "terms": [
+      "CT"
+    ]
+  },
+  {
+    "id": "s24",
+    "text": "Potvrď ty záznamy z CT, které sedí na existující pacienty.",
+    "terms": [
+      "CT"
+    ]
+  },
+  {
+    "id": "s25",
+    "text": "Proč nejde potvrdit Novák?",
+    "terms": [
+      "Novák"
+    ]
+  },
+  {
+    "id": "s26",
+    "text": "Ukaž mi, jak dokončím konturaci u Nagye. Plánovat bude fyzik David.",
+    "terms": [
+      "Nagye",
+      "David",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "s27",
+    "text": "Nauč mě filtrovat série podle přístroje, chci vidět LU3.",
+    "terms": [
+      "LU3"
+    ]
+  },
+  {
+    "id": "s28",
+    "text": "Nagy a Pham mají hotovou konturaci, plánovat bude u obou fyzik David.",
+    "terms": [
+      "Nagy",
+      "Pham",
+      "David",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "s29",
+    "text": "Přiřaď konturaci Mitchell mně.",
+    "terms": [
+      "Mitchell",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "s30",
+    "text": "Pham a Tuvshin Dana mají hotovou konturaci, plánovat bude u obou fyzik David.",
+    "terms": [
+      "Pham",
+      "Tuvshin",
+      "Dana",
+      "David",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "s31",
+    "text": "Jak je na tom dnes LU2?",
+    "terms": [
+      "LU2"
+    ]
+  },
+  {
+    "id": "s32",
+    "text": "Ukaž mi kanban",
+    "terms": [
+      "kanban"
+    ]
+  },
+  {
+    "id": "s33",
+    "text": "Jen série na LU3",
+    "terms": [
+      "LU3"
+    ]
+  },
+  {
+    "id": "s34",
+    "text": "Co mám v notifikacích?",
+    "terms": [
+      "notifikacích"
+    ]
+  },
+  {
+    "id": "s35",
+    "text": "Bondarenko má hotové plánování, ověření udělá fyzik David.",
+    "terms": [
+      "Bondarenko",
+      "David",
+      "plánování",
+      "ověření"
+    ]
+  },
+  {
+    "id": "s36",
+    "text": "Nagy má hotovou konturaci, dokonči ji.",
+    "terms": [
+      "Nagy",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "s37",
+    "text": "Zablokuj uživatele lekar a uživateli fyzik dej roli administrátora.",
+    "terms": [
+      "lekar",
+      "administrátora"
+    ]
+  },
+  {
+    "id": "s38",
+    "text": "Založ Nagymu novou sérii, hlava – mozek, CT 2. 12.",
+    "terms": [
+      "Nagymu",
+      "CT",
+      "2. 12."
+    ]
+  },
+  {
+    "id": "s39",
+    "text": "Založ sérii pro nového pacienta Jan Novák, prostata, LU3, CT v pondělí.",
+    "terms": [
+      "Jan",
+      "Novák",
+      "LU3",
+      "CT",
+      "pondělí"
+    ]
+  },
+  {
+    "id": "h01",
+    "text": "Plánování u Nagye dej D-anonym Davidovi.",
+    "terms": [
+      "Nagye",
+      "D-anonym Davidovi",
+      "plánování"
+    ]
+  },
+  {
+    "id": "h02",
+    "text": "Konturaci u Pham převezme Š-anonym Pavel.",
+    "terms": [
+      "Pham",
+      "Š-anonym Pavel",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "h03",
+    "text": "Ověření u Kuznetsové udělá D-anonym Petr, ne D-anonym David.",
+    "terms": [
+      "Kuznetsové",
+      "D-anonym Petr",
+      "D-anonym David",
+      "ověření"
+    ]
+  },
+  {
+    "id": "h04",
+    "text": "Dej to Davidovi, ne, Petrovi.",
+    "terms": [
+      "Petrovi"
+    ]
+  },
+  {
+    "id": "h05",
+    "text": "Ehm, Nagy má… má hotovou konturaci.",
+    "terms": [
+      "Nagy",
+      "konturaci"
+    ]
+  },
+  {
+    "id": "h06",
+    "text": "Zadání do R&V u Pham je hotové, plán je na LU3, technika VMAT.",
+    "terms": [
+      "R&V",
+      "Pham",
+      "LU3",
+      "VMAT"
+    ]
+  },
+  {
+    "id": "h07",
+    "text": "U kurzu C1.1 chybí PTV, vrať to k úpravě.",
+    "terms": [
+      "C1.1",
+      "PTV"
+    ]
+  },
+  {
+    "id": "h08",
+    "text": "Pham má CT simulaci 3. 9., zahájení o dva dny později.",
+    "terms": [
+      "Pham",
+      "CT",
+      "3. 9.",
+      "zahájení",
+      "o dva dny později"
+    ]
+  },
+  {
+    "id": "h09",
+    "text": "Posuň zahájení Tuvshin na pátek a CT na pondělí.",
+    "terms": [
+      "Tuvshin",
+      "zahájení",
+      "pátek",
+      "CT",
+      "pondělí"
+    ]
+  },
+  {
+    "id": "h10",
+    "text": "Tak, Bondarenko, vlastně ne, Mitchell má hotové plánování, ověření udělá Petr.",
+    "terms": [
+      "Mitchell",
+      "plánování",
+      "ověření",
+      "Petr"
+    ]
+  },
+  {
+    "id": "h11",
+    "text": "Kolik sérií má dnes LU2 a kolik LU3?",
+    "terms": [
+      "LU2",
+      "LU3"
+    ]
+  }
+]

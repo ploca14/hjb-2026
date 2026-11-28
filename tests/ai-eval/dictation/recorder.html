@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nahrávání vzorků diktování</title>
+<style>
+  :root { --fg: #1d2330; --muted: #6b7385; --line: #dde1ea; --bg: #f6f7fa; --card: #fff; --brand: #0b5cad; --rec: #c62828; --ok: #2e7d32; --warn: #8a5a00; --warn-bg: #fff4d6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+  legend, label.field { font-weight: 600; display: block; margin-bottom: 6px; }
+  .choices { display: flex; gap: 8px; flex-wrap: wrap; }
+  .choices label { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .choices input { margin-right: 6px; }
+  input[type=text] { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; width: 120px; text-transform: uppercase; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  button:disabled { opacity: .45; cursor: default; }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); }
+  button.primary kbd { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .6); }
+  .hint { color: var(--muted); font-size: 14px; }
+  .layout { display: grid; grid-template-columns: 1fr 260px; gap: 16px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .phrase { font-size: clamp(26px, 4vw, 40px); line-height: 1.25; font-weight: 600; min-height: 3.8em; margin: 8px 0 16px; }
+  .terms { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  .terms span { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; margin-right: 4px; }
+  .meter { height: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .meter > div { height: 100%; width: 0; background: var(--ok); transition: width 80ms linear; }
+  .state { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-weight: 600; min-height: 28px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
+  .state.rec .dot { background: var(--rec); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .warn { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+  .err { background: #fde7e7; color: var(--rec); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  ol.list { list-style: none; padding: 0; margin: 0; max-height: 70vh; overflow: auto; font-size: 14px; }
+  ol.list li { padding: 5px 8px; border-radius: 6px; cursor: pointer; display: flex; gap: 6px; }
+  ol.list li:hover { background: var(--bg); }
+  ol.list li.current { background: #e3eefb; font-weight: 600; }
+  ol.list .mark { width: 18px; flex: none; color: var(--ok); }
+  ol.list .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nahrávání vzorků diktování</h1>
+
+  <section id="setup" class="card">
+    <form id="setupForm">
+      <fieldset>
+        <label class="field" for="speaker">Iniciály mluvčího</label>
+        <input id="speaker" type="text" maxlength="8" required autocomplete="off" placeholder="např. VP">
+      </fieldset>
+      <fieldset>
+        <legend>Prostředí</legend>
+        <div class="choices">
+          <label><input type="radio" name="env" value="ticho" checked>ticho</label>
+          <label><input type="radio" name="env" value="ruch">ruch</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Mikrofon</legend>
+        <div class="choices">
+          <label><input type="radio" name="mic" value="notebook" checked>notebook</label>
+          <label><input type="radio" name="mic" value="sluchatka">sluchátka</label>
+          <label><input type="radio" name="mic" value="jiny">jiný</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <div class="choices">
+          <label><input type="checkbox" id="processing" checked>zpracování mikrofonu</label>
+        </div>
+        <p class="hint">Zapnuto = stejné jako v aplikaci (potlačení ozvěny, šumu a automatické zesílení). Vypnuto = surový signál, pro porovnání.</p>
+      </fieldset>
+      <button class="primary" type="submit">Začít nahrávat</button>
+      <p class="hint">Nahrávky jsou hlasy týmu, nahrané se souhlasem, a obsahují jen anonymizovaná data.</p>
+    </form>
+  </section>
+
+  <section id="record" hidden>
+    <div class="layout">
+      <div class="card">
+        <div class="top">
+          <strong id="progress"></strong>
+          <span class="hint" id="conditions"></span>
+        </div>
+        <div class="phrase" id="phrase"></div>
+        <div class="terms" id="terms"></div>
+        <div class="meter" aria-label="Hlasitost"><div id="level"></div></div>
+        <div class="state" id="state"><span class="dot"></span><span id="stateText"></span></div>
+        <div id="msgs"></div>
+        <div class="actions">
+          <button id="btnRec" class="primary"><kbd>Mezerník</kbd> Nahrát</button>
+          <button id="btnPlay" disabled><kbd>P</kbd> Přehrát</button>
+          <button id="btnRetake" disabled><kbd>R</kbd> Znovu</button>
+          <button id="btnSave" disabled><kbd>Enter</kbd> Uložit a další</button>
+        </div>
+        <p class="hint">
+          <kbd>Mezerník</kbd> start / stop · <kbd>Enter</kbd> uložit a další · <kbd>R</kbd> znovu · <kbd>P</kbd> přehrát ·
+          <kbd>←</kbd> <kbd>→</kbd> předchozí / další věta · <kbd>Esc</kbd> nastavení
+        </p>
+      </div>
+      <div class="card">
+        <strong>Věty</strong> <span class="hint" id="doneCount"></span>
+        <ol class="list" id="list"></ol>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---- Capture: keep in sync with web/src/features/ai/elements/live-dictation.ts ----
+// SAMPLE_RATE, CHUNK_SAMPLES, SILENCE_LEVEL, the getUserMedia constraints and the WORKLET source below are copied from
+// that file so the samples match exactly what production dictation sends to Gemini Live. If you change them there,
+// change them here too (and re-record if the change affects the audio).
+const SAMPLE_RATE = 16_000
+const CHUNK_SAMPLES = 1_600
+const SILENCE_LEVEL = 0.012
+const CONSTRAINTS_ON = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } // production
+const CONSTRAINTS_OFF = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } // A/B: raw
+const WORKLET = `
+class Pcm16Capture extends AudioWorkletProcessor {
+  constructor() {
+    super()
+    const taps = 32, fc = Math.min(0.5, 7200 / sampleRate), mid = (taps - 1) / 2
+    this.kernel = new Float32Array(taps)
+    let sum = 0
+    for (let k = 0; k < taps; k++) {
+      const x = k - mid
+      const sinc = x === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * x) / (Math.PI * x)
+      this.kernel[k] = sinc * (0.54 - 0.46 * Math.cos((2 * Math.PI * k) / (taps - 1)))
+      sum += this.kernel[k]
+    }
+    for (let k = 0; k < taps; k++) this.kernel[k] /= sum
+    this.ring = new Float32Array(taps); this.at = 0
+    this.ratio = sampleRate / ${SAMPLE_RATE}
+    this.i = 0; this.next = 0; this.prev = 0
+    this.out = new Int16Array(${CHUNK_SAMPLES}); this.n = 0
+    this.sq = 0; this.sqN = 0
+  }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0]
+    if (!ch) return true
+    const taps = this.kernel.length
+    for (let j = 0; j < ch.length; j++) {
+      const s = ch[j]
+      this.sq += s * s; this.sqN++
+      this.ring[this.at] = s
+      this.at = (this.at + 1) % taps
+      let y = 0
+      for (let k = 0; k < taps; k++) y += this.kernel[k] * this.ring[(this.at + k) % taps]
+      while (this.next <= this.i) {
+        const v = Math.max(-1, Math.min(1, this.prev + (y - this.prev) * (this.next - (this.i - 1))))
+        this.out[this.n++] = v < 0 ? v * 0x8000 : v * 0x7fff
+        this.next += this.ratio
+        if (this.n === this.out.length) {
+          this.port.postMessage({ pcm: this.out.buffer, level: Math.sqrt(this.sq / this.sqN) }, [this.out.buffer])
+          this.out = new Int16Array(${CHUNK_SAMPLES}); this.n = 0; this.sq = 0; this.sqN = 0
+        }
+      }
+      this.prev = y
+      this.i++
+    }
+    return true
+  }
+}
+registerProcessor('pcm16-capture', Pcm16Capture)
+`
+// ---- end of the copied part ----
+
+const TAIL_MS = 200 // keep capturing this long after stop, so the last word isn't cut by the 100 ms chunking
+const MIN_MS = 500
+
+const $ = (id) => document.getElementById(id)
+const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } }
+
+let phrases = []
+let done = {}
+let idx = 0
+let setup = null
+/** 'idle' | 'starting' | 'recording' | 'stopping' | 'review' | 'saving' */
+let phase = 'idle'
+let capture = null
+let take = null // { wav: Blob, url, durationMs, maxLevel }
+let audio = null
+
+// ---- Setup ----
+$('speaker').value = store.get('rec.speaker') ?? ''
+for (const name of ['env', 'mic']) {
+  const v = store.get(`rec.${name}`)
+  const el = v && document.querySelector(`input[name=${name}][value="${v}"]`)
+  if (el) el.checked = true
+}
+if (store.get('rec.processing') === 'off') $('processing').checked = false
+
+$('setupForm').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const speaker = $('speaker').value.trim().toUpperCase()
+  if (!speaker) return
+  setup = {
+    speaker,
+    env: document.querySelector('input[name=env]:checked').value,
+    mic: document.querySelector('input[name=mic]:checked').value,
+    processing: $('processing').checked ? 'on' : 'off',
+  }
+  store.set('rec.speaker', setup.speaker); store.set('rec.env', setup.env); store.set('rec.mic', setup.mic); store.set('rec.processing', setup.processing)
+  phrases = await (await fetch('/phrases.json')).json()
+  await refreshStatus()
+  const first = phrases.findIndex((p) => !done[p.id])
+  idx = first === -1 ? 0 : first
+  $('setup').hidden = true
+  $('record').hidden = false
+  const micLabel = { notebook: 'notebook', sluchatka: 'sluchátka', jiny: 'jiný' }[setup.mic]
+  $('conditions').textContent = `${setup.speaker} · ${setup.env} · ${micLabel} · zpracování ${setup.processing === 'on' ? 'zapnuto' : 'vypnuto'}`
+  render()
+})
+
+async function refreshStatus() {
+  const r = await fetch(`/status?speaker=${encodeURIComponent(setup.speaker)}`)
+  done = (await r.json()).done ?? {}
+}
+
+// ---- Rendering ----
+const STATE_TEXT = {
+  idle: 'Připraveno. Mezerníkem spustíte nahrávání.',
+  starting: 'Spouštím mikrofon…',
+  recording: 'Nahrávám… mezerníkem zastavíte.',
+  stopping: 'Dokončuji…',
+  review: 'Hotovo. Enter uloží, R nahraje znovu, P přehraje.',
+  saving: 'Ukládám…',
+}
+
+function render() {
+  const p = phrases[idx]
+  $('progress').textContent = `${idx + 1} / ${phrases.length}`
+  $('phrase').textContent = p.text
+  $('terms').innerHTML = p.terms.length ? 'Musí sedět přesně: ' + p.terms.map((t) => `<span>${escapeHtml(t)}</span>`).join('') : ''
+  if (done[p.id]) $('terms').innerHTML += ` <span style="border:0;background:none;color:var(--ok)">✓ už uloženo ${done[p.id]}×</span>`
+  $('state').className = 'state' + (phase === 'recording' ? ' rec' : '')
+  $('stateText').textContent = STATE_TEXT[phase]
+  $('btnRec').innerHTML = phase === 'recording' ? '<kbd>Mezerník</kbd> Zastavit' : '<kbd>Mezerník</kbd> Nahrát'
+  $('btnRec').disabled = !['idle', 'recording', 'review'].includes(phase)
+  $('btnPlay').disabled = phase !== 'review'
+  $('btnRetake').disabled = phase !== 'review'
+  $('btnSave').disabled = phase !== 'review'
+  const count = phrases.filter((x) => done[x.id]).length
+  $('doneCount').textContent = `(${count}/${phrases.length} uloženo)`
+  const list = $('list')
+  list.innerHTML = ''
+  phrases.forEach((x, i) => {
+    const li = document.createElement('li')
+    li.className = i === idx ? 'current' : ''
+    li.innerHTML = `<span class="mark">${done[x.id] ? '✓' : ''}</span><span class="txt">${i + 1}. ${escapeHtml(x.text)}</span>`
+    li.title = x.text
+    li.onclick = () => goTo(i)
+    list.appendChild(li)
+    if (i === idx) li.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) }
+
+function message(text, kind = 'warn') {
+  const div = document.createElement('div')
+  div.className = kind
+  div.textContent = text
+  $('msgs').appendChild(div)
+}
+function clearMessages() { $('msgs').innerHTML = '' }
+
+function setLevel(level) {
+  // RMS of speech is ~0.02–0.3; a square-root scale makes quiet speech visible
+  $('level').style.width = `${Math.min(100, Math.sqrt(level / 0.3) * 100)}%`
+}
+
+// ---- Recording ----
+async function startRecording() {
+  discardTake()
+  clearMessages()
+  phase = 'starting'; render()
+  let stream, ctx
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: setup.processing === 'on' ? CONSTRAINTS_ON : CONSTRAINTS_OFF })
+    ctx = new AudioContext()
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }))
+    await ctx.audioWorklet.addModule(url)
+    URL.revokeObjectURL(url)
+    const node = new AudioWorkletNode(ctx, 'pcm16-capture')
+    const chunks = []
+    let maxLevel = 0
+    node.port.onmessage = (e) => {
+      chunks.push(new Int16Array(e.data.pcm))
+      maxLevel = Math.max(maxLevel, e.data.level)
+      setLevel(e.data.level)
+    }
+    ctx.createMediaStreamSource(stream).connect(node)
+    capture = { stream, ctx, node, chunks, get maxLevel() { return maxLevel } }
+    phase = 'recording'; render()
+  } catch (e) {
+    stream?.getTracks().forEach((t) => t.stop())
+    ctx?.close()
+    phase = 'idle'; render()
+    message(`Mikrofon se nepodařilo spustit: ${e?.name ?? ''} ${e?.message ?? e}`, 'err')
+  }
+}
+
+async function stopRecording() {
+  if (!capture) return
+  phase = 'stopping'; render()
+  await new Promise((r) => setTimeout(r, TAIL_MS))
+  const c = capture
+  capture = null
+  c.node.port.onmessage = null
+  c.stream.getTracks().forEach((t) => t.stop())
+  await c.ctx.close()
+  setLevel(0)
+  const samples = new Int16Array(c.chunks.reduce((n, x) => n + x.length, 0))
+  let o = 0
+  for (const x of c.chunks) { samples.set(x, o); o += x.length }
+  const durationMs = Math.round((samples.length / SAMPLE_RATE) * 1000)
+  const wav = encodeWav(samples)
+  take = { wav, url: URL.createObjectURL(wav), durationMs, maxLevel: c.maxLevel }
+  phase = 'review'; render()
+  message(`Délka ${(durationMs / 1000).toFixed(1)} s.`, 'hint')
+  if (durationMs < MIN_MS) message('Nahrávka je kratší než 0,5 s. Nahrajte ji raději znovu (R).')
+  if (c.maxLevel < SILENCE_LEVEL) message('Nahrávka vypadá jako ticho. Je zapnutý správný mikrofon? Nahrajte ji znovu (R).')
+}
+
+function encodeWav(samples) {
+  const buf = new ArrayBuffer(44 + samples.length * 2)
+  const v = new DataView(buf)
+  const str = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)) }
+  str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE')
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
+  v.setUint32(24, SAMPLE_RATE, true); v.setUint32(28, SAMPLE_RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true)
+  str(36, 'data'); v.setUint32(40, samples.length * 2, true)
+  new Int16Array(buf, 44).set(samples)
+  return new Blob([buf], { type: 'audio/wav' })
+}
+
+function discardTake() {
+  audio?.pause(); audio = null
+  if (take) URL.revokeObjectURL(take.url)
+  take = null
+}
+
+function play() {
+  if (!take) return
+  audio?.pause()
+  audio = new Audio(take.url)
+  audio.play()
+}
+
+function retake() {
+  if (phase !== 'review') return
+  discardTake(); clearMessages()
+  phase = 'idle'; render()
+}
+
+async function saveAndNext() {
+  if (phase !== 'review' || !take) return
+  phase = 'saving'; render()
+  const p = phrases[idx]
+  const q = new URLSearchParams({ speaker: setup.speaker, phraseId: p.id, env: setup.env, mic: setup.mic, processing: setup.processing })
+  try {
+    const r = await fetch(`/save?${q}`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: take.wav })
+    const body = await r.json()
+    if (!r.ok) throw new Error(body.error)
+    await refreshStatus()
+    discardTake(); clearMessages()
+    phase = 'idle'
+    const next = phrases.findIndex((x, i) => i > idx && !done[x.id])
+    idx = next !== -1 ? next : Math.min(idx + 1, phrases.length - 1)
+    render()
+    if (phrases.every((x) => done[x.id])) message('Všechny věty jsou nahrané. Díky! Složku samples/ s vašimi iniciálami commitněte.', 'hint')
+  } catch (e) {
+    phase = 'review'; render()
+    message(`Uložení selhalo: ${e.message ?? e}`, 'err')
+  }
+}
+
+function goTo(i) {
+  if (!['idle', 'review'].includes(phase) || i < 0 || i >= phrases.length) return
+  discardTake(); clearMessages()
+  idx = i; phase = 'idle'; render()
+}
+
+function toggle() {
+  if (phase === 'recording') stopRecording()
+  else if (phase === 'idle' || phase === 'review') startRecording()
+}
+
+$('btnRec').onclick = (e) => { e.currentTarget.blur(); toggle() }
+$('btnPlay').onclick = (e) => { e.currentTarget.blur(); play() }
+$('btnRetake').onclick = (e) => { e.currentTarget.blur(); retake() }
+$('btnSave').onclick = (e) => { e.currentTarget.blur(); saveAndNext() }
+
+document.addEventListener('keydown', (e) => {
+  if ($('record').hidden || e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) toggle() }
+  else if (e.key === 'Enter') { e.preventDefault(); saveAndNext() }
+  else if (e.key === 'r' || e.key === 'R') retake()
+  else if (e.key === 'p' || e.key === 'P') play()
+  else if (e.key === 'ArrowLeft') goTo(idx - 1)
+  else if (e.key === 'ArrowRight') goTo(idx + 1)
+  else if (e.key === 'Escape' && ['idle', 'review'].includes(phase)) { discardTake(); clearMessages(); $('record').hidden = true; $('setup').hidden = false }
+})
+</script>
+</body>
+</html>
