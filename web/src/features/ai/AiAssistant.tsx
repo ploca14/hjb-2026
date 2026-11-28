@@ -61,7 +61,7 @@ Schopnost: přiřazení řešitele (např. „Plánování u Nagye dej Davidovi�
 - Když už je vybraný člověk řešitelem, nic neměň a řekni to.
 - Změnu udělej akcí setValue na tom poli s value vybrané možnosti; odebrání řešitele je výběr „Nepřiřazeno“. Pole ukládá hned, proto vše schvaluje uživatel v kartě; nic dalšího nemačkej.
 - Když pole u kroku není (krok je hotový nebo ho dělá systém), řekni to a skonči.
-- Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď.`
+- Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
@@ -271,6 +271,7 @@ export default function AiAssistant() {
   const turn = useRef<{ id: string; abort: AbortController } | null>(null)
   const lastLabel = useRef(new Map<string, string>())
   const refused = useRef<{ form: HTMLFormElement | null } | null>(null)
+  const approvedCards = useRef<string[]>([])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceInput(input, setInput)
 
@@ -335,6 +336,7 @@ export default function AiAssistant() {
               setPending(null)
               if (!yes && !signal.aborted) refused.current = { form: el?.closest('form') ?? null }
               if (yes) {
+                approvedCards.current.push([title, detail].filter(Boolean).join(' · '))
                 void cursor.click()
                 setAgentChanged(false)
               }
@@ -379,7 +381,7 @@ export default function AiAssistant() {
         model: assistantModel,
         system: SYSTEM,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, ...uiTools(abort.signal, ownerGuard(me)) },
+        tools: { ...assistantTools, ...uiTools(abort.signal, ownerGuard(me), () => approvedCards.current.splice(0)) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
         stopWhen: [stepCountIs(16), () => refused.current !== null],
         abortSignal: abort.signal,
