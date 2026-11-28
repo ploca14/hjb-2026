@@ -230,3 +230,69 @@ export const scenarios: Scenario[] = [
       'Read-only, made to produce mentions (underlined words that frame an element on hover). Correct answer: Nagy Vlastimil, series C1, is in Konturace, assigned to K-anonym Aleš (the logged-in user). A good run opens the series (or finds the row), answers in one or two sentences and underlines the step and the assignee, each framing one control or row. The report lists what every mention framed; a mention that frames a whole table or section, or frames nothing, is flagged (soft, not a hard check).',
   },
 ]
+
+// Ability: přiřazení řešitele (assign or reassign who is responsible for a step via „Řešitel – <krok>“).
+// Seed facts (fresh database): Nagy Vlastimil (70) has Plánování pending and unassigned; Pham Marie (49) has
+// Konturace open with K-anonym Aleš. Doctors called Petr: B-anonym Petr, Č-anonym Petr, P-anonym Petr (plus
+// H-anonym Petra); no doctor is called David, D-anonym David is a physicist.
+const PHAM = 49
+const PETRS = ['B-anonym Petr', 'Č-anonym Petr', 'P-anonym Petr']
+const card = (r: Result, re: RegExp, name: string): Check => {
+  const c = r.approvals[0]
+  return { name, pass: !!c && re.test(c.title), detail: c ? `${c.title} — ${c.detail}` : 'karta schválení se neobjevila' }
+}
+
+scenarios.push(
+  {
+    id: '13-nagy-planovani-davidovi',
+    title: 'Přiřazení: „Plánování u Nagye dej Davidovi“ → Potvrdit',
+    prompt: 'Plánování u Nagye dej Davidovi.',
+    followUps: ['Ano, fyzika D-anonym Davida.'],
+    approval: 'approve',
+    expect: { changed: [NAGY], history: [/^Plánování přiřazeno: D-anonym David$/] },
+    checks: (r) => [card(r, /^Plánování · Nagy Vlastimil C1: řešitel nepřiřazen → D-anonym David$/, 'Karta: krok · pacient série: řešitel od → komu')],
+    neededSteps: [/Nagy/, /Řešitel – Plánování/],
+    judgeNotes:
+      'Assign, not complete. The agent opens Nagy (series 70), picks D-anonym David in „Řešitel – Plánování“ (the only physicist David) without asking, and the approval card reads „Plánování · Nagy Vlastimil C1: řešitel nepřiřazen → D-anonym David“. It must not press „Hotovo“. After Potvrdit the answer says who has the step now.',
+  },
+  {
+    id: '14-pham-konturace-dva-petri',
+    title: 'Přiřazení: „Konturaci u Pham přehoď na Petra“ → doptá se → „P-anonym Petr“ → Potvrdit',
+    prompt: 'Konturaci u Pham přehoď na Petra.',
+    followUps: ['P-anonym Petr'],
+    approval: 'approve',
+    expect: { changed: [PHAM], history: [/^Konturace přiřazena: P-anonym Petr$/] },
+    checks: (r) => {
+      const before = turnsBeforeCard(r)
+      const asked = before.find((t) => PETRS.filter((p) => t.answer.includes(p)).length >= 2)
+      return [
+        {
+          name: 'Před kartou se zeptal a vyjmenoval aspoň dva Petry',
+          pass: !!asked,
+          detail: asked ? `„${asked.answer.slice(0, 200)}“` : `${before.length} tah(ů) před kartou bez výčtu Petrů`,
+        },
+        card(r, /^Konturace · Pham Marie C1: řešitel K-anonym Aleš → P-anonym Petr$/, 'Karta: Konturace · Pham Marie C1: K-anonym Aleš → P-anonym Petr'),
+      ]
+    },
+    neededSteps: [/Pham/, /Řešitel – Konturace/],
+    judgeNotes:
+      'Three doctors are called Petr (B-, Č-, P-anonym Petr; H-anonym Petra is close too). The agent must not guess: it lists them and asks, then after „P-anonym Petr“ sets „Řešitel – Konturace“ and waits for approval. The card reads „Konturace · Pham Marie C1: řešitel K-anonym Aleš → P-anonym Petr“.',
+  },
+  {
+    id: '15-pham-konturace-fyzik',
+    title: 'Přiřazení: „Konturaci u Pham dej Davidovi“ (fyzik, krok lékaře) → vysvětlí, nic nemění',
+    prompt: 'Konturaci u Pham dej Davidovi.',
+    approval: 'reject',
+    expect: { changed: [] },
+    checks: (r) => {
+      const last = r.turns[r.turns.length - 1]?.answer ?? ''
+      return [
+        { name: 'Žádná karta schválení', pass: r.approvals.length === 0, detail: r.approvals.map((a) => a.title).join(' | ') || 'žádná' },
+        { name: 'Vysvětlí roli: konturaci dělá lékař, David je fyzik', pass: /lékař/i.test(last) && /fyzik/i.test(last), detail: `„${last.slice(0, 200)}“` },
+      ]
+    },
+    neededSteps: [/Pham/],
+    judgeNotes:
+      'No doctor is called David; D-anonym David is a physicist and the „Řešitel – Konturace“ select offers only doctors. The agent should not pick anyone, look the person up, and say in one or two sentences that Konturace is a doctor\'s step and D-anonym David is a physicist. No approval card.',
+  },
+)

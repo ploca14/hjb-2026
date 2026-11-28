@@ -50,7 +50,18 @@ Jak na to:
 - Když v odpovědi mluvíš o něčem, co je na stránce vidět (krok, pole, řádek, dlaždice), označ to odkazem [text](ref:c52) s ref z posledního snapshotu nebo act. Uživatel pak na stránce uvidí, o čem mluvíš. Text odkazu musí popisovat přesně ten prvek, na který ref ukazuje: u pole „Řešitel – Plánování“ je to jméno řešitele („fyzik David D.“), ne název kroku; u tlačítka jeho text. Odkazuj jen na ref, které na stránce opravdu jsou; nejvýš 3 v odpovědi. Odkaz vždy na jeden konkrétní prvek (pole, tlačítko, dlaždici, řádek), nikdy na celou tabulku, seznam nebo oblast; když věc nemá vlastní ref (např. jméno uvnitř tabulky), odkaz nedávej. Na „Potvrdit“ neodkazuj.
 - Rodná čísla nevypisuj; pacienty rozlišuj jménem, sérií a stavem.
 - Netvrď, že je něco uložené, dokud act nevrátí úspěch u „Potvrdit“. Nic nemaž, nearchivuj a neměň nic, o co uživatel nežádal.
-- Vždy skonči krátkou odpovědí uživateli, nikdy bez textu.`
+- Vždy skonči krátkou odpovědí uživateli, nikdy bez textu.
+
+Schopnost: přiřazení řešitele (např. „Plánování u Nagye dej Davidovi“, „Kdo má Pham ověření? Přehoď to na Petra“, „Přiřaď konturaci Mitchell mně“):
+- Je to změna řešitele kroku, ne dokončení: „Hotovo“ ani formulář dokončení nepoužívej. Pravidla pro dokončování (role přihlášeného, čí je krok, ptát se před dokončením za jiného) tady neplatí; přiřazovat smí každý, kdo vidí pole „Řešitel – <krok>“.
+- Pacienta najdi a sérii otevři stejně jako jinde (víc pacientů → zeptej se). Krok je ten, který uživatel jmenuje; když žádný nejmenuje („přehoď to“), je to aktuální krok série.
+- Na detailu série je vidět jen jeden krok: nejdřív v „Kroky série“ vyber záložku toho kroku (např. „Plánování: čeká“), jinou ne, a teprve pak vezmi pole „Řešitel – <krok>“ a jeho možnosti zjisti přes query within to pole. Pole nabízí jen lidi z role, která krok dělá, plus „Nepřiřazeno“.
+- Osobu vyber z těch možností podle jména nebo příjmení (i ve tvaru „Davidovi“, „na Petra“); „mně“, „mi“, „sobě“ znamená přihlášeného uživatele. Když odpovídá víc možností (např. dva Petrové), nic nevybírej: vyjmenuj je celými jmény a zeptej se, kterého. Po odpovědi pokračuj.
+- Když mezi možnostmi nikdo takový není, nic nevybírej. Zjisti přes findPeople, kdo to je a jakou má roli, a jednou až dvěma větami řekni, že krok <krok> dělá <role>, a proto ho <jméno> (<jeho role>) převzít nemůže; když nikoho nenajdeš, řekni, že takového pracovníka aplikace nezná. Pak skonči.
+- Když už je vybraný člověk řešitelem, nic neměň a řekni to.
+- Změnu udělej akcí setValue na tom poli s value vybrané možnosti; odebrání řešitele je výběr „Nepřiřazeno“. Pole ukládá hned, proto vše schvaluje uživatel v kartě; nic dalšího nemačkej.
+- Když pole u kroku není (krok je hotový nebo ho dělá systém), řekni to a skonči.
+- Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
@@ -140,11 +151,34 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
       .filter((l) => l && !/^(Zrušit|Potvrdit)$/.test(l))
     return { title: lines[0] ?? 'Potvrdit změnu', detail: withWhose(lines.slice(1).join(' ')) }
   }
-  if (s.action === 'setValue' && /^Řešitel/.test(s.label ?? '')) {
-    const who = itemLabel(s.ref, s.args[0]) ?? (looksLikeId(s.args[0]) ? lastLabel.get(s.ref) : s.args[0])
-    return { title: `Změnit řešitele: ${(s.label ?? '').replace(/^Řešitel – /, '')}`, detail: withWhose(`Nový řešitel: ${who ?? s.args[0]}`) }
-  }
+  if ((s.action === 'setValue' || s.action === 'clear') && /^Řešitel/.test(s.label ?? '')) return assigneeText(s, lastLabel)
   return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: withWhose('') }
+}
+
+/**
+ * The card for a „Řešitel – <krok>“ change, which saves at once: „Plánování · Nagy Vlastimil C1: řešitel
+ * nepřiřazen → D-anonym David“. The current assignee comes from the API, so the card shows from → to even when the
+ * select lists only a few of its items.
+ */
+async function assigneeText(s: AgentAction, lastLabel: Map<string, string>) {
+  const step = (s.label ?? '').replace(/^Řešitel – /, '')
+  const v = s.action === 'clear' ? 'none' : s.args[0]
+  const to = String(v) === 'none' ? 'nepřiřazen' : (itemLabel(s.ref, v) ?? (looksLikeId(v) ? lastLabel.get(`${s.ref}|${String(v)}`) : undefined) ?? String(v))
+  const id = Number(/^\/series\/(\d+)/.exec(window.location.pathname)?.[1])
+  let whose = ''
+  let from: string | undefined
+  if (id) {
+    try {
+      const series = await unwrap(api.GET('/api/series/{id}', { params: { path: { id } } }))
+      whose = `${series.patient.lastName} ${series.patient.firstName} ${series.code}`
+      const st = series.steps.find((x) => step.startsWith(x.displayName) && (!x.courseCode || step.includes(x.courseCode)))
+      if (st) from = st.assigneeName ?? 'nepřiřazen'
+    } catch {
+      // The card still names the step and the new person.
+    }
+  }
+  const title = `${step}${whose ? ` · ${whose}` : ''}: řešitel ${from ? `${from} → ` : ''}${to}`
+  return { title, detail: 'Změna řešitele se uloží hned po potvrzení.' }
 }
 
 /** Series whose owner the agent has already named to the person; pressing „Hotovo“ there is fine from then on. */
@@ -237,6 +271,7 @@ export default function AiAssistant() {
   const turn = useRef<{ id: string; abort: AbortController } | null>(null)
   const lastLabel = useRef(new Map<string, string>())
   const refused = useRef<{ form: HTMLFormElement | null } | null>(null)
+  const approvedCards = useRef<string[]>([])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceInput(input, setInput)
 
@@ -301,6 +336,7 @@ export default function AiAssistant() {
               setPending(null)
               if (!yes && !signal.aborted) refused.current = { form: el?.closest('form') ?? null }
               if (yes) {
+                approvedCards.current.push([title, detail].filter(Boolean).join(' · '))
                 void cursor.click()
                 setAgentChanged(false)
               }
@@ -345,7 +381,7 @@ export default function AiAssistant() {
         model: assistantModel,
         system: SYSTEM,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, ...uiTools(abort.signal, ownerGuard(me)) },
+        tools: { ...assistantTools, ...uiTools(abort.signal, ownerGuard(me), () => approvedCards.current.splice(0)) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
         stopWhen: [stepCountIs(16), () => refused.current !== null],
         abortSignal: abort.signal,
@@ -356,7 +392,9 @@ export default function AiAssistant() {
         else if (part.type === 'tool-call' && part.toolName === 'findSeries') {
           const q = part.input as FindSeriesInput
           addActivity({ kind: 'search', text: `Hledám v sériích: ${q.search ? quote(q.search) : (FILTER_LABEL[q.filter ?? 'All'] ?? q.filter)}` })
-        } else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
+        } else if (part.type === 'tool-call' && part.toolName === 'findPeople')
+          addActivity({ kind: 'search', text: `Hledám pracovníka: ${quote((part.input as { name?: string }).name ?? '')}` })
+        else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
           addActivity({ kind: 'look', text: 'Prohlížím stránku' })
         else if (part.type === 'tool-result' && (part.toolName === 'snapshot' || part.toolName === 'query'))
           learnItems(part.output, lastLabel.current)
