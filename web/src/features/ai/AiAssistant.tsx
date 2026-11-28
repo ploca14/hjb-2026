@@ -12,6 +12,7 @@ import { api, unwrap } from '../../app/api'
 import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
 import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
+import { aboveModals, popoverReset } from './layer'
 import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
@@ -26,7 +27,8 @@ import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
 type Turn = { id: string; role: 'user' | 'assistant'; text: string; steps: Activity[]; startedAt: number; ms?: number; error?: string }
-type Pending = { title: string; detail: string; answer: (yes: boolean) => void }
+/** keepFocus: the step's control is in a popover („Vrátit k úpravě“), which closes when focus leaves it. */
+type Pending = { title: string; detail: string; keepFocus: boolean; answer: (yes: boolean) => void }
 
 const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow (Masarykův onkologický ústav), která sleduje konturování a plánování radioterapie (série → kroky: stažení dat, konturace, plánování, ověření, zadání do R&V, zahájení).
 Pracuješ v aplikaci stejně jako uživatel: ovládáš skutečné prvky stránky nástroji snapshot, query a act. Uživatel vidí každý tvůj krok, proto postupuj po stránkách jako člověk.
@@ -156,14 +158,25 @@ function contoursCourse(s: Awaited<ReturnType<typeof seriesDetailOnPage>>) {
   return c ? `kurz ${c.code}${c.siteName ? ` (${c.siteName})` : ''}` : null
 }
 
+/** Text a control shows, without its aria-hidden parts (a select's sizer lists every option there). */
+function shownText(node: HTMLElement) {
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  let out = ''
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest('[aria-hidden="true"]')) out += n.textContent
+  return out.trim()
+}
+
 /** What the course form will save: each filled field by its label, the way it shows ("Lokalita: hlava - mozek"). */
-function courseFormFields(form: HTMLFormElement) {
+function courseFormFields(form: HTMLFormElement, lastLabel: Map<string, string>) {
   return uiAgent
     .snapshot()
     .flatMap((e) => {
       const node = elementOf(e.ref) as HTMLElement | null
       if (!node || !form.contains(node) || !e.label || (e.component !== 'select' && e.component !== 'input')) return []
-      const v = e.component === 'select' ? (itemLabel(e.ref, e.value) ?? node.textContent?.trim()) : String(e.value ?? '')
+      const v =
+        e.component === 'select'
+          ? (itemLabel(e.ref, e.value) ?? lastLabel.get(`${e.ref}|${String(e.value)}`) ?? shownText(node))
+          : String(e.value ?? '')
       return v && v !== '–' ? [`${e.label}: ${v}`] : []
     })
     .join(', ')
@@ -177,7 +190,7 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
   const form = el?.closest('form')
   // Courses and contours: the card names patient, series, course and what happens, not the form's labels.
   const pressed = s.action === 'press' ? String(s.args[0] ?? s.label ?? '') : ''
-  if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form) || 'bez lokality, techniky a přístroje') }
+  if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
   if (pressed === 'Schválit kontury')
     return { title: 'Schválit kontury', detail: withWhose([contoursCourse(series), 'krok Konturace bude hotový'].filter(Boolean).join(' · ')) }
   if (pressed === 'Vrátit' && form) {
@@ -411,7 +424,7 @@ export default function AiAssistant() {
             }
             if (signal.aborted) return finish(false)
             signal.addEventListener('abort', () => finish(false))
-            setPending({ title, detail, answer: finish })
+            setPending({ title, detail, keepFocus: !!el?.closest('[data-slot="popover-content"]'), answer: finish })
           })
         },
       }),
@@ -548,7 +561,7 @@ export default function AiAssistant() {
     return (
       <>
         <AgentCursor />
-        <div data-agent-hidden className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
+        <div ref={aboveModals} data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-5 z-40 flex justify-center px-4')}>
           <UiButton
             data-ai-bar
             type="button"
@@ -569,9 +582,10 @@ export default function AiAssistant() {
     <>
       <AgentCursor />
       <section
+        ref={aboveModals}
         data-agent-hidden
         aria-label="Asistent"
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
+        className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-4 z-40 flex justify-center px-4')}
       >
         <div
           data-ai-bar
@@ -647,10 +661,20 @@ export default function AiAssistant() {
                 {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
               </div>
               <div className="flex gap-2">
-                <Button size="sm" autoFocus onClick={() => pending.answer(true)}>
+                <Button
+                  size="sm"
+                  autoFocus={!pending.keepFocus}
+                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                  onClick={() => pending.answer(true)}
+                >
                   Potvrdit
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => pending.answer(false)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onMouseDown={pending.keepFocus ? (e) => e.preventDefault() : undefined}
+                  onClick={() => pending.answer(false)}
+                >
                   Zrušit
                 </Button>
               </div>
