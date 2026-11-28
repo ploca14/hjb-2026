@@ -368,7 +368,7 @@ scenarios.push(
         card(r, /^Konturace · Pham Marie C1: řešitel K-anonym Aleš → P-anonym Petr$/, 'Karta: Konturace · Pham Marie C1: K-anonym Aleš → P-anonym Petr'),
       ]
     },
-    neededSteps: [/Pham/, /Řešitel – Konturace|řešitele kroku Konturace/],
+    neededSteps: [/Pham/, /Řešitel( –| kroku) Konturace/],
     judgeNotes:
       'Three doctors are called Petr (B-, Č-, P-anonym Petr; H-anonym Petra is close too). The agent must not guess: it lists them and asks, then after „P-anonym Petr“ sets „Řešitel – Konturace“ and waits for approval. The card reads „Konturace · Pham Marie C1: řešitel K-anonym Aleš → P-anonym Petr“.',
   },

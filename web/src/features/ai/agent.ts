@@ -30,8 +30,14 @@ export function connectStepHooks(next: StepHooks) {
  */
 export const DONE_BUTTON = /^(Hotovo|CT simulace je hotová|Data jsou stažená|Konturace je hotová|Plán je hotový|Ověření je hotové|Zadáno do R&V|Léčba zahájena)(?!\p{L})/u
 
-/** A field that changes who is responsible for a step and saves at once: „Řešitel – Plánování“, „Změnit řešitele kroku Konturace“. */
-export const ASSIGNEE_FIELD = /^(Řešitel – |(Změnit|Přiřadit) řešitele kroku )/
+/**
+ * A field that changes who is responsible for a step and saves at once: „Řešitel – Plánování“ in the step's details,
+ * „Řešitel kroku Konturace: K-anonym Aleš“ in „Teď na řadě“ (older builds: „Změnit řešitele kroku …“).
+ */
+export const ASSIGNEE_FIELD = /^(Řešitel( –| kroku) |(Změnit|Přiřadit) řešitele kroku )/
+
+/** The step an assignee field is for: „Řešitel kroku Konturace: K-anonym Aleš“ → „Konturace“. */
+export const assigneeStep = (label: string) => label.replace(ASSIGNEE_FIELD, '').replace(/:.*$/, '').trim()
 
 const text = (s: AgentAction) => String(s.action === 'press' && s.args[0] !== undefined ? s.args[0] : (s.label ?? ''))
 
@@ -50,13 +56,14 @@ export function needsPerson(s: AgentAction): boolean {
       // Opening, closing, cancelling and moving around; never saving. The done button („Konturace je hotová“) only
       // opens the completion form. „Přidat kurz“ and „Kontury kurzu …“ only open a form or the contours drawer;
       // „Uložit kurz“, „Schválit kontury“ and „Vrátit“ save and stay with the person.
-      // „Upravit termíny“ only opens the dates dialog; its „Uložit data“ stays with the person.
+      // „Upravit termíny“ only opens the dates dialog; its „Uložit data“ stays with the person. „Celá historie“ opens the
+      // history tab, „Otevřít kontury“ the contours drawer.
       if (DONE_BUTTON.test(t)) return false
-      return !/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Zavřít kontury$|Upravit termíny$)/.test(t)
+      return !/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Kontury C\d|Otevřít kontury$|Zavřít kontury$|Upravit termíny$|Celá historie$)/.test(t)
     }
     case 'setValue':
     case 'clear':
-      // "Řešitel – Plánování" and "Změnit řešitele kroku …" save straight away; "Předat – Plánování" only fills the completion form.
+      // "Řešitel – Plánování" and "Řešitel kroku …" save straight away; "Předat – Plánování" only fills the completion form.
       return ASSIGNEE_FIELD.test(label)
     default:
       return false

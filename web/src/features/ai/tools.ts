@@ -83,7 +83,7 @@ export const FILTER_LABEL: Record<string, string> = {
 const findPeople = tool({
   description:
     'Najde pracovníky podle jména nebo příjmení a vrátí jejich roli. Použij, když uživatel chce kroku přiřadit ' +
-    'člověka, který mezi možnostmi pole řešitele kroku („Změnit řešitele kroku <krok>“ / „Řešitel – <krok>“) není, abys mohl říct proč (jiná role).',
+    'člověka, který mezi možnostmi pole řešitele kroku („Řešitel kroku <krok>“ / „Řešitel – <krok>“) není, abys mohl říct proč (jiná role).',
   inputSchema: z.object({ name: z.string().describe('Jméno nebo příjmení, stačí část.') }),
   execute: async ({ name }) => {
     const l = await unwrap(api.GET('/api/lookups'))

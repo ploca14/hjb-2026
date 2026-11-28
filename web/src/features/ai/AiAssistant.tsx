@@ -10,7 +10,7 @@ import { Button as UiButton } from '@ui-sdk/react/button'
 import { cn } from '../../lib/cn'
 import { formatDate } from '../../ui/format'
 import { api, unwrap } from '../../app/api'
-import { ASSIGNEE_FIELD, connectStepHooks, DONE_BUTTON, itemLabel, needsPerson, pageControls, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
+import { ASSIGNEE_FIELD, assigneeStep, connectStepHooks, DONE_BUTTON, itemLabel, needsPerson, pageControls, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
 import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
 import { aboveModals, popoverReset } from './layer'
@@ -41,7 +41,7 @@ Mapa aplikace (jiné stránky nepotřebuješ):
 - Na začátku každé zprávy je seznam „Prvky na stránce“ (ref, popisek, druh). Ber prvky z něj; snapshot dělej jen po změně stránky nebo když něco chybí.
 - Přejít na jinou stránku: act { ref: „Hlavní menu“, action: „setValue“, args: [„Přehled sérií“] } (další položky: „Moje konturace“/„Moje úkoly“, „Moji pacienti“, „Import z CT“, „Provoz LU1–LU5“). Detail série nemá odkaz zpět, na přehled vede jen tohle.
 - Přehled sérií (/): dlaždice (např. „Nezakresleno včas“, „Zahájení do 3 dnů“, „Čeká na plánujícího“; zapínají se setPressed), „Filtr sérií“ (hodnoty jako „K plánování“), „Přístroj“, „Hledat“ (příjmení pacienta), tabulka „Série“ (řádek otevřeš akcí openRow), „Stránky sérií“.
-- Detail série (/series/<id>): nahoře „Teď na řadě“ s aktuálním krokem: tlačítko dokončení pojmenované podle kroku („CT simulace je hotová“, „Data jsou stažená“, „Konturace je hotová“, „Plán je hotový“, „Ověření je hotové“, „Zadáno do R&V“, „Léčba zahájena“; u víc kurzů s „: <kurz>“), pole „Změnit řešitele kroku <krok>“ (nebo „Přiřadit řešitele kroku <krok>“) a „Kontury kurzu …“. Tlačítko dokončení jen otevře formulář s „Předat – <další krok>“ a „Potvrdit“/„Zrušit“. Pod tím „Kroky série“: přepínač pro každý krok („Konturace : aktuální“, „Plánování : čeká“; zapíná se setPressed true), který ukáže podrobnosti kroku včetně pole „Řešitel – <krok>“. Dále „Upravit termíny“, „Přidat kurz“, „Kurzy série“ a záložky „Série C<n>“ (Kurzy, Historie).
+- Detail série (/series/<id>): nahoře „Teď na řadě“ s aktuálním krokem: tlačítko dokončení pojmenované podle kroku („CT simulace je hotová“, „Data jsou stažená“, „Konturace je hotová“, „Plán je hotový“, „Ověření je hotové“, „Zadáno do R&V“, „Léčba zahájena“; u víc kurzů s „: <kurz>“), pole „Řešitel kroku <krok>“ (jeho popisek končí jménem současného řešitele, např. „Řešitel kroku Konturace: K-anonym Aleš“) a „Kontury kurzu …“. Tlačítko dokončení jen otevře formulář s „Předat – <další krok>“ a „Potvrdit“/„Zrušit“. Pod tím „Kroky série“: přepínač pro každý krok („Konturace : aktuální“, „Plánování : čeká“; zapíná se setPressed true), který ukáže podrobnosti kroku včetně pole „Řešitel – <krok>“. Dále „Upravit termíny“, „Přidat kurz“, „Kurzy série“, „Celá historie“ a záložky „Série C<n>“.
 - Kolik sérií čeká na plánování: to je hodnota „K plánování“ ve „Filtr sérií“ (konturace hotová, plánování ještě ne); zapni ji a řekni její číslo. Dlaždice „Čeká na plánujícího“ je něco jiného: série se zadaným datem zakreslení, u kterých plánování ještě nemá přiřazeného fyzika (to není podmnožina „K plánování“, neříkej „z toho“). Rozdíl vysvětli jednou krátkou větou, např. „Na plánování čeká 43 sérií; dlaždice Čeká na plánujícího (2) počítá série se zadaným zakreslením, které ještě nemají přiřazeného plánujícího fyzika.“ Čísla vezmi ze stránky.
 - Prvek, který na této stránce není, nikdy nehledej po jiných stránkách, menu ani záložkách: nejdřív přejdi na stránku, kde je (podle mapy), pak ho použij. Záložku nebo položku menu otevírej, jen když ji úkol opravdu potřebuje.
 
@@ -59,7 +59,7 @@ Jak na to:
 - Když prvek, který potřebuješ, chybí nebo je neaktivní (např. místo tlačítka dokončení je jen věta, kdo může krok dokončit), nehledej jinou cestu: řekni, proč to nejde, a skonči.
 - Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit termíny“, „Nová série“), a neprocházej záložky naslepo.
 - „fyzik D“ znamená radiologického fyzika, jehož jméno nebo příjmení začíná na D. Když odpovídá víc lidí, nehádej: zeptej se a vyjmenuj je. Formulář nech otevřený, po odpovědi pokračuj.
-- Pole „Řešitel – <krok>“ i „Změnit řešitele kroku <krok>“ ukládají hned, i to schvaluje uživatel.
+- Pole „Řešitel – <krok>“ i „Řešitel kroku <krok>“ ukládají hned, i to schvaluje uživatel.
 - Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
 - Počty ber z čísla na dlaždici nebo ve „Filtr sérií“, případně z total ve findSeries, nikdy z počtu řádků v tabulce (ta má stránky).
 - Když v odpovědi mluvíš o něčem, co je na stránce vidět (krok, pole, řádek, dlaždice), označ to odkazem [text](ref:c52) s ref z posledního snapshotu nebo act. Uživatel pak na stránce uvidí, o čem mluvíš. Text odkazu musí popisovat přesně ten prvek, na který ref ukazuje: u pole „Řešitel – Plánování“ je to jméno řešitele („fyzik David D.“), ne název kroku; u tlačítka jeho text. Odkazuj jen na ref, které na stránce opravdu jsou; nejvýš 3 v odpovědi. Odkaz vždy na jeden konkrétní prvek (pole, tlačítko, dlaždici, řádek), nikdy na celou tabulku, seznam nebo oblast; když věc nemá vlastní ref (např. jméno uvnitř tabulky), odkaz nedávej. Na „Potvrdit“ neodkazuj.
@@ -228,12 +228,12 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
 }
 
 /**
- * The card for a „Řešitel – <krok>“ / „Změnit řešitele kroku <krok>“ change, which saves at once: „Plánování · Nagy Vlastimil C1: řešitel
+ * The card for a „Řešitel – <krok>“ / „Řešitel kroku <krok>“ change, which saves at once: „Plánování · Nagy Vlastimil C1: řešitel
  * nepřiřazen → D-anonym David“. The current assignee comes from the API, so the card shows from → to even when the
  * select lists only a few of its items.
  */
 async function assigneeText(s: AgentAction, lastLabel: Map<string, string>) {
-  const step = (s.label ?? '').replace(ASSIGNEE_FIELD, '')
+  const step = assigneeStep(s.label ?? '')
   const v = s.action === 'clear' ? 'none' : s.args[0]
   const to = String(v) === 'none' ? 'nepřiřazen' : (itemLabel(s.ref, v) ?? (looksLikeId(v) ? lastLabel.get(`${s.ref}|${String(v)}`) : undefined) ?? String(v))
   const id = Number(/^\/series\/(\d+)/.exec(window.location.pathname)?.[1])
