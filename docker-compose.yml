@@ -52,6 +52,8 @@ services:
       Email__LinkBaseUrl: ${PUBLIC_URL:-http://localhost:8080}
       # LU dashboard (lane D)
       Dashboard__PatientActivityPath: /pack/6. pacienti LU/PatientActivity.csv
+      # AI assistant (demo-only): Gemini key from the host env or a git-ignored .env. Empty = assistant answers 503, the rest works.
+      Ai__ApiKey: ${AI_API_KEY:-}
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:

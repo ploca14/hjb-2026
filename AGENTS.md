@@ -29,6 +29,10 @@ export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
 | Enable the git hooks (once per clone) | `git config core.hooksPath .githooks` |
 | AI boundary guard | `node tools/guards/check-ai-boundary.mjs` (also runs in `npm run lint`, `dotnet test` and pre-commit) |
 
+AI assistant in Docker: put `AI_API_KEY=<Gemini key>` in a git-ignored `.env` next to `docker-compose.yml` (or run
+`AI_API_KEY=… docker compose up --build`); it is passed to the app as `Ai__ApiKey`. Without it everything works except
+the assistant (`/api/ai/*` returns 503).
+
 Seed logins (password `Demo123!`): `fyzik` (radiologický fyzik), `lekar` (lékař), `admin`.
 
 **Several worktrees at once:** share one SQL Server and give each checkout its own database and ports:
