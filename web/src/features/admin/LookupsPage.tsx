@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
-import { ListTree, Plus, Save } from 'lucide-react'
+import { ListTree, Plus, Save, Users } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
+import { useHasPermission } from '../../app/auth'
+import { P } from '../../app/permissions'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
 import { Button, buttonClass } from '../../components/ui/Button'
@@ -16,8 +18,13 @@ import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { useUrlText } from '../../lib/useUrlState'
 import { EmptyState, ErrorNotice, TableSkeleton } from './pageKit'
+import { UserForm, type FixedRole } from './UsersPage'
 
-type Kind = 'sites' | 'techniques' | 'machines'
+type LookupKind = 'sites' | 'techniques' | 'machines'
+/** Lékaři and Fyzici are people (users with that role), edited with the Uživatelé form. */
+type PeopleKind = 'physicians' | 'physicists'
+type Kind = LookupKind | PeopleKind
+type Person = Schemas['UserDto']
 type Item = Schemas['LookupAdminItemDto']
 type Technique = Schemas['TechniqueAdminDto']
 /** Sites and machines; techniques add the planning fields. */
@@ -29,7 +36,7 @@ type KindText = { tab: string; add: string; edit: string; namePlaceholder: strin
 /** Sites and techniques have no external system yet (the MOÚ pack has none), so their External ID is optional and usually empty. */
 const OPTIONAL_EXTERNAL = 'ID v jiném systému. Nepovinné, zatím ho nic nepoužívá.'
 
-const kinds: Record<Kind, KindText> = {
+const kinds: Record<LookupKind, KindText> = {
   sites: { tab: 'Lokality', add: 'Nová lokalita', edit: 'Upravit lokalitu', namePlaceholder: 'např. prsa', notePlaceholder: 'nepovinné', externalPlaceholder: 'např. BREAST', externalHint: OPTIONAL_EXTERNAL },
   techniques: { tab: 'Techniky', add: 'Nová technika', edit: 'Upravit techniku', namePlaceholder: 'např. VMAT', notePlaceholder: 'např. Volumetric modulated arc therapy', externalPlaceholder: 'např. VMAT', externalHint: OPTIONAL_EXTERNAL },
   machines: {
@@ -62,7 +69,7 @@ const noteColumn: DataTableColumn<Row> = {
   cell: (r) => (r.note ? <span className="block max-w-[28rem] truncate whitespace-nowrap">{r.note}</span> : muted),
 }
 /** An empty External ID is the same quiet dash as an empty note: for sites and techniques it is the normal case. */
-const externalColumn = (kind: Kind): DataTableColumn<Row> => ({
+const externalColumn = (kind: LookupKind): DataTableColumn<Row> => ({
   id: 'externalId',
   header: 'External ID',
   headerHint: kinds[kind].externalHint,
@@ -72,7 +79,7 @@ const externalColumn = (kind: Kind): DataTableColumn<Row> => ({
 })
 const planningColumn: DataTableColumn<Row> = {
   id: 'planningDays',
-  header: 'Dny plánování',
+  header: 'Počet dnů pro plánování',
   headerHint: 'Kolik pracovních dnů po konturaci má fyzik na plánování. Určuje termín kroku Plánování.',
   align: 'end',
   sortValue: (r) => r.planningDays ?? -1,
@@ -81,7 +88,7 @@ const planningColumn: DataTableColumn<Row> = {
 }
 const verificationColumn: DataTableColumn<Row> = {
   id: 'verification',
-  header: 'Ověření (QA)',
+  header: 'Ověření',
   headerHint: 'Zda kurzy s touto technikou procházejí krokem Ověření (dozimetrické QA).',
   sortValue: (r) => (r.requiresVerification ? 0 : 1),
   text: (r) => (r.requiresVerification ? 'ano' : 'ne'),
@@ -98,7 +105,7 @@ const coursesColumn: DataTableColumn<Row> = {
 }
 const activeColumn: DataTableColumn<Row> = {
   id: 'active',
-  header: 'Stav',
+  header: 'Aktivní',
   sortValue: (r) => (r.isActive ? 0 : 1),
   text: (r) => (r.isActive ? 'aktivní' : 'vyřazená'),
   cell: (r) =>
@@ -111,62 +118,167 @@ const activeColumn: DataTableColumn<Row> = {
     ),
 }
 
-const columnsFor = (kind: Kind): DataTableColumn<Row>[] =>
+const columnsFor = (kind: LookupKind): DataTableColumn<Row>[] =>
   kind === 'techniques'
     ? [nameColumn, noteColumn, externalColumn(kind), planningColumn, verificationColumn, coursesColumn, activeColumn]
     : [nameColumn, noteColumn, externalColumn(kind), coursesColumn, activeColumn]
 
-const queryKey = (kind: Kind) => ['admin-lookups', kind] as const
+const queryKey = (kind: LookupKind) => ['admin-lookups', kind] as const
+
+/** Role code (Role.Name) behind each people tab, and how the tab speaks about one person. */
+const people: Record<PeopleKind, { role: string; tab: string; add: string }> = {
+  physicians: { role: 'Physician', tab: 'Lékaři', add: 'Nový lékař' },
+  physicists: { role: 'MedicalPhysicist', tab: 'Fyzici', add: 'Nový fyzik' },
+}
+const isPeople = (kind: Kind): kind is PeopleKind => kind in people
+
+const personColumns: DataTableColumn<Person>[] = [
+  {
+    id: 'lastName',
+    header: 'Příjmení',
+    sortValue: (u) => `${u.lastName} ${u.firstName}`.toLocaleLowerCase('cs'),
+    text: (u) => u.lastName,
+    cell: (u) => <span className="font-semibold">{u.lastName}</span>,
+  },
+  { id: 'firstName', header: 'Jméno', sortValue: (u) => u.firstName, cell: (u) => u.firstName },
+  {
+    id: 'aria',
+    header: 'ARIA ID',
+    headerHint: 'Identifikátor v ARIA; posílá se při přiřazení kroku.',
+    sortValue: (u) => u.externalId,
+    text: (u) => u.externalId ?? '',
+    cell: (u) => (u.externalId ? <span className="font-mono text-caption">{u.externalId}</span> : muted),
+  },
+  {
+    id: 'login',
+    header: 'Přihlášení',
+    className: 'w-full',
+    sortValue: (u) => u.userName,
+    text: (u) => u.userName ?? 'bez přihlášení',
+    cell: (u) => u.userName ?? <span className="text-muted">bez přihlášení</span>,
+  },
+  {
+    id: 'active',
+    header: 'Aktivní',
+    sortValue: (u) => (u.isActive ? 0 : 1),
+    text: (u) => (u.isActive ? 'aktivní' : 'vyřazený'),
+    cell: (u) =>
+      u.isActive ? (
+        <Pill tone="ok">aktivní</Pill>
+      ) : (
+        <Pill tone="outline" hint="Nejde přiřadit ke krokům; série, které už vedl, ho ponechají.">
+          vyřazený
+        </Pill>
+      ),
+  },
+]
 
 export function LookupsPage() {
   const kind: Kind = useSearch({ from: '/_app/admin/lookups', select: (s) => s.tab ?? 'sites' })
   const navigate = useNavigate({ from: '/admin/lookups' })
   const setKind = (next: Kind) => void navigate({ search: { tab: next === 'sites' ? undefined : next }, replace: true })
+  const can = useHasPermission()
+  // Lékaři and Fyzici are users: they need the Uživatelé permission too (the admin has both).
+  const canPeople = can(P.usersManage)
 
   const sites = useQuery({ queryKey: queryKey('sites'), queryFn: () => unwrap(api.GET('/api/admin/sites')) })
   const techniques = useQuery({ queryKey: queryKey('techniques'), queryFn: () => unwrap(api.GET('/api/admin/techniques')) })
   const machines = useQuery({ queryKey: queryKey('machines'), queryFn: () => unwrap(api.GET('/api/admin/machines')) })
-  const current = { sites, techniques, machines }[kind]
-  const rows: Row[] = current.data ?? []
+  // Same key as Uživatelé, so a change on either page shows on both.
+  const users = useQuery({ queryKey: ['users'], queryFn: () => unwrap(api.GET('/api/users')), enabled: canPeople })
+  const roles = useQuery({ queryKey: ['roles'], queryFn: () => unwrap(api.GET('/api/roles')), enabled: canPeople && can(P.rolesManage) })
+  const ofRole = (role: string) => (users.data ?? []).filter((u) => u.roleName === role)
 
   const [editing, setEditing] = useState<Row | 'new' | null>(null)
+  const [editingPerson, setEditingPerson] = useState<Person | 'new' | null>(null)
   const [q, setQ] = useUrlText('q')
   const needle = q.trim().toLocaleLowerCase('cs')
+
+  const peopleKind = isPeople(kind) && canPeople ? kind : null
+  const lookupKind: LookupKind = isPeople(kind) ? 'sites' : kind
+  const lookup = { sites, techniques, machines }[lookupKind]
+  const current = peopleKind ? users : lookup
+  const rows: Row[] = lookup.data ?? []
   const list = needle ? rows.filter((r) => `${r.name} ${r.note ?? ''} ${r.externalId ?? ''}`.toLocaleLowerCase('cs').includes(needle)) : rows
-  const k = kinds[kind]
+  const pk = peopleKind ? people[peopleKind] : null
+  const persons = pk ? ofRole(pk.role) : []
+  const personList = needle ? persons.filter((u) => `${u.lastName} ${u.firstName} ${u.externalId ?? ''}`.toLocaleLowerCase('cs').includes(needle)) : persons
+  const k = kinds[lookupKind]
+  // A new person gets the tab's role: its id from someone who has it, else from the role list.
+  const roleId = pk ? (persons[0]?.roleId ?? roles.data?.find((r) => r.name === pk.role)?.id) : undefined
+  const fixedRole: FixedRole | undefined = pk && roleId != null ? { id: roleId, add: pk.add } : undefined
 
   return (
     <>
       <PageHeader
         title="Číselníky"
-        subtitle="Lokality, techniky a přístroje pro kurzy. Vyřazené položky formuláře nenabízejí."
+        subtitle={
+          canPeople
+            ? 'Lokality, techniky, přístroje, lékaři a fyzici. Vyřazené položky formuláře nenabízejí.'
+            : 'Lokality, techniky a přístroje pro kurzy. Vyřazené položky formuláře nenabízejí.'
+        }
         actions={
-          <Button icon={Plus} onClick={() => setEditing('new')}>
-            {k.add}
-          </Button>
+          pk ? (
+            <Button icon={Plus} disabled={!fixedRole} onClick={() => setEditingPerson('new')}>
+              {pk.add}
+            </Button>
+          ) : (
+            <Button icon={Plus} onClick={() => setEditing('new')}>
+              {k.add}
+            </Button>
+          )
         }
       />
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <FilterChips
+          <FilterChips<Kind>
             label="Číselník"
-            value={kind}
+            value={peopleKind ?? lookupKind}
             onValueChange={setKind}
             options={[
               { value: 'sites', label: kinds.sites.tab, count: sites.data?.length },
               { value: 'techniques', label: kinds.techniques.tab, count: techniques.data?.length },
-              { value: 'machines', label: kinds.machines.tab, count: machines.data?.length },
+              { value: 'machines', label: kinds.machines.tab, count: machines.data?.length, hint: 'Urychlovače (LU1–LU5 a další), na kterých se ozařuje.' },
+              ...(canPeople
+                ? [
+                    { value: 'physicians' as const, label: people.physicians.tab, count: users.data && ofRole(people.physicians.role).length },
+                    { value: 'physicists' as const, label: people.physicists.tab, count: users.data && ofRole(people.physicists.role).length },
+                  ]
+                : []),
             ]}
           />
-          <SearchField label="Hledat v číselníku" placeholder="Název nebo External ID…" value={q} onValueChange={setQ} className="w-full sm:ml-auto sm:w-72" />
+          <SearchField
+            label="Hledat v číselníku"
+            placeholder={pk ? 'Příjmení, jméno nebo ARIA ID…' : 'Název nebo External ID…'}
+            value={q}
+            onValueChange={setQ}
+            className="w-full sm:ml-auto sm:w-72"
+          />
         </div>
         {current.error && <ErrorNotice error={current.error} />}
-        {current.isLoading && <TableSkeleton cols={kind === 'techniques' ? 7 : 5} label={`Načítám ${k.tab.toLowerCase()}`} />}
-        {current.data && (
+        {current.isLoading && (
+          <TableSkeleton cols={pk ? 5 : lookupKind === 'techniques' ? 7 : 5} label={`Načítám ${(pk?.tab ?? k.tab).toLowerCase()}`} />
+        )}
+        {pk && users.data && (
           <DataTable
-            key={kind}
+            key={peopleKind}
+            label={pk.tab}
+            columns={personColumns}
+            rows={personList}
+            getRowId={(u) => u.id}
+            rowLabel={(u) => u.displayName}
+            defaultSort={{ column: 'lastName', direction: 'asc' }}
+            onOpenRow={(u) => setEditingPerson(u)}
+            maxHeight="calc(100dvh - 15rem)"
+            rowClassName={(u) => (u.isActive ? undefined : 'text-muted [&_td]:text-muted')}
+            empty={<EmptyState icon={Users} title="Nikoho jsme nenašli" hint={q ? `Nikdo neodpovídá „${q}“.` : undefined} />}
+          />
+        )}
+        {!pk && lookup.data && (
+          <DataTable
+            key={lookupKind}
             label={k.tab}
-            columns={columnsFor(kind)}
+            columns={columnsFor(lookupKind)}
             rows={list}
             getRowId={(r) => r.id}
             rowLabel={(r) => r.name}
@@ -177,12 +289,34 @@ export function LookupsPage() {
             empty={<EmptyState icon={ListTree} title="Nic jsme nenašli" hint={q ? `Žádná položka neodpovídá „${q}“.` : undefined} />}
           />
         )}
-        <p className="m-0 text-caption text-muted">Kliknutím na řádek položku upravíte nebo vyřadíte.</p>
+        <p className="m-0 text-caption text-muted">
+          {pk ? 'Kliknutím na řádek údaje upravíte; vyřadíte přepínačem Aktivní.' : 'Kliknutím na řádek položku upravíte nebo vyřadíte.'}
+        </p>
       </div>
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent size="md">
-          {editing && <LookupForm key={`${kind}-${editing === 'new' ? 'new' : editing.id}`} kind={kind} row={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />}
+          {editing && (
+            <LookupForm
+              key={`${lookupKind}-${editing === 'new' ? 'new' : editing.id}`}
+              kind={lookupKind}
+              row={editing === 'new' ? null : editing}
+              onDone={() => setEditing(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={editingPerson !== null} onOpenChange={(open) => !open && setEditingPerson(null)}>
+        <DialogContent size="lg">
+          {editingPerson && pk && (
+            <UserForm
+              key={`${peopleKind}-${editingPerson === 'new' ? 'new' : editingPerson.id}`}
+              user={editingPerson === 'new' ? null : editingPerson}
+              roles={roles.data ?? []}
+              fixedRole={fixedRole}
+              onDone={() => setEditingPerson(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </>
@@ -191,7 +325,7 @@ export function LookupsPage() {
 
 type Form = { name: string; note: string; externalId: string; planningDays: number | null; requiresVerification: boolean; isActive: boolean }
 
-function LookupForm({ kind, row, onDone }: { kind: Kind; row: Row | null; onDone: () => void }) {
+function LookupForm({ kind, row, onDone }: { kind: LookupKind; row: Row | null; onDone: () => void }) {
   const qc = useQueryClient()
   const k = kinds[kind]
   const [f, setF] = useState<Form>({
@@ -263,15 +397,15 @@ function LookupForm({ kind, row, onDone }: { kind: Kind; row: Row | null; onDone
         {kind === 'techniques' && (
           <>
             <Field>
-              <FieldLabel>Dny plánování</FieldLabel>
+              <FieldLabel>Počet dnů pro plánování</FieldLabel>
               <NumberField label="den plánování" min={0} max={MAX_PLANNING_DAYS} value={f.planningDays} onValueChange={(v) => set('planningDays')(v)} />
               <FieldDescription>Pracovní dny po konturaci, 0–{MAX_PLANNING_DAYS}. Platí od dalšího přepočtu termínů.</FieldDescription>
             </Field>
             <SwitchRow
               checked={f.requiresVerification}
               onCheckedChange={set('requiresVerification')}
-              label="Vyžaduje ověření (QA)"
-              hint="Kurzy s touto technikou projdou krokem Ověření."
+              label="Ověření"
+              hint="Kurzy s touto technikou projdou krokem Ověření (dozimetrické QA)."
               besideField
             />
           </>

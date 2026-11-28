@@ -133,12 +133,16 @@ export function UsersPage() {
   )
 }
 
-function UserForm({ user, roles, onDone }: { user: User | null; roles: Schemas['RoleDto'][]; onDone: () => void }) {
+/** The role a form is fixed to (Číselníky → Lékaři / Fyzici): no role picker, a new person gets this role. */
+export type FixedRole = { id: number; add: string }
+
+/** Create or edit a person. Also used by Číselníky → Lékaři and Fyzici with `fixedRole`. */
+export function UserForm({ user, roles, fixedRole, onDone }: { user: User | null; roles: Schemas['RoleDto'][]; fixedRole?: FixedRole; onDone: () => void }) {
   const qc = useQueryClient()
   const [f, setF] = useState<Form>(
     user
       ? { firstName: user.firstName, lastName: user.lastName, roleId: String(user.roleId), userName: user.userName ?? '', password: '', email: user.email ?? '', externalId: user.externalId ?? '', isActive: user.isActive }
-      : empty,
+      : { ...empty, roleId: fixedRole ? String(fixedRole.id) : '' },
   )
   const save = useMutation({
     mutationFn: () =>
@@ -160,7 +164,7 @@ function UserForm({ user, roles, onDone }: { user: User | null; roles: Schemas['
 
   return (
     <>
-      <DialogTitle>{user ? `Upravit: ${user.displayName}` : 'Nový uživatel'}</DialogTitle>
+      <DialogTitle>{user ? `Upravit: ${user.displayName}` : fixedRole ? fixedRole.add : 'Nový uživatel'}</DialogTitle>
       <DialogDescription>
         {user ? 'Změna role platí hned, bez nového přihlášení.' : 'Bez uživatelského jména vznikne osoba, kterou lze jen přiřazovat ke krokům.'}
       </DialogDescription>
@@ -173,17 +177,19 @@ function UserForm({ user, roles, onDone }: { user: User | null; roles: Schemas['
           <FieldLabel>Jméno</FieldLabel>
           <TextInput required value={f.firstName} onValueChange={set('firstName')} />
         </Field>
-        <Field>
-          <FieldLabel>Role</FieldLabel>
-          <Select
-            size="md"
-            required
-            placeholder="Vyberte roli"
-            value={f.roleId || null}
-            onValueChange={(v) => set('roleId')(v ?? '')}
-            options={roles.map((r) => ({ value: String(r.id), label: r.displayName }))}
-          />
-        </Field>
+        {!fixedRole && (
+          <Field>
+            <FieldLabel>Role</FieldLabel>
+            <Select
+              size="md"
+              required
+              placeholder="Vyberte roli"
+              value={f.roleId || null}
+              onValueChange={(v) => set('roleId')(v ?? '')}
+              options={roles.map((r) => ({ value: String(r.id), label: r.displayName }))}
+            />
+          </Field>
+        )}
         <Field>
           <FieldLabel>ARIA ID (DoctorId)</FieldLabel>
           <TextInput maxLength={16} placeholder="např. DR017" value={f.externalId} onValueChange={set('externalId')} />
