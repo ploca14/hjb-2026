@@ -1,6 +1,7 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 import { api, unwrap, type Schemas } from '../../app/api'
+import { roleLabel } from '../../ui/format'
 
 const STEP_CS: Record<Schemas['WorkflowStep'], string> = {
   CtSimulation: 'CT simulace',
@@ -12,13 +13,27 @@ const STEP_CS: Record<Schemas['WorkflowStep'], string> = {
   Start: 'Zahájení',
 }
 
+/** Which role completes each step (from the lookups), so the agent can tell "not yours" before it tries. */
+let stepRoles: Promise<Map<string, string | null>> | null = null
+function loadStepRoles() {
+  stepRoles ??= unwrap(api.GET('/api/lookups'))
+    .then((l) => new Map(l.steps.map((d) => [d.step, d.responsibleRole ? (roleLabel[d.responsibleRole] ?? d.responsibleRole) : null])))
+    .catch((e) => {
+      stepRoles = null
+      throw e
+    })
+  return stepRoles
+}
+
 /** What the model sees about one series: enough to answer, nothing more (no birth number). */
-function compact(s: Schemas['SeriesListItemDto']) {
+function compact(s: Schemas['SeriesListItemDto'], roles: Map<string, string | null>) {
   return {
     seriesId: s.id,
     patient: `${s.lastName} ${s.firstName}`,
     series: s.code,
     currentStep: s.currentStep ? STEP_CS[s.currentStep] : null,
+    // Who may press „Hotovo“ on the current step; null = the system completes it.
+    currentStepRole: s.currentStep ? (roles.get(s.currentStep) ?? null) : null,
     currentAssignee: s.currentAssigneeName,
     contouringDate: s.contouringDate,
     startDate: s.startDate,
@@ -30,7 +45,8 @@ function compact(s: Schemas['SeriesListItemDto']) {
 const findSeries = tool({
     description:
       'Vyhledá aktivní ozařovací série. Použij pro otázky na konkrétního pacienta (search = příjmení) ' +
-      'nebo na to, co je potřeba řešit (filter). Vrací max. 20 sérií a souhrnná čísla (kpis).',
+      'nebo na to, co je potřeba řešit (filter). Vrací max. 20 sérií a souhrnná čísla (kpis). ' +
+      'U série je aktuální krok, role, která ho dokončuje (currentStepRole), a jeho řešitel (currentAssignee).',
     inputSchema: z.object({
       search: z.string().optional().describe('Příjmení nebo jeho část, bez diakritiky není potřeba.'),
       filter: z
@@ -42,8 +58,11 @@ const findSeries = tool({
         ),
     }),
     execute: async ({ search, filter }) => {
-      const res = await unwrap(api.GET('/api/series', { params: { query: { search, filter, pageSize: 20 } } }))
-      return { total: res.total, kpis: res.kpis, items: res.items.map(compact) }
+      const [res, roles] = await Promise.all([
+        unwrap(api.GET('/api/series', { params: { query: { search, filter, pageSize: 20 } } })),
+        loadStepRoles().catch(() => new Map<string, string | null>()),
+      ])
+      return { total: res.total, kpis: res.kpis, items: res.items.map((s) => compact(s, roles)) }
     },
 })
 
