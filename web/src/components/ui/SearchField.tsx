@@ -27,6 +27,7 @@ export function SearchField({ value, defaultValue, onValueChange, label = 'Hleda
       <Input
         type="search"
         aria-label={label}
+        aria-keyshortcuts="/"
         placeholder={placeholder}
         value={value}
         defaultValue={defaultValue}
