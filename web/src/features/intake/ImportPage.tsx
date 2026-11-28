@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { CheckboxGroup } from '@ui-sdk/react/checkbox'
+import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Check, FileWarning, Inbox, RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
 import { useUrlState } from '../../lib/useUrlState'
@@ -15,10 +16,12 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Pill, type PillTone } from '../../components/ui/Pill'
 import { toast } from '../../components/ui/toast'
+import { cn } from '../../lib/cn'
 import { TruncatedText } from '../../components/ui/Tooltip'
 import { formatBirthNumber, formatDate, formatDateTime } from '../../ui/format'
 import { Checkbox, ChipButtons, type ChipButton, EmptyState, ErrorNotice, TableSkeleton } from '../admin/pageKit'
 import { toastError } from '../admin/toastError'
+import { AriaImport } from './AriaImport'
 import { CsvBatchesCard } from './UploadCsv'
 
 type Status = Schemas['IntakeStatus']
@@ -55,7 +58,68 @@ const filters: ChipButton<StatusFilter>[] = [
   { value: 'Failed', label: 'Chyby' },
 ]
 
-export function ImportPage() {
+export type ImportTab = 'ct' | 'aria'
+
+const tabClass = cn(
+  'relative z-10 inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 border-0 bg-transparent px-3 text-body font-medium text-muted outline-none',
+  // `scale` too, so the global 0.97 press eases instead of snapping.
+  'transition-[color,scale] duration-150 ease-(--ease-out) hover:text-ink data-selected:text-ink motion-reduce:transition-none motion-reduce:active:scale-100',
+  'focus-visible:rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
+)
+
+/**
+ * Import: what comes into the app from outside. „CT simulace“ (default) is the queue of patients from the CT simulator
+ * to confirm; „ARIA“ is the appointment export Provoz LU1–LU5 computes from. The tab lives in the URL (`?zdroj=aria`).
+ * Only the open tab is mounted, so each tab's upload card can take files dropped anywhere on the page.
+ */
+export function ImportPage({ tab, onTabChange }: { tab: ImportTab; onTabChange: (tab: ImportTab) => void }) {
+  const pending = useQuery({
+    queryKey: ['intake', 'Pending'],
+    queryFn: () => unwrap(api.GET('/api/intake', { params: { query: { status: 'Pending' } } })),
+    refetchInterval: 5000,
+  })
+  const waiting = pending.data?.length
+  return (
+    <>
+      <PageHeader
+        title="Import"
+        subtitle={
+          tab === 'ct'
+            ? 'Pacienti z CT simulátoru (API, CSV složka, ruční nahrání) čekající na kontrolu'
+            : 'Export termínů z ARIA, ze kterého počítá Provoz LU1–LU5'
+        }
+      />
+      <Tabs value={tab} onValueChange={(v) => v && onTabChange(v as ImportTab)}>
+        <TabsList aria-label="Zdroj importu" className="relative mb-6 flex gap-1 border-b border-line">
+          <TabsTab value="ct" className={tabClass}>
+            CT simulace
+            {/* the count keeps its place while loading (an invisible 0), so the tabs don't shift when it arrives */}
+            <span className="min-w-5 rounded-full bg-subtle px-1.5 text-center text-caption tabular-nums text-muted">
+              {waiting ?? <span className="invisible">0</span>}
+            </span>
+          </TabsTab>
+          <TabsTab value="aria" className={tabClass}>
+            ARIA
+          </TabsTab>
+          <TabsIndicator
+            className={cn(
+              'absolute -bottom-px left-(--active-tab-left) h-0.5 w-(--active-tab-width) rounded-full bg-ink',
+              'transition-[left,width] duration-200 ease-[cubic-bezier(0.645,0.045,0.355,1)] data-[activation-direction=none]:transition-none motion-reduce:transition-none',
+            )}
+          />
+        </TabsList>
+        <TabsPanel value="ct" className="outline-none">
+          {tab === 'ct' && <CtImport />}
+        </TabsPanel>
+        <TabsPanel value="aria" className="outline-none">
+          {tab === 'aria' && <AriaImport />}
+        </TabsPanel>
+      </Tabs>
+    </>
+  )
+}
+
+function CtImport() {
   const has = useHasPermission()
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -187,7 +251,6 @@ export function ImportPage() {
 
   return (
     <>
-      <PageHeader title="Import z CT" subtitle="Pacienti z CT simulátoru (API, CSV složka, ruční nahrání) čekající na kontrolu" />
       <div className="flex flex-col gap-6">
         <ChipButtons
           label="Stav importu"

@@ -4308,6 +4308,204 @@
         }
       }
     },
+    "/api/dashboard/patient-activity": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientActivitySourceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Dashboard"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientActivityImportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Dashboard"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientActivityImportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/fhir/r4/Patient": {
       "get": {
         "tags": [
@@ -5972,14 +6170,6 @@
           }
         }
       },
-      "NotificationChannel": {
-        "enum": [
-          "Both",
-          "InApp",
-          "Email"
-        ],
-        "description": "How a user wants hand-overs and missed deadlines delivered."
-      },
       "NotificationDto": {
         "required": [
           "id",
@@ -6026,6 +6216,14 @@
             "format": "date-time"
           }
         }
+      },
+      "NotificationChannel": {
+        "enum": [
+          "Both",
+          "InApp",
+          "Email"
+        ],
+        "description": "How a user wants hand-overs and missed deadlines delivered."
       },
       "NotificationListDto": {
         "required": [
@@ -6146,6 +6344,147 @@
           "Failed",
           "Dead"
         ]
+      },
+      "PatientActivityImportAction": {
+        "enum": [
+          "Upload",
+          "Reset"
+        ]
+      },
+      "PatientActivityImportDto": {
+        "required": [
+          "id",
+          "action",
+          "at",
+          "by",
+          "fileName",
+          "rows",
+          "skipped",
+          "firstDay",
+          "lastDay"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "$ref": "#/components/schemas/PatientActivityImportAction"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fileName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Lines left out of the upload (unreadable appointment time or no machine).",
+            "format": "int32"
+          },
+          "firstDay": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "lastDay": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        },
+        "description": "One upload of an ARIA export, or a reset back to the pack's data."
+      },
+      "PatientActivityOrigin": {
+        "enum": [
+          "Pack",
+          "Upload"
+        ],
+        "description": "Where the dashboard's appointments come from: the challenge pack's file, or an export uploaded in Import → ARIA."
+      },
+      "PatientActivitySourceDto": {
+        "required": [
+          "origin",
+          "fileName",
+          "rows",
+          "firstDay",
+          "lastDay",
+          "uploadedAt",
+          "uploadedBy",
+          "history"
+        ],
+        "type": "object",
+        "properties": {
+          "origin": {
+            "$ref": "#/components/schemas/PatientActivityOrigin"
+          },
+          "fileName": {
+            "type": "string",
+            "description": "The uploaded file's name, or the pack file's name."
+          },
+          "rows": {
+            "type": "integer",
+            "description": "Appointments read from the file (cancelled ones included).",
+            "format": "int32"
+          },
+          "firstDay": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Earliest appointment day, null without data.",
+            "format": "date"
+          },
+          "lastDay": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Latest appointment day, null without data.",
+            "format": "date"
+          },
+          "uploadedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the active file was uploaded; null for the pack's file.",
+            "format": "date-time"
+          },
+          "uploadedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PatientActivityImportDto"
+            },
+            "description": "The last 20 uploads and resets, newest first."
+          }
+        },
+        "description": "The appointment data the LU dashboard computes from right now, and the recent uploads."
       },
       "PatientDetailDto": {
         "required": [

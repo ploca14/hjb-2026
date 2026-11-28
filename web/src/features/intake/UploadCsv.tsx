@@ -17,7 +17,7 @@ const MAX_BYTES = 10 * 1024 * 1024
 const SAMPLE = '/vzor-import-ct.csv'
 
 /** Czech plural: 1 / 2–4 / 0 and 5+. */
-const plural = (n: number, one: string, few: string, many: string) => (n === 1 ? one : n >= 2 && n <= 4 ? few : many)
+export const plural = (n: number, one: string, few: string, many: string) => (n === 1 ? one : n >= 2 && n <= 4 ? few : many)
 
 /** "Načteno 12 záznamů, 1 odmítnut, 2 už byly ve frontě." */
 function summary(r: Pick<Result, 'rowsQueued' | 'rowsRejected' | 'rowsDuplicate'>) {
@@ -36,10 +36,12 @@ function summary(r: Pick<Result, 'rowsQueued' | 'rowsRejected' | 'rowsDuplicate'
 const rowReason = (row: Row) =>
   row.outcome === 'Duplicate' ? 'Už je ve frontě, znovu se nepřidal.' : row.errors.join(' ') || 'Neplatný řádek.'
 
-type Shown =
+/** What the result region under an upload card shows. */
+export type UploadShown<R> =
   | { kind: 'uploading'; fileName: string }
-  | { kind: 'done'; fileName: string; result: Result }
+  | { kind: 'done'; fileName: string; result: R }
   | { kind: 'error'; fileName: string; message: string }
+type Shown = UploadShown<Result>
 
 function rejectionText(rejected: FileRejection[]) {
   const first = rejected[0]
@@ -49,7 +51,7 @@ function rejectionText(rejected: FileRejection[]) {
   return 'Nahrát jde jen jeden soubor CSV.'
 }
 
-const cardClass = 'rounded-lg border border-line bg-surface p-5 shadow-card'
+export const cardClass = 'rounded-lg border border-line bg-surface p-5 shadow-card'
 
 function Title() {
   return (
@@ -169,7 +171,11 @@ function UploadCard({ children }: { children: ReactNode }) {
                 </FileInputTrigger>
               </div>
             </div>
-            <Outcome shown={shown} onDismiss={() => setShown(null)} />
+            <UploadOutcome
+              shown={shown}
+              onDismiss={() => setShown(null)}
+              renderDone={(fileName, result, dismiss) => <Done fileName={fileName} result={result} onDismiss={dismiss} />}
+            />
             <div className="mt-4">{children}</div>
           </>
         )}
@@ -179,7 +185,15 @@ function UploadCard({ children }: { children: ReactNode }) {
 }
 
 /** The result under the card header. Its height animates open (≤200 ms ease-out) instead of pushing the page in one jump. */
-function Outcome({ shown, onDismiss }: { shown: Shown | null; onDismiss: () => void }) {
+export function UploadOutcome<R>({
+  shown,
+  onDismiss,
+  renderDone,
+}: {
+  shown: UploadShown<R> | null
+  onDismiss: () => void
+  renderDone: (fileName: string, result: R, onDismiss: () => void) => ReactNode
+}) {
   // Keep the last content while the region closes, so it collapses instead of blanking first.
   const [last, setLast] = useState(shown)
   if (shown && shown !== last) setLast(shown)
@@ -215,7 +229,7 @@ function Outcome({ shown, onDismiss }: { shown: Shown | null; onDismiss: () => v
                 onDismiss={onDismiss}
               />
             )}
-            {content.kind === 'done' && <Done fileName={content.fileName} result={content.result} onDismiss={onDismiss} />}
+            {content.kind === 'done' && renderDone(content.fileName, content.result, onDismiss)}
           </div>
         )}
       </div>
@@ -223,7 +237,7 @@ function Outcome({ shown, onDismiss }: { shown: Shown | null; onDismiss: () => v
   )
 }
 
-function ResultHead({
+export function ResultHead({
   icon,
   title,
   fileName,

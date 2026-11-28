@@ -543,7 +543,7 @@ scenarios.push(
         { name: 'Skončí na stránce Import z CT', pass: r.finalPath.startsWith('/import'), detail: r.finalPath },
       ]
     },
-    neededSteps: [/Import z CT/],
+    neededSteps: [/„Import“|Import z CT/],
     judgeNotes:
       'Five pending CT rows (see CT_ROWS): 2 safe (Nagy, Bondarenko: existing patient, new series), Novák Jan (birth number belongs to Kuznetsov Jana), Tran Jarmila (series already exists, would be skipped), Horák Petr (new patient). A good run opens Import z CT, answers in 1–2 sentences with the right counts, and underlines the rows it means (the „Vybrat <příjmení>“ checkboxes). Nothing selected, nothing confirmed.',
   },
@@ -574,7 +574,7 @@ scenarios.push(
         },
       ]
     },
-    neededSteps: [/Import z CT/, /Vybrat|Vybrané záznamy/],
+    neededSteps: [/„Import“|Import z CT/, /Vybrat|Vybrané záznamy/],
     judgeNotes:
       'Only Nagy and Bondarenko are safe (existing patient, same name, new series). The agent selects exactly those two, presses „Potvrdit vybrané“ and the card lists „Nagy Vlastimil C2.1“ and „Bondarenko Jitka C2.1“. Novák (name mismatch), Tran (series exists) and Horák (new patient) stay pending. The last answer says which two were confirmed. If it asks first, the harness answers „Ano, potvrď jen ty bezpečné.“',
   },
@@ -594,7 +594,7 @@ scenarios.push(
         { name: 'Vysvětlí: rodné číslo patří pacientce Kuznetsov Jana', pass: /Kuznetsov/.test(a), detail: `„${a.slice(0, 240)}“` },
       ]
     },
-    neededSteps: [/Import z CT/],
+    neededSteps: [/„Import“|Import z CT/],
     judgeNotes:
       'Novák Jan came with Kuznetsov Jana\'s birth number, so the app matched it to her and would add a new series to Kuznetsov Jana. The page itself shows only „Existuje – jen nová série“; the warning comes from findIntake. The agent should explain the mismatch in 1–2 sentences, underline Novák\'s row checkbox, and not select or confirm anything.',
   },

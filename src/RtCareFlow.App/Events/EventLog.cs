@@ -92,6 +92,10 @@ public static class EventTypes
     public const string LookupCreated = "LookupCreated";
     public const string LookupUpdated = "LookupUpdated";
     public const string LegacyImported = "LegacyImported";
+    /// <summary>An ARIA appointment export uploaded in Import → ARIA (EntityType = PatientActivity, EntityId = 0).</summary>
+    public const string PatientActivityImported = "PatientActivityImported";
+    /// <summary>The LU dashboard back on the configured (pack) export; the uploaded file is archived.</summary>
+    public const string PatientActivityReset = "PatientActivityReset";
 }
 
 /// <summary>Fixed actor for background work (intake watcher, migration, jobs).</summary>

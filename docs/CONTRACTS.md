@@ -181,6 +181,7 @@ Nothing is ever updated or deleted; corrections are new events.
 | `LookupCreated` / `LookupUpdated` | Site \| Technique \| Machine | `changes` (name, note, externalId, isActive; planningDays, requiresVerification for a technique) |
 | `UserCreated` / `UserUpdated` | User | `changes` (never passwords) |
 | `LegacyImported` | LegacyImportRun | `data: { runId, counts }` |
+| `PatientActivityImported` / `PatientActivityReset` | PatientActivity (id 0) | `data: { fileName, rows, skipped, firstDay, lastDay }` (no patient data) |
 
 `Actor` is the user's name, or `system:intake`, `system:migration`, `system:jobs`.
 
@@ -319,6 +320,9 @@ and any rejected row marks the batch `Failed`, as in the folder. The file itself
 | `GET /api/notifications/settings` | – | `NotificationSettingsDto` (`channel`) – own | logged in |
 | `PUT /api/notifications/settings` | `NotificationSettingsDto` | `NotificationSettingsDto`; 400 for an unknown channel | logged in |
 | `GET /api/dashboard/machines?date=` | – | `MachineDashboardDto` (machines LU1–LU5 × days `date ± 2`; default `date` = `Today`) | `dashboard.read` |
+| `GET /api/dashboard/patient-activity` | – | `PatientActivitySourceDto` (origin `Pack`/`Upload`, file, rows, first/last day, last 20 uploads) | `intake.read` |
+| `POST /api/dashboard/patient-activity` | multipart `file` (ARIA export CSV, ≤ 50 MB) | `PatientActivityImportDto`; 400 with a Czech `title` for a file it can't read (data unchanged) | `intake.confirm` |
+| `DELETE /api/dashboard/patient-activity` | – | `PatientActivityImportDto` (back on the pack's file); 409 when nothing was uploaded | `intake.confirm` |
 
 Dashboard machines: a `PatientActivity.csv` `MachineId` (`TrueBeam_LU1`) is matched to `Machine.ExternalId` (ignoring case;
 an active machine wins a tie) and shown under that machine's `Name`; with no match, the part after the last `_` is the

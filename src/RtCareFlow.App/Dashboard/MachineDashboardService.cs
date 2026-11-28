@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -10,8 +9,15 @@ namespace RtCareFlow.App.Dashboard;
 public sealed class DashboardOptions
 {
     public string PatientActivityPath { get; set; } = "07-rt-careflow/6. pacienti LU/PatientActivity.csv";
-    /// <summary>ActivityNameENU lookup; default = ActivityNameENU.csv next to PatientActivity.csv.</summary>
+    /// <summary>ActivityNameENU lookup; default = ActivityNameENU.csv next to <see cref="PatientActivityPath"/>.</summary>
     public string? ActivityLookupPath { get; set; }
+    /// <summary>
+    /// Where Import → ARIA keeps an uploaded export (PatientActivity.csv) and archives the ones it replaced. While a file
+    /// is there the dashboard reads it instead of <see cref="PatientActivityPath"/> (the pack, read-only in Docker).
+    /// </summary>
+    public string UploadFolder { get; set; } = "./data/aria-activity";
+
+    public string UploadedPath => Path.Combine(UploadFolder, "PatientActivity.csv");
 }
 
 /// <summary>One row of PatientActivity.csv (ARIA machine appointment export). Machine = ARIA MachineId ("TrueBeam_LU1").</summary>
@@ -144,30 +150,8 @@ public static class MachineDashboardCalculator
         return Enumerable.Range(-2, 5).Any(d => dates.Contains(today.AddDays(d))) ? today : dates.Max();
     }
 
-    private static readonly string[] DateFormats = ["M/d/yyyy h:mm:ss tt", "M/d/yyyy H:mm:ss", "M/d/yyyy h:mm tt"];
-
-    public static List<PatientActivity> Parse(IEnumerable<string> lines)
-    {
-        var result = new List<PatientActivity>();
-        string[]? header = null;
-        foreach (var raw in lines)
-        {
-            var line = raw.TrimStart('﻿');
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            var cols = line.Split(',');
-            if (header is null) { header = cols.Select(c => c.Trim()).ToArray(); continue; }
-            string Col(string name) { var i = Array.IndexOf(header, name); return i >= 0 && i < cols.Length ? cols[i].Trim() : ""; }
-            if (!TryDate(Col("AppointmentDateTime"), out var appt)) continue;
-            result.Add(new PatientActivity(appt,
-                TryDate(Col("ActivityStartDateTime"), out var s) ? s : null,
-                TryDate(Col("ActivityEndDateTime"), out var e) ? e : null,
-                Col("ActivityNameENU"), Col("DimPatientID"), Col("AppointmentStatus"), Col("MachineId")));
-        }
-        return result;
-    }
-
-    private static bool TryDate(string s, out DateTime d) =>
-        DateTime.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
+    /// <summary>Parses the export, leaving out unreadable lines (format: <see cref="PatientActivityCsv"/>).</summary>
+    public static List<PatientActivity> Parse(IEnumerable<string> lines) => PatientActivityCsv.Parse(lines).Rows;
 }
 
 /// <summary>
@@ -178,7 +162,7 @@ public sealed class MachineDashboardService(
     IOptions<DashboardOptions> options, IAppClock clock, IServiceScopeFactory scopes, ILogger<MachineDashboardService> log)
 {
     private readonly Lock _lock = new();
-    private (DateTime Stamp, List<PatientActivity> Rows, HashSet<string>? Known)? _cache;
+    private (string Path, DateTime Stamp, List<PatientActivity> Rows, HashSet<string>? Known)? _cache;
 
     public async Task<MachineDashboardDto> GetAsync(DateOnly? date, CancellationToken ct = default)
     {
@@ -195,9 +179,19 @@ public sealed class MachineDashboardService(
             .Select(m => new DashboardMachine(m.ExternalId!, m.Name, m.IsActive)).ToListAsync(ct);
     }
 
-    private (List<PatientActivity>, HashSet<string>?) Load()
+    /// <summary>The uploaded export when there is one (Import → ARIA), else the configured file (the pack's).</summary>
+    public (string Path, bool Uploaded) ActiveFile()
     {
-        var path = options.Value.PatientActivityPath;
+        var uploaded = options.Value.UploadedPath;
+        return File.Exists(uploaded) ? (uploaded, true) : (options.Value.PatientActivityPath, false);
+    }
+
+    /// <summary>The rows the dashboard computes from right now.</summary>
+    public IReadOnlyList<PatientActivity> Rows() => Load().Rows;
+
+    private (List<PatientActivity> Rows, HashSet<string>? Known) Load()
+    {
+        var (path, _) = ActiveFile();
         if (!File.Exists(path))
         {
             log.LogWarning("PatientActivity.csv not found at {Path}", path);
@@ -206,13 +200,15 @@ public sealed class MachineDashboardService(
         var stamp = File.GetLastWriteTimeUtc(path);
         lock (_lock)
         {
-            if (_cache is { } c && c.Stamp == stamp) return (c.Rows, c.Known);
+            if (_cache is { } c && c.Path == path && c.Stamp == stamp) return (c.Rows, c.Known);
             var rows = MachineDashboardCalculator.Parse(File.ReadLines(path, Encoding.UTF8));
-            var lookupPath = options.Value.ActivityLookupPath ?? Path.Combine(Path.GetDirectoryName(path) ?? ".", "ActivityNameENU.csv");
+            // The activity list stays with the configured file (the pack); an uploaded export comes without one.
+            var lookupPath = options.Value.ActivityLookupPath
+                ?? Path.Combine(Path.GetDirectoryName(options.Value.PatientActivityPath) ?? ".", "ActivityNameENU.csv");
             HashSet<string>? known = File.Exists(lookupPath)
                 ? File.ReadLines(lookupPath, Encoding.UTF8).Skip(1).Select(l => l.TrimStart('﻿').Trim()).Where(l => l.Length > 0).ToHashSet()
                 : null;
-            _cache = (stamp, rows, known);
+            _cache = (path, stamp, rows, known);
             log.LogInformation("Loaded {Count} machine activities", rows.Count);
             return (rows, known);
         }
