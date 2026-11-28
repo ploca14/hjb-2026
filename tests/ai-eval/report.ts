@@ -123,7 +123,8 @@ export function writeScenarioReport(dir: string, r: Result) {
   const L: string[] = []
   L.push(`# ${sc.id}: ${sc.title}`, '')
   L.push(`**Hard checks: ${passed(r) ? 'PASS ✅' : 'FAIL ❌'}** · total ${s(r.totalMs ?? 0)} over ${r.turns.length} turn(s) · ${r.modelCalls.length} model calls · ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} activity-line changes · ${r.approvals.length} approval card(s) · ${straySteps(r).length} stray step(s) · ${mentionCell(r)} mention(s)`, '')
-  L.push(`Logged in as \`lekar\` (K-anonym Aleš, lékař), fresh database, viewport 1280×800. Started ${r.startedAt}.`, '')
+  const who = { lekar: 'K-anonym Aleš, lékař', fyzik: 'S-anonym Jaroslava, radiologický fyzik', admin: 'administrátor' }[sc.user ?? 'lekar']
+  L.push(`Logged in as \`${sc.user ?? 'lekar'}\` (${who}), fresh database, viewport 1280×800. Started ${r.startedAt}.`, '')
   L.push('## Scenario', '')
   L.push(`- **Prompt:** „${sc.prompt}“`)
   if (sc.followUps?.length) L.push(`- **Scripted follow-ups** (sent only when the assistant ends a turn with a question): ${sc.followUps.map((f) => `„${f}“`).join(', ')}`)
