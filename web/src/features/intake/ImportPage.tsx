@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { CheckboxGroup } from '@ui-sdk/react/checkbox'
 import { Check, FileWarning, Inbox, RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
+import { useUrlState } from '../../lib/useUrlState'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
@@ -58,7 +59,7 @@ export function ImportPage() {
   const has = useHasPermission()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [filter, setFilter] = useState<StatusFilter>('Pending')
+  const [filter, setFilter] = useUrlState<StatusFilter>('f', 'Pending', filters.map((f) => f.value))
   const [selected, setSelected] = useState<string[]>([])
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')

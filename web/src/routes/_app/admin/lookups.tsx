@@ -7,6 +7,7 @@ import { LookupsPage } from '../../../features/admin/LookupsPage'
 /** Správa → Číselníky; ?tab= picks Lokality (default), Techniky or Přístroje. */
 const searchSchema = z.object({
   tab: z.enum(['sites', 'techniques', 'machines']).optional().catch(undefined),
+  q: z.string().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_app/admin/lookups')({

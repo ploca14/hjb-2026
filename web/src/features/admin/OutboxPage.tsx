@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, CalendarClock, Mail, RotateCw } from 'lucide-react'
 import { useState } from 'react'
+import { useUrlState } from '../../lib/useUrlState'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
@@ -61,8 +62,8 @@ const columns: DataTableColumn<Message>[] = [
 export function OutboxPage() {
   const has = useHasPermission()
   const qc = useQueryClient()
-  const [status, setStatus] = useState<StatusFilter>('all')
-  const [channel, setChannel] = useState<ChannelFilter>('all')
+  const [status, setStatus] = useUrlState<StatusFilter>('f', 'all', ['all', 'Pending', 'Sent', 'Failed', 'Dead'])
+  const [channel, setChannel] = useUrlState<ChannelFilter>('kanal', 'all', ['all', 'AriaApi', 'AriaBatchFile', 'Email'])
   const [expanded, setExpanded] = useState<string[]>([])
   const query = { status: status === 'all' ? undefined : status, channel: channel === 'all' ? undefined : channel, take: 200 }
   const list = useQuery({
