@@ -33,7 +33,7 @@ function compact(s: Schemas['SeriesListItemDto'], roles: Map<string, string | nu
     patient: `${s.lastName} ${s.firstName}`,
     series: s.code,
     currentStep: s.currentStep ? STEP_CS[s.currentStep] : null,
-    // Who may press „Hotovo“ on the current step; null = the system completes it.
+    // Who may press the done button („Konturace je hotová“) on the current step; null = the system completes it.
     currentStepRole: s.currentStep ? (roles.get(s.currentStep) ?? null) : null,
     // Whose the open step is, decided here from user ids, so the model never has to match (or invent) names.
     currentAssignee: mine ? `${s.currentAssigneeName} (přihlášený uživatel)` : s.currentAssigneeName,
@@ -83,7 +83,7 @@ export const FILTER_LABEL: Record<string, string> = {
 const findPeople = tool({
   description:
     'Najde pracovníky podle jména nebo příjmení a vrátí jejich roli. Použij, když uživatel chce kroku přiřadit ' +
-    'člověka, který mezi možnostmi pole „Řešitel – <krok>“ není, abys mohl říct proč (jiná role).',
+    'člověka, který mezi možnostmi pole řešitele kroku („Změnit řešitele kroku <krok>“ / „Řešitel – <krok>“) není, abys mohl říct proč (jiná role).',
   inputSchema: z.object({ name: z.string().describe('Jméno nebo příjmení, stačí část.') }),
   execute: async ({ name }) => {
     const l = await unwrap(api.GET('/api/lookups'))

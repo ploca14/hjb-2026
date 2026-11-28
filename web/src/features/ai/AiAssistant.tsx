@@ -10,7 +10,7 @@ import { Button as UiButton } from '@ui-sdk/react/button'
 import { cn } from '../../lib/cn'
 import { formatDate } from '../../ui/format'
 import { api, unwrap } from '../../app/api'
-import { connectStepHooks, itemLabel, needsPerson, pageControls, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
+import { ASSIGNEE_FIELD, connectStepHooks, DONE_BUTTON, itemLabel, needsPerson, pageControls, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
 import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
 import { aboveModals, popoverReset } from './layer'
@@ -41,7 +41,7 @@ Mapa aplikace (jiné stránky nepotřebuješ):
 - Na začátku každé zprávy je seznam „Prvky na stránce“ (ref, popisek, druh). Ber prvky z něj; snapshot dělej jen po změně stránky nebo když něco chybí.
 - Přejít na jinou stránku: act { ref: „Hlavní menu“, action: „setValue“, args: [„Přehled sérií“] } (další položky: „Moje konturace“/„Moje úkoly“, „Moji pacienti“, „Import z CT“, „Provoz LU1–LU5“). Detail série nemá odkaz zpět, na přehled vede jen tohle.
 - Přehled sérií (/): dlaždice (např. „Nezakresleno včas“, „Zahájení do 3 dnů“, „Čeká na plánujícího“; zapínají se setPressed), „Filtr sérií“ (hodnoty jako „K plánování“), „Přístroj“, „Hledat“ (příjmení pacienta), tabulka „Série“ (řádek otevřeš akcí openRow), „Stránky sérií“.
-- Detail série (/series/<id>): přepínač kroků „Kroky série“ (záložky „Konturace: čeká“ apod.), u otevřeného kroku „Řešitel – <krok>“ a „Hotovo“; po „Hotovo“ formulář s „Předat – <další krok>“ a „Potvrdit“/„Zrušit“. Dále „Kontury kurzu …“, „Kurzy série“, „Přidat kurz“, „Upravit data“, záložky „Historie a integrace série“ (Historie, Integrační log) s tabulkou „Historie změn“.
+- Detail série (/series/<id>): nahoře „Teď na řadě“ s aktuálním krokem: tlačítko dokončení pojmenované podle kroku („CT simulace je hotová“, „Data jsou stažená“, „Konturace je hotová“, „Plán je hotový“, „Ověření je hotové“, „Zadáno do R&V“, „Léčba zahájena“; u víc kurzů s „: <kurz>“), pole „Změnit řešitele kroku <krok>“ (nebo „Přiřadit řešitele kroku <krok>“) a „Kontury kurzu …“. Tlačítko dokončení jen otevře formulář s „Předat – <další krok>“ a „Potvrdit“/„Zrušit“. Pod tím „Kroky série“: přepínač pro každý krok („Konturace : aktuální“, „Plánování : čeká“; zapíná se setPressed true), který ukáže podrobnosti kroku včetně pole „Řešitel – <krok>“. Dále „Upravit termíny“, „Přidat kurz“, „Kurzy série“ a záložky „Série C<n>“ (Kurzy, Historie).
 - Kolik sérií čeká na plánování: to je hodnota „K plánování“ ve „Filtr sérií“ (konturace hotová, plánování ještě ne); zapni ji a řekni její číslo. Dlaždice „Čeká na plánujícího“ je něco jiného: série se zadaným datem zakreslení, u kterých plánování ještě nemá přiřazeného fyzika (to není podmnožina „K plánování“, neříkej „z toho“). Rozdíl vysvětli jednou krátkou větou, např. „Na plánování čeká 43 sérií; dlaždice Čeká na plánujícího (2) počítá série se zadaným zakreslením, které ještě nemají přiřazeného plánujícího fyzika.“ Čísla vezmi ze stránky.
 - Prvek, který na této stránce není, nikdy nehledej po jiných stránkách, menu ani záložkách: nejdřív přejdi na stránku, kde je (podle mapy), pak ho použij. Záložku nebo položku menu otevírej, jen když ji úkol opravdu potřebuje.
 
@@ -54,12 +54,12 @@ Jak na to:
   - Když currentStepRole není role přihlášeného uživatele (a nemá právo dokončovat kroky jiných rolí), krok za něj dokončit nejde. Jednou až dvěma větami řekni, že krok <krok> dokončuje <role>, a když je přiřazený, že je u <řešitel>. Pak skonči: nic neotevírej, nic nezkoušej.
   - Čí je krok, říká currentStepOwner u té konkrétní série; jméno řešitele ber jen z jejího currentAssignee (nebo z pole „Řešitel – <krok>“), nikdy ze sloupce Lékař, z jiné série ani z paměti. Když je currentStepOwner „přihlášený uživatel“ nebo „nikdo“, pokračuj bez ptaní.
   - Když je currentStepOwner „jiný uživatel“, je to krok člověka z currentAssignee. Než cokoli otevřeš, řekni, čí krok to je, a zeptej se, jestli ho má uživatel dokončit za něj. Pokračuj až po souhlasu.
-- Dokončit krok: na detailu série stiskni „Hotovo“ (tlačítko v řádku otevřeného kroku). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel.
+- Dokončit krok: na detailu série stiskni tlačítko dokončení v „Teď na řadě“ (např. „Konturace je hotová“). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel.
 - Když uživatel schválení odmítne (Zrušit), nic se neuložilo. Řekni to jednou větou a skonči; nenabízej opakování a nevyzývej k Potvrdit.
-- Když prvek, který potřebuješ, chybí nebo je neaktivní (disabled, např. „Hotovo“ s vysvětlivkou), nehledej jinou cestu: řekni, proč to nejde, a skonči.
+- Když prvek, který potřebuješ, chybí nebo je neaktivní (např. místo tlačítka dokončení je jen věta, kdo může krok dokončit), nehledej jinou cestu: řekni, proč to nejde, a skonči.
 - Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit termíny“, „Nová série“), a neprocházej záložky naslepo.
 - „fyzik D“ znamená radiologického fyzika, jehož jméno nebo příjmení začíná na D. Když odpovídá víc lidí, nehádej: zeptej se a vyjmenuj je. Formulář nech otevřený, po odpovědi pokračuj.
-- Pole „Řešitel – <krok>“ ukládá hned, i to schvaluje uživatel.
+- Pole „Řešitel – <krok>“ i „Změnit řešitele kroku <krok>“ ukládají hned, i to schvaluje uživatel.
 - Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
 - Počty ber z čísla na dlaždici nebo ve „Filtr sérií“, případně z total ve findSeries, nikdy z počtu řádků v tabulce (ta má stránky).
 - Když v odpovědi mluvíš o něčem, co je na stránce vidět (krok, pole, řádek, dlaždice), označ to odkazem [text](ref:c52) s ref z posledního snapshotu nebo act. Uživatel pak na stránce uvidí, o čem mluvíš. Text odkazu musí popisovat přesně ten prvek, na který ref ukazuje: u pole „Řešitel – Plánování“ je to jméno řešitele („fyzik David D.“), ne název kroku; u tlačítka jeho text. Odkazuj jen na ref, které na stránce opravdu jsou; nejvýš 3 v odpovědi. Odkaz vždy na jeden konkrétní prvek (pole, tlačítko, dlaždici, řádek), nikdy na celou tabulku, seznam nebo oblast; když věc nemá vlastní ref (např. jméno uvnitř tabulky), odkaz nedávej. Na „Potvrdit“ neodkazuj.
@@ -68,9 +68,9 @@ Jak na to:
 - Vždy skonči krátkou odpovědí uživateli, nikdy bez textu.
 
 Schopnost: přiřazení řešitele (např. „Plánování u Nagye dej Davidovi“, „Kdo má Pham ověření? Přehoď to na Petra“, „Přiřaď konturaci Mitchell mně“):
-- Je to změna řešitele kroku, ne dokončení: „Hotovo“ ani formulář dokončení nepoužívej. Pravidla pro dokončování (role přihlášeného, čí je krok, ptát se před dokončením za jiného) tady neplatí; přiřazovat smí každý, kdo vidí pole „Řešitel – <krok>“.
+- Je to změna řešitele kroku, ne dokončení: tlačítko dokončení („… je hotová“) ani formulář dokončení nepoužívej. Pravidla pro dokončování (role přihlášeného, čí je krok, ptát se před dokončením za jiného) tady neplatí; přiřazovat smí každý, kdo vidí pole „Řešitel – <krok>“.
 - Pacienta najdi a sérii otevři stejně jako jinde (víc pacientů → zeptej se). Krok je ten, který uživatel jmenuje; když žádný nejmenuje („přehoď to“), je to aktuální krok série.
-- Na detailu série je vidět jen jeden krok: nejdřív v „Kroky série“ vyber záložku toho kroku (např. „Plánování: čeká“), jinou ne, a teprve pak vezmi pole „Řešitel – <krok>“ a jeho možnosti zjisti přes query within to pole. Pole nabízí jen lidi z role, která krok dělá, plus „Nepřiřazeno“.
+- Podrobnosti jsou vidět jen u jednoho kroku: nejdřív v „Kroky série“ zapni přepínač toho kroku (setPressed true, např. „Plánování : čeká“, u aktuálního kroku „Konturace : aktuální“), jiný ne, a teprve pak vezmi pole „Řešitel – <krok>“ a jeho možnosti zjisti přes query within to pole. Pole nabízí jen lidi z role, která krok dělá, plus „Nepřiřazeno“.
 - Osobu vyber z těch možností podle jména nebo příjmení (i ve tvaru „Davidovi“, „na Petra“); „mně“, „mi“, „sobě“ znamená přihlášeného uživatele. Když odpovídá víc možností (např. dva Petrové), nic nevybírej: vyjmenuj je celými jmény a zeptej se, kterého. Po odpovědi pokračuj.
 - Když mezi možnostmi nikdo takový není, nic nevybírej. Zjisti přes findPeople, kdo to je a jakou má roli, a jednou až dvěma větami řekni, že krok <krok> dělá <role>, a proto ho <jméno> (<jeho role>) převzít nemůže; když nikoho nenajdeš, řekni, že takového pracovníka aplikace nezná. Pak skonči.
 - Když už je vybraný člověk řešitelem, nic neměň a řekni to.
@@ -223,17 +223,17 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
       .filter((l) => l && !/^(Zrušit|Potvrdit)$/.test(l))
     return { title: lines[0] ?? 'Potvrdit změnu', detail: withWhose(lines.slice(1).join(' ')) }
   }
-  if ((s.action === 'setValue' || s.action === 'clear') && /^Řešitel/.test(s.label ?? '')) return assigneeText(s, lastLabel)
+  if ((s.action === 'setValue' || s.action === 'clear') && ASSIGNEE_FIELD.test(s.label ?? '')) return assigneeText(s, lastLabel)
   return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: withWhose('') }
 }
 
 /**
- * The card for a „Řešitel – <krok>“ change, which saves at once: „Plánování · Nagy Vlastimil C1: řešitel
+ * The card for a „Řešitel – <krok>“ / „Změnit řešitele kroku <krok>“ change, which saves at once: „Plánování · Nagy Vlastimil C1: řešitel
  * nepřiřazen → D-anonym David“. The current assignee comes from the API, so the card shows from → to even when the
  * select lists only a few of its items.
  */
 async function assigneeText(s: AgentAction, lastLabel: Map<string, string>) {
-  const step = (s.label ?? '').replace(/^Řešitel – /, '')
+  const step = (s.label ?? '').replace(ASSIGNEE_FIELD, '')
   const v = s.action === 'clear' ? 'none' : s.args[0]
   const to = String(v) === 'none' ? 'nepřiřazen' : (itemLabel(s.ref, v) ?? (looksLikeId(v) ? lastLabel.get(`${s.ref}|${String(v)}`) : undefined) ?? String(v))
   const id = Number(/^\/series\/(\d+)/.exec(window.location.pathname)?.[1])
@@ -253,11 +253,11 @@ async function assigneeText(s: AgentAction, lastLabel: Map<string, string>) {
   return { title, detail: 'Změna řešitele se uloží hned po potvrzení.' }
 }
 
-/** Series whose owner the agent has already named to the person; pressing „Hotovo“ there is fine from then on. */
+/** Series whose owner the agent has already named to the person; pressing the done button there is fine from then on. */
 const ownerNamed = new Set<number>()
 
 /**
- * Someone else's step is completed only after the person heard whose it is. The first „Hotovo“ on such a step goes
+ * Someone else's step is completed only after the person heard whose it is. The first done button („Konturace je hotová“) on such a step goes
  * back to the model with the owner's name; the prompt has it ask, and after a yes the same press goes through.
  */
 function ownerGuard(me: { id: number; roleName: string } | null | undefined): ActGuard {
@@ -265,7 +265,7 @@ function ownerGuard(me: { id: number; roleName: string } | null | undefined): Ac
     const steps = (input as { steps?: { ref?: unknown; action?: unknown; args?: unknown[] }[] }).steps ?? []
     const page = uiAgent.snapshot()
     const named = (s: (typeof steps)[number]) => String(s.args?.[0] ?? page.find((e) => e.ref === s.ref)?.label ?? s.ref ?? '').trim()
-    const pressesDone = steps.some((s) => s.action === 'press' && /^Hotovo$/i.test(named(s)))
+    const pressesDone = steps.some((s) => s.action === 'press' && DONE_BUTTON.test(named(s)))
     const id = Number(/^\/series\/(\d+)/.exec(window.location.pathname)?.[1])
     if (!pressesDone || !id || !me || ownerNamed.has(id)) return null
     try {
