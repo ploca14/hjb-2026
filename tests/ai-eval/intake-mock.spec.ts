@@ -180,7 +180,10 @@ test('A: summary – findIntake counts, Import z CT opens, mentions point at the
   expect(novak.existingPatient).toBe('Kuznetsov Jana')
   expect(novak.warnings.join(' ')).toMatch(/Kuznetsov Jana/)
   expect(JSON.stringify(res)).not.toMatch(/\d{9,10}/) // no birth numbers to the model
+  const groups = bar(page).locator('[data-from="assistant"] button[aria-expanded="false"]')
+  for (let i = (await groups.count()) - 1; i >= 0; i--) await groups.nth(i).click()
   await expect(bar(page).getByText('Čtu záznamy z CT')).toHaveCount(1)
+  await page.screenshot({ path: path.join(dir, 'trace.png') })
   const mentions = bar(page).locator('[data-from="assistant"] button[class*="decoration-info"]')
   await expect(mentions).toHaveText(['Nagy', 'Bondarenko', 'Nováka'])
   await mentions.nth(2).hover()
@@ -232,7 +235,10 @@ test('B: confirm the safe rows – the card lists exactly them, nothing saved be
   expect(writes[0].at).toBeGreaterThanOrEqual(approvedAt)
   await expect.poll(() => intake(page)).toEqual({ Nagy: 'Confirmed', Bondarenko: 'Confirmed', Novák: 'Pending', Tran: 'Pending', Horák: 'Pending' })
   // The model got the approved card back, word for word.
-  expect(JSON.stringify(lastResponse({ responses: log, calls: 0 }))).toMatch(/Potvrdit import z CT: 2 záznamy · Nagy Vlastimil C2.1.*Bondarenko Jitka C2.1/)
+  const approved = JSON.stringify((lastResponse({ responses: log, calls: 0 }) as { content?: { approved?: unknown } })?.content?.approved)
+  expect(approved).toMatch(/Potvrdit import z CT: 2 záznamy/)
+  expect(approved).toMatch(/Nagy Vlastimil C2\.1/)
+  expect(approved).toMatch(/Bondarenko Jitka C2\.1/)
   await page.waitForTimeout(500)
   await page.screenshot({ path: path.join(dir, 'after-confirm.png') })
 })
@@ -263,7 +269,7 @@ test('C: a row with a warning is held back – guard explains, no card, nothing 
   await ask(page, 'Potvrď Nagy a Nováka.')
   await turnDone(page)
 
-  const guard = JSON.stringify(log.find((r) => r.name === 'act')?.response)
+  const guard = JSON.stringify(log.filter((r) => r.name === 'act').pop()?.response)
   expect(guard).toMatch(/Nic jsem nestiskl/)
   expect(guard).toMatch(/Novák Jan C2\.1: Rodné číslo z CT patří v aplikaci pacientovi Kuznetsov Jana/)
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
