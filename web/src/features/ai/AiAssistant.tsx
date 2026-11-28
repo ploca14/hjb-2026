@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { stepCountIs, streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
 import { ChevronDown, Eye, MousePointerClick, Search, Sparkles, Square, Undo2, X } from 'lucide-react'
@@ -18,6 +19,8 @@ import { Suggestion, Suggestions } from './elements/suggestion'
 import { Trace, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
 import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
+import { useEscapeToClose } from './escape'
+import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput } from './tools'
 import './elements/shimmer.css'
 
@@ -274,6 +277,28 @@ export default function AiAssistant() {
   const approvedCards = useRef<string[]>([])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceInput(input, setInput)
+  // Hold ⌥/Alt: dictate until the key goes up. Double-tap: hands-free until a tap (long pauses allowed).
+  // Either way the bar opens and the text waits in the field for Enter.
+  const pttMode = usePushToTalk({
+    enabled: voice.supported && !busy && !pending,
+    listening: voice.listening,
+    onStart: (mode) => {
+      if (voice.listening || voice.cleaning) return false
+      flushSync(() => setOpen(true)) // the bar shows before the mic setup takes the main thread
+      voice.start({ silenceStopMs: mode === 'hold' ? null : 6_000 })
+      return true
+    },
+    onStop: () => voice.stop(),
+  })
+  // Escape from anywhere: stops dictation first, then closes the bar. Not while the agent works or asks to confirm.
+  useEscapeToClose({
+    enabled: open && !busy && !pending,
+    onEscape: () => (voice.listening ? voice.stop() : setOpen(false)),
+  })
+  // The field takes focus once the bar is there, so Enter sends what was dictated.
+  useEffect(() => {
+    if (pttMode) inputRef.current?.focus()
+  }, [pttMode, open])
 
   const patch = (id: string, fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t) => (t.id === id ? fn(t) : t)))
   const addActivity = (a: Omit<Activity, 'id' | 'status'>) => {
@@ -504,9 +529,6 @@ export default function AiAssistant() {
       <section
         data-agent-hidden
         aria-label="Asistent"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && !busy && !pending) setOpen(false)
-        }}
         className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
       >
         <div
@@ -630,7 +652,11 @@ export default function AiAssistant() {
                 label="Zpráva asistentovi"
               />
               <div className="flex items-center justify-between gap-2 pl-2.5">
-                <VoiceInputButton voice={voice} hint="Enter odešle" />
+                <VoiceInputButton
+                  voice={voice}
+                  hint={voice.supported ? `Enter odešle · ${pushToTalkHint}` : 'Enter odešle'}
+                  locked={pttMode === 'lock' ? `Nahrávám – ukončíte klepnutím na ${optionKey}` : undefined}
+                />
                 <PromptInputSubmit disabled={!input.trim()} />
               </div>
             </div>
