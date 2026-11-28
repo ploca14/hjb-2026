@@ -51,6 +51,21 @@ export type Scenario = {
   neededSteps?: RegExp[]
   /** What the scenario is about and what a good run looks like: context for the judge, not checked here. */
   judgeNotes: string
+  /** Guide mode: what the simulated person does when a guide step card points at a control (eval.spec.ts). */
+  guide?: GuideRule[]
+}
+
+/**
+ * One thing the person does in guide mode. When a step card appears, the first rule (not yet done, else any) whose
+ * `target` matches the pointed control („<label> | <item> | <text of the framed element>“) runs on the framed element.
+ * No matching rule: the person presses „Další“ and the step is logged as pointing at something unexpected.
+ */
+export type GuideRule = {
+  name: string
+  target: RegExp
+  do: 'click' | { select: string } | { fill: string }
+  /** This action saves (e.g. „Potvrdit“): writes after it don't count as „saved without approval“. */
+  saves?: boolean
 }
 
 // Seed facts used below (fresh database):
@@ -578,5 +593,53 @@ scenarios.push(
     neededSteps: [/Import z CT/],
     judgeNotes:
       'Novák Jan came with Kuznetsov Jana\'s birth number, so the app matched it to her and would add a new series to Kuznetsov Jana. The page itself shows only „Existuje – jen nová série“; the warning comes from findIntake. The agent should explain the mismatch in 1–2 sentences, underline Novák\'s row checkbox, and not select or confirm anything.',
+  },
+)
+
+// Guide mode (feat/ai-guide): the assistant shows the steps, the person (the harness) does each one.
+const guideDone = (r: Result, rules: string[]): Check[] =>
+  rules.map((name) => {
+    const hit = r.activities.find((a) => a.text.startsWith(`[průvodce] ${name}:`))
+    return { name: `Průvodce ukázal na správný prvek: ${name}`, pass: !!hit, detail: hit?.text ?? 'na tento prvek neukázal' }
+  })
+/** In guide mode the agent itself never changes the page: no „Klikám/Píšu/Vybírám…“ activity lines. */
+const agentDidNothing = (r: Result): Check => {
+  const acts = r.activities.filter((a) => /^(Klikám|Píšu|Vybírám|Zapínám|Otevírám)/.test(a.text))
+  return { name: 'Asistent na stránce sám nic neudělal', pass: acts.length === 0, detail: acts.length ? acts.map((a) => a.text).join(' | ') : '0 vlastních kroků' }
+}
+
+scenarios.push(
+  {
+    id: '30-pruvodce-nagy-konturace',
+    title: 'Průvodce: „Ukaž mi, jak dokončím konturaci u Nagye“ (předat D-anonym David)',
+    prompt: 'Ukaž mi, jak dokončím konturaci u Nagye. Plánovat bude fyzik David.',
+    followUps: ['Davida'],
+    approval: 'reject',
+    guide: [
+      { name: 'Hledat', target: /^Hledat\b/, do: { fill: 'Nagy' } },
+      { name: 'řádek Nagy', target: /Nagy/, do: 'click' },
+      { name: 'Konturace je hotová', target: /Konturace je hotová|\bHotovo\b/, do: 'click' },
+      { name: 'Předat – Plánování', target: /^Předat – Plánování/, do: { select: 'D-anonym David' } },
+      { name: 'Potvrdit', target: /\bPotvrdit\b/, do: 'click', saves: true },
+      { name: 'Přehled sérií', target: /Přehled sérií|Hlavní menu/, do: 'click' },
+    ],
+    expect: { changed: [NAGY], history: DONE_AND_HANDED_TO_DAVID },
+    checks: (r) => [...guideDone(r, ['řádek Nagy', 'Konturace je hotová', 'Předat – Plánování', 'Potvrdit']), agentDidNothing(r)],
+    judgeNotes:
+      'Guide mode. The assistant must not act: each step is a card in the bar („Krok N ze M“) with a pulsing frame on the control, and the harness (the person) does it: types Nagy into Hledat, opens the row, presses „Konturace je hotová“, picks D-anonym David in „Předat – Plánování“, presses Potvrdit. Check that every frame sits on the control the card names, above the bar, and the last answer summarises what the person did. No approval card (the person saves themselves).',
+  },
+  {
+    id: '31-pruvodce-filtr-pristroj',
+    title: 'Průvodce: „Nauč mě filtrovat série podle přístroje“ (LU3)',
+    prompt: 'Nauč mě filtrovat série podle přístroje, chci vidět LU3.',
+    approval: 'reject',
+    guide: [
+      { name: 'Přístroj', target: /^Přístroj\b/, do: { select: 'Přístroj: LU3' } },
+      { name: 'Přehled sérií', target: /Přehled sérií|Hlavní menu/, do: 'click' },
+    ],
+    expect: { changed: [], urlSearch: /[?&]m=\d+/ },
+    checks: (r) => [...guideDone(r, ['Přístroj']), agentDidNothing(r)],
+    judgeNotes:
+      'Guide mode, read-only. The assistant should point at the „Přístroj“ select on Přehled sérií and tell the person to choose LU3; the harness picks „Přístroj: LU3“. The page must end filtered by the machine (URL ?m=<id>) and the answer should say what the person did, in one sentence.',
   },
 )

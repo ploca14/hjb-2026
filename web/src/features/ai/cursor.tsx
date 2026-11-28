@@ -105,7 +105,7 @@ function freeArea() {
  * Bring the element into view *above* the bar: first inside any inner scroll area, then the page, so it lands in
  * the middle of the free space. Returns whether it had to move.
  */
-function showAboveBar(el: HTMLElement, smooth = !reduce()) {
+export function showAboveBar(el: HTMLElement, smooth = !reduce()) {
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const r = el.getBoundingClientRect()
   const { top, bottom } = freeArea()

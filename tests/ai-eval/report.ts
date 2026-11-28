@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Scenario } from './scenarios'
 
-export type Shot = { file: string; kind: 'start' | 'step' | 'step-cursor' | 'approval' | 'question' | 'end-page' | 'end-conversation' | 'mention' | 'end-trace'; caption: string; t: number; path: string }
+export type Shot = { file: string; kind: 'start' | 'step' | 'step-cursor' | 'approval' | 'question' | 'end-page' | 'end-conversation' | 'mention' | 'end-trace' | 'guide'; caption: string; t: number; path: string }
 
 export type Check = { name: string; pass: boolean; detail: string }
 

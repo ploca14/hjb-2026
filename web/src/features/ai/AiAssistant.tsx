@@ -27,6 +27,7 @@ import { assistantTools, FILTER_LABEL, type FindSeriesInput } from './tools'
 import { TAKEN_OVER, watchTakeover } from './takeover'
 import { datesConfirm, todayContext } from './dates'
 import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
+import { GUIDE_RULES, GuideCard, GuidePointer, guide, guideGuard, guideTools, useGuiding } from './guide'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
@@ -103,6 +104,8 @@ Schopnost: import z CT (např. „Co dnes přišlo z CT?“, „Potvrď ty, kter
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
+/** Said when the person pressed „Ukončit průvodce“. */
+const GUIDE_ENDED = 'Průvodce jsem ukončil. Kdykoli se můžete zeptat znovu.'
 /** Last resort when the model ended a turn without a word. */
 const NO_ANSWER = 'Tohle se mi nepodařilo dokončit, nic jsem neuložil. Zkuste to prosím říct jinak, nebo krok udělejte sami.'
 const SUMMARY_SYSTEM = `${SYSTEM}
@@ -398,6 +401,7 @@ export default function AiAssistant() {
   useEffect(() => {
     if (pttMode) inputRef.current?.focus()
   }, [pttMode, open])
+  const guiding = useGuiding()
 
   const patch = (id: string, fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t) => (t.id === id ? fn(t) : t)))
   const addActivity = (a: Omit<Activity, 'id' | 'status'>) => {
@@ -443,6 +447,7 @@ export default function AiAssistant() {
   useEffect(
     () =>
       connectStepHooks({
+        paused: () => guide.active,
         before: async (step, signal) => {
           const el = targetOf(step)
           addActivity({ kind: 'ui', text: describe(step, el, lastLabel.current) })
@@ -488,6 +493,7 @@ export default function AiAssistant() {
     const abort = new AbortController()
     turn.current = { id: answerId, abort }
     cursor.begin()
+    guide.begin(text)
     setTurns((ts) => [
       ...ts,
       { id: crypto.randomUUID(), role: 'user', text, steps: [], startedAt: Date.now() },
@@ -507,7 +513,8 @@ export default function AiAssistant() {
     refused.current = null
     // The person always wins: using the page while the agent works stops the turn, like Stop.
     const unwatch = watchTakeover((what) => {
-      if (turn.current?.abort !== abort) return
+      // In a guide the person is meant to use the page: their clicks are the steps, not a takeover.
+      if (guide.active || turn.current?.abort !== abort) return
       takenOver.current = what
       abort.abort()
       cursor.end()
@@ -515,11 +522,12 @@ export default function AiAssistant() {
     try {
       const result = streamText({
         model: assistantModel,
-        system: SYSTEM,
+        system: `${SYSTEM}\n\n${GUIDE_RULES}`,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, ...uiTools(abort.signal, bothGuards(ownerGuard(me), intakeGuard), () => approvedCards.current.splice(0)) },
+        tools: { ...assistantTools, ...uiTools(abort.signal, guideGuard(bothGuards(ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0)), ...guideTools(abort.signal) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
-        stopWhen: [stepCountIs(16), () => refused.current !== null],
+        // A guided task waits for the person at every step, so it gets more model steps; „Ukončit průvodce“ ends it.
+        stopWhen: [(o) => stepCountIs(guide.active ? 40 : 16)(o), () => refused.current !== null, () => guide.cancelled],
         abortSignal: abort.signal,
         providerOptions: assistantProviderOptions,
       })
@@ -531,6 +539,8 @@ export default function AiAssistant() {
         } else if (part.type === 'tool-call' && part.toolName === 'findIntake') addActivity({ kind: 'search', text: 'Čtu záznamy z CT' })
         else if (part.type === 'tool-call' && part.toolName === 'findPeople')
           addActivity({ kind: 'search', text: `Hledám pracovníka: ${quote((part.input as { name?: string }).name ?? '')}` })
+        else if (part.type === 'tool-call' && part.toolName === 'guideStep')
+          addActivity({ kind: 'ui', text: `Ukazuji: ${(part.input as { instruction?: string }).instruction ?? ''}` })
         else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
           addActivity({ kind: 'look', text: 'Prohlížím stránku' })
         else if (part.type === 'tool-result' && (part.toolName === 'snapshot' || part.toolName === 'query'))
@@ -548,6 +558,10 @@ export default function AiAssistant() {
         answer = REFUSED
         patch(answerId, (t) => ({ ...t, text: REFUSED }))
         history.current.push({ role: 'assistant', content: REFUSED })
+      } else if (guide.cancelled) {
+        answer = GUIDE_ENDED
+        patch(answerId, (t) => ({ ...t, text: GUIDE_ENDED }))
+        history.current.push({ role: 'assistant', content: GUIDE_ENDED })
       } else if (!answer.trim()) answer = await finalWord(answerId, abort.signal)
       // Show the first thing the answer talks about, so the person sees it on the page without hunting.
       const first = [...answer.matchAll(MENTION)].map((m) => m[2]).find((ref) => mention.exists(ref))
@@ -567,6 +581,7 @@ export default function AiAssistant() {
     } finally {
       unwatch()
       cursor.end()
+      guide.end()
       turn.current = null
       setBusy(false)
       setPending(null)
@@ -641,6 +656,7 @@ export default function AiAssistant() {
   return (
     <>
       <AgentCursor />
+      <GuidePointer />
       <section
         ref={aboveModals}
         data-agent-hidden
@@ -741,7 +757,9 @@ export default function AiAssistant() {
             </div>
           )}
 
-          {busy && !pending && (
+          {busy && <GuideCard />}
+
+          {busy && !pending && !guiding && (
             <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2 pr-1.5 pl-4 text-small text-muted">
               <MousePointerClick size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
               <span className="ai-shimmer min-w-0 flex-1 truncate">{running?.text ?? 'Přemýšlím…'}</span>
