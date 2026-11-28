@@ -66,7 +66,8 @@ test('402 out of credit: clear message, retry, bar stays usable', async ({ page 
   await openBar(page)
   await send(page, 'Co dnes hoří?')
   const alert = bar(page).getByRole('alert')
-  await expect(alert).toContainText('došel kredit')
+  await expect(alert).toContainText('Došel kredit')
+  await expect(bar(page)).toContainText('nedostupný') // the header no longer says „hotovo, čeká na vás“
   await expectUsable(page)
   expect(calls).toBe(1) // 402 is not retried by the SDK
   await page.screenshot({ path: path.join(shots, '01-402-kredit.png') })
@@ -90,7 +91,7 @@ test('429 quota exhausted (free tier daily limit): its own message, not retried 
   )
   await openBar(page)
   await send(page, 'Co dnes hoří?')
-  await expect(bar(page).getByRole('alert')).toContainText('vyčerpal limit požadavků', { timeout: 30_000 })
+  await expect(bar(page).getByRole('alert')).toContainText('Vyčerpaný limit AI', { timeout: 30_000 })
   await expectUsable(page)
   await page.screenshot({ path: path.join(shots, '03a-429-kvota.png') })
 })
