@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api, unwrap } from '../../app/api'
+import { appToday } from '../../lib/appToday'
 import { cn } from '../../lib/cn'
 import { formatDate, formatDateShort } from '../../ui/format'
 import { useLookups, type SeriesDetail, type SeriesListItem } from '../series/queries'
@@ -46,8 +47,7 @@ export const toDay = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(i
 /** The server's „today“ (the demo clock can differ from the browser), read back from the start date and daysToStart. */
 export function seriesToday(s: Pick<SeriesDetail, 'startDate' | 'daysToStart'>): string {
   if (s.startDate && s.daysToStart != null) return new Date(toDay(s.startDate) - s.daysToStart * DAY).toISOString().slice(0, 10)
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return appToday()
 }
 
 /** A date of the series' current year without the year („21. 9.“, as in Figma); any other year in full („20. 6. 2016“). */

@@ -1,4 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { appToday, setAppToday } from '../lib/appToday'
 import { api, ApiError, unwrap, type Schemas } from './api'
 
 export type Me = Schemas['MeDto']
@@ -8,7 +9,9 @@ export const meQuery = queryOptions({
   queryKey: ['me'],
   queryFn: async (): Promise<Me | null> => {
     try {
-      return await unwrap(api.GET('/api/auth/me'))
+      const me = await unwrap(api.GET('/api/auth/me'))
+      setAppToday(me.today)
+      return me
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return null
       throw e
@@ -21,6 +24,12 @@ export function useMe() {
   return useQuery(meQuery)
 }
 
+/** The app's clinical „today“ (yyyy-MM-dd) from the server, not the browser's date. */
+export function useAppToday() {
+  const { data: me } = useMe()
+  return me?.today ?? appToday()
+}
+
 export function useHasPermission() {
   const { data: me } = useMe()
   return (permission: string) => !!me?.permissions.includes(permission)
@@ -30,7 +39,10 @@ export function useLogin() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: Schemas['LoginRequest']) => unwrap(api.POST('/api/auth/login', { body })),
-    onSuccess: (me) => qc.setQueryData(['me'], me),
+    onSuccess: (me) => {
+      setAppToday(me.today)
+      qc.setQueryData(['me'], me)
+    },
   })
 }
 

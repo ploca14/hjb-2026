@@ -1,5 +1,6 @@
 import { Download } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useAppToday } from '../../app/auth'
 import { SeriesToolbar } from '../../components/series/SeriesToolbar'
 import { ViewSwitch } from '../../components/series/ViewSwitch'
 import { PageHeader } from '../../components/shell/PageHeader'
@@ -39,14 +40,17 @@ function useReservedHeight(loading: boolean) {
   return ref
 }
 
-const today = () => {
-  const s = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).format(new Date())
+/** „Pátek 11. 9. 2026“ for the app's today (an ISO date). */
+const formatToday = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  const s = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).format(new Date(y!, m! - 1, d!))
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 /** Přehled sérií: one page, two views of the same filtered series (Tabulka | Kanban, ?v=). The page is the only vertical scroller. */
 export function SeriesPage() {
   const view = useSeriesView()
+  const today = useAppToday()
   const filter = useSeriesFilter()
   // The table and the board ask for the same list (same query key), so switching views doesn't load anything.
   const { data, isFetching, isLoading, isPlaceholderData } = useSeriesTableQuery()
@@ -68,7 +72,7 @@ export function SeriesPage() {
         title="Přehled sérií"
         subtitle={
           <>
-            <span>{today()}</span>
+            <span>{formatToday(today)}</span>
             {activeTotal != null && <span> · {activeSeries(activeTotal)}</span>}
             {kanban && <span> · přetažením karty do dalšího sloupce dokončíte aktuální krok</span>}
             {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}

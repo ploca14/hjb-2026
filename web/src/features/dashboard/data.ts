@@ -2,6 +2,7 @@ import { useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import { $api, type Schemas } from '../../app/api'
 import type { LegendEntry } from '../../components/charts/ChartTooltip'
+import { appToday } from '../../lib/appToday'
 import { formatDateShort } from '../../ui/format'
 
 export type Dashboard = Schemas['MachineDashboardDto']
@@ -70,11 +71,8 @@ export const stepWorkday = (from: string, dir: 1 | -1) => {
 }
 /** A weekend day becomes the Friday before it; the table and the arrows skip weekends. */
 export const snapWorkday = (iso: string) => (isWeekend(iso) ? stepWorkday(iso, -1) : iso)
-/** Today in the browser's time zone, as an ISO date. */
-export const todayIso = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+/** The app's today (the server's clock, not the browser's), as an ISO date. */
+export const todayIso = appToday
 /** The day the page opens on: today (a weekend → the Friday before), but never past the last day ARIA has data for. */
 export const defaultDay = (latest: string) => {
   const t = snapWorkday(todayIso())

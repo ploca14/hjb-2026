@@ -1,3 +1,5 @@
+import { appTodayDate } from '../../lib/appToday'
+
 export type BirthNumberCheck = { ok: true; digits: string; birthDate: string } | { ok: false; message: string }
 
 export const birthNumberDigits = (value: string) => value.replace(/[\s/]/g, '')
@@ -12,7 +14,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
  * 10-digit numbers are divisible by 11; before 1986 a remainder of 10 was written as check digit 0.
  * 9-digit numbers (no check digit) exist only for people born before 1954.
  */
-export function checkBirthNumber(value: string, today = new Date()): BirthNumberCheck {
+export function checkBirthNumber(value: string, today = appTodayDate()): BirthNumberCheck {
   const digits = birthNumberDigits(value)
   if (!/^\d{9,10}$/.test(digits)) return { ok: false, message: 'Rodné číslo má 9 nebo 10 číslic, např. 861115/6312.' }
 
@@ -54,7 +56,7 @@ export type BirthFacts = { birthDate: Date | null; sex: 'female' | 'male' | null
  * one is 20yy below 54, else 19yy, but never after `today`: an older or anonymized number can break the rule, and a
  * birth in the future would show a negative age.
  */
-export function birthFacts(value: string, today = new Date()): BirthFacts {
+export function birthFacts(value: string, today = appTodayDate()): BirthFacts {
   const digits = birthNumberDigits(value)
   if (!/^\d{9,10}$/.test(digits)) return { birthDate: null, sex: null }
   const yy = Number(digits.slice(0, 2))
@@ -69,7 +71,7 @@ export function birthFacts(value: string, today = new Date()): BirthFacts {
   return { birthDate: valid ? date : null, sex }
 }
 
-export function ageOn(birthDate: Date, today = new Date()) {
+export function ageOn(birthDate: Date, today = appTodayDate()) {
   const beforeBirthday =
     today.getMonth() < birthDate.getMonth() || (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate())
   return today.getFullYear() - birthDate.getFullYear() - (beforeBirthday ? 1 : 0)
