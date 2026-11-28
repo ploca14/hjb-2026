@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 
 // The demo path from docs/orchestration-prompt.md § 6. Every run uses a new birth number, so it also passes on a
 // database that already has earlier runs; `run-fresh.sh` runs it twice from an empty database.
+// Point it at another stack with APP_URL, ARIA_URL and MAILPIT_URL.
 const ARIA = process.env.ARIA_URL ?? 'http://localhost:8090'
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025'
 const API_KEY = process.env.INTAKE_API_KEY ?? 'demo-ct-key'
@@ -9,6 +10,8 @@ const PASSWORD = 'Demo123!'
 
 const birthNumber = '9' + String(Date.now()).slice(-9)
 const lastName = 'Demotestová'
+// How tables show it: „989610/5935“.
+const shownBirthNumber = `${birthNumber.slice(0, 6)}/${birthNumber.slice(6)}`
 
 async function login(page: Page, user: string) {
   await page.goto('/login')
@@ -34,8 +37,17 @@ async function integrationLog(request: APIRequestContext, seriesId: number) {
   return (await r.json()) as { channel: string; status: string; summary: string; attempts: number }[]
 }
 
-function stepRow(page: Page, label: string) {
-  return page.locator('li[data-step]', { has: page.getByLabel(`Řešitel – ${label}`) })
+// „Teď na řadě“ card on the series detail: a region named after the open step, with its assignee and done button.
+function nowCard(page: Page) {
+  return page.getByRole('region').filter({ hasText: 'Teď na řadě' })
+}
+
+async function expectCurrentStep(page: Page, label: string) {
+  await expect(nowCard(page).getByRole('heading', { level: 2 })).toHaveText(label)
+}
+
+function assignee(page: Page, label: string) {
+  return nowCard(page).getByRole('button', { name: new RegExp(`^Řešitel kroku ${label}:`) })
 }
 
 // Assignee pickers are UI SDK comboboxes, not native selects: open the trigger, click the option.
@@ -45,8 +57,9 @@ async function pick(page: Page, trigger: Locator, option: string) {
   await expect(trigger).toContainText(option)
 }
 
-async function complete(page: Page, label: string, nextAssignee: string | null) {
-  await stepRow(page, label).getByRole('button', { name: 'Hotovo' }).click()
+// The done button says the step in plain words („Data jsou stažená“); it opens the hand-over form.
+async function complete(page: Page, label: string, doneButton: string, nextAssignee: string | null) {
+  await nowCard(page).getByRole('button', { name: doneButton }).click()
   const form = page.locator('form', { hasText: `Dokončit „${label}“` })
   if (nextAssignee) await pick(page, form.getByRole('combobox'), nextAssignee)
   await form.getByRole('button', { name: 'Potvrdit' }).click()
@@ -65,7 +78,7 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   const fyzik = await me(page.request)
   await expect(page.getByRole('heading', { name: 'Přehled sérií' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^\d+ Nezakresleno včas$/ })).toBeVisible()
-  await expect(page.getByText(/^[1-9]\d+ sérií$/)).toBeVisible()
+  await expect(page.getByText(/\b[1-9]\d+ aktivních sérií\b/).first()).toBeVisible()
 
   // 2. The CT system sends a simulation; it waits in Import; confirming creates the series.
   const intake = await request.post('/api/v1/ct-simulations', {
@@ -80,22 +93,23 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   expect((await replay.json()).replayed).toBe(true)
 
   await page.getByRole('link', { name: 'Import', exact: true }).click()
-  await expect(page.getByText('Nový pacient + série').first()).toBeVisible()
-  await page.getByLabel(`Vybrat ${lastName}`).check()
+  const intakeRow = page.getByRole('row').filter({ hasText: shownBirthNumber })
+  await expect(intakeRow).toContainText('Nový pacient + série')
+  await intakeRow.getByRole('checkbox', { name: `Vybrat ${lastName}` }).check()
   await page.getByRole('button', { name: 'Potvrdit vybrané' }).click()
   await expect(page.getByText(/Hotovo: potvrzeno 1/)).toBeVisible()
   await page.getByRole('button', { name: 'Potvrzené', exact: true }).click()
-  const open = page.locator('tr', { hasText: lastName }).getByRole('link', { name: 'otevřít sérii →' })
+  const open = page.getByRole('row').filter({ hasText: shownBirthNumber }).getByRole('link', { name: 'otevřít sérii →' })
   await expect(open).toBeVisible()
   await open.click()
   await expect(page).toHaveURL(/\/series\/\d+/)
   const seriesId = Number(page.url().match(/\/series\/(\d+)/)![1])
-  await expect(page.getByText('Aktuálně: Stažení dat')).toBeVisible()
+  await expectCurrentStep(page, 'Stažení dat')
 
   // 3. Assign Data download to yourself and complete it, handing Contouring to the physician.
-  await pick(page, page.getByLabel('Řešitel – Stažení dat'), fyzik.displayName)
-  await complete(page, 'Stažení dat', lekar.displayName)
-  await expect(page.getByText('Aktuálně: Konturace')).toBeVisible()
+  await pick(page, assignee(page, 'Stažení dat'), fyzik.displayName)
+  await complete(page, 'Stažení dat', 'Data jsou stažená', lekar.displayName)
+  await expectCurrentStep(page, 'Konturace')
 
   await expect
     .poll(async () => (await integrationLog(page.request, seriesId)).map((m) => `${m.channel}:${m.status}`).sort().join(','), {
@@ -128,7 +142,7 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   // 5. Fail mode on, reassign Contouring → outbox shows a failure, then succeeds after fail mode is off.
   await request.post(`${ARIA}/api/fail-mode?enabled=true`)
   try {
-    const select = page.getByLabel('Řešitel – Konturace')
+    const select = assignee(page, 'Konturace')
     await select.click()
     const options = page.getByRole('option')
     await expect.poll(() => options.count()).toBeGreaterThan(2)
@@ -154,9 +168,9 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   // 4. The physician completes Contouring and assigns the planner.
   await login(page, 'lekar')
   await page.goto(`/series/${seriesId}`)
-  await complete(page, 'Konturace', fyzik.displayName)
-  await expect(page.getByText('Aktuálně: Plánování')).toBeVisible()
-  await expect(page.getByLabel('Řešitel – Plánování')).toContainText(fyzik.displayName)
+  await complete(page, 'Konturace', 'Konturace je hotová', fyzik.displayName)
+  await expectCurrentStep(page, 'Plánování')
+  await expect(nowCard(page)).toContainText(fyzik.displayName)
 
   // 6. Klasická tabulka and Kanban show the new series in the right state.
   await page.goto('/classic')
