@@ -3279,6 +3279,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationSettingsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationSettingsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fhir/r4/Patient": {
         parameters: {
             query?: never;
@@ -3778,9 +3908,19 @@ export interface components {
             startedAt: string;
             /**
              * Format: int32
-             * @description Deadline check: late steps notified (each = one in-app notification + one e-mail).
+             * @description Late steps found.
              */
-            itemsCreated: number;
+            lateSteps: number;
+            /**
+             * Format: int32
+             * @description New in-app notifications (one per late step, users who want the bell).
+             */
+            notificationsCreated: number;
+            /**
+             * Format: int32
+             * @description New summary e-mails (one per user, users who want e-mail).
+             */
+            emailsQueued: number;
         };
         LoginRequest: {
             userName: string;
@@ -3892,6 +4032,11 @@ export interface components {
             /** Format: int32 */
             rowsWritten: number;
         };
+        /**
+         * @description How a user wants hand-overs and missed deadlines delivered.
+         * @enum {unknown}
+         */
+        NotificationChannel: "Both" | "InApp" | "Email";
         NotificationDto: {
             /** Format: int64 */
             id: number;
@@ -3916,6 +4061,10 @@ export interface components {
              */
             unreadCount: number;
             items: components["schemas"]["NotificationDto"][];
+        };
+        NotificationSettingsDto: {
+            /** @description Both (default) | InApp (bell only) | Email (e-mail only). */
+            channel: components["schemas"]["NotificationChannel"];
         };
         /** @enum {unknown} */
         OutboxChannel: "AriaApi" | "AriaBatchFile" | "Email";

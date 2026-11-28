@@ -53,6 +53,24 @@ public static class NotificationEndpoints
             })
             .Produces<MarkReadResultDto>().WithStandardErrors();
 
+        // The user's delivery choice (bell, e-mail or both). A UI preference, not a domain change: no event.
+        g.MapGet("/settings", async (HttpContext http, AppDbContext db, CancellationToken ct) =>
+                http.User.GetUserId() is { } userId
+                    ? Results.Ok(new NotificationSettingsDto(await db.Users.Where(u => u.Id == userId).Select(u => u.NotificationChannel).FirstAsync(ct)))
+                    : Results.Unauthorized())
+            .Produces<NotificationSettingsDto>().WithStandardErrors();
+
+        g.MapPut("/settings", async (NotificationSettingsDto req, HttpContext http, AppDbContext db, CancellationToken ct) =>
+            {
+                var user = await db.Users.FindAsync([http.User.GetUserId()], ct);
+                if (user is null) return Results.Unauthorized();
+                if (!Enum.IsDefined(req.Channel)) return Results.Problem(statusCode: 400, title: "Neznámý kanál (Both | InApp | Email).");
+                user.NotificationChannel = req.Channel;
+                await db.SaveChangesAsync(ct);
+                return Results.Ok(new NotificationSettingsDto(user.NotificationChannel));
+            })
+            .Produces<NotificationSettingsDto>().WithStandardErrors();
+
         return app;
     }
 }
@@ -65,3 +83,6 @@ public record NotificationDto(long Id, string Type, string Title, string Body, i
 public record NotificationListDto(int UnreadCount, List<NotificationDto> Items);
 
 public record MarkReadResultDto(int Updated);
+
+/// <param name="Channel">Both (default) | InApp (bell only) | Email (e-mail only).</param>
+public record NotificationSettingsDto(NotificationChannel Channel);

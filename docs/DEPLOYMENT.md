@@ -102,8 +102,9 @@ patient IDs are created on first update, as the CT simulator would), `FakeAria__
 | `Jobs__Enabled` | `true` | Daily deadline check |
 | `Jobs__DeadlineCheckTime` | `07:00` | Local time of the daily check; manual run: `POST /api/admin/jobs/deadline-check` |
 
-Every hand-over and missed deadline goes out twice: as an e-mail and as an in-app notification (bell in the app
-shell, `GET /api/notifications`). Both carry the series code, never a birth number or a patient name. E-mail
+Hand-overs go out as an e-mail and/or an in-app notification (bell in the app shell); each user chooses in the bell
+panel (default both). Missed deadlines show in the bell per step and arrive by e-mail as one summary per user each
+morning (`Jobs__DeadlineCheckTime`). Neither carries a birth number or a patient name. E-mail
 recipients are `User.Email` (fallback `{userName}@rtcareflow.local`), so set real addresses in the user admin.
 
 ### LU dashboard (lane D)

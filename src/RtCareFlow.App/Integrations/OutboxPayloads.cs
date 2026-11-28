@@ -46,10 +46,11 @@ public static class OutboxMessageTypes
 {
     public const string AssignmentNotice = "AssignmentNotice";
     public const string StepHandover = NotificationTypes.StepHandover;
-    public const string DeadlineMissed = NotificationTypes.DeadlineMissed;
+    /// <summary>One e-mail per user per day listing all their late steps (replaced per-step "DeadlineMissed" e-mails).</summary>
+    public const string DailySummary = "DailySummary";
 }
 
-/// <summary>Notification.Type values (the matching e-mails use the same names as OutboxMessage.MessageType).</summary>
+/// <summary>Notification.Type values. The hand-over e-mail uses the same MessageType; late steps are e-mailed as a DailySummary.</summary>
 public static class NotificationTypes
 {
     public const string StepHandover = "StepHandover";
@@ -79,7 +80,7 @@ public sealed record EmailMessage(
     int? SeriesId,
     string? SeriesCode,
     string? Link,
-    /// Used to send an e-mail only once (hand-over per step and assignee; deadline per step and day).
+    /// Used to send an e-mail only once (hand-over per step and assignee; daily summary per user and day).
     string DedupeKey);
 
 public static class OutboxJson

@@ -111,7 +111,7 @@ Merge order into `main`: A → B → D → C. Conflicts resolve in favour of `CO
 - CT intake API (`X-Api-Key`, idempotent, 400 problem details, 202 + intake id), CSV folder watcher (`Intake:Folder`, archive processed, keep failed for retry), confirm/reject with the create/attach/duplicate rules, intake history.
 - ARIA: `IAriaGateway` with the real HTTP implementation (ARIA Access JSON: `__type`, `{"Value":…}`, `ApiKey` + Basic auth), outbox sender with retries/backoff, physicist assignments as batch CSV into `Aria:BatchFolder`.
 - `RtCareFlow.FakeAria`: the four requests from the XSD, validation and error texts from the reference guide, in-memory state, 200–800 ms latency, fail mode, live console at `/`, seeded from the pack.
-- Hand-over + missed deadline (daily job + manual trigger), each as an e-mail via SMTP to Mailpit and as an in-app notification (`Notification` rows, bell in the app shell).
+- Hand-over + missed deadline (daily job + manual trigger) as e-mail via SMTP to Mailpit and/or in-app notifications (bell in the app shell), per the user's channel choice; missed deadlines are e-mailed as one daily summary per user.
 - LU dashboard from `PatientActivity.csv` + `ActivityNameENU.csv` (machines LU1–LU5, days today ±2).
 - `docs/DEPLOYMENT.md`.
 

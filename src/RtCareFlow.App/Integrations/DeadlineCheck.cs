@@ -13,8 +13,9 @@ public sealed class JobsOptions
 }
 
 /// <summary>
-/// For every late step (Open, DueDate &lt; Today), once per step per day: a "DeadlineMissed" in-app notification and
-/// e-mail to the assignee.
+/// Daily deadline check. Every late step (Open, DueDate &lt; Today) gets a "DeadlineMissed" in-app notification for its
+/// assignee (once per step per day); every assignee who wants e-mail gets ONE summary e-mail listing all their late
+/// steps (once per user per day), instead of one e-mail per step. Channels follow User.NotificationChannel.
 /// </summary>
 public sealed class DeadlineCheckJob(AppDbContext db, IAppClock clock, IOptions<EmailOptions> email, WorkflowNotifier notifier,
     ILogger<DeadlineCheckJob> log)
@@ -28,44 +29,68 @@ public sealed class DeadlineCheckJob(AppDbContext db, IAppClock clock, IOptions<
         var late = await db.StepStates
             .Where(s => s.Status == StepStatus.Open && s.DueDate != null && s.DueDate < today && s.AssigneeUserId != null
                         && !s.Series.IsArchived && !s.Series.IsDeleted)
-            .Select(s => new { s.Id, s.Step, s.DueDate, s.SeriesId, SeriesNumber = s.Series.Number, CourseNumber = (int?)s.Course!.Number, Assignee = s.Assignee! })
+            .Select(s => new { s.Id, s.Step, DueDate = s.DueDate!.Value, s.SeriesId, SeriesNumber = s.Series.Number, CourseNumber = (int?)s.Course!.Number, Assignee = s.Assignee! })
             .ToListAsync(ct);
 
-        var created = 0;
-        foreach (var s in late)
+        var notifications = 0;
+        var emails = 0;
+        foreach (var group in late.GroupBy(s => s.Assignee.Id))
         {
-            var key = $"deadline:{s.Id}:{today:yyyy-MM-dd}";
-            if (await notifier.NotificationExistsAsync(key, TimeSpan.FromDays(1), ct)) continue;
-            var stepName = WorkflowSteps.Get(s.Step).DisplayName;
-            var code = s.CourseNumber is { } c ? $"C{s.SeriesNumber}.{c}" : $"C{s.SeriesNumber}";
-            var days = today.DayNumber - s.DueDate!.Value.DayNumber;
-            notifier.AddNotification(new Notification
+            var assignee = group.First().Assignee;
+            var steps = group.OrderBy(s => s.DueDate).ThenBy(s => s.SeriesId).Select(s => new
             {
-                UserId = s.Assignee.Id,
-                Type = NotificationTypes.DeadlineMissed,
-                Title = $"Zmeškaný termín – {stepName}, série {code}",
-                Body = $"Krok „{stepName}“ u série {code} měl být hotový {s.DueDate:d. M. yyyy} " +
-                       $"(zpoždění {days} {(days == 1 ? "den" : days < 5 ? "dny" : "dní")}).",
-                SeriesId = s.SeriesId,
-                StepStateId = s.Id,
-                DedupeKey = key,
-            });
-            var link = WorkflowNotifier.SeriesLink(email.Value, s.SeriesId);
-            notifier.AddEmail(new EmailMessage(
-                To: WorkflowNotifier.EmailAddress(s.Assignee),
-                ToName: s.Assignee.DisplayName,
-                Subject: $"RT-CareFlow: zmeškaný termín – {stepName}, série {code}",
-                Body: $"Dobrý den,\n\nkrok „{stepName}“ u série {code} měl být hotový {s.DueDate:d. M. yyyy} " +
-                      $"(zpoždění {days} {(days == 1 ? "den" : days < 5 ? "dny" : "dní")}).\nDetail série: {link}\n\n" +
-                      "Tato zpráva byla odeslána automaticky systémem RT-CareFlow.",
-                SeriesId: s.SeriesId, SeriesCode: code, Link: link, DedupeKey: key),
-                OutboxMessageTypes.DeadlineMissed, s.SeriesId, null);
-            created++;
+                s.Id, s.SeriesId, s.DueDate,
+                StepName = WorkflowSteps.Get(s.Step).DisplayName,
+                Code = s.CourseNumber is { } c ? $"C{s.SeriesNumber}.{c}" : $"C{s.SeriesNumber}",
+                Days = today.DayNumber - s.DueDate.DayNumber,
+            }).ToList();
+
+            if (WorkflowNotifier.WantsInApp(assignee.NotificationChannel))
+                foreach (var s in steps)
+                {
+                    var key = $"deadline:{s.Id}:{today:yyyy-MM-dd}";
+                    if (await notifier.NotificationExistsAsync(key, TimeSpan.FromDays(1), ct)) continue;
+                    notifier.AddNotification(new Notification
+                    {
+                        UserId = assignee.Id,
+                        Type = NotificationTypes.DeadlineMissed,
+                        Title = $"Zmeškaný termín – {s.StepName}, série {s.Code}",
+                        Body = $"Krok „{s.StepName}“ u série {s.Code} měl být hotový {s.DueDate:d. M. yyyy} (zpoždění {DaysText(s.Days)}).",
+                        SeriesId = s.SeriesId,
+                        StepStateId = s.Id,
+                        DedupeKey = key,
+                    });
+                    notifications++;
+                }
+
+            if (WorkflowNotifier.WantsEmail(assignee.NotificationChannel))
+            {
+                var key = $"daily-summary:{assignee.Id}:{today:yyyy-MM-dd}";
+                if (await notifier.EmailAlreadyQueuedAsync(key, TimeSpan.FromDays(1), ct)) continue;
+                // Like the other e-mails: step, series code, date and a link – no patient data.
+                var lines = steps.Select(s =>
+                    $"• {s.StepName}, série {s.Code} – termín {s.DueDate:d. M. yyyy}, zpoždění {DaysText(s.Days)}\n" +
+                    $"  {WorkflowNotifier.SeriesLink(email.Value, s.SeriesId)}");
+                var overview = $"{email.Value.LinkBaseUrl.TrimEnd('/')}/";
+                notifier.AddEmail(new EmailMessage(
+                    To: WorkflowNotifier.EmailAddress(assignee),
+                    ToName: assignee.DisplayName,
+                    Subject: $"RT-CareFlow: přehled zmeškaných termínů ({steps.Count}) – {today:d. M. yyyy}",
+                    Body: $"Dobrý den,\n\nmáte {steps.Count} {StepsText(steps.Count)} po termínu:\n\n{string.Join("\n", lines)}\n\n" +
+                          $"Přehled sérií: {overview}\n\nTato zpráva byla odeslána automaticky systémem RT-CareFlow.",
+                    SeriesId: null, SeriesCode: null, Link: overview, DedupeKey: key),
+                    OutboxMessageTypes.DailySummary, null, null);
+                emails++;
+            }
         }
         await db.SaveChangesAsync(ct);
-        log.LogInformation("Deadline check: {Late} late steps, {Created} notified (in-app + e-mail)", late.Count, created);
-        return new JobResultDto(Name, started, created);
+        log.LogInformation("Deadline check: {Late} late steps, {Notifications} notifications, {Emails} summary e-mails",
+            late.Count, notifications, emails);
+        return new JobResultDto(Name, started, late.Count, notifications, emails);
     }
+
+    private static string DaysText(int days) => $"{days} {(days == 1 ? "den" : days is > 1 and < 5 ? "dny" : "dní")}";
+    private static string StepsText(int n) => n == 1 ? "krok" : n is > 1 and < 5 ? "kroky" : "kroků";
 }
 
 /// <summary>Runs the deadline check every day at Jobs:DeadlineCheckTime (local time).</summary>

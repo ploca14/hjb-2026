@@ -139,6 +139,8 @@ public class User : IdentityUser<int>
     public bool IsActive { get; set; } = true;
     /// <summary>Preferred series view: "overview" | "classic" | "kanban".</summary>
     public string? PreferredView { get; set; }
+    /// <summary>Where hand-overs and missed deadlines go: bell, e-mail or both (default).</summary>
+    public NotificationChannel NotificationChannel { get; set; } = NotificationChannel.Both;
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     /// <summary>Legacy Uzivatel/Lekar/Fyzik id with its source table, e.g. "Fyzik:30", "Lekar:7".</summary>

@@ -186,13 +186,60 @@ public class IntegrationsSqlTests
         Assert.Equal(1, await db.Notifications.CountAsync(n => n.SeriesId == seriesId && n.Type == NotificationTypes.StepHandover));
         Assert.Equal(1, await db.OutboxMessages.CountAsync(m => m.SeriesId == seriesId && m.MessageType == OutboxMessageTypes.StepHandover));
 
-        // DataDownload due 15. 9., App:Today = 21. 9. → late; assign it, run the job twice → one notification + one e-mail.
+        // DataDownload due 15. 9., App:Today = 21. 9. → late; assign it, run the job twice → one notification + one summary e-mail.
         state.AssigneeUserId = physician;
         await db.SaveChangesAsync();
         var job = scope.ServiceProvider.GetRequiredService<DeadlineCheckJob>();
         await job.RunAsync();
         await job.RunAsync();
         Assert.Equal(1, await db.Notifications.CountAsync(n => n.SeriesId == seriesId && n.Type == NotificationTypes.DeadlineMissed && n.UserId == physician));
-        Assert.Equal(1, await db.OutboxMessages.CountAsync(m => m.SeriesId == seriesId && m.MessageType == OutboxMessageTypes.DeadlineMissed));
+        Assert.Equal(1, await SummaryEmailsAsync(db, physician));
+    }
+
+    private static Task<int> SummaryEmailsAsync(AppDbContext db, int userId)
+    {
+        var needle = $"\"dedupeKey\":\"daily-summary:{userId}:";
+        return db.OutboxMessages.CountAsync(m => m.MessageType == OutboxMessageTypes.DailySummary && m.Payload.Contains(needle));
+    }
+
+    [SqlFact]
+    public async Task Channel_preference_is_respected_and_late_steps_are_one_summary_email_per_user()
+    {
+        await using var sp = LaneDServices.Build(Cs, new TestActor(null, "test"));
+        using var scope = sp.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await LaneDServices.PrepareAsync(db);
+        var (physician, physicist, _) = await UsersAsync(db);
+        (await db.Users.FindAsync(physician))!.NotificationChannel = NotificationChannel.InApp;
+        (await db.Users.FindAsync(physicist))!.NotificationChannel = NotificationChannel.Email;
+        await db.SaveChangesAsync();
+
+        var intake = scope.ServiceProvider.GetRequiredService<IIntakeService>();
+        var seriesIds = new List<int>();
+        foreach (var bn in new[] { RandomBirthNumber(), RandomBirthNumber() })
+        {
+            var r = await intake.ReceiveAsync(IntakeRules.Validate(new IntakeRow(bn, "T", "P", "C1.1", "2026-09-14"), out _)!, IntakeSource.Api, "ct-sim", null, null);
+            seriesIds.Add(Assert.Single(await intake.ConfirmAsync([r.Record.Id])).SeriesId!.Value);
+        }
+
+        // Hand-overs: bell-only physician gets no e-mail, e-mail-only physicist gets no bell entry.
+        await LaneDServices.AssignAsync(scope.ServiceProvider, seriesIds[0], WorkflowStep.Contouring, physician);
+        foreach (var id in seriesIds) await LaneDServices.AssignAsync(scope.ServiceProvider, id, WorkflowStep.DataDownload, physicist);
+        Assert.Equal(1, await db.Notifications.CountAsync(n => n.UserId == physician && n.Type == NotificationTypes.StepHandover));
+        Assert.Equal(0, await db.Notifications.CountAsync(n => n.UserId == physicist));
+        var handovers = await db.OutboxMessages.Where(m => seriesIds.Contains(m.SeriesId!.Value) && m.Channel == OutboxChannel.Email).ToListAsync();
+        Assert.Equal(2, handovers.Count);
+        Assert.All(handovers, m => Assert.Contains($"handover:{m.SeriesId}:DataDownload:{physicist}", m.Payload));
+
+        // Both DataDownloads are late (due 15. 9., today 21. 9.): one summary listing both, no per-step bell entries.
+        var result = await scope.ServiceProvider.GetRequiredService<DeadlineCheckJob>().RunAsync();
+        Assert.True(result.LateSteps >= 2);
+        Assert.Equal(1, await SummaryEmailsAsync(db, physicist));
+        Assert.Equal(0, await db.Notifications.CountAsync(n => n.UserId == physicist && n.Type == NotificationTypes.DeadlineMissed));
+        var summary = OutboxJson.Deserialize<EmailMessage>((await db.OutboxMessages
+            .FirstAsync(m => m.MessageType == OutboxMessageTypes.DailySummary && m.Payload.Contains($"daily-summary:{physicist}:"))).Payload);
+        Assert.Contains("(2)", summary.Subject);
+        foreach (var id in seriesIds) Assert.Contains($"/series/{id}", summary.Body);
+        Assert.Equal(0, await SummaryEmailsAsync(db, physician)); // nothing late for the physician, and bell-only anyway
     }
 }

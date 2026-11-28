@@ -67,6 +67,10 @@ public enum IntakeProposal
 [JsonConverter(typeof(JsonStringEnumConverter<IntakeBatchStatus>))]
 public enum IntakeBatchStatus { Processed, Failed }
 
+/// <summary>How a user wants hand-overs and missed deadlines delivered.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<NotificationChannel>))]
+public enum NotificationChannel { Both, InApp, Email }
+
 [JsonConverter(typeof(JsonStringEnumConverter<OutboxChannel>))]
 public enum OutboxChannel { AriaApi, AriaBatchFile, Email }
 

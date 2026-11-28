@@ -6,6 +6,7 @@ import { Bell } from 'lucide-react'
 import { useState } from 'react'
 import { Button, focusRing } from '../components/ui/Button'
 import { Pill } from '../components/ui/Pill'
+import { Select } from '../components/ui/Select'
 import { cn } from '../lib/cn'
 import { formatDateTime } from '../ui/format'
 import { api, unwrap, type Schemas } from './api'
@@ -103,8 +104,47 @@ export function NotificationBell() {
             ))}
           </ul>
         )}
+        <ChannelSetting />
       </PopoverContent>
     </Popover>
   )
 }
 
+const CHANNELS: { value: Schemas['NotificationChannel']; label: string }[] = [
+  { value: 'Both', label: 'V aplikaci i e-mailem' },
+  { value: 'InApp', label: 'Jen v aplikaci' },
+  { value: 'Email', label: 'Jen e-mailem' },
+]
+
+/** Where the user's hand-overs and missed deadlines go. Saved immediately. */
+function ChannelSetting() {
+  const qc = useQueryClient()
+  const { data } = useQuery({
+    queryKey: ['notification-settings'],
+    queryFn: () => unwrap(api.GET('/api/notifications/settings')),
+  })
+  const save = useMutation({
+    mutationFn: (channel: Schemas['NotificationChannel']) => unwrap(api.PUT('/api/notifications/settings', { body: { channel } })),
+    onSuccess: (d) => qc.setQueryData(['notification-settings'], d),
+  })
+  const channel = save.isPending ? save.variables : data?.channel
+  return (
+    <div className="border-t border-line bg-canvas px-4 py-2.5 text-small">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-muted">Doručovat</span>
+        <Select
+          label="Doručovat upozornění"
+          options={CHANNELS}
+          value={channel ?? null}
+          disabled={!data || save.isPending}
+          onValueChange={(v) => v && save.mutate(v)}
+        />
+      </div>
+      {channel && channel !== 'InApp' && (
+        <p className="m-0 mt-1 text-xs text-muted">Zmeškané termíny chodí e-mailem jednou denně (7:00) jako souhrnný přehled.</p>
+      )}
+      {channel === 'Email' && <p className="m-0 mt-1 text-xs text-muted">Nová upozornění se sem už nebudou přidávat.</p>}
+      {save.error && <p className="m-0 mt-1 text-xs text-warn">Nastavení se nepodařilo uložit.</p>}
+    </div>
+  )
+}

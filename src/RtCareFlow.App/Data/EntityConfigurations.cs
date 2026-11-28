@@ -87,6 +87,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         e.Property(x => x.LastName).HasMaxLength(100).IsRequired();
         e.Property(x => x.ExternalId).HasMaxLength(50);
         e.Property(x => x.PreferredView).HasMaxLength(20);
+        e.Property(x => x.NotificationChannel).HasMaxLength(20);
         e.Property(x => x.LegacyKey).HasMaxLength(30);
         e.HasIndex(x => x.LegacyKey).IsUnique().HasFilter("[LegacyKey] IS NOT NULL");
         e.HasOne(x => x.Role).WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);

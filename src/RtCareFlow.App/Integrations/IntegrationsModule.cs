@@ -102,7 +102,7 @@ public static class IntegrationsModule
                     return $"{prefix}: {role} {n.Worker.Name} ({step}, {n.Series.Code}) → pacient {n.Patient.BirthNumber}";
                 case OutboxChannel.Email:
                     var e = OutboxJson.Deserialize<EmailMessage>(m.Payload);
-                    var kind = m.MessageType == OutboxMessageTypes.DeadlineMissed ? "zmeškaný termín" : "předání";
+                    var kind = m.MessageType == OutboxMessageTypes.DailySummary ? "denní přehled" : "předání";
                     return $"E-mail ({kind}): {e.Subject.Replace("RT-CareFlow: ", "")} → {e.To}";
             }
         }
@@ -127,5 +127,7 @@ public record OutboxMessageDto(
     /// The raw message JSON (for the admin outbox view).
     string Payload);
 
-/// <param name="ItemsCreated">Deadline check: late steps notified (each = one in-app notification + one e-mail).</param>
-public record JobResultDto(string Job, DateTime StartedAt, int ItemsCreated);
+/// <param name="LateSteps">Late steps found.</param>
+/// <param name="NotificationsCreated">New in-app notifications (one per late step, users who want the bell).</param>
+/// <param name="EmailsQueued">New summary e-mails (one per user, users who want e-mail).</param>
+public record JobResultDto(string Job, DateTime StartedAt, int LateSteps, int NotificationsCreated, int EmailsQueued);

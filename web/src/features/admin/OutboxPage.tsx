@@ -81,7 +81,7 @@ export function OutboxPage() {
   const job = useMutation({
     mutationFn: () => unwrap(api.POST('/api/admin/jobs/deadline-check')),
     onSuccess: (res) => {
-      toast({ title: `Kontrola termínů: ${res.itemsCreated} zmeškaných kroků (upozornění + e-mail).`, tone: 'ok' })
+      toast({ title: `Kontrola termínů: ${res.lateSteps} zmeškaných kroků, ${res.notificationsCreated} nových upozornění, ${res.emailsQueued} souhrnných e-mailů.`, tone: 'ok' })
       qc.invalidateQueries({ queryKey: ['outbox'] })
     },
     onError: (e) => toastError('Kontrola termínů selhala', e),

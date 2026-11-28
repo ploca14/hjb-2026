@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RtCareFlow.App.Data;
@@ -57,5 +58,24 @@ public class ApiNotificationsTests(ApiFactory app)
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(3, await db.Notifications.CountAsync(n => mine.Contains(n.Id) && n.ReadAt == null));
+    }
+
+    [Fact]
+    public async Task Channel_setting_is_saved_per_user_and_validated()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.CreateClient().GetAsync("/api/notifications/settings")).StatusCode);
+        var admin = await app.LoginAsync("admin");
+        Assert.Equal(NotificationChannel.Both, (await ApiFactory.Read<NotificationSettingsDto>(await admin.GetAsync("/api/notifications/settings"))).Channel);
+
+        var saved = await ApiFactory.Read<NotificationSettingsDto>(
+            await admin.PutAsJsonAsync("/api/notifications/settings", new NotificationSettingsDto(NotificationChannel.Email)));
+        Assert.Equal(NotificationChannel.Email, saved.Channel);
+        Assert.Equal(NotificationChannel.Email, (await ApiFactory.Read<NotificationSettingsDto>(await admin.GetAsync("/api/notifications/settings"))).Channel);
+
+        var bad = await admin.PutAsync("/api/notifications/settings",
+            new StringContent("{\"channel\":\"Pigeon\"}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+
+        await admin.PutAsJsonAsync("/api/notifications/settings", new NotificationSettingsDto(NotificationChannel.Both));
     }
 }

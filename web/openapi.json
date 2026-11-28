@@ -3207,6 +3207,132 @@
         }
       }
     },
+    "/api/notifications/settings": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Notifications"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/fhir/r4/Patient": {
       "get": {
         "tags": [
@@ -4337,7 +4463,9 @@
         "required": [
           "job",
           "startedAt",
-          "itemsCreated"
+          "lateSteps",
+          "notificationsCreated",
+          "emailsQueued"
         ],
         "type": "object",
         "properties": {
@@ -4348,9 +4476,19 @@
             "type": "string",
             "format": "date-time"
           },
-          "itemsCreated": {
+          "lateSteps": {
             "type": "integer",
-            "description": "Deadline check: late steps notified (each = one in-app notification + one e-mail).",
+            "description": "Late steps found.",
+            "format": "int32"
+          },
+          "notificationsCreated": {
+            "type": "integer",
+            "description": "New in-app notifications (one per late step, users who want the bell).",
+            "format": "int32"
+          },
+          "emailsQueued": {
+            "type": "integer",
+            "description": "New summary e-mails (one per user, users who want e-mail).",
             "format": "int32"
           }
         }
@@ -4719,6 +4857,14 @@
           }
         }
       },
+      "NotificationChannel": {
+        "enum": [
+          "Both",
+          "InApp",
+          "Email"
+        ],
+        "description": "How a user wants hand-overs and missed deadlines delivered."
+      },
       "NotificationDto": {
         "required": [
           "id",
@@ -4783,6 +4929,18 @@
             "items": {
               "$ref": "#/components/schemas/NotificationDto"
             }
+          }
+        }
+      },
+      "NotificationSettingsDto": {
+        "required": [
+          "channel"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "description": "Both (default) | InApp (bell only) | Email (e-mail only).",
+            "$ref": "#/components/schemas/NotificationChannel"
           }
         }
       },
