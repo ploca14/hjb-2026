@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using RtCareFlow.App.Domain;
 
 namespace RtCareFlow.App.Data;
@@ -31,6 +32,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityUser
     {
         // Every enum is stored as its name.
         builder.Properties<Enum>().HaveConversion<string>().HaveMaxLength(40);
+        // Timestamps are stored as UTC; read them back as DateTimeKind.Utc so the API serialises them with "Z".
+        builder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
     }
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -39,3 +42,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityUser
         b.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
 }
+
+/// <summary>Writes DateTime as UTC and reads it back with Kind = Utc.</summary>
+public sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+    v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
+    v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
