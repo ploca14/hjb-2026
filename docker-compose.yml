@@ -49,6 +49,7 @@ services:
       Smtp__Host: mailpit
       Smtp__Port: "1025"
       Smtp__From: rtcareflow@mou.local
+      Email__LinkBaseUrl: ${PUBLIC_URL:-http://localhost:8080}
       # LU dashboard (lane D)
       Dashboard__PatientActivityPath: /pack/6. pacienti LU/PatientActivity.csv
     ports:
@@ -65,8 +66,12 @@ services:
       Aria__ApiKey: ${ARIA_API_KEY:-demo-aria-key}
       Aria__UserName: ${ARIA_USER:-rtcareflow}
       Aria__Password: ${ARIA_PASSWORD:-rtcareflow}
+      # Seeds patients, courses and machine appointments from the pack (read-only).
+      FakeAria__PackPath: /pack
     ports:
       - "${ARIA_PORT:-8090}:8080"
+    volumes:
+      - ./07-rt-careflow:/pack:ro
 
   mailpit:
     image: axllent/mailpit:v1.27

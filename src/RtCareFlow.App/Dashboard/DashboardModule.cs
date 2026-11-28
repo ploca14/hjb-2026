@@ -8,12 +8,19 @@ public static class DashboardModule
 {
     public static IServiceCollection AddDashboard(this IServiceCollection services, IConfiguration config)
     {
+        services.Configure<DashboardOptions>(config.GetSection("Dashboard"));
+        services.PostConfigure<DashboardOptions>(o =>
+        {
+            o.PatientActivityPath = Integrations.LanePaths.Resolve(o.PatientActivityPath);
+            if (o.ActivityLookupPath is not null) o.ActivityLookupPath = Integrations.LanePaths.Resolve(o.ActivityLookupPath);
+        });
+        services.AddSingleton<MachineDashboardService>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapDashboardEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/dashboard/machines", (DateOnly? date) => Stub.NotImplemented("D"))
+        app.MapGet("/api/dashboard/machines", (DateOnly? date, MachineDashboardService svc) => Results.Ok(svc.Get(date)))
             .WithTags("Dashboard").RequirePermission(Permissions.DashboardRead)
             .Produces<MachineDashboardDto>().WithStandardErrors();
         return app;
@@ -28,7 +35,7 @@ public record MachineDashboardDto(
     IReadOnlyList<DashboardMetricDto> Metrics,
     IReadOnlyList<MachineDayCellDto> Cells);
 
-/// <summary>A switchable indicator ("ukazatel"). Code matches a MachineDayCellDto property name.</summary>
+/// <summary>A switchable indicator ("ukazatel"). Code = the camelCase JSON property name in MachineDayCellDto (e.g. "treatedPatients").</summary>
 public record DashboardMetricDto(string Code, string DisplayName, string Unit);
 
 public record MachineDayCellDto(

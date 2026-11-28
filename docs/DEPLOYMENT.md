@@ -1,20 +1,144 @@
 # Deployment
 
-_Lane D completes this document (environment variables, LDAP, SMTP, ARIA, folders, backups)._
+RT-CareFlow is one ASP.NET Core container (API + SPA + background jobs) plus SQL Server. In the demo, compose also
+runs a simulated ARIA (`fake-aria`) and Mailpit (SMTP catcher).
 
 ## Quick start
 
 1. Unzip the MOÚ challenge pack into `./07-rt-careflow/` (not in git; the app reads the legacy scripts and
-   `PatientActivity.csv` from there).
+   `PatientActivity.csv` from there, fake ARIA seeds its patients and appointments from it).
 2. `docker compose up --build`
 3. Open http://localhost:8080 and log in as `fyzik`, `lekar` or `admin` (password `Demo123!`).
 
 | Service | URL |
 | --- | --- |
 | App + API explorer | http://localhost:8080, http://localhost:8080/api/docs |
-| Fake ARIA console | http://localhost:8090 |
+| Fake ARIA console (live requests, fail-mode toggle) | http://localhost:8090 |
 | Mailpit | http://localhost:8025 |
 | SQL Server | localhost:1433 (`sa` / `RtCareFlow!2026`) |
 
-Host ports can be changed with `APP_PORT`, `ARIA_PORT`, `MAILPIT_PORT`, `DB_PORT`. All app settings are in
-`docker-compose.yml` as environment variables (`Section__Key`).
+Host ports can be changed with `APP_PORT`, `ARIA_PORT`, `MAILPIT_PORT`, `MAILPIT_SMTP_PORT`, `DB_PORT`.
+
+## Configuration
+
+Every setting is an environment variable `Section__Key` (or `appsettings.json` `Section:Key`). Relative paths are
+resolved against the repository root when running from a checkout, else against the working directory; in
+containers use absolute paths (compose does).
+
+### Core
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ConnectionStrings__Default` | local SQL Server, db `RtCareFlow` | SQL Server connection string |
+| `App__Today` | (empty = real date) | Fixed "today" for lateness, e.g. `2026-09-14` (the pack data is from September 2026) |
+| `Seed__DemoPassword` | `Demo123!` | Password of the seed users |
+| `Legacy__ScriptsPath` | – | Folder with the pack's T-SQL fill scripts (lane A) |
+
+### Login / LDAP (lane B, off by default)
+
+| Variable | Meaning |
+| --- | --- |
+| `Auth__Ldap__Enabled` | `true` = try LDAP/AD bind first, then local accounts |
+| `Auth__Ldap__Url` | e.g. `ldaps://dc01.mou.local:636` |
+| `Auth__Ldap__UserDnFormat` | bind DN template, e.g. `{0}@mou.local` |
+| `Auth__Ldap__SearchBase` | e.g. `DC=mou,DC=local` |
+| `Auth__Ldap__GroupRoleMap__<groupDN>` | AD group → role code (`Physician`, `MedicalPhysicist`, `Admin`) |
+
+### CT intake (lane D)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `Intake__ApiKeys__<system>` | `ct-sim` = `demo-ct-key` when none is set | API key per calling system; the key name is stored as `SourceSystem` |
+| `Intake__Folder` | `./data/intake` | Watched folder for `*.csv` batches; creates `processed/` and `failed/` inside |
+| `Intake__PollSeconds` | `5` | Folder scan interval |
+| `Intake__WatcherEnabled` | `true` | Turn the folder watcher off (e.g. on a second instance) |
+
+API: `POST /api/v1/ct-simulations` with header `X-Api-Key` (optional `X-Request-Id`), body as `pacient.json`:
+
+```sh
+curl -X POST http://localhost:8080/api/v1/ct-simulations -H 'X-Api-Key: demo-ct-key' \
+  -H 'Content-Type: application/json' \
+  -d '{"patientId":"8611156316","lastName":"Bondarenko","firstName":"Jitka","courseId":"C2.1","ctSimDate":"2026-09-17"}'
+# → 202 {"intakeId":1,"status":"Pending","proposal":"NewPatientAndSeries","replayed":false}
+```
+
+CSV batch: header `PatientId;LastName;FirstName;CourseId;CtSimDate`, dates `dd.MM.yyyy`, UTF-8. Nothing is created
+until a user confirms the record in the Import screen. Repeated data is idempotent (SHA-256 of birth number,
+course code and CT date).
+
+### ARIA (lane D)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `Aria__BaseUrl` | `http://localhost:5090` | ARIA Access host; requests go to `{BaseUrl}/Gateway/Service.svc/interop/rest/Process` |
+| `Aria__ApiKey` | `demo-aria-key` | `ApiKey` header |
+| `Aria__UserName`, `Aria__Password` | `rtcareflow` | Basic authentication (Shared Framework user with Import/Export rights) |
+| `Aria__AreaName` | `RT-CareFlow` | `AreaName` sent with each update (tracking in ARIA) |
+| `Aria__TimeoutSeconds` | `15` | HTTP timeout |
+| `Aria__BatchFolder` | `./data/aria-out` | Physicist assignments as CSV, one file per message |
+
+Physician (contouring) assignments go to ARIA via `UpdateDoctorAssignedToPatientRequest` (`DoctorId` =
+`User.ExternalId`, fallback `RTCF{userId}`; fill the real ARIA doctor IDs in the user admin). Physicist assignments
+(data download, planning) are written as batch files for ARIA's file import.
+
+The fake ARIA uses the same `Aria__ApiKey/UserName/Password` plus `FakeAria__PackPath` (pack root),
+`FakeAria__MinLatencyMs`/`MaxLatencyMs` (200/800), `FakeAria__AutoRegisterBirthNumbers` (true: unknown 9–10 digit
+patient IDs are created on first update, as the CT simulator would), `FakeAria__HospitalName` (`MOU`),
+`FakeAria__DepartmentName` (`Radioterapie`). Fail mode: button on the console, or
+`curl -X POST 'http://localhost:8090/api/fail-mode?enabled=true'` (`GET` shows the state).
+
+### Outbox, e-mail, jobs (lane D)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `Outbox__Enabled` | `true` | Background sender (ARIA, batch files, e-mail) |
+| `Outbox__PollSeconds` | `2` | Sender interval |
+| `Outbox__MaxAttempts` | `10` | Then the message is `Dead` (retry by hand: `POST /api/outbox/{id}/retry`) |
+| `Outbox__BaseDelaySeconds`, `Outbox__MaxDelaySeconds` | `5`, `300` | Backoff `2^attempts × base`, capped |
+| `Smtp__Host`, `Smtp__Port` | `localhost`, `1026` | SMTP server (compose: `mailpit:1025`) |
+| `Smtp__From` | `rtcareflow@mou.local` | Sender address |
+| `Smtp__UserName`, `Smtp__Password`, `Smtp__EnableSsl` | – | For a real relay |
+| `Email__LinkBaseUrl` | `http://localhost:8080` | Public URL used in e-mail links (`/series/{id}`) |
+| `Jobs__Enabled` | `true` | Daily deadline check |
+| `Jobs__DeadlineCheckTime` | `07:00` | Local time of the daily check; manual run: `POST /api/admin/jobs/deadline-check` |
+
+E-mails carry the series code and a link, never a birth number or a patient name. Recipients are `User.Email`
+(fallback `{userName}@rtcareflow.local`), so set real addresses in the user admin.
+
+### LU dashboard (lane D)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `Dashboard__PatientActivityPath` | `07-rt-careflow/6. pacienti LU/PatientActivity.csv` | ARIA appointment export |
+| `Dashboard__ActivityLookupPath` | `ActivityNameENU.csv` next to it | Activity code list |
+
+The file is re-read when it changes, so a nightly export can simply overwrite it.
+
+## Folders and backups
+
+| Path (container) | Content | Back up? |
+| --- | --- | --- |
+| SQL Server database `RtCareFlow` (volume `db-data`) | everything: patients, series, event log, intake history, outbox | **yes**, daily |
+| `/data/intake/processed`, `/data/intake/failed` | received CSV batches (failed ones wait for retry) | yes (audit), rotate after N days |
+| `/data/aria-out` | batch files for ARIA (ARIA's import should move/delete them) | no |
+| `/pack` | read-only challenge pack | no |
+
+Database backup (from the host, compose):
+
+```sh
+docker compose exec db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$DB_PASSWORD" \
+  -Q "BACKUP DATABASE RtCareFlow TO DISK='/var/opt/mssql/backup/rtcareflow.bak' WITH INIT, COMPRESSION"
+docker compose cp db:/var/opt/mssql/backup/rtcareflow.bak ./backup/
+```
+
+Restore with `RESTORE DATABASE RtCareFlow FROM DISK=… WITH REPLACE` while the app is stopped. In production use the
+hospital's SQL Server with its standard backup plan (full daily + log backups) instead of the container.
+
+## Production notes
+
+- Put the app behind the hospital's reverse proxy with TLS; set `Email__LinkBaseUrl` to the public URL.
+- Replace the demo API key and ARIA credentials (env vars or secrets), point `Aria__BaseUrl` at the real ARIA Access
+  gateway (`https://<host>:55051`), and remove `fake-aria` and `mailpit` from compose.
+- Run a single app instance (background jobs are in-process); a second instance needs `Intake__WatcherEnabled=false`,
+  `Outbox__Enabled=false`, `Jobs__Enabled=false`.
+- Logs contain IDs only, never patient names or birth numbers.
