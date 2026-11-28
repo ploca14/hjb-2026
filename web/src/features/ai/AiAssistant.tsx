@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
-import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, SquarePen, Sparkles, Square, X } from 'lucide-react'
+import { ChevronDown, CircleAlert, CloudOff, Eye, MousePointerClick, RotateCcw, Search, ShieldAlert, SquarePen, Sparkles, Square, X } from 'lucide-react'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -507,6 +507,27 @@ function FailureNotice({ failure, onRetry }: { failure: AiFailure; onRetry?: () 
   )
 }
 
+/**
+ * The write gate stopped a save nobody approved: a warning, not a quiet note, so the person notices that nothing was
+ * saved. Same shape as FailureNotice, in the warn colours.
+ */
+function BlockedNotice() {
+  return (
+    <div role="alert" data-blocked-save className="flex items-center gap-3 rounded-xl border border-warn/30 bg-warn-bg py-2.5 pr-3 pl-3">
+      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-warn">
+        <ShieldAlert size={16} strokeWidth={2} />
+      </span>
+      <span className="text-small leading-5 font-medium text-ink">{BLOCKED}</span>
+    </div>
+  )
+}
+
+/** The turn's answer after a blocked save: the notice, and the step that set it off marked as failed in the trace. */
+function blockedSave(t: Turn): Turn {
+  const i = t.steps.findLastIndex((s) => s.kind === 'ui')
+  return { ...t, error: BLOCKED, steps: i < 0 ? t.steps : t.steps.map((s, n) => (n === i ? { ...s, status: 'error' as const } : s)) }
+}
+
 function withMentions(text: string) {
   const clean = text.replace(/\[[^\]]*\]?(\(r?e?f?:?[A-Za-z0-9_-]*)?$/, '')
   const parts: ReactNode[] = []
@@ -753,7 +774,7 @@ export default function AiAssistant() {
         model: assistantModel,
         system: `${SYSTEM}\n\n${GUIDE_RULES}`,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(adminGuard, batchGuard, ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0), () => patch(answerId, (t) => ({ ...t, error: BLOCKED }))), ...guideTools(abort.signal) },
+        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(adminGuard, batchGuard, ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0), () => patch(answerId, blockedSave)), ...guideTools(abort.signal) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
         // A guided task waits for the person at every step, so it gets more model steps; „Ukončit průvodce“ ends it.
         // A typed correction ends it too; the correction is the next turn. A batch gets steps for each of its series.
@@ -815,7 +836,7 @@ export default function AiAssistant() {
       // Show the first thing the answer talks about, so the person sees it on the page without hunting.
       const first = [...answer.matchAll(MENTION)].map((m) => m[2]).find((ref) => mention.exists(ref))
       if (first) setTimeout(() => mention.reveal(first), 300)
-      patch(answerId, (t) => ({ ...t, ms: Date.now() - t.startedAt, steps: t.steps.map((s) => ({ ...s, status: 'done' })) }))
+      patch(answerId, (t) => ({ ...t, ms: Date.now() - t.startedAt, steps: t.steps.map((s) => ({ ...s, status: s.status === 'error' ? 'error' : 'done' })) }))
     } catch (e) {
       clearTimeout(idle)
       const stopped = abort.signal.aborted && !timedOut
@@ -1019,6 +1040,8 @@ export default function AiAssistant() {
                       {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
                       {t.failure ? (
                         <FailureNotice failure={t.failure} onRetry={t.retry && t.id === current?.id && !busy ? () => retry(t.id, t.retry!) : undefined} />
+                      ) : t.error === BLOCKED ? (
+                        <BlockedNotice />
                       ) : (
                         t.error && <p className="m-0 text-small text-muted">{t.error}</p>
                       )}
