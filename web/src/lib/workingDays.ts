@@ -1,6 +1,8 @@
 // Mirrors src/RtCareFlow.App/Domain/WorkingCalendar.cs (Mon–Fri except Czech public holidays), so the dates the
 // wizard suggests match the due dates the server computes. ISO dates in, ISO dates out, no time zones.
 
+import { appToday } from './appToday'
+
 const toDate = (iso: string) => new Date(`${iso}T00:00:00Z`)
 const toIso = (d: Date) => d.toISOString().slice(0, 10)
 
@@ -51,11 +53,8 @@ export function addWorkingDays(iso: string, n: number) {
   return d
 }
 
-/** Today in the browser's time zone, as an ISO date. */
-export const todayIso = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+/** The app's today (the server's clock, not the browser's), as an ISO date. */
+export const todayIso = appToday
 
 /** Today, or the last working day before it on a weekend or holiday. */
 export const lastWorkingDay = (iso = todayIso()) => (isWorkingDay(iso) ? iso : previousWorkingDay(iso))

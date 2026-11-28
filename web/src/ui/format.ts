@@ -1,5 +1,7 @@
 /** Czech formatting helpers. Dates from the API are yyyy-MM-dd; timestamps are UTC ISO-8601. */
 
+import { appToday } from '../lib/appToday'
+
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return ''
   const [y, m, d] = iso.slice(0, 10).split('-')
@@ -19,7 +21,7 @@ const WEEKDAY_SHORT = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so']
 export function formatWeekdayDate(iso: string | null | undefined): string {
   if (!iso) return ''
   const weekday = WEEKDAY_SHORT[new Date(`${iso.slice(0, 10)}T00:00:00Z`).getUTCDay()]
-  return `${weekday} ${iso.slice(0, 4) === String(new Date().getFullYear()) ? formatDateShort(iso) : formatDate(iso)}`
+  return `${weekday} ${iso.slice(0, 4) === appToday().slice(0, 4) ? formatDateShort(iso) : formatDate(iso)}`
 }
 
 /** RČ as people write it: 740826/7827. The API sends the digits only. */

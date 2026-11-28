@@ -11,12 +11,15 @@ import {
   ComboboxStatus,
 } from '@ui-sdk/react/combobox'
 import { Check, Search, X } from 'lucide-react'
+import { useRef } from 'react'
 import { api } from '../../app/api'
 import { cn } from '../../lib/cn'
 import { birthNumberDigits, formatBirthNumber } from './birthNumber'
 import { patientLabel, seriesCount, type Patient } from './format'
 
 type PatientOption = { value: string; label: string; patient: Patient }
+
+const SEARCH_REASONS = new Set<string>(['input-change', 'clear-press', 'imperative', 'reset'])
 
 async function searchPatients(query: string, { signal }: { signal: AbortSignal }): Promise<PatientOption[]> {
   const term = query.trim()
@@ -37,6 +40,14 @@ export function PatientPicker({
   onBlur?: () => void
 }) {
   const results = useAsyncOptions(searchPatients, { debounce: 250 })
+  // „Left the field“ for validation means: searched or picked something, then focus moved away with the list closed.
+  // Focus passing through an untouched picker, or leaving while the results are still open, isn't a blur yet.
+  const touched = useRef(false)
+  const focused = useRef(false)
+  const open = useRef(false)
+  const left = () => {
+    if (touched.current && !focused.current && !open.current) onBlur?.()
+  }
 
   return (
     <Combobox<string>
@@ -46,9 +57,19 @@ export function PatientPicker({
       value={selected ? String(selected.id) : null}
       itemToLabel={(v) => (selected && String(selected.id) === v ? patientLabel(selected) : v)}
       onQueryChange={(q, details) => {
-        if (details.reason === 'input-change' || details.reason === 'clear-press') results.setQuery(q)
+        // The search follows the input's text, whoever wrote it: typing, the clear button, a form reset, or a
+        // controller / agent bridge setting it („imperative“). Only the chosen patient's label (item-press) and the
+        // text the input restores when it closes aren't searches.
+        if (!SEARCH_REASONS.has(details.reason)) return
+        touched.current = true
+        results.setQuery(q)
+      }}
+      onOpenChange={(next) => {
+        open.current = next
+        if (!next) left()
       }}
       onValueChange={(v) => {
+        touched.current = true
         if (v == null) return onSelect(null)
         const hit = results.items.find((o) => o.value === v)
         if (hit) onSelect(hit.patient)
@@ -59,7 +80,13 @@ export function PatientPicker({
         <Search aria-hidden size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
         <ComboboxInput
           placeholder="Příjmení, jméno nebo rodné číslo"
-          onBlur={onBlur}
+          onFocus={() => {
+            focused.current = true
+          }}
+          onBlur={() => {
+            focused.current = false
+            left()
+          }}
           className={cn(
             'h-10 w-full min-w-0 rounded-md border border-line-strong bg-surface pr-10 pl-9 text-body text-ink outline-none placeholder:text-muted',
             'transition-[border-color,box-shadow] duration-150 ease-out hover:border-muted',

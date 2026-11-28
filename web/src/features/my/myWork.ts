@@ -1,5 +1,6 @@
 import { useMe, type Me } from '../../app/auth'
 import type { Schemas } from '../../app/api'
+import { appToday } from '../../lib/appToday'
 import { useLookups, useSeriesList, type SeriesListItem, type WorkflowStep } from '../series/queries'
 
 export type StepSummary = Schemas['StepSummaryDto']
@@ -21,13 +22,12 @@ export const daysBetween = (from: string, to: string) => Math.round((toDay(to) -
 
 /**
  * The server's „today“ (IAppClock, overridable for the demo data), read back from the list: every row with a start
- * date carries `daysToStart` computed from it. Falls back to the browser's date.
+ * date carries `daysToStart` computed from it. Falls back to the app's today from /me.
  */
 export function serverToday(items: SeriesListItem[] | undefined): string {
   const s = items?.find((x) => x.startDate && x.daysToStart != null)
   if (s) return new Date(toDay(s.startDate!) - s.daysToStart! * DAY).toISOString().slice(0, 10)
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return appToday()
 }
 
 export type DueGroup = 'late' | 'today' | 'week' | 'later' | 'undated'

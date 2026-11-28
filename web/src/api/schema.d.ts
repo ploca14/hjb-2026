@@ -431,7 +431,7 @@ export interface paths {
         put?: never;
         /**
          * Log in (sets the rtcf.auth cookie)
-         * @description Seed logins: fyzik, lekar, admin – password Demo123!. Tries LDAP first when Auth:Ldap:Enabled, then local accounts.
+         * @description today is the app's clinical today (IAppClock, App:Today in config for the demo data); the UI uses it instead of the browser's date.
          */
         post: {
             parameters: {
@@ -5241,6 +5241,8 @@ export interface components {
             roleDisplayName: string;
             permissions: string[];
             preferredView: null | string;
+            /** Format: date */
+            today: string;
         };
         MigrationReportDto: {
             /** Format: int32 */

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using RtCareFlow.App.Auth;
 using RtCareFlow.App.Events;
 using RtCareFlow.App.Features.Patients;
@@ -19,6 +20,7 @@ public class ApiAuthTests(ApiFactory app)
         Assert.Equal("MedicalPhysicist", me.RoleName);
         Assert.Contains(Permissions.ArchiveManage, me.Permissions);
         Assert.DoesNotContain(Permissions.UsersManage, me.Permissions);
+        Assert.Equal(app.Services.GetRequiredService<RtCareFlow.App.Domain.IAppClock>().Today, me.Today);
 
         var bad = await app.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("fyzik", "wrong"));
         Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);

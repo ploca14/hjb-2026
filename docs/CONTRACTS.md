@@ -198,7 +198,7 @@ at **`/api/docs`** (Scalar). DTO field lists: see `web/openapi.json` or the C# r
 | --- | --- | --- | --- |
 | `POST /api/auth/login` | `LoginRequest` | `MeDto` (sets cookie) | anonymous |
 | `POST /api/auth/logout` | – | 204 | anonymous |
-| `GET /api/auth/me` | – | `MeDto` (incl. `permissions[]`, `preferredView`) | logged in |
+| `GET /api/auth/me` | – | `MeDto` (incl. `permissions[]`, `preferredView`, `today` = the app's clinical today) | logged in |
 | `PUT /api/auth/me/preferences` | `UpdatePreferencesRequest` | 204 | logged in |
 | `GET /api/users` | – | `UserDto[]` | `users.manage` |
 | `POST /api/users` | `CreateUserRequest` | `UserDto` 201 | `users.manage` |
