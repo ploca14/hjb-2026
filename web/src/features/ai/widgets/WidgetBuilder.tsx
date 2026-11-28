@@ -413,15 +413,23 @@ function Composer({
   // Open for one build only: the next build starts folded.
   const [traceFor, setTraceFor] = useState<number | null>(null)
   const traceOpen = !!running && traceFor === running.startedAt
-  // The box and the pill are one element that changes shape, so the eye follows it.
+  // The box and the pill are one element that changes shape, so the eye follows it. It clips only while it changes
+  // shape (the outgoing content must not show outside it); settled, the working bot may hop out over its edge.
+  const [settledAsPill, setSettledAsPill] = useState(!!running)
+  const morphing = !reduce && settledAsPill !== !!running
   return (
     <div className="pointer-events-auto relative flex w-full shrink-0 justify-center">
       <AnimatePresence>{running && traceOpen && <TracePanel progress={running.progress} />}</AnimatePresence>
       <motion.div
         layout
-        className={cn('relative overflow-hidden bg-surface text-ink shadow-pop', running ? 'w-[min(440px,100%)]' : 'w-[min(640px,100%)]')}
+        className={cn(
+          'relative bg-surface text-ink shadow-pop',
+          morphing && 'overflow-hidden',
+          running ? 'w-[min(440px,100%)]' : 'w-[min(640px,100%)]',
+        )}
         style={{ borderRadius: running ? 28 : 20 }}
         transition={reduce ? { duration: 0 } : { type: 'spring', duration: 0.45, bounce: 0.12 }}
+        onLayoutAnimationComplete={() => setSettledAsPill(!!running)}
       >
         <AnimatePresence mode="popLayout" initial={false}>
           {running ? (
