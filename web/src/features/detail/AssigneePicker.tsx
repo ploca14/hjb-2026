@@ -26,12 +26,15 @@ export function AssigneePicker({
   value,
   disabled,
   onChange,
+  'data-agent-confirm': agentConfirm,
 }: {
   label: string
   options: Option[]
   value: string
   disabled?: boolean
   onChange: (value: string) => void
+  /** UI SDK mark on the trigger: picking a person saves at once, so the AI assistant asks first. */
+  'data-agent-confirm'?: string
 }) {
   const [button, setButton] = useState<HTMLButtonElement | null>(null)
   const [query, setQuery] = useState('')
@@ -64,6 +67,7 @@ export function AssigneePicker({
       <ComboboxTrigger
         ref={setButton}
         aria-label={`${label}: ${current?.label ?? 'Nepřiřazeno'}`}
+        data-agent-confirm={agentConfirm}
         className={cn(
           'group inline-flex h-10 w-64 max-w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border border-line-strong bg-surface pr-2 pl-3 text-body text-ink',
           'transition-[scale,border-color,box-shadow] duration-150 ease-out outline-none hover:border-muted active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100',

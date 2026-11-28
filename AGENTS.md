@@ -69,6 +69,13 @@ Don't edit another lane's folder; ask its owner (or the orchestrator) instead.
 - **Frontend uses the generated client** (`src/app/api.ts` over `src/api/schema.d.ts`); never hand-write fetch calls
   or DTO copies. Colours only from the MOÚ tokens in `web/src/index.css`; warnings use `warn`/`warn-bg`, never the
   brand orange.
+- **Every control that saves gets `data-agent-confirm`** with a short Czech sentence, built from app state, saying
+  what it does: `<Button type="submit" data-agent-confirm="Uloží nové datum zahájení.">` (a template string with the
+  series code or person is better). In a confirm dialog
+  mark the confirming button, not the trigger; a select that saves on change takes it as a prop (`ui/Select`). Why: the
+  AI assistant shows that sentence on its approval card and never saves without the person (safe by default).
+  `npm run lint` (`tools/lint/check-agent-confirm.mjs`) flags unmarked submit buttons and handlers that mutate; a
+  harmless save (a view preference) gets a `agent-confirm-ok: <why>` comment on the line above instead.
 - **Frontend is built on UI SDK** (`@ui-sdk/react`, beta). Everything interactive is a UI SDK component or a custom
   primitive built with `definePrimitive` from `@ui-sdk/core` (kanban board, data tables), because the AI assistant
   operates the app through UI SDK's agent bridge / WebMCP and sees nothing else. Before using it, follow the `ui-sdk`

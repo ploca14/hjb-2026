@@ -45,7 +45,11 @@ const text = (s: AgentAction) => String(s.action === 'press' && s.args[0] !== un
 
 /**
  * What the agent may do on its own: find, filter, open and fill. Anything that saves or changes who owns a step
- * waits for the person. An allow-list, so a new button is safe by default.
+ * waits for the person.
+ *
+ * The app says it first: every control that saves carries `data-agent-confirm="<Czech sentence>"` (AGENTS.md
+ * § Conventions), and a step on it arrives with `step.confirm`. That is authoritative. The allow-list below is the
+ * fallback for unmarked controls, so a new button nobody marked still asks.
  */
 export function needsPerson(s: AgentAction): boolean {
   if (s.confirm) return true
@@ -63,6 +67,9 @@ export function needsPerson(s: AgentAction): boolean {
       if (DONE_BUTTON.test(t)) return false
       return !/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Kontury C\d|Otevřít kontury$|Zavřít kontury$|Upravit termíny$|Celá historie$)/.test(t)
     }
+    case 'moveCard':
+      // A kanban move completes or reopens a step.
+      return true
     case 'setValue':
     case 'clear':
       // "Řešitel – Plánování" and "Řešitel kroku …" save straight away; "Předat – Plánování" only fills the completion form.

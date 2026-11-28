@@ -213,7 +213,11 @@ function courseFormFields(form: HTMLFormElement, lastLabel: Map<string, string>)
     .join(', ')
 }
 
-/** What the person is asked to approve: the patient and series, then the form's own sentence ("Dokončit „Konturace“. Předat krok Plánování: …"). */
+/**
+ * What the person is asked to approve. The control's own `data-agent-confirm` sentence comes first when it has one
+ * („Dokončí krok Konturace a předá krok Plánování: …“), then the patient and series. Unmarked controls fall back to
+ * the form's own text or a description of the step.
+ */
 async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
   const series = await seriesDetailOnPage()
   const whose = series ? `${series.patient.lastName} ${series.patient.firstName} · série ${series.code}` : null
@@ -221,6 +225,31 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
   const form = el?.closest('form')
   // Courses and contours: the card names patient, series, course and what happens, not the form's labels.
   const pressed = s.action === 'press' ? String(s.args[0] ?? s.label ?? '') : ''
+  if (s.confirm) {
+    // The mark is the title; several marks in one step arrive joined by semicolons, each shown once.
+    const title = [...new Set(s.confirm.split(/;\s*/).filter(Boolean))].join(' ')
+    if ((s.action === 'setValue' || s.action === 'clear') && ASSIGNEE_FIELD.test(s.label ?? '')) {
+      // The mark already names the step and today's assignee; the card adds who it becomes.
+      const v = s.action === 'clear' ? 'none' : s.args[0]
+      const to = String(v) === 'none' ? 'nepřiřazen' : (itemLabel(s.ref, v) ?? lastLabel.get(`${s.ref}|${String(v)}`) ?? String(v))
+      return { title, detail: withWhose(`nový řešitel: ${to}`) }
+    }
+    if (pressed === 'Uložit kurz' && form) return { title, detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
+    if (pressed === 'Schválit kontury') return { title, detail: withWhose(contoursCourse(series) ?? '') }
+    if (pressed === 'Vrátit' && form) {
+      const reason = form.querySelector('textarea')?.value.trim()
+      return { title, detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
+    }
+    // Dates: the dialog's changes, the R&V recalculation and the app-rule warnings stay on the card.
+    const dated = s.action === 'press' ? await datesConfirm(form ?? null, pressed) : null
+    if (dated) return { title, detail: dated.detail }
+    // CT import: every selected row and what confirming it creates.
+    if (isIntakeConfirm(s)) {
+      const intake = await intakeConfirmText()
+      return { title, detail: intake.detail || intake.title }
+    }
+    return { title, detail: withWhose('') }
+  }
   if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
   if (pressed === 'Schválit kontury')
     return { title: 'Schválit kontury', detail: withWhose([contoursCourse(series), 'krok Konturace bude hotový'].filter(Boolean).join(' · ')) }

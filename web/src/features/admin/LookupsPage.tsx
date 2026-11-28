@@ -287,7 +287,12 @@ function LookupForm({ kind, row, onDone }: { kind: Kind; row: Row | null; onDone
         {save.error && <ErrorNotice error={save.error} className="sm:col-span-2" />}
         <DialogFooter className="sm:col-span-2">
           <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-          <Button type="submit" icon={row ? Save : Plus} disabled={save.isPending}>
+          <Button
+            type="submit"
+            icon={row ? Save : Plus}
+            disabled={save.isPending}
+            data-agent-confirm={row ? `Uloží změny položky „${row.name}“ v číselníku.` : 'Přidá novou položku do číselníku.'}
+          >
             {row ? 'Uložit' : 'Přidat'}
           </Button>
         </DialogFooter>
