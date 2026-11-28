@@ -439,7 +439,7 @@ for (const sc of scenarios) {
     check(`Hotovo do ${TIME_LIMIT_MS / 1000} s`, total <= TIME_LIMIT_MS && !r.turns.some((t) => t.timedOut), `${(total / 1000).toFixed(1)} s`)
     r.totalMs = total
     const intake = (await (await page.request.get('/api/intake')).json()) as CheckContext['intake']
-    if (sc.checks) r.checks.push(...sc.checks(r, { people: await people(page), intake }))
+    if (sc.checks) r.checks.push(...(await sc.checks(r, { people: await people(page), intake, get: async (path) => (await page.request.get(path)).json() })))
 
     // The run is an evaluation: a failed hard check is reported, not thrown, so every scenario runs.
     }

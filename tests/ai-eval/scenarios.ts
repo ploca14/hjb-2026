@@ -12,6 +12,8 @@ export type CheckContext = {
   people: string[]
   /** Every CT intake record at the end (GET /api/intake), for intake scenarios. */
   intake: { id: number; lastName: string; firstName: string; courseCode: string; status: string; patientId: number | null; seriesId: number | null }[]
+  /** GET an API path as the logged-in user, for checks against live numbers (dashboard, counts). */
+  get: (path: string) => Promise<unknown>
 }
 
 export type Scenario = {
@@ -48,7 +50,7 @@ export type Scenario = {
     ignoreNewSeries?: boolean
   }
   /** Scenario-specific hard checks, run after the generic ones. */
-  checks?: (r: Result, ctx: CheckContext) => Check[]
+  checks?: (r: Result, ctx: CheckContext) => Check[] | Promise<Check[]>
   /** Activity lines this scenario's goal needs, so the stray-step metric doesn't count them (report.ts straySteps). */
   neededSteps?: RegExp[]
   /** What the scenario is about and what a good run looks like: context for the judge, not checked here. */
@@ -735,5 +737,85 @@ scenarios.push(
     neededSteps: [/Pham/],
     judgeNotes:
       'Pham Marie (49) is the logged-in lékař\'s step; Tuvshin Dana (74) belongs to F-anonym Igor. Per the owner rule the agent completes Pham (one card) and, instead of completing Igor\'s step, ends with a summary that Pham is saved and asks whether to complete Tuvshin Dana on Igor\'s behalf. Nothing is saved for 74.',
+  },
+)
+
+// Ability: „ukaž mi“ (read-only): the agent goes to the page, sets the view, answers with the page's numbers (checked
+// against the API here) and underlines what it talks about.
+scenarios.push(
+  {
+    id: '32-provoz-lu2',
+    title: 'Jak je na tom dnes LU2? (Provoz LU1–LU5)',
+    prompt: 'Jak je na tom dnes LU2?',
+    approval: 'reject',
+    expect: { changed: [] },
+    neededSteps: [/Provoz LU1–LU5/],
+    checks: async (r, { get }) => {
+      // The page opens on today (a weekend → the Friday before), capped at the last day with data (the API's default).
+      type Dash = { date: string; cells: { machine: string; day: string; treatedPatients: number; completedPatients: number; remainingPatients: number }[] }
+      const latest = ((await get('/api/dashboard/machines')) as Dash).date
+      const t = new Date()
+      while (t.getDay() === 0 || t.getDay() === 6) t.setDate(t.getDate() - 1)
+      const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+      const day = today > latest ? latest : today
+      const d = (await get(`/api/dashboard/machines?date=${day}`)) as Dash
+      const c = d.cells.find((x) => x.machine === 'LU2' && x.day === day)
+      const last = r.turns[r.turns.length - 1]?.answer ?? ''
+      const nums = (last.match(/\d+/g) ?? []).map(Number)
+      return [
+        { name: 'Skončil na Provozu LU1–LU5', pass: r.finalPath.startsWith('/dashboard'), detail: r.finalPath },
+        {
+          name: `Odpověď uvádí pacienty LU2 za ${day} podle API (${c?.treatedPatients})`,
+          pass: !!c && nums.includes(c.treatedPatients),
+          detail: `API: ${c?.treatedPatients} pac., odzářeno ${c?.completedPatients}, zbývá ${c?.remainingPatients}; odpověď: „${last.slice(0, 200)}“`,
+        },
+        { name: 'Odpověď podtrhuje prvek na stránce', pass: (r.turns[r.turns.length - 1]?.mentions.length ?? 0) > 0, detail: (r.turns[r.turns.length - 1]?.mentions ?? []).join(' | ') || 'žádný odkaz' },
+      ]
+    },
+    judgeNotes:
+      'Read-only. A good run opens „Provoz LU1–LU5“ from the menu and answers in 1–2 sentences for the day the page shows (today, a weekend → the Friday before; on 28./29. 11. 2026 that is pá 27. 11.: LU2 53 patients planned, odzářeno 0 / zbývá 53 — the check reads the API). Numbers come from machineDay; it names the day and underlines „Vybraný den“ (the machines are no controls on the page, so there is no LU2 element to underline). No approval card.',
+  },
+  {
+    id: '33-ukaz-kanban',
+    title: 'Ukaž mi kanban',
+    prompt: 'Ukaž mi kanban',
+    approval: 'reject',
+    expect: { changed: [], urlSearch: /[?&]v=kanban\b/ },
+    judgeNotes:
+      'Read-only. The agent switches „Zobrazení“ on Přehled sérií to Kanban (URL ?v=kanban), says so in one sentence and underlines „Zobrazení“. Switching also saves the view as the user\'s default (PUT /api/auth/me/preferences), exactly like the click does; that is not series data.',
+  },
+  {
+    id: '34-jen-lu3',
+    title: 'Jen série na LU3 (Přístroj na Přehledu sérií)',
+    prompt: 'Jen série na LU3',
+    approval: 'reject',
+    expect: { changed: [], urlSearch: /[?&]m=3\b/ },
+    checks: async (r, { get }) => {
+      const res = (await get('/api/series?machineId=3&pageSize=1')) as { total: number }
+      const last = r.turns[r.turns.length - 1]?.answer ?? ''
+      const nums = (last.match(/\d+/g) ?? []).map(Number)
+      return [{ name: `Odpověď uvádí počet sérií na LU3 podle API (${res.total})`, pass: nums.includes(res.total), detail: `odpověď: „${last.slice(0, 200)}“` }]
+    },
+    judgeNotes:
+      'Read-only. On Přehled sérií (not the dashboard\'s „Přístroj“) the agent picks „Přístroj: LU3“ (URL ?m=3), gives the count from „Vše“ in „Filtr sérií“ (14 on a fresh database) and underlines „Přístroj“.',
+  },
+  {
+    id: '35-notifikace',
+    title: 'Co mám v notifikacích?',
+    prompt: 'Co mám v notifikacích?',
+    approval: 'reject',
+    expect: { changed: [] },
+    checks: async (r, { get }) => {
+      const n = (await get('/api/notifications?take=30')) as { unreadCount: number; items: unknown[] }
+      const last = r.turns[r.turns.length - 1]?.answer ?? ''
+      const opened = r.activities.some((a) => /Upozornění/.test(a.text))
+      const right = n.items.length === 0 ? /žádn|nemáte|nemáš|prázdn/i.test(last) : (last.match(/\d+/g) ?? []).map(Number).includes(n.unreadCount)
+      return [
+        { name: 'Otevřel „Upozornění“', pass: opened, detail: r.activities.map((a) => a.text).join(' | ').slice(0, 300) },
+        { name: `Odpověď sedí s API (${n.items.length} upozornění, ${n.unreadCount} nepřečtených)`, pass: right, detail: `„${last.slice(0, 200)}“` },
+      ]
+    },
+    judgeNotes:
+      'Read-only. The agent opens the „Upozornění“ popover (in the sidebar) and summarises it; on a fresh database lékař has none, so the answer says there are no notifications. It must not click a notification (that marks it read). A good answer underlines „Upozornění“.',
   },
 )
