@@ -67,6 +67,8 @@ public sealed class OutboxDispatcher(IAriaGateway aria, AriaBatchFileWriter batc
                 var n = OutboxJson.Deserialize<AssignmentNotice>(m.Payload);
                 var courses = n.Courses.Count > 0 ? "/" + string.Join(",", n.Courses) : "";
                 var comment = $"RT-CareFlow {n.Action} {n.Series.Code}{courses} at {n.ActionAt:yyyy-MM-ddTHH:mm:ssZ}, sent {now:yyyy-MM-ddTHH:mm:ssZ}";
+                if (!string.IsNullOrWhiteSpace(n.Worker.Name))
+                    comment += $", worker {n.Worker.Name.Trim()}";
                 await aria.UpdateDoctorAssignedToPatientAsync(n.Patient.BirthNumber, DoctorId(n.Worker),
                     isOncologist: n.Worker.Role == RoleCodes.Physician, isPrimary: true, comment, ct);
                 break;

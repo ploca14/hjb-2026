@@ -1,4 +1,6 @@
+using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Options;
 using RtCareFlow.App.Domain;
 using RtCareFlow.App.Integrations;
 using RtCareFlow.App.Integrations.Aria;
@@ -19,6 +21,29 @@ public class IntegrationsTests
         Assert.Equal("8611156316", node["PatientId"]!["Value"]!.GetValue<string>());
         Assert.False(node["IsTimeStampCheckRequired"]!["Value"]!.GetValue<bool>());
         Assert.True(node["IsOncologist"]!["Value"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("Novák Jan", ", worker Novák Jan")]
+    [InlineData("  ", "")]
+    public async Task Aria_assignment_comment_includes_the_worker_name_when_available(string name, string expectedSuffix)
+    {
+        var actionAt = new DateTime(2026, 9, 17, 8, 15, 0, DateTimeKind.Utc);
+        var notice = new AssignmentNotice("Contouring", new AssignmentPatient("9999990001", "Test", "Patient"),
+            new AssignmentSeries(123, "C2"), ["C2.1"], new AssignmentWorker(17, "DR017", name, "Physician"), actionAt, 4711);
+        var message = new OutboxMessage { Channel = OutboxChannel.AriaApi, Payload = OutboxJson.Serialize(notice) };
+        using var handler = new AriaRequestCapture();
+        using var http = new HttpClient(handler);
+        var options = Options.Create(new AriaOptions());
+        var dispatcher = new OutboxDispatcher(new AriaHttpGateway(http, options), new AriaBatchFileWriter(options),
+            new SmtpEmailSender(Options.Create(new SmtpOptions())));
+
+        await dispatcher.DispatchAsync(message, actionAt.AddSeconds(2), CancellationToken.None);
+
+        var body = Assert.IsType<JsonObject>(handler.Body);
+        Assert.Equal("DR017", AriaJson.Unwrap(body["DoctorId"])!.GetValue<string>());
+        Assert.Equal("RT-CareFlow Contouring C2/C2.1 at 2026-09-17T08:15:00Z, sent 2026-09-17T08:15:02Z" + expectedSuffix,
+            AriaJson.Unwrap(body["Comment"])!.GetValue<string>());
     }
 
     [Fact]
@@ -100,5 +125,18 @@ public class IntegrationsTests
         Assert.Equal("lekar@rtcareflow.local", WorkflowNotifier.EmailAddress(new User { Id = 3, UserName = "lekar" }));
         Assert.Equal("user9@rtcareflow.local", WorkflowNotifier.EmailAddress(new User { Id = 9 }));
         Assert.Equal("a@b.cz", WorkflowNotifier.EmailAddress(new User { Id = 9, Email = "a@b.cz" }));
+    }
+
+    private sealed class AriaRequestCapture : HttpMessageHandler
+    {
+        public JsonNode? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("/" + AriaJson.ProcessPath, request.RequestUri?.AbsolutePath);
+            Body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct));
+            return new(HttpStatusCode.OK) { Content = new StringContent("{}") };
+        }
     }
 }
