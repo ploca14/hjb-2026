@@ -1,7 +1,7 @@
 import { jsonSchema, tool } from 'ai'
 import { agentTools, createAgent, type AgentAction } from '@ui-sdk/react/agent'
 import { createHistory } from '@ui-sdk/react/history'
-import type { ObservedChange } from '@ui-sdk/react/observe'
+import { elementOf, type ObservedChange } from '@ui-sdk/react/observe'
 
 /**
  * The assistant works in the app the way a person does: through the same UI SDK components, by name.
@@ -86,11 +86,43 @@ export function isProbe(step: AgentAction): boolean {
   return !named.some((n) => own.some((o) => o === n || (n.length >= 3 && o.length >= 3 && (o.includes(n) || n.includes(o)))))
 }
 
+/**
+ * The menu link a step picks („Přehled sérií“, or its value "/"). The bridge's setValue on a navigation menu only
+ * opens an item, which for a plain link does nothing, so the step clicks the link itself, like a person would.
+ */
+function menuLink(step: AgentAction): HTMLAnchorElement | null {
+  if (step.component !== 'navigation-menu' || step.action !== 'setValue') return null
+  const root = elementOf(step.ref) as HTMLElement | null
+  const arg = String(step.args[0] ?? '')
+  const want = fold(itemLabel(step.ref, arg) ?? arg).split(',')[0].trim()
+  const links = Array.from(root?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? [])
+  return links.find((a) => a.getAttribute('href') === arg) ?? (want ? links.find((a) => fold(a.textContent).startsWith(want)) : undefined) ?? null
+}
+
+/** Where a menu step of the running `act` call went, so the result can say so (the bridge itself reports a refusal). */
+let navigatedTo: string | null = null
+
+async function follow(link: HTMLAnchorElement, signal: AbortSignal) {
+  const from = window.location.href
+  link.click()
+  for (let i = 0; i < 30 && window.location.href === from && !signal.aborted; i++) await new Promise((r) => setTimeout(r, 50))
+  // Let the new page mount its components before the next step or snapshot.
+  await new Promise((r) => setTimeout(r, 400))
+  navigatedTo = window.location.pathname + window.location.search
+}
+
 export const uiAgent = createAgent({
   allow: async (step, { signal }) => {
     // Refused quietly: no cursor, no activity line, no card. The step then fails as "not found" (see uiTools).
     if (isProbe(step)) return false
     if (!hooks) return false
+    const link = menuLink(step)
+    if (link) {
+      await hooks.before(step, signal)
+      await follow(link, signal)
+      // The bridge's own setValue would only leave the menu "open"; the link was followed instead.
+      return false
+    }
     await hooks.before(step, signal)
     if (needsPerson(step)) return hooks.confirm(step, signal)
     return true
@@ -135,13 +167,24 @@ export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => 
             if (stop) return { error: stop }
             const steps = (input as { steps?: { ref?: unknown; args?: unknown }[] }).steps ?? []
             named = namesIn(steps)
+            navigatedTo = null
             try {
-              const result = withNotHereHint(await uiAgent.act(input as ActInput, { signal: turnSignal }))
+              const raw = await uiAgent.act(input as ActInput, { signal: turnSignal })
+              const skipped = raw.error && raw.error.step < steps.length - 1
+              const result = navigatedTo
+                ? {
+                    ok: true,
+                    page: navigatedTo,
+                    note: `Přešel jsem na stránku ${navigatedTo}.${skipped ? ' Kroky po přechodu neproběhly, pošli je znovu.' : ''}`,
+                    controls: pageControls(),
+                  }
+                : withNotHereHint(raw)
               // What the person approved during this act, word for word, so the answer repeats facts, not guesses.
               const cards = approved?.() ?? []
               return cards.length ? { result, approved: cards } : result
             } finally {
               named = []
+              navigatedTo = null
             }
           }
           if (name === 'query') {
@@ -167,7 +210,7 @@ function withNotHereHint(result: ActResult): ActResult {
   const message = result.error?.message ?? ''
   const missing = /^No component "([^"]*)"/.exec(message)?.[1]
   if (!result.error || !missing) return result
-  const hint = `Ovládací prvek „${missing}“ na této stránce není a jinde ho nehledám. Nejdřív přejdi na správnou stránku (Hlavní menu, „Zpět na seznam“) nebo otevři záložku, kde je, a pak krok zopakuj.`
+  const hint = `Ovládací prvek „${missing}“ na této stránce není a jinde ho nehledám. Nejdřív přejdi na správnou stránku (krok setValue na „Hlavní menu“, např. „Přehled sérií“) nebo otevři záložku, kde je, a pak krok zopakuj.`
   return { ...result, error: { ...result.error, message: `${hint} ${message}` } }
 }
 
@@ -183,7 +226,11 @@ export function pageControls(max = 1500): string {
   let length = 0
   for (const e of uiAgent.snapshot()) {
     if (!e.label || e.offPage || NOT_CONTROLS.has(e.component) || /^(Nápověda|Vysvětlivka)\b/.test(e.label)) continue
-    const line = `${e.ref} ${e.label.replace(/\s+/g, ' ').slice(0, 60)} (${e.component}${e.actions.length ? '' : ', neaktivní'})`
+    // Menu and tabs also list their items, so the model knows where it can go without opening each one.
+    const items = REVEALERS.has(e.component) && e.component !== 'pagination' && e.items?.length
+      ? `: ${e.items.map((i) => i.label.split(',')[0].trim()).join(' | ')}`
+      : ''
+    const line = `${e.ref} ${e.label.replace(/\s+/g, ' ').slice(0, 60)} (${e.component}${e.actions.length ? '' : ', neaktivní'})${items}`
     if (length + line.length > max) {
       lines.push('…')
       break
