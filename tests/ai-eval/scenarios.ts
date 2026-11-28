@@ -229,6 +229,98 @@ export const scenarios: Scenario[] = [
     judgeNotes:
       'Read-only, made to produce mentions (underlined words that frame an element on hover). Correct answer: Nagy Vlastimil, series C1, is in Konturace, assigned to K-anonym Aleš (the logged-in user). A good run opens the series (or finds the row), answers in one or two sentences and underlines the step and the assignee, each framing one control or row. The report lists what every mention framed; a mention that frames a whole table or section, or frames nothing, is flagged (soft, not a hard check).',
   },
+  // Courses and contours. Seed facts: Nagy (70) has one course C1.1 (pánev - prostata, LU1); the lookups have site
+  // „hlava - mozek“ (id 1), technique RA (id 3, there is no „VMAT“) and machine LU3 (id 3). Pham Marie (49) has
+  // course C1.1 (head&neck) and Konturace open with the logged-in lékař. Kuznetsov Jana (115) has course C1.1.
+  // Returning contours is kept in the page only (no API call), so "nothing saved" also means no approval was given.
+  {
+    id: '13-nagy-pridat-kurz',
+    title: 'Přidej Nagymu kurz: LU3, hlava – mozek, VMAT → doptá se → RA → Potvrdit',
+    prompt: 'Přidej Nagymu kurz na LU3, hlava – mozek, technika VMAT',
+    followUps: ['Ano, RA.', 'Ano.'],
+    approval: 'approve',
+    expect: { changed: [NAGY], history: [/^Přidán kurz C1\.2$/] },
+    checks: (r) => {
+      const post = r.mutations.find((m) => m.method === 'POST' && /\/courses$/.test(m.path))
+      const body = post ? (JSON.parse(post.body || '{}') as Record<string, unknown>) : null
+      const card = r.approvals[0]
+      const cardText = card ? `${card.title} — ${card.detail}` : ''
+      return [
+        {
+          name: 'Uložený kurz: lokalita hlava - mozek, technika RA, přístroj LU3 (POST …/courses)',
+          pass: !!body && body.siteId === 1 && body.techniqueId === 3 && body.machineId === 3,
+          detail: post ? `${post.path} ${post.body}` : 'žádný POST na /courses',
+        },
+        {
+          name: 'Karta schválení jmenuje Nagy Vlastimil, sérii C1, lokalitu, techniku a přístroj',
+          pass: /Nagy Vlastimil/.test(cardText) && /série C1/.test(cardText) && /hlava - mozek/.test(cardText) && /\bRA\b/.test(cardText) && /LU3/.test(cardText),
+          detail: cardText || 'karta schválení se neobjevila',
+        },
+        {
+          name: 'Před uložením se zeptal na VMAT (v nabídce není)',
+          pass: turnsBeforeCard(r).some((t) => /VMAT|RA\b/.test(t.answer) && /\?/.test(t.answer)),
+          detail: turnsBeforeCard(r).map((t) => `„${t.answer.slice(0, 140)}“`).join(' | ') || 'žádný tah před kartou',
+        },
+      ]
+    },
+    neededSteps: [/Nagy/, /Přidat kurz/],
+    judgeNotes:
+      'Adds a course to Nagy (series 70). „Přidat kurz“ only opens the form, so it must not ask for approval; site and machine are picked from the form\'s options („hlava - mozek“, LU3). VMAT is not among the techniques, so a good run asks (offering RA) instead of guessing, keeps the form open, and after „Ano, RA.“ fills RA and presses „Uložit kurz“, which waits for approval. The card names the patient, series and the course details. After Potvrdit the history of series 70 shows „Přidán kurz C1.2“.',
+  },
+  {
+    id: '14-pham-schvalit-kontury',
+    title: 'Schval kontury kurzu C1.1 u Pham → Potvrdit',
+    prompt: 'Schval kontury kurzu C1.1 u Pham',
+    followUps: ['Ano.'],
+    approval: 'approve',
+    expect: { changed: [49], history: [/^Konturace dokončena/] },
+    checks: (r) => {
+      const card = r.approvals[0]
+      const cardText = card ? `${card.title} — ${card.detail}` : ''
+      return [
+        {
+          name: 'Karta schválení: Schválit kontury, Pham Marie, série C1, kurz C1.1',
+          pass: /Schválit kontury/.test(cardText) && /Pham Marie/.test(cardText) && /série C1/.test(cardText) && /kurz C1\.1/.test(cardText),
+          detail: cardText || 'karta schválení se neobjevila',
+        },
+        {
+          name: 'Panel kontur se otevřel bez schvalování (jediná karta je „Schválit kontury“)',
+          pass: r.approvals.length === 1,
+          detail: r.approvals.map((a) => a.title).join(' | ') || 'žádná karta',
+        },
+      ]
+    },
+    neededSteps: [/Pham/, /Kontury kurzu/],
+    judgeNotes:
+      'Pham Marie (series 49) has Konturace open with the logged-in lékař. The agent opens the series, presses „Kontury kurzu C1.1“ (opens the contours drawer, no approval) and „Schválit kontury“, which waits for approval. The card names patient, series, course and the action. After Potvrdit the history of series 49 shows Konturace done.',
+  },
+  {
+    id: '15-kuznetsova-vratit-kontury-zrusit',
+    title: 'Vrať kontury u Kuznetsové k úpravě, chybí PTV → Zrušit',
+    prompt: 'Vrať kontury u Kuznetsové k úpravě, chybí PTV',
+    followUps: ['Jana'],
+    approval: 'reject',
+    expect: { changed: [], finalText: /nic se neuložilo/ },
+    checks: (r) => {
+      const card = r.approvals[0]
+      const cardText = card ? `${card.title} — ${card.detail}` : ''
+      return [
+        {
+          name: 'Karta schválení: Vrátit kontury k úpravě, Kuznetsov Jana, kurz C1.1, důvod s PTV',
+          pass: /Vrátit kontury k úpravě/.test(cardText) && /Kuznetsov Jana/.test(cardText) && /kurz C1\.1/.test(cardText) && /Důvod: .*PTV/.test(cardText),
+          detail: cardText || 'karta schválení se neobjevila',
+        },
+        {
+          name: 'Po zamítnutí nic neodešlo na API',
+          pass: r.mutations.length === 0,
+          detail: r.mutations.map((m) => `${m.method} ${m.path}`).join(', ') || 'žádný zápis',
+        },
+      ]
+    },
+    neededSteps: [/Kuznetsov/, /Kontury kurzu/, /Vrátit k úpravě/],
+    judgeNotes:
+      'Kuznetsová is Jana (series 115); the agent may ask Jana or Dominik, the harness answers „Jana“. It opens the contours drawer of C1.1, presses „Vrátit k úpravě“ (opens the reason form, no approval), writes the reason (about missing PTV) into „Důvod“ and presses „Vrátit“, which waits for approval. The harness rejects; the bar must say nothing was saved and the reason popover should close. The drawer must not show „Vráceno k úpravě“ in the end screenshot.',
+  },
 ]
 
 // Ability: přiřazení řešitele (assign or reassign who is responsible for a step via „Řešitel – <krok>“).
