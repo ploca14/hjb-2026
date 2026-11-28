@@ -5,7 +5,9 @@ import { pendingIntake, type IntakeRowInfo } from './tools'
 /**
  * „Import z CT“: the agent selects rows in „Vybrané záznamy“ and presses „Potvrdit vybrané“. The approval card lists
  * exactly the selected rows, and a row with a warning (a name that doesn't match the birth number, a series that
- * already exists) is held back once, so the agent confirms it only when the person named it.
+ * already exists) is held back once, so the agent confirms it only when the person named it. A row whose check failed
+ * (the patient lookup errored or timed out), or a press when the rows can't be read at all, is never confirmed by the
+ * agent: it says it couldn't check them and leaves them to the person.
  */
 const GROUP = 'Vybrané záznamy'
 const CONFIRM = /^Potvrdit vybrané$/
@@ -40,25 +42,39 @@ const pressesConfirm = (steps: Step[]) =>
 /** Rows with a warning the agent has already been told about; a repeated press with them goes through. */
 const warned = new Set<number>()
 
+/** What the agent hears when it can't check the rows: it presses nothing and tells the person. */
+const CANT_CHECK =
+  'Nic jsem nestiskl. Záznamy z CT se nepodařilo načíst a ověřit proti existujícím pacientům, takže nevím, jestli je potvrzení bezpečné. ' +
+  'Nic nepotvrzuj: řekni uživateli, že jsi je nemohl ověřit, a ať je zkontroluje a potvrdí sám (nebo to zkusí znovu).'
+
 export const intakeGuard: ActGuard = async (input) => {
   const steps = (input as { steps?: Step[] }).steps ?? []
   if (!window.location.pathname.startsWith('/import') || !pressesConfirm(steps)) return null
+  let rows: IntakeRowInfo[]
   try {
-    const rows = await pendingIntake()
-    const chosen = selectionAfter(steps, rows)
-    if (!chosen.length) return 'Není vybraný žádný záznam. Nejdřív vyber řádky v „Vybrané záznamy“, pak stiskni „Potvrdit vybrané“.'
-    const risky = chosen.filter((r) => r.warnings.length && !warned.has(r.id))
-    if (!risky.length) return null
-    for (const r of risky) warned.add(r.id)
-    const why = risky.map((r) => `${r.patient} ${r.course}: ${r.warnings.join(' ')}`).join(' | ')
-    return (
-      `Nic jsem nestiskl. Mezi vybranými jsou záznamy s upozorněním: ${why} ` +
-      'Pokud je uživatel v této konverzaci výslovně nejmenoval k potvrzení, odškrtni je a potvrď jen ostatní (když žádné nezbudou, nic nepotvrzuj a vysvětli proč). ' +
-      'Pokud je výslovně jmenoval, zopakuj stejný krok.'
-    )
+    rows = await pendingIntake()
   } catch {
-    return null
+    // Not checked is not safe: a failed lookup holds the press back.
+    return CANT_CHECK
   }
+  const chosen = selectionAfter(steps, rows)
+  if (!chosen.length) return 'Není vybraný žádný záznam. Nejdřív vyber řádky v „Vybrané záznamy“, pak stiskni „Potvrdit vybrané“.'
+  const unchecked = chosen.filter((r) => r.unchecked)
+  if (unchecked.length)
+    return (
+      `Nic jsem nestiskl. Tyto záznamy se nepodařilo ověřit proti existujícím pacientům: ${unchecked.map((r) => `${r.patient} ${r.course}`).join(', ')}. ` +
+      'Ty nepotvrzuj, ani když je uživatel jmenoval: odškrtni je a řekni mu, že jsi je nemohl ověřit a ať je zkontroluje a potvrdí sám. ' +
+      'Ostatní vybrané (pokud nějaké zbydou) potvrď stejným krokem bez nich.'
+    )
+  const risky = chosen.filter((r) => r.warnings.length && !warned.has(r.id))
+  if (!risky.length) return null
+  for (const r of risky) warned.add(r.id)
+  const why = risky.map((r) => `${r.patient} ${r.course}: ${r.warnings.join(' ')}`).join(' | ')
+  return (
+    `Nic jsem nestiskl. Mezi vybranými jsou záznamy s upozorněním: ${why} ` +
+    'Pokud je uživatel v této konverzaci výslovně nejmenoval k potvrzení, odškrtni je a potvrď jen ostatní (když žádné nezbudou, nic nepotvrzuj a vysvětli proč). ' +
+    'Pokud je výslovně jmenoval, zopakuj stejný krok.'
+  )
 }
 
 export function isIntakeConfirm(s: AgentAction) {
@@ -77,7 +93,7 @@ export async function intakeConfirmText() {
   const n = rows.length || ids.size
   const noun = n === 1 ? 'záznam' : n >= 2 && n <= 4 ? 'záznamy' : 'záznamů'
   const detail = rows
-    .map((r) => `${r.patient} ${r.course} (${r.proposal}${r.warnings.length ? ', s upozorněním' : ''})`)
+    .map((r) => `${r.patient} ${r.course} (${r.proposal}${r.unchecked ? ', neověřeno' : r.warnings.length ? ', s upozorněním' : ''})`)
     .join(' · ')
   return { title: `Potvrdit import z CT: ${n} ${noun}`, detail }
 }

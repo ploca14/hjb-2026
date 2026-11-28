@@ -4,6 +4,7 @@ import { api, unwrap, type Schemas } from '../../app/api'
 import { roleLabel } from '../../ui/format'
 import { P } from '../../app/permissions'
 import { dayFull, defaultDay, snapWorkday } from '../dashboard/data'
+import { batch, SERIES_FILTERS } from './batch'
 
 const STEP_CS: Record<Schemas['WorkflowStep'], string> = {
   CtSimulation: 'CT simulace',
@@ -56,7 +57,7 @@ const findSeries = tool({
     inputSchema: z.object({
       search: z.string().optional().describe('Příjmení nebo jeho část, bez diakritiky není potřeba.'),
       filter: z
-        .enum(['All', 'StartingWithin3Days', 'ReadyForPlanning', 'IncompleteRecords', 'ContouringOverdue'])
+        .enum(SERIES_FILTERS)
         .optional()
         .describe(
           'StartingWithin3Days = zahájení do 3 dnů, ReadyForPlanning = čeká na plánování, ' +
@@ -69,6 +70,8 @@ const findSeries = tool({
         loadStepRoles().catch(() => new Map<string, string | null>()),
         unwrap(api.GET('/api/auth/me')).catch(() => null),
       ])
+      // What a batch may contain: only series this tool returned (planBatch checks against it).
+      batch.found(filter ?? (search ? `search:${search}` : undefined), res.items.map((s) => ({ seriesId: s.id, label: `${s.lastName} ${s.code}` })))
       return { total: res.total, kpis: res.kpis, items: res.items.map((s) => compact(s, roles, me?.id ?? null)) }
     },
 })
@@ -118,20 +121,43 @@ export type IntakeRowInfo = {
   warnings: string[]
   /** Matches an existing patient (same birth number and name) and adds a new series: safe to confirm. */
   safe: boolean
+  /** The lookup of the patient behind the birth number failed (error, timeout): not checked, the person decides. */
+  unchecked: boolean
+}
+
+/** How long one patient lookup may take before the row counts as not checked. */
+export const PATIENT_LOOKUP_MS = 8000
+
+/** Text of the warning on a row whose patient lookup failed; the guard and the model both see it. */
+export const UNCHECKED_WARNING =
+  'Nepodařilo se ověřit, komu rodné číslo z CT v aplikaci patří (dotaz na pacienta selhal). Záznam jsem nezkontroloval, ' +
+  'nepotvrzuj ho: řekni uživateli, že ho nešlo ověřit, a ať ho zkontroluje a potvrdí sám.'
+
+type PatientLookup = { ok: true; patient: Schemas['PatientDetailDto'] } | { ok: false }
+
+/** The patient by id, or ok: false when the request fails, answers with an error or nothing, or takes too long. */
+async function lookupPatient(id: number): Promise<PatientLookup> {
+  const signal = AbortSignal.timeout(PATIENT_LOOKUP_MS)
+  try {
+    const patient = await unwrap(api.GET('/api/patients/{id}', { params: { path: { id } }, signal }))
+    return patient ? { ok: true, patient } : { ok: false }
+  } catch {
+    return { ok: false }
+  }
 }
 
 /** Pending rows of „Import z CT“, each checked against the patient the birth number belongs to. */
 export async function pendingIntake(): Promise<IntakeRowInfo[]> {
-  const rows = await unwrap(api.GET('/api/intake', { params: { query: { status: 'Pending' } } }))
+  const rows = await unwrap(api.GET('/api/intake', { params: { query: { status: 'Pending' } }, signal: AbortSignal.timeout(PATIENT_LOOKUP_MS) }))
   const ids = [...new Set(rows.flatMap((r) => (r.patientId ? [r.patientId] : [])))]
-  const patients = new Map(
-    await Promise.all(
-      ids.map(async (id) => [id, await unwrap(api.GET('/api/patients/{id}', { params: { path: { id } } })).catch(() => null)] as const),
-    ),
-  )
+  const patients = new Map(await Promise.all(ids.map(async (id) => [id, await lookupPatient(id)] as const)))
   return rows.map((r) => {
-    const p = r.patientId ? patients.get(r.patientId) : null
+    const found = r.patientId ? patients.get(r.patientId) : null
+    // A row that points at a patient we couldn't read is not "a new patient" and not "safe": nobody checked it.
+    const unchecked = !!r.patientId && !found?.ok
+    const p = found?.ok ? found.patient : null
     const warnings: string[] = []
+    if (unchecked) warnings.push(UNCHECKED_WARNING)
     const sameName = !p || (plainName(p.lastName) === plainName(r.lastName) && plainName(p.firstName) === plainName(r.firstName))
     if (p && !sameName)
       warnings.push(
@@ -146,9 +172,10 @@ export async function pendingIntake(): Promise<IntakeRowInfo[]> {
       course: r.courseCode,
       ctDate: r.ctSimulationDate,
       proposal: PROPOSAL_CS[r.proposal],
-      existingPatient: p ? `${p.lastName} ${p.firstName}` : null,
+      existingPatient: unchecked ? 'nepodařilo se ověřit' : p ? `${p.lastName} ${p.firstName}` : null,
       warnings,
-      safe: r.proposal === 'ExistingPatientNewSeries' && warnings.length === 0,
+      safe: !unchecked && r.proposal === 'ExistingPatientNewSeries' && warnings.length === 0,
+      unchecked,
     }
   })
 }
@@ -157,7 +184,8 @@ const findIntake = tool({
   description:
     'Záznamy z CT simulátoru čekající na potvrzení (stránka „Import z CT“). U každého: pacient, kurz, datum CT, co potvrzení ' +
     'udělá (proposal), existující pacient se stejným rodným číslem (existingPatient, null = nový pacient), upozornění (warnings) ' +
-    'a safe = sedí na existujícího pacienta a dá se bezpečně potvrdit. canConfirm = přihlášený smí potvrzovat import.',
+    'a safe = sedí na existujícího pacienta a dá se bezpečně potvrdit. unchecked = ověření selhalo: takový záznam nepotvrzuj a řekni, ' +
+    'že ho nešlo ověřit. canConfirm = přihlášený smí potvrzovat import.',
   inputSchema: z.object({}),
   execute: async () => {
     const [rows, me] = await Promise.all([pendingIntake(), unwrap(api.GET('/api/auth/me')).catch(() => null)])
@@ -170,6 +198,7 @@ const findIntake = tool({
         safeExistingPatient: count((r) => r.safe),
         newPatient: count((r) => r.existingPatient === null),
         withWarnings: count((r) => r.warnings.length > 0),
+        notChecked: count((r) => r.unchecked),
       },
       rows,
     }

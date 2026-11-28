@@ -48,7 +48,7 @@ type Turn = {
   retry?: string
 }
 /** keepFocus: the step's control is in a popover („Vrátit k úpravě“), which closes when focus leaves it. */
-type Pending = { title: string; detail: string; keepFocus: boolean; tally: string | null; answer: (yes: boolean, correcting?: boolean) => void }
+type Pending = { title: string; detail: string; keepFocus: boolean; tally: string | null; scope: string | null; answer: (yes: boolean, correcting?: boolean) => void }
 
 const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow (Masarykův onkologický ústav), která sleduje konturování a plánování radioterapie (série → kroky: stažení dat, konturace, plánování, ověření, zadání do R&V, zahájení).
 Pracuješ v aplikaci stejně jako uživatel: ovládáš skutečné prvky stránky nástroji snapshot, query a act. Uživatel vidí každý tvůj krok, proto postupuj po stránkách jako člověk.
@@ -115,11 +115,12 @@ Schopnost: import z CT (např. „Co dnes přišlo z CT?“, „Potvrď ty, kter
 - Potvrdit smí jen ten, kdo má canConfirm. Když ho nemá (zaškrtávátka a „Potvrdit vybrané“ na stránce chybí), nic nezkoušej: řekni, že import potvrzuje whoCanConfirm, a skonči.
 - „Ty, které sedí“ / „bezpečné“ = jen řádky se safe = true. Vyber je zaškrtnutím „Vybrat <příjmení>“ (setChecked true) nebo setValue na „Vybrané záznamy“ s jejich id, nic jiného nezaškrtávej, a stiskni „Potvrdit vybrané“; potvrzení schvaluje uživatel v kartě se seznamem řádků. Nové pacienty potvrď, jen když o ně uživatel požádal.
 - Řádek s upozorněním (jméno nesedí na rodné číslo, série už existuje) nikdy nevybírej, pokud ho uživatel výslovně nejmenoval a po vysvětlení upozornění nepotvrdil, že ho chce i tak. Když se ptá, proč řádek nejde potvrdit, vysvětli upozornění z warnings jednou až dvěma větami, odkaž na jeho řádek a nic nevybírej ani nemačkej.
+- Řádek s unchecked = true (ověření proti existujícím pacientům selhalo) nikdy nevybírej ani nepotvrzuj, ani když ho uživatel jmenoval: řekni, že ho nešlo ověřit, a ať ho zkontroluje a potvrdí sám. Když findIntake skončí chybou, nic nemačkej a řekni, že záznamy nešlo ověřit.
 - Když nic bezpečného nezbývá, nic nemačkej a řekni proč. Po úspěchu odpověz jednou větou, které záznamy jsi potvrdil, přesně podle „approved“ ve výsledku act.
 
 Víc sérií najednou, opravy a „vrať to“ (např. „Nagy a Pham mají hotovou konturaci, plánovat bude u obou David“, „Dokonči konturaci u všech mých pacientů, kterým začíná ozařování do tří dnů“, „Ne, plánovat bude Petr“, „Vrať to“):
 - „mně“, „mi“, „já“, „sobě“ je přihlášený uživatel (jméno je v hranatých závorkách na začátku zprávy). „Moji pacienti“ jsou série, kde je currentStepOwner „přihlášený uživatel“.
-- Když se požadavek týká dvou a více sérií, najdi je nejdřív přes findSeries (u výběru typu „začíná ozařování do tří dnů“ s filtrem a pak jen ty s požadovaným krokem a vlastníkem). Pak zavolej planBatch se všemi sériemi, kterých se týká, ještě než cokoli otevřeš. Série, jejíž krok má „jiný uživatel“, do dávky nedávej: na konci se zeptej, jestli ji má dokončit za člověka z currentAssignee. Série, kde krok dokončit nejde (jiná role, jiný krok), také ne; v závěru řekni proč.
+- Když se požadavek týká dvou a více sérií, najdi je nejdřív přes findSeries (u výběru typu „začíná ozařování do tří dnů“ s filtrem a pak jen ty s požadovaným krokem a vlastníkem). Pak zavolej planBatch se všemi sériemi, kterých se týká (jen seriesId z findSeries; když výběr vychází z filtru, uveď ho ve filter), ještě než cokoli otevřeš. Série, jejíž krok má „jiný uživatel“, do dávky nedávej: na konci se zeptej, jestli ji má dokončit za člověka z currentAssignee. Série, kde krok dokončit nejde (jiná role, jiný krok), také ne; v závěru řekni proč.
 - Když planBatch vrátí error (moc sérií), nic neměň a udělej, co píše (vyjmenuj a zeptej se).
 - Pak série dělej po jedné v pořadí z planBatch, celý postup pro každou zvlášť (najít, otevřít, ověřit, vyplnit, „Potvrdit“). Každá změna má vlastní kartu potvrzení; nikdy nevyplňuj víc sérií naráz. Po kartě hned pokračuj další sérií, mezi sériemi se uživatele neptej a nepiš mu.
 - Položka v „approved“, která začíná „Odmítnuto:“, znamená, že uživatel změnu u té série zamítl: nic se neuložilo, sérii přeskoč a pokračuj další (formulář se zavře, až odejdeš).
@@ -403,6 +404,20 @@ function ownerGuard(me: { id: number; roleName: string } | null | undefined): Ac
   }
 }
 
+/** While a batch runs, a save on a series outside it is held back: the batch is the set findSeries returned. */
+const batchGuard: ActGuard = async (input) => {
+  const id = Number(/^\/series\/(\d+)/.exec(window.location.pathname)?.[1])
+  if (!id || batch.allows(id)) return null
+  const steps = (input as { steps?: { ref?: unknown; action?: unknown; args?: unknown[] }[] }).steps ?? []
+  const page = uiAgent.snapshot()
+  const saves = steps.some((s) => {
+    const ref = String(s.ref ?? '')
+    const el = page.find((e) => e.ref === ref) ?? page.find((e) => e.label === ref)
+    return !!el && needsPerson({ ...el, action: s.action, args: s.args ?? [] } as unknown as AgentAction)
+  })
+  return saves ? `Nic jsem nestiskl: tahle série není v ohlášené dávce (${batch.scope()}). Měň jen série z dávky.` : null
+}
+
 /** Runs the guards in order; the first one that stops the act wins. */
 const bothGuards =
   (...guards: ActGuard[]): ActGuard =>
@@ -651,7 +666,7 @@ export default function AiAssistant() {
             }
             if (signal.aborted) return finish(false)
             signal.addEventListener('abort', () => finish(false))
-            setPending({ title, detail, keepFocus: !!el?.closest('[data-slot="popover-content"]'), tally: batch.tally(), answer: finish })
+            setPending({ title, detail, keepFocus: !!el?.closest('[data-slot="popover-content"]'), tally: batch.tally(), scope: batch.scope(), answer: finish })
           })
         },
       }),
@@ -723,7 +738,7 @@ export default function AiAssistant() {
         model: assistantModel,
         system: `${SYSTEM}\n\n${GUIDE_RULES}`,
         messages: [...history.current, userMessage],
-        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(adminGuard, ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0), () => patch(answerId, (t) => ({ ...t, error: BLOCKED }))), ...guideTools(abort.signal) },
+        tools: { ...assistantTools, planBatch, ...uiTools(abort.signal, guideGuard(bothGuards(adminGuard, batchGuard, ownerGuard(me), intakeGuard)), () => approvedCards.current.splice(0), () => patch(answerId, (t) => ({ ...t, error: BLOCKED }))), ...guideTools(abort.signal) },
         // A refused approval ends the turn: nothing was saved, and the agent must not push the person to retry.
         // A guided task waits for the person at every step, so it gets more model steps; „Ukončit průvodce“ ends it.
         // A typed correction ends it too; the correction is the next turn. A batch gets steps for each of its series.
@@ -1014,6 +1029,7 @@ export default function AiAssistant() {
                 <span className="text-small text-muted">Asistent čeká na vaše potvrzení{pending.tally ? ` · ${pending.tally}` : ''}</span>
                 <span className="leading-5 font-medium">{pending.title}</span>
                 {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
+                {pending.scope && <span className="text-small leading-5 text-muted">{pending.scope}</span>}
               </div>
               <div className="flex gap-2">
                 <Button
