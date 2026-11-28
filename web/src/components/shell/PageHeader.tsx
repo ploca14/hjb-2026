@@ -30,7 +30,8 @@ export function PageHeader({
           <h1 className="m-0 min-w-0 truncate text-h1 font-semibold text-ink">{title}</h1>
           {titleAside}
         </div>
-        <p className="m-0 mt-0.5 h-[18px] truncate text-small text-muted">{subtitle}</p>
+        {/* A div, not a p: a subtitle may hold a control with a tooltip, whose bubble is a div. */}
+        <div className="mt-0.5 h-[18px] truncate text-small text-muted">{subtitle}</div>
       </div>
       {actions && <div className="flex min-h-10 max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
