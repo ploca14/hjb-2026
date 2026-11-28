@@ -1,4 +1,4 @@
-import { keepPreviousData, useQueries } from '@tanstack/react-query'
+import { useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import { $api, type Schemas } from '../../app/api'
 import { formatDateShort } from '../../ui/format'
@@ -8,68 +8,49 @@ export type Cell = Schemas['MachineDayCellDto']
 export type Metric = Schemas['DashboardMetricDto']
 
 /**
- * What each indicator counts (MachineDashboardCalculator): per machine and day from ARIA PatientActivity, cancelled
- * appointments left out. Keyed by the API's metric code; an unknown code shows just its unit.
+ * The assignment's five indicators (Dashboard.docx), in its order. They are the tabs; the operating time is not a tab,
+ * it is the second line of every table cell. An unknown code from the API is appended after them.
  */
-export const METRIC_HINTS: Record<string, string> = {
-  treatedPatients: 'Různí pacienti s ozařovací aktivitou (nový start, denní frakce, boost, SBRT/STX, TBI…) na přístroji ten den. Jednotka: pacienti.',
-  operatingHours: 'Od začátku první do konce poslední ozařovací aktivity dne. Jednotka: hodiny.',
-  interrupted: 'Pacienti s přerušenou léčbou (aktivita „Patient On Break“) ten den. Jednotka: pacienti.',
-  stereotactic: 'Pacienti se stereotaktickým ozařováním (SBRT, STX, STX hlava). Jednotka: pacienti.',
-  paediatric: 'Dětští pacienti (aktivita RT děti). Jednotka: pacienti.',
-  newSetups: 'Pacienti s prvním ozářením kurzu (New Start, New Start CT), tedy nové nastavení na přístroji. Jednotka: pacienti.',
-}
+export const INDICATOR_ORDER = ['treatedPatients', 'newSetups', 'paediatric', 'stereotactic', 'interrupted']
+const NOT_A_TAB = new Set(['operatingHours'])
 
-/**
- * The assignment's names (Dashboard.docx, „Provoz ozařovacích přístrojů“), in its order; Provozní doba is ours, sixth.
- * They win over the API's display names, so the page says exactly what the assignment says.
- */
-export const METRIC_ORDER = ['treatedPatients', 'newSetups', 'paediatric', 'stereotactic', 'interrupted', 'operatingHours']
+/** The assignment's names, used in the table legend and accessible names. */
 export const METRIC_LONG: Record<string, string> = {
   treatedPatients: 'Počet ozařovaných pacientů',
   newSetups: 'Počet nových nastavení',
   paediatric: 'Počet dětských pacientů',
   stereotactic: 'Počet stereotaktických pacientů',
   interrupted: 'Počet přerušených pacientů',
-  operatingHours: 'Provozní doba přístroje',
 }
 export const metricLong = (m: Metric) => METRIC_LONG[m.code] ?? m.displayName
-const metricRank = (m: Metric) => (METRIC_ORDER.includes(m.code) ? METRIC_ORDER.indexOf(m.code) : METRIC_ORDER.length)
-export const sortMetrics = (ms: Metric[]) => [...ms].sort((a, b) => metricRank(a) - metricRank(b))
 
-/** Short chip labels; the long names stay in hints and tooltips. */
-export const METRIC_SHORT: Record<string, string> = {
+/** The tab label: the assignment's name without „Počet“, so five fit in one row. */
+export const METRIC_TAB: Record<string, string> = {
   treatedPatients: 'Ozařovaní pacienti',
-  operatingHours: 'Provozní doba',
-  interrupted: 'Přerušení',
-  stereotactic: 'Stereotaxe',
-  paediatric: 'Děti',
   newSetups: 'Nová nastavení',
+  paediatric: 'Dětští pacienti',
+  stereotactic: 'Stereotaktičtí pacienti',
+  interrupted: 'Přerušení pacienti',
+}
+export const metricTab = (m: Metric) => METRIC_TAB[m.code] ?? m.displayName
+
+/** What each indicator counts (MachineDashboardCalculator), for the „?“ next to the table title. */
+export const METRIC_HINTS: Record<string, string> = {
+  treatedPatients: 'různí pacienti s ozařovací aktivitou (nový start, denní frakce, boost, SBRT/STX, TBI…) na přístroji ten den.',
+  newSetups: 'pacienti s prvním ozářením kurzu (New Start, New Start CT), tedy nové nastavení na přístroji.',
+  paediatric: 'dětští pacienti (aktivita RT děti).',
+  stereotactic: 'pacienti se stereotaktickým ozařováním (SBRT, STX, STX hlava).',
+  interrupted: 'pacienti s přerušenou léčbou (aktivita „Patient On Break“) ten den.',
 }
 
-/** Czech plural: 1 → one, 2–4 → few, 0, 5+ and decimals → many. */
-export const plural = (v: number, [one, few, many]: [string, string, string]) =>
-  !Number.isInteger(v) ? many : v === 1 ? one : v >= 2 && v <= 4 ? few : many
-
-/** What the number counts, declined for the headline („214 ozařovaných pacientů“, „6 dětských pacientů“). */
-const METRIC_NOUN: Record<string, [string, string, string]> = {
-  treatedPatients: ['ozařovaný pacient', 'ozařovaní pacienti', 'ozařovaných pacientů'],
-  newSetups: ['nové nastavení', 'nová nastavení', 'nových nastavení'],
-  paediatric: ['dětský pacient', 'dětští pacienti', 'dětských pacientů'],
-  stereotactic: ['stereotaktický pacient', 'stereotaktičtí pacienti', 'stereotaktických pacientů'],
-  interrupted: ['přerušený pacient', 'přerušení pacienti', 'přerušených pacientů'],
-}
-
-/** „214 ozařovaných pacientů“, „56 h provozu“; an unknown metric falls back to its unit. */
-export const metricCount = (m: Metric, v: number) =>
-  m.code === 'operatingHours' ? `${num(v)} h provozu` : `${num(v)} ${METRIC_NOUN[m.code] ? plural(v, METRIC_NOUN[m.code]) : m.unit}`
-
-/** Unit as printed after a number („52 pac.“, „12,5 h“). */
-export const unitShort = (m: Metric) => (m.unit === 'pacientů' ? 'pac.' : m.unit)
+const rank = (m: Metric) => (INDICATOR_ORDER.includes(m.code) ? INDICATOR_ORDER.indexOf(m.code) : INDICATOR_ORDER.length)
+/** The API's metrics that are tabs, in the assignment's order. */
+export const indicatorsOf = (ms: Metric[]) => ms.filter((m) => !NOT_A_TAB.has(m.code)).sort((a, b) => rank(a) - rank(b))
 
 export const WEEKDAY_SHORT = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so']
-export const WEEKDAY_LONG = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota']
+const WEEKDAY_LONG = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota']
 
+const DAY_MS = 86_400_000
 const toDate = (iso: string) => new Date(iso + 'T00:00:00Z')
 export const weekdayOf = (iso: string) => toDate(iso).getUTCDay()
 export const isWeekend = (iso: string) => weekdayOf(iso) === 0 || weekdayOf(iso) === 6
@@ -78,8 +59,7 @@ export const addDays = (iso: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
 }
-/** Monday of the ISO week that holds `iso`. */
-export const mondayOf = (iso: string) => addDays(iso, -((weekdayOf(iso) + 6) % 7))
+const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY_MS)
 /** „pá 4. 12.“ */
 export const dayShort = (iso: string) => `${WEEKDAY_SHORT[weekdayOf(iso)]} ${formatDateShort(iso)}`
 /** „Pátek 4. 12.“ */
@@ -89,7 +69,7 @@ export const dayLong = (iso: string) => {
 }
 
 export const num = (v: number) => v.toLocaleString('cs-CZ', { maximumFractionDigits: 1 })
-export const signed = (v: number) => (v > 0 ? `+${num(v)}` : v < 0 ? `−${num(-v)}` : '0')
+export const signed = (v: number) => (v > 0 ? `+${num(v)}` : v < 0 ? `−${num(-v)}` : '±0')
 
 export const valueOf = (cell: Cell | undefined, code: string): number => {
   if (!cell) return 0
@@ -97,56 +77,40 @@ export const valueOf = (cell: Cell | undefined, code: string): number => {
   return typeof v === 'number' ? v : 0
 }
 
-/** Operating time of a machine on a day: first treatment start → last treatment end („7:00–18:53“), else the duration. */
-export type OperatingTime = { hours: number; start?: string; end?: string }
-
 // „07:00:00“ → „7:00“
 const shortTime = (v: string | null | undefined) => {
   const m = v ? /^(\d{1,2}):(\d{2})/.exec(v) : null
   return m ? `${Number(m[1])}:${m[2]}` : undefined
 }
 
-export const operatingTime = (cell: Cell | undefined): OperatingTime | undefined =>
-  cell ? { hours: cell.operatingHours, start: shortTime(cell.firstStart), end: shortTime(cell.lastEnd) } : undefined
-
-export const formatOperating = (t: OperatingTime) => (t.start && t.end ? `${t.start}–${t.end}` : `${num(t.hours)} h`)
-
 /**
- * Patients still to irradiate that day (Open / In Progress appointments). Undefined when the API predates the field
- * (an older backend build), so callers can tell „none left“ from „not known“.
+ * Operating time of a machine on a day: first treatment start → last treatment end („7:00–18:53“). An older backend
+ * without `firstStart` / `lastEnd` gives only the duration („12,8 h“).
  */
+export const formatOperating = (cell: Cell) => {
+  const start = shortTime(cell.firstStart)
+  const end = shortTime(cell.lastEnd)
+  return start && end ? `${start}–${end}` : `${num(cell.operatingHours)} h`
+}
+
+/** The API sends the time range (newer backend) for at least one machine that ran in these days. */
+export const hasTimeRange = (days: DayData[]) => days.some((d) => [...d.cells.values()].some((c) => isActive(c) && shortTime(c.firstStart) != null))
+
+/** Patients still to irradiate that day (Open / In Progress); undefined when the API predates the field. */
 export const remainingOf = (cell: Cell | undefined): number | undefined =>
   typeof cell?.remainingPatients === 'number' ? cell.remainingPatients : undefined
 
-/** Patients already irradiated that day (Completed appointments); 0 when the API predates the field. */
+/** Patients already irradiated that day (Completed); 0 when the API predates the field. */
 export const completedOf = (cell: Cell | undefined): number => (typeof cell?.completedPatients === 'number' ? cell.completedPatients : 0)
 
-/** The API sends odzářeno / zbývá for every machine that ran: the day can be drawn as „Průběh ozařování“. */
+/** The API sends odzářeno / zbývá for every machine that ran, so the day can be drawn as „Průběh ozařování“. */
 export const hasProgress = (machines: string[], day: DayData) => {
   const cells = machines.map((m) => day.cells.get(m)).filter((c): c is Cell => isActive(c))
   return cells.length > 0 && cells.every((c) => remainingOf(c) != null && typeof c.completedPatients === 'number')
 }
 
-/**
- * „Průběh ozařování“ needs the patient count and the API's odzářeno / zbývá split. An older backend without those
- * fields, or another indicator, gets the plain bars.
- */
-export const showsProgress = (machines: string[], day: DayData, metric: Metric) =>
-  metric.code === 'treatedPatients' && !day.empty && hasProgress(machines, day)
-
-/** Day totals of the split, for the card's subtitle. */
-export function progressTotals(machines: string[], day: DayData) {
-  const cells = machines.map((m) => day.cells.get(m)).filter(isActive)
-  const done = cells.reduce((a, c) => a + completedOf(c), 0)
-  const rest = cells.reduce((a, c) => a + (remainingOf(c) ?? 0), 0)
-  return { done, rest, total: done + rest }
-}
-
 /** A machine ran that day: at least one irradiation activity. Metric zeros (no children treated) are real zeros. */
 export const isActive = (cell: Cell | undefined) => !!cell && (cell.treatedPatients > 0 || cell.operatingHours > 0)
-
-/** Weeks of history the trend shows, ending with the selected day's week. */
-export const TREND_WEEKS = 4
 
 export type DayData = {
   day: string
@@ -155,80 +119,87 @@ export type DayData = {
   cells: Map<string, Cell>
 }
 
-export type Range = { machines: string[]; metrics: Metric[]; days: DayData[]; latest: string }
+export type Range = { machines: string[]; metrics: Metric[]; days: Map<string, DayData>; latest: string }
+
+/** Any fixed Monday: the API's 5-day windows are laid on one grid from it, so neighbouring days share cached windows. */
+const GRID_ORIGIN = '2024-01-01'
+/** Two working days either side of any day stay within four calendar days of it. */
+const REACH = 4
 
 /**
- * The API answers a centre day ± 2 calendar days. The page needs the selected week, the three before it (trend) and
- * the next week's first days (+1/+2 working days after a Thursday or Friday), so it asks for seven windows anchored
- * on Mondays: stepping inside a week hits the cache, and only crossing into a new week fetches.
+ * The API answers a centre day ± 2 calendar days. The page needs the selected day ± 2 working days (at most ± 4
+ * calendar days), so it asks for the two or three grid-aligned windows that cover them: stepping a day mostly hits
+ * the cache. Until all of them are back it keeps the last complete range (the page dims it), so nothing jumps.
  */
 export function useMachineRange(selected: string | undefined) {
   const base = $api.useQuery('get', '/api/dashboard/machines', { params: { query: {} } })
   const anchor = selected ?? base.data?.date
-  const start = anchor ? addDays(mondayOf(anchor), -7 * (TREND_WEEKS - 1)) : undefined
-  const span = (TREND_WEEKS + 1) * 7
-  const centres = start ? Array.from({ length: Math.ceil(span / 5) }, (_, i) => addDays(start, 2 + i * 5)) : []
+  const centres: string[] = []
+  if (anchor) {
+    const first = Math.floor(daysBetween(GRID_ORIGIN, addDays(anchor, -REACH)) / 5)
+    const last = Math.floor(daysBetween(GRID_ORIGIN, addDays(anchor, REACH)) / 5)
+    for (let k = first; k <= last; k++) centres.push(addDays(GRID_ORIGIN, k * 5 + 2))
+  }
 
   const windows = useQueries({
-    queries: centres.map((date) => ({
-      ...$api.queryOptions('get', '/api/dashboard/machines', { params: { query: { date } } }),
-      placeholderData: keepPreviousData,
-    })),
+    queries: centres.map((date) => $api.queryOptions('get', '/api/dashboard/machines', { params: { query: { date } } })),
   })
 
   const error = base.error ?? windows.find((w) => w.error)?.error ?? null
   const ready = !!base.data && windows.length > 0 && windows.every((w) => w.data)
-  const fetching = base.isFetching || windows.some((w) => w.isFetching || w.isPlaceholderData)
 
   let range: Range | undefined
-  if (ready && start && base.data) {
-    const byDay = new Map<string, Map<string, Cell>>()
-    for (const w of windows) for (const c of w.data!.cells) {
-      if (!byDay.has(c.day)) byDay.set(c.day, new Map())
-      byDay.get(c.day)!.set(c.machine, c)
+  if (ready && base.data && anchor) {
+    const days = new Map<string, DayData>()
+    const from = addDays(anchor, -REACH)
+    for (let i = 0; i <= 2 * REACH; i++) {
+      const day = addDays(from, i)
+      days.set(day, { day, cells: new Map(), empty: true })
     }
-    const days: DayData[] = Array.from({ length: span }, (_, i) => {
-      const day = addDays(start, i)
-      const cells = byDay.get(day) ?? new Map<string, Cell>()
-      return { day, cells, empty: ![...cells.values()].some(isActive) }
-    })
+    for (const w of windows)
+      for (const c of w.data!.cells) {
+        const d = days.get(c.day)
+        if (!d) continue
+        d.cells.set(c.machine, c)
+        if (isActive(c)) d.empty = false
+      }
     range = { machines: base.data.machines, metrics: base.data.metrics, days, latest: base.data.date }
   }
 
-  // Stepping into another week swaps the seven windows; until they are all back, keep showing the last complete
-  // range (dimmed as stale) instead of falling back to the skeleton, so the toolbar and the cards never jump.
-  // (State set during render, keyed on the fetched windows, so it updates once per new data and never loops.)
-  const key = ready ? `${start}|${windows.map((w) => w.dataUpdatedAt).join(',')}` : ''
-  const [held, setHeld] = useState<{ key: string; range: Range } | undefined>(undefined)
-  if (range && held?.key !== key) setHeld({ key, range })
-  const shown = range ?? held?.range
-  return { range: shown, anchor, error, loading: !shown && !error, fetching: fetching || (!range && !!shown) }
-}
-
-/** The trend's days: four weeks ending with the selected day's Sunday (the fetched range runs a week further). */
-export const trendDays = (range: Range, selected: string) => {
-  const last = addDays(mondayOf(selected), 6)
-  return range.days.filter((d) => d.day <= last)
+  // State set during render, keyed on the fetched windows, so it updates once per new data and never loops.
+  const key = ready ? `${anchor}|${windows.map((w) => w.dataUpdatedAt).join(',')}` : ''
+  const [held, setHeld] = useState<{ key: string; anchor: string; range: Range } | undefined>(undefined)
+  if (range && anchor && held?.key !== key) setHeld({ key, anchor, range })
+  const shown = range ? { range, anchor: anchor! } : held
+  return {
+    range: shown?.range,
+    /** The day the shown range is centred on: the requested day, or the previous one while the new day loads. */
+    shownDay: shown?.anchor,
+    /** The requested day (URL, else the latest day with data). */
+    anchor,
+    error,
+    loading: !shown && !error,
+    stale: !range && !!shown,
+  }
 }
 
 export type WindowDay = DayData & { offset: number }
 
+const stepWorkday = (from: string, dir: 1 | -1) => {
+  let d = addDays(from, dir)
+  while (isWeekend(d)) d = addDays(d, dir)
+  return d
+}
+
 /**
  * The assignment's „Datum −2 … Datum +2“: the selected day in the middle and two working days on each side.
- * Weekends are skipped for the neighbours (the selected day itself may be a weekend); a neighbour outside the
- * fetched range or without activity comes back `empty` and shows „Bez dat“.
+ * Weekends are skipped for the neighbours (the selected day itself may be a weekend).
  */
 export function workdayWindow(range: Range, selected: string): WindowDay[] {
-  const byDay = new Map(range.days.map((d) => [d.day, d]))
-  const at = (day: string, offset: number): WindowDay => ({ ...(byDay.get(day) ?? { day, cells: new Map(), empty: true }), offset })
-  const step = (from: string, dir: 1 | -1) => {
-    let d = addDays(from, dir)
-    while (isWeekend(d)) d = addDays(d, dir)
-    return d
-  }
-  const before1 = step(selected, -1)
-  const after1 = step(selected, 1)
-  return [at(step(before1, -1), -2), at(before1, -1), at(selected, 0), at(after1, 1), at(step(after1, 1), 2)]
+  const at = (day: string, offset: number): WindowDay => ({ ...(range.days.get(day) ?? { day, cells: new Map(), empty: true }), offset })
+  const before1 = stepWorkday(selected, -1)
+  const after1 = stepWorkday(selected, 1)
+  return [at(stepWorkday(before1, -1), -2), at(before1, -1), at(selected, 0), at(after1, 1), at(stepWorkday(after1, 1), 2)]
 }
 
 /** „−2 dny“, „−1 den“, „vybraný den“, „+1 den“, „+2 dny“ (working days, relative to the selected day). */
@@ -242,10 +213,8 @@ export const dayTotal = (d: DayData, code: string) => {
   return t
 }
 
-export const activeCount = (d: DayData) => [...d.cells.values()].filter(isActive).length
-
 /** Round axis maximum and its ticks (0 / 20 / 40 / 60). */
-export function niceScale(max: number, count = 4) {
+export function niceScale(max: number, count = 3) {
   if (!(max > 0)) return { max: 1, ticks: [0, 1] }
   const raw = max / count
   const pow = 10 ** Math.floor(Math.log10(raw))
