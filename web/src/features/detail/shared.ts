@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api, unwrap } from '../../app/api'
 import { cn } from '../../lib/cn'
+import { formatDate, formatDateShort } from '../../ui/format'
 import { useLookups, type SeriesDetail, type SeriesListItem } from '../series/queries'
 
 export const menuContent = cn(
@@ -48,3 +49,9 @@ export function seriesToday(s: Pick<SeriesDetail, 'startDate' | 'daysToStart'>):
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+
+/** A date of the series' current year without the year („21. 9.“, as in Figma); any other year in full („20. 6. 2016“). */
+export const formatDay = (iso: string, today: string) => (iso.startsWith(today.slice(0, 4)) ? formatDateShort(iso) : formatDate(iso))
+
+/** The Řešitel option for „nobody“. */
+export const NONE = 'none'

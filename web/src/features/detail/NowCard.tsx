@@ -1,4 +1,3 @@
-import { Menu, MenuContent, MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { Check } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useState } from 'react'
@@ -10,17 +9,20 @@ import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
-import { formatDate, formatDateShort, formatDateTime, relativeDays, roleLabel } from '../../ui/format'
+import { formatDateTime, relativeDays, roleLabel } from '../../ui/format'
 import { useAssignStep, type SeriesDetail, type WorkflowStep } from '../series/queries'
 import { Card } from './Card'
 import { ContoursLink } from './contours/ContoursLink'
-import { DAY, menuContent, menuItem, seriesToday, toDay, useCandidates } from './shared'
+import { AssigneePicker } from './AssigneePicker'
+import { DAY, formatDay, NONE, seriesToday, toDay, useCandidates } from './shared'
 import { CompleteForm } from './StepPanel'
 
 type Step = Schemas['StepDto']
 
-const NONE = 'none'
 const days = (n: number) => `${n} ${n === 1 ? 'den' : n < 5 ? 'dny' : 'dní'}`
+
+/** Past this many days late, a day count stops meaning anything („3 450 dní“): the date it was due reads better. */
+const LONG_LATE = 60
 
 /** What the primary button says: the step in plain words, so it reads as a statement the user confirms. */
 const doneLabel: Record<WorkflowStep, string> = {
@@ -117,7 +119,7 @@ function NowStep({ s, st, heading, contoursCourse }: { s: SeriesDetail; st: Step
         <div className="flex min-w-0 flex-col gap-2">
           {heading && <h3 className="m-0 text-h3 font-semibold text-ink">{heading}</h3>}
           <DueLine s={s} st={st} />
-          <WhoLine st={st} />
+          <WhoLine s={s} st={st} />
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
           {refusal && <p className="m-0 text-body text-muted">{refusal}</p>}
@@ -167,19 +169,25 @@ function NowStep({ s, st, heading, contoursCourse }: { s: SeriesDetail; st: Step
   )
 }
 
-/** „18 dní po termínu“ in the overdue colour, or the due date and how far it is. */
+/** Days from the series' today to the step's due date; negative when it is past. */
+const dueIn = (s: SeriesDetail, st: Step) => (st.dueDate ? Math.round((toDay(st.dueDate) - toDay(seriesToday(s))) / DAY) : null)
+
+/** „18 dní po termínu“ (or „Po termínu od 20. 6. 2016“ when long past) in the overdue colour, or the due date and how far it is. */
 function DueLine({ s, st }: { s: SeriesDetail; st: Step }) {
   const late = stepState(st) === 'late'
-  const dueIn = st.dueDate ? Math.round((toDay(st.dueDate) - toDay(seriesToday(s))) / DAY) : null
+  const today = seriesToday(s)
+  const n = dueIn(s, st)
   const text = !st.dueDate
     ? st.step === 'Contouring' && !s.contouringDate
       ? 'Bez termínu, chybí datum zakreslení'
       : 'Bez termínu'
     : late
-      ? dueIn !== null && dueIn < 0
-        ? `${days(-dueIn)} po termínu`
-        : 'Po termínu'
-      : `Termín ${formatDate(st.dueDate)}${dueIn !== null ? `, ${relativeDays(dueIn)}` : ''}`
+      ? n !== null && n < -LONG_LATE
+        ? `Po termínu od ${formatDay(st.dueDate, today)}`
+        : n !== null && n < 0
+          ? `${days(-n)} po termínu`
+          : 'Po termínu'
+      : `Termín ${formatDay(st.dueDate, today)}${n !== null ? `, ${relativeDays(n)}` : ''}`
   return (
     <p className={cn('m-0 flex items-center gap-2 text-body tabular-nums', late ? 'text-warn' : st.dueDate ? 'text-ink-2' : 'text-muted')}>
       <span aria-hidden className={cn('size-2 shrink-0 rounded-full', late ? 'bg-warn' : st.dueDate ? 'bg-brand' : 'bg-line-strong')} />
@@ -188,14 +196,15 @@ function DueLine({ s, st }: { s: SeriesDetail; st: Step }) {
   )
 }
 
-/** „Dělá: Novák (lékař) · mělo být hotovo 10. 9.  Změnit“. */
-function WhoLine({ st }: { st: Step }) {
+/** „Dělá: Novák (lékař) · mělo být hotovo 10. 9.  Změnit“. The date only while DueLine counts days, not when it shows it. */
+function WhoLine({ s, st }: { s: SeriesDetail; st: Step }) {
   const has = useHasPermission()
   const candidates = useCandidates()
   const assign = useAssignStep()
   const [optimistic, setOptimistic] = useState<string | null>(null)
   const role = st.responsibleRole ? (roleLabel[st.responsibleRole] ?? st.responsibleRole).toLocaleLowerCase('cs-CZ') : null
   const label = stepLabel(st)
+  const n = dueIn(s, st)
 
   if (!role) return <p className="m-0 text-body text-ink-2">Dělá systém, nikdo ho nedokončuje ručně.</p>
 
@@ -224,30 +233,19 @@ function WhoLine({ st }: { st: Step }) {
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-body text-ink-2">
       <span>
         Dělá: {name ? <span className="text-ink">{name}</span> : <span className="text-muted">zatím nikdo</span>} ({role})
-        {st.isLate && st.dueDate && <span className="tabular-nums"> · mělo být hotovo {formatDateShort(st.dueDate)}</span>}
+        {st.isLate && st.dueDate && n !== null && n >= -LONG_LATE && (
+          <span className="tabular-nums"> · mělo být hotovo {formatDay(st.dueDate, seriesToday(s))}</span>
+        )}
       </span>
       {has(P.seriesAssign) && (
-        <Menu>
-          <MenuTrigger
-            aria-label={`${name ? 'Změnit' : 'Přiřadit'} řešitele kroku ${label}`}
-            disabled={assign.isPending}
-            className="cursor-pointer rounded-xs border-0 bg-transparent p-0 font-medium text-ink underline decoration-1 underline-offset-3 outline-none hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            {name ? 'Změnit' : 'Přiřadit'}
-          </MenuTrigger>
-          <MenuContent sideOffset={6} align="start" className={cn(menuContent, 'max-h-80 overflow-y-auto')}>
-            <MenuRadioGroup value={value} onValueChange={(v) => onAssign(String(v))}>
-              {options.map((o) => (
-                <MenuRadioItem key={o.value} value={o.value} className={menuItem}>
-                  <MenuItemIndicator keepMounted className="inline-flex size-4 shrink-0 items-center justify-center data-unchecked:invisible">
-                    <Check aria-hidden size={14} />
-                  </MenuItemIndicator>
-                  <span className={cn(o.value === NONE && 'text-muted')}>{o.label}</span>
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </MenuContent>
-        </Menu>
+        <AssigneePicker
+          label={`${name ? 'Změnit' : 'Přiřadit'} řešitele kroku ${label}`}
+          trigger={name ? 'Změnit' : 'Přiřadit'}
+          options={options}
+          value={value}
+          disabled={assign.isPending}
+          onChange={onAssign}
+        />
       )}
     </div>
   )
