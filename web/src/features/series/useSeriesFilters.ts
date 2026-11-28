@@ -1,4 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
+import { startTransition, useCallback } from 'react'
 import type { SeriesFilter } from './queries'
 import type { SeriesSearch } from './search'
 
@@ -12,22 +13,53 @@ export const FILTERS: { value: SeriesFilter; label: string }[] = [
   { value: 'Archived', label: 'Archiv' },
 ]
 
-/** Filter state lives in the URL (?f=&m=&q=&p=, see search.ts), so it survives the view switch and can be shared. */
-export function useSeriesFilters() {
-  const params = useSearch({ strict: false }) as SeriesSearch
+export type SeriesFilterPatch = Partial<Record<keyof SeriesSearch, string | number | undefined>>
+
+/**
+ * Writes filter state to the URL. Reads the current search inside the navigation, so it subscribes to nothing; the
+ * navigation runs as a transition.
+ */
+export function useSetSeriesFilters() {
   const navigate = useNavigate()
-  const filter: SeriesFilter = params.f ?? 'All'
-  const machineId = params.m
-  const search = params.q ?? ''
-  const page = params.p ?? 1
-  const set = (patch: Partial<Record<keyof SeriesSearch, string | number | undefined>>) => {
-    const next: Record<string, unknown> = { ...params }
-    if (!('p' in patch)) delete next.p
-    for (const [k, v] of Object.entries(patch)) {
-      if (v === undefined || v === '' || (k === 'f' && v === 'All')) delete next[k]
-      else next[k] = k === 'm' || k === 'p' ? Number(v) : v
-    }
-    void navigate({ to: '.', search: next as never, replace: true })
-  }
+  return useCallback(
+    (patch: SeriesFilterPatch) =>
+      startTransition(() => {
+        void navigate({
+          to: '.',
+          search: ((prev: Record<string, unknown>) => {
+            const next: Record<string, unknown> = { ...prev }
+            if (!('p' in patch)) delete next.p
+            for (const [k, v] of Object.entries(patch)) {
+              if (v === undefined || v === '' || (k === 'f' && v === 'All')) delete next[k]
+              else next[k] = k === 'm' || k === 'p' ? Number(v) : v
+            }
+            return next
+          }) as never,
+          replace: true,
+        })
+      }),
+    [navigate],
+  )
+}
+
+/** The URL keys the filters read; `f` is any string there (search.ts), a SeriesFilter once read. */
+type FilterParams = { f?: string; m?: number; q?: string; p?: number }
+
+const selectFilter = (s: FilterParams) => (s.f ?? 'All') as SeriesFilter
+
+/** Only the active filter chip (?f=), for components that don't care about machine, search or page. */
+export function useSeriesFilter(): SeriesFilter {
+  return useSearch({ strict: false, select: selectFilter })
+}
+
+const selectFilters = (s: FilterParams) => ({ filter: (s.f ?? 'All') as SeriesFilter, machineId: s.m, search: s.q ?? '', page: s.p ?? 1 })
+
+/**
+ * Filter state lives in the URL (?f=&m=&q=&p=, see search.ts), so it survives the view switch and can be shared.
+ * Selects just these keys (structurally shared), so a view switch (?v=) or another search key doesn't re-render the users.
+ */
+export function useSeriesFilters() {
+  const { filter, machineId, search, page } = useSearch({ strict: false, select: selectFilters, structuralSharing: true })
+  const set = useSetSeriesFilters()
   return { filter, machineId, search, page, set }
 }

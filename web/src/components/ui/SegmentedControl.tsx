@@ -81,7 +81,9 @@ export function SegmentedControl<T extends string>({
       name={name}
       disabled={disabled}
       className={cn(
-        'relative isolate inline-grid auto-cols-fr grid-flow-col rounded-md bg-subtle p-[3px] data-disabled:opacity-45',
+        // Same face as the view switch: a bordered track, so it doesn't vanish on the canvas (subtle = canvas grey).
+        // Concentric corners: segment radius = track radius − border − padding (10 − 1 − 3 = 6 px).
+        'relative isolate inline-grid auto-cols-fr grid-flow-col rounded-[10px] border border-line-strong bg-subtle p-[3px] data-disabled:opacity-45',
         'outline-offset-2 outline-ink has-[:focus-visible]:outline-2',
         className,
       )}
@@ -93,7 +95,8 @@ export function SegmentedControl<T extends string>({
           disabled={itemDisabled}
           data-no-press={v === current ? '' : undefined}
           className={cn(
-            'inline-flex cursor-pointer items-center justify-center rounded-[7px] font-medium whitespace-nowrap text-ink-2 select-none',
+            'inline-flex cursor-pointer items-center justify-center rounded-[6px] font-medium whitespace-nowrap text-ink-2 select-none',
+            'data-unchecked:hover:bg-surface/70 data-checked:cursor-default',
             'transition-colors duration-150 ease-(--ease-out) outline-none hover:text-ink motion-reduce:transition-none',
             'data-disabled:cursor-not-allowed data-disabled:text-muted',
             item,
@@ -105,8 +108,8 @@ export function SegmentedControl<T extends string>({
       <span
         aria-hidden
         className={cn(
-          'pointer-events-none absolute inset-y-[3px] left-[3px] overflow-hidden rounded-[7px]',
-          tone === 'strong' ? 'bg-action text-on-strong' : 'bg-surface text-ink shadow-card',
+          'pointer-events-none absolute inset-y-[3px] left-[3px] overflow-hidden rounded-[6px]',
+          tone === 'strong' ? 'bg-action text-on-strong' : 'bg-surface text-ink shadow-[0_1px_3px_rgb(0_0_0/0.14)]',
           index < 0 && 'invisible',
           slide,
         )}

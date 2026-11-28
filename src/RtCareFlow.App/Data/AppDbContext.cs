@@ -25,6 +25,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityUser
     public DbSet<IntakeBatch> IntakeBatches => Set<IntakeBatch>();
     public DbSet<EventRecord> Events => Set<EventRecord>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<DataIssue> DataIssues => Set<DataIssue>();
     public DbSet<LegacyImportRun> LegacyImportRuns => Set<LegacyImportRun>();
 

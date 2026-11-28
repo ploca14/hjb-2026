@@ -8,7 +8,7 @@ import { SeriesKanban } from './SeriesKanban'
 /** Old /kanban page: header + toolbar around the board. The new `/` page (SeriesPage) composes `SeriesKanban` itself. */
 export function KanbanBoardPage() {
   const { filter, machineId, search } = useSeriesFilters()
-  const { data } = useSeriesList({ filter, machineId, search, pageSize: 500, sort: 'StartDate' })
+  const { data, isPlaceholderData } = useSeriesList({ filter, machineId, search, pageSize: 500, sort: 'StartDate' })
   return (
     <div className="flex h-[calc(100dvh-6rem)] min-h-[32rem] flex-col md:h-[calc(100dvh-3.5rem)]">
       <PageHeader
@@ -16,7 +16,8 @@ export function KanbanBoardPage() {
         subtitle="Přetažením karty do dalšího sloupce dokončíte aktuální krok."
         actions={<ViewSwitch current="kanban" />}
       />
-      <SeriesToolbar counts={data ? { [filter]: data.total } : undefined} />
+      {/* While a new filter loads, data is still the previous filter's list: don't lend its total to the new chip. */}
+      <SeriesToolbar counts={data && !isPlaceholderData ? { [filter]: data.total } : undefined} />
       <SeriesKanban />
     </div>
   )

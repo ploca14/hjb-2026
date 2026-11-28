@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AnimatePresence, LayoutGroup, MotionConfig, motion, useAnimate, useReducedMotion } from 'motion/react'
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { AnimatePresence, MotionConfig, motion, useAnimate, useReducedMotion } from 'motion/react'
 import { usePart, usePrimitive, type PartProps } from '@ui-sdk/react/primitive'
 import { ArrowDownToLine, Ban, ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
 import { cn } from '../../lib/cn'
@@ -16,7 +16,9 @@ const HELP =
 const COLUMN_WIDTH = 'w-68'
 
 const ease = [0.23, 1, 0.32, 1] as const
-const reflow = { type: 'spring', stiffness: 520, damping: 42, mass: 0.9 } as const
+/** Cards making room for a move, and the moved card gliding to its slot: fast, so a move never feels like waiting. */
+const REFLOW_MS = 280
+const REFLOW_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)'
 const settle = { type: 'spring', stiffness: 560, damping: 24, mass: 0.8 } as const
 
 export function KanbanColumn({
@@ -34,7 +36,7 @@ export function KanbanList({ value, label, ...props }: { value: string; label: s
 /** True while `on`, and for `ms` after it turns off (so the drop and the post-save re-sort can still animate). */
 function useLinger(on: boolean, ms: number) {
   const [lingering, setLingering] = useState(on)
-  // Set during render, not in the effect: the layout props must be on in the same commit the move starts.
+  // Set during render, not in the effect: the reflow must be on in the same commit the move starts.
   if (on && !lingering) setLingering(true)
   useEffect(() => {
     if (on) return
@@ -44,12 +46,113 @@ function useLinger(on: boolean, ms: number) {
   return on || lingering
 }
 
+const NONE: ReadonlySet<string> = new Set()
+
 /**
- * Lingers outside the cards: a card that changes column remounts there (a drop, a cancel, a refused snap-back),
- * and it must mount with its `layoutId` on to glide from where it was.
+ * The columns a move touches: where the card came from and every column it has been in since, kept until the move has
+ * settled (800 ms: the reflow, plus the post-save re-sort). Only their cards reflow; the rest of the board isn't measured.
  */
-function Linger({ on, ms, children }: { on: boolean; ms: number; children: (live: boolean) => ReactNode }) {
-  return children(useLinger(on, ms))
+function MoveScope({
+  host,
+  cards,
+  lists,
+  moving,
+  settling,
+  children,
+}: {
+  host: RefObject<HTMLElement | null>
+  cards: KanbanCardDef[]
+  lists: Record<string, string[]>
+  moving: string | null
+  settling: boolean
+  children: ReactNode
+}) {
+  const active = moving !== null || settling
+  const live = useLinger(active, 800)
+  const [involved, setInvolved] = useState(NONE)
+  let next = involved
+  if (active) {
+    const add = (column: string | undefined) => {
+      if (!column || next.has(column)) return
+      next = new Set(next).add(column)
+    }
+    const at = new Map<string, string>()
+    for (const [column, ids] of Object.entries(lists)) for (const id of ids) at.set(id, column)
+    if (moving) {
+      add(cards.find((c) => c.id === moving)?.column)
+      add(at.get(moving))
+    }
+    // A move from code has no lift: its card sits in the new column while the data still has it in the old one.
+    if (settling)
+      for (const card of cards)
+        if (at.get(card.id) !== card.column) {
+          add(card.column)
+          add(at.get(card.id))
+        }
+  } else if (!live && involved.size) next = NONE
+  if (next !== involved) setInvolved(next)
+  return (
+    <FlipCards host={host} columns={next}>
+      {children}
+    </FlipCards>
+  )
+}
+
+type FlipProps = { host: RefObject<HTMLElement | null>; columns: ReadonlySet<string>; children: ReactNode }
+
+/**
+ * Layout animation for the cards of the columns a move touches, with plain elements and the Web Animations API (FLIP):
+ * where each card was just before the commit (with any running glide), where it is after, and a transform from the one
+ * to the other. A card that changed column is a new element there and glides from the old one. Idle cards are plain
+ * divs with no animation machinery at all; reduced motion skips it.
+ */
+class FlipCards extends Component<FlipProps> {
+  private running = new Map<string, Animation>()
+
+  private cardsIn(columns: ReadonlySet<string>) {
+    const host = this.props.host.current
+    if (!host || !columns.size) return []
+    return Array.from(host.querySelectorAll<HTMLElement>('[data-kanban-column]')).flatMap((column) =>
+      columns.has(column.dataset.kanbanColumn ?? '') ? Array.from(column.querySelectorAll<HTMLElement>('[data-kanban-card]')) : [],
+    )
+  }
+
+  getSnapshotBeforeUpdate(prev: FlipProps): Map<string, DOMRect> | null {
+    if (!prev.columns.size && !this.props.columns.size) return null
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
+    const first = new Map<string, DOMRect>()
+    for (const el of this.cardsIn(new Set([...prev.columns, ...this.props.columns]))) first.set(el.dataset.kanbanCard!, el.getBoundingClientRect())
+    return first
+  }
+
+  componentDidUpdate(_prev: FlipProps, _state: unknown, first: Map<string, DOMRect> | null) {
+    if (!first?.size) return
+    const els = this.cardsIn(this.props.columns)
+    // Measure every card at rest first (no glide running), then start the glides: no read after a write.
+    for (const el of els) this.running.get(el.dataset.kanbanCard!)?.cancel()
+    const last = els.map((el) => el.getBoundingClientRect())
+    els.forEach((el, i) => {
+      const id = el.dataset.kanbanCard!
+      const from = first.get(id)
+      if (!from) return
+      const dx = from.left - last[i].left
+      const dy = from.top - last[i].top
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return
+      const glide = el.animate({ transform: [`translate(${dx}px, ${dy}px)`, 'translate(0, 0)'] }, { duration: REFLOW_MS, easing: REFLOW_EASING })
+      this.running.set(id, glide)
+      glide.onfinish = () => {
+        if (this.running.get(id) === glide) this.running.delete(id)
+      }
+    })
+  }
+
+  componentWillUnmount() {
+    for (const glide of this.running.values()) glide.cancel()
+  }
+
+  render() {
+    return this.props.children
+  }
 }
 
 /**
@@ -66,15 +169,14 @@ function SuppressTooltips({ on }: { on: boolean }) {
   return null
 }
 
-/** `live`: layout-animate the card. The board turns it on only around a move (see `Linger`). */
+/** A plain element: the board reflows cards around a move itself (`FlipCards`), so an idle card carries no animation state. */
 export function KanbanCard({
   value,
   column,
-  live = false,
   children,
   className,
   ...props
-}: { value: string; column: string; live?: boolean; children: (state: KanbanCardState) => ReactNode } & Omit<
+}: { value: string; column: string; children: (state: KanbanCardState) => ReactNode } & Omit<
   PartProps<'div', KanbanCardState>,
   'children'
 >) {
@@ -91,14 +193,6 @@ export function KanbanCard({
         // The card left behind while a pointer drags its copy is the insertion slot.
         'data-dragging:bg-brand-bg data-dragging:outline-2 data-dragging:-outline-offset-2 data-dragging:outline-brand/60 data-dragging:outline-dashed',
         typeof className === 'string' ? className : undefined,
-      ),
-      // Layout animation only around a move: a filter change (100+/day) re-lays the board instantly.
-      render: (
-        <motion.div
-          layout={live ? 'position' : false}
-          layoutId={live ? `kanban-card-${value}` : undefined}
-          transition={reflow}
-        />
       ),
       children: (state: KanbanCardState) => (
         <CardSurface state={state} column={column}>
@@ -331,7 +425,6 @@ export function KanbanBoard<T>({
   emptyLabel = 'Prázdný sloupec',
   className,
 }: KanbanBoardProps<T>) {
-  const groupId = useId()
   const cards = useMemo<KanbanCardDef[]>(
     () => items.map((item) => ({ id: getId(item), column: getColumn(item), label: getLabel(item) })),
     [items, getId, getColumn, getLabel],
@@ -362,11 +455,12 @@ export function KanbanBoard<T>({
       className: scrollerClass,
       children: ({ lists, moving, settling }) => {
         const movingFrom = moving ? (cards.find((c) => c.id === moving)?.column ?? '') : ''
-        const live = moving !== null || settling
         return (
           <>
             <KanbanHelp>{HELP}</KanbanHelp>
             <SuppressTooltips on={moving !== null} />
+            {/* Layout animation only around a move, and only in its columns: a filter change (100+/day) re-lays the board instantly. */}
+            <MoveScope host={scroller} cards={cards} lists={lists} moving={moving} settling={settling}>
             {columns.map((column) => {
               const ids = lists[column.id] ?? []
               const columnItems = ids.map((id) => byId.get(id)).filter((x): x is T => x !== undefined)
@@ -403,19 +497,14 @@ export function KanbanBoard<T>({
                             'transition-opacity duration-200 ease-(--ease-out) in-data-drop-refused:opacity-40',
                           )}
                         >
-                          {/* 800 ms after a move: the reflow spring settles in ~400 ms, plus the post-save re-sort. */}
-                          <Linger on={live} ms={800}>
-                            {(animate) =>
-                              columnItems.map((item) => {
-                                const id = getId(item)
-                                return (
-                                  <KanbanCard key={id} value={id} column={column.id} live={animate} aria-label={getLabel(item)}>
-                                    {(cardState) => renderCard(item, cardState)}
-                                  </KanbanCard>
-                                )
-                              })
-                            }
-                          </Linger>
+                          {columnItems.map((item) => {
+                            const id = getId(item)
+                            return (
+                              <KanbanCard key={id} value={id} column={column.id} aria-label={getLabel(item)}>
+                                {(cardState) => renderCard(item, cardState)}
+                              </KanbanCard>
+                            )
+                          })}
                         </KanbanList>
                         {state.count === 0 && (
                           <div
@@ -431,6 +520,7 @@ export function KanbanBoard<T>({
                 </KanbanColumn>
               )
             })}
+            </MoveScope>
           </>
         )
       },
@@ -440,11 +530,9 @@ export function KanbanBoard<T>({
 
   return (
     <MotionConfig reducedMotion="user">
-      <LayoutGroup id={groupId}>
-        <BoardFrame arrows className={className}>
-          {root}
-        </BoardFrame>
-      </LayoutGroup>
+      <BoardFrame arrows className={className}>
+        {root}
+      </BoardFrame>
     </MotionConfig>
   )
 }

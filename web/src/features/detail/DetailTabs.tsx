@@ -1,24 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
-import { Plus } from 'lucide-react'
-import { useState } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
-import { useHasPermission } from '../../app/auth'
-import { P } from '../../app/permissions'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
-import { Button } from '../../components/ui/Button'
-import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Pill, type PillTone } from '../../components/ui/Pill'
-import { Select } from '../../components/ui/Select'
-import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
-import { errorText } from '../../ui/errors'
 import { formatDateTime } from '../../ui/format'
 import { ErrorBox, Loading } from '../../ui/States'
 import { channelLabel } from '../admin/outbox'
-import { useAddCourse, useLookups, type SeriesDetail } from '../series/queries'
+import type { SeriesDetail } from '../series/queries'
+import { Card } from './Card'
 
-type Course = Schemas['CourseDto']
 type HistoryEntry = NonNullable<Awaited<ReturnType<typeof fetchHistory>>>[number]
 type OutboxMessage = Schemas['OutboxMessageDto']
 
@@ -44,157 +35,40 @@ export function DetailTabs({ s }: { s: SeriesDetail }) {
   const failing = integration.data?.filter((m) => m.status === 'Failed' || m.status === 'Dead').length ?? 0
 
   return (
-    <Tabs defaultValue="courses">
-      <TabsList aria-label="Podrobnosti série" className="relative flex gap-1 border-b border-line">
-        <TabsTab value="courses" className={tabClass}>
-          Kurzy {count(s.courses.length)}
-        </TabsTab>
-        <TabsTab value="history" className={tabClass}>
-          Historie {count(history.data?.length)}
-        </TabsTab>
-        <TabsTab value="integration" className={tabClass}>
-          Integrační log {count(integration.data?.length)}
-          {failing > 0 && <span aria-label={`${failing} chyb`} className="size-2 rounded-full bg-warn" />}
-        </TabsTab>
-        <TabsIndicator
-          className={cn(
-            'absolute -bottom-px left-(--active-tab-left) h-0.5 w-(--active-tab-width) rounded-full bg-ink',
-            // It moves between tabs while on screen: ease-in-out-cubic, not an entrance curve.
-            'transition-[left,width] duration-200 ease-[cubic-bezier(0.645,0.045,0.355,1)] data-[activation-direction=none]:transition-none motion-reduce:transition-none',
-          )}
-        />
-      </TabsList>
-      <TabsPanel value="courses" className="pt-4 outline-none">
-        <CoursesPanel s={s} />
-      </TabsPanel>
-      <TabsPanel value="history" className="pt-4 outline-none">
-        {history.isLoading && <Loading />}
-        {history.error && <ErrorBox error={history.error} />}
-        {history.data && <HistoryTable rows={history.data} />}
-      </TabsPanel>
-      <TabsPanel value="integration" className="pt-4 outline-none">
-        {integration.isLoading && <Loading />}
-        {integration.error && <ErrorBox error={integration.error} />}
-        {integration.data && <IntegrationTable rows={integration.data} />}
-      </TabsPanel>
-    </Tabs>
+    <Card aria-label="Historie a integrace">
+      <Tabs defaultValue="history">
+        <TabsList aria-label="Historie a integrace série" className="relative flex gap-1 border-b border-line px-3 pt-1.5">
+          <TabsTab value="history" className={tabClass}>
+            Historie {count(history.data?.length)}
+          </TabsTab>
+          <TabsTab value="integration" className={tabClass}>
+            Integrační log {count(integration.data?.length)}
+            {failing > 0 && <span aria-label={`${failing} chyb`} className="size-2 rounded-full bg-warn" />}
+          </TabsTab>
+          <TabsIndicator
+            className={cn(
+              'absolute -bottom-px left-(--active-tab-left) h-0.5 w-(--active-tab-width) rounded-full bg-ink',
+              // It moves between tabs while on screen: ease-in-out-cubic, not an entrance curve.
+              'transition-[left,width] duration-200 ease-[cubic-bezier(0.645,0.045,0.355,1)] data-[activation-direction=none]:transition-none motion-reduce:transition-none',
+            )}
+          />
+        </TabsList>
+        <TabsPanel value="history" className="p-3 outline-none">
+          {history.isLoading && <Loading />}
+          {history.error && <ErrorBox error={history.error} />}
+          {history.data && <HistoryTable rows={history.data} />}
+        </TabsPanel>
+        <TabsPanel value="integration" className="p-3 outline-none">
+          {integration.isLoading && <Loading />}
+          {integration.error && <ErrorBox error={integration.error} />}
+          {integration.data && <IntegrationTable rows={integration.data} />}
+        </TabsPanel>
+      </Tabs>
+    </Card>
   )
 }
 
 const emptyRow = (text: string) => <p className="m-0 px-4 py-6 text-center text-body text-muted">{text}</p>
-
-const yesNo = (yes: boolean, label = yes ? 'ano' : 'ne') => <Pill tone={yes ? 'ok' : 'outline'}>{label}</Pill>
-
-const courseColumns: DataTableColumn<Course>[] = [
-  {
-    id: 'code',
-    header: 'Kurz',
-    sortValue: (c) => c.number,
-    text: (c) => c.code,
-    cell: (c) => (
-      <span className="inline-flex items-center gap-2">
-        <span className="font-semibold">{c.code}</span>
-        {c.legacyCode && c.legacyCode !== c.code && <span className="text-caption text-muted">Access {c.legacyCode}</span>}
-        {c.hasOpenDataIssue && <Pill tone="caution">datová chyba</Pill>}
-        {!c.isActive && <Pill tone="neutral">neaktivní</Pill>}
-      </span>
-    ),
-  },
-  { id: 'site', header: 'Lokalita', sortValue: (c) => c.siteName, cell: (c) => c.siteName ?? '–' },
-  { id: 'technique', header: 'Technika', sortValue: (c) => c.techniqueName, cell: (c) => c.techniqueName ?? '–' },
-  { id: 'machine', header: 'Přístroj', sortValue: (c) => c.machineName, cell: (c) => c.machineName ?? '–' },
-  { id: 'planned', header: 'Naplánováno', text: (c) => (c.isPlanned ? 'ano' : 'ne'), cell: (c) => yesNo(c.isPlanned) },
-  {
-    id: 'verified',
-    header: 'Ověřeno',
-    text: (c) => (!c.requiresVerification ? 'nevyžaduje' : c.isVerified ? 'ano' : 'ne'),
-    cell: (c) => (c.requiresVerification ? yesNo(c.isVerified) : <Pill tone="neutral">nevyžaduje</Pill>),
-  },
-]
-
-function CoursesPanel({ s }: { s: SeriesDetail }) {
-  const has = useHasPermission()
-  const [adding, setAdding] = useState(false)
-  return (
-    <div className="flex flex-col gap-3">
-      {has(P.seriesEdit) && !adding && (
-        <div className="flex justify-end">
-          <Button variant="secondary" size="sm" icon={Plus} onClick={() => setAdding(true)}>
-            Přidat kurz
-          </Button>
-        </div>
-      )}
-      {adding && <AddCourseForm s={s} onDone={() => setAdding(false)} />}
-      <DataTable
-        label="Kurzy série"
-        columns={courseColumns}
-        rows={s.courses}
-        getRowId={(c) => c.id}
-        rowLabel={(c) => c.code}
-        rowClassName={(c) => (c.isActive ? undefined : 'text-muted [&_td]:text-muted')}
-        empty={emptyRow('Série zatím nemá žádný kurz.')}
-      />
-    </div>
-  )
-}
-
-function AddCourseForm({ s, onDone }: { s: SeriesDetail; onDone: () => void }) {
-  const { data: lookups } = useLookups()
-  const add = useAddCourse()
-  const [number, setNumber] = useState('')
-  const [ids, setIds] = useState<{ siteId: string | null; techniqueId: string | null; machineId: string | null }>({
-    siteId: null,
-    techniqueId: null,
-    machineId: null,
-  })
-  const num = (v: string | null) => (v ? Number(v) : null)
-  const options = (items: { id: number; name: string; isActive: boolean }[] | undefined) =>
-    (items ?? []).filter((i) => i.isActive).map((i) => ({ value: String(i.id), label: i.name }))
-  const pick = (key: keyof typeof ids, label: string, items: ReturnType<typeof options>) => (
-    <Field className="w-48">
-      <FieldLabel>{label}</FieldLabel>
-      <Select size="md" placeholder="–" options={items} value={ids[key]} onValueChange={(v) => setIds({ ...ids, [key]: v })} />
-    </Field>
-  )
-  const save = () =>
-    add
-      .mutateAsync({
-        id: s.id,
-        body: { number: num(number), siteId: num(ids.siteId), techniqueId: num(ids.techniqueId), machineId: num(ids.machineId), note: null },
-      })
-      .then(
-        (d) => {
-          toast({ title: 'Kurz přidán', description: d.courses.at(-1)?.code, tone: 'ok' })
-          onDone()
-        },
-        (e) => toast({ title: 'Kurz se nepodařilo přidat', description: errorText(e), tone: 'warn' }),
-      )
-  return (
-    <form
-      onSubmit={(e) => e.preventDefault()}
-      className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-canvas p-4"
-    >
-      <Field className="w-36">
-        <FieldLabel>Číslo kurzu</FieldLabel>
-        <div className="flex items-center gap-1.5 text-body text-muted">
-          C{s.number}.
-          <TextInput inputMode="numeric" placeholder="další" value={number} onValueChange={(v) => setNumber(String(v).replace(/\D/g, ''))} />
-        </div>
-      </Field>
-      {pick('siteId', 'Lokalita', options(lookups?.sites))}
-      {pick('techniqueId', 'Technika', options(lookups?.techniques))}
-      {pick('machineId', 'Přístroj', options(lookups?.machines))}
-      <div className="ml-auto flex gap-2">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Zrušit
-        </Button>
-        <Button type="submit" onClick={save}>
-          Uložit kurz
-        </Button>
-      </div>
-    </form>
-  )
-}
 
 const historyColumns: DataTableColumn<HistoryEntry>[] = [
   {

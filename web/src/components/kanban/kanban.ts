@@ -419,6 +419,7 @@ export const kanban = definePrimitive({
         'aria-describedby': `${part.id}-help`,
         'aria-busy': part.key in state.pending ? 'true' : undefined,
         tabindex: part.api.roving.tabIndex(state, part),
+        'data-kanban-card': part.key,
         'data-moving': part.api.transfer.moving(state, part.key) && !state.moving?.pointer ? '' : undefined,
         'data-dragging': part.api.transfer.dragging(state, part.key) ? '' : undefined,
         'data-pending': part.key in state.pending ? '' : undefined,

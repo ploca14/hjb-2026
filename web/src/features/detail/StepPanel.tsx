@@ -1,0 +1,305 @@
+import { Check } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useState, type ReactNode } from 'react'
+import type { Schemas } from '../../app/api'
+import { useHasPermission, useMe } from '../../app/auth'
+import { P } from '../../app/permissions'
+import { StatusPill } from '../../components/detail/StatusPill'
+import { stepLabel, stepState } from '../../components/detail/stepState'
+import { Avatar } from '../../components/ui/Avatar'
+import { Button, buttonClass } from '../../components/ui/Button'
+import { InfoHint } from '../../components/ui/InfoHint'
+import { Select } from '../../components/ui/Select'
+import { toast } from '../../components/ui/toast'
+import { Tooltip } from '../../components/ui/Tooltip'
+import { cn } from '../../lib/cn'
+import { errorText } from '../../ui/errors'
+import { formatDate, formatDateTime, roleLabel } from '../../ui/format'
+import { useAssignStep, useCompleteStep, useLookups, type SeriesDetail } from '../series/queries'
+import { completeRefusal } from '../series/steps'
+import { ContoursLink } from './contours/ContoursLink'
+
+type Step = Schemas['StepDto']
+
+const NONE = 'none'
+
+/** The step that opens after `st` is completed and gets a hand-over: the next pending step with a role. */
+const nextStep = (s: SeriesDetail, st: Step) => s.steps.find((x) => x.order > st.order && x.status === 'Pending' && x.responsibleRole)
+
+function useCandidates() {
+  const { data: lookups } = useLookups()
+  return (role: string | null) => lookups?.users.filter((u) => u.roleName === role) ?? []
+}
+
+/**
+ * The steps of one stage of the stepper, the only place with step actions. Usually one step; Ověření (QA) has one
+ * per course.
+ */
+export function StepPanel({
+  s,
+  steps,
+  contoursCourse,
+  onCompleted,
+}: {
+  s: SeriesDetail
+  steps: Step[]
+  /** The course whose contours the Konturace step opens. */
+  contoursCourse: Schemas['CourseDto'] | null
+  onCompleted: () => void
+}) {
+  const [completing, setCompleting] = useState<number | null>(null)
+  return (
+    <ul className="m-0 list-none p-0">
+      {steps.map((st) => (
+        <StepRow
+          key={st.id}
+          s={s}
+          st={st}
+          open={completing === st.id}
+          onOpenChange={(open) => setCompleting(open ? st.id : null)}
+          onCompleted={onCompleted}
+          contoursCourse={st.step === 'Contouring' ? contoursCourse : null}
+          multiple={s.courses.length > 1}
+        />
+      ))}
+    </ul>
+  )
+}
+
+function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-0.5', className)}>
+      <dt className="text-caption text-muted">{label}</dt>
+      <dd className="m-0 flex min-h-9 items-center text-body text-ink tabular-nums">{children}</dd>
+    </div>
+  )
+}
+
+function Person({ name }: { name: string | null | undefined }) {
+  return name ? (
+    <span className="inline-flex min-w-0 items-center gap-2">
+      <Avatar name={name} />
+      <span className="truncate">{name}</span>
+    </span>
+  ) : (
+    <span className="text-muted">Nepřiřazeno</span>
+  )
+}
+
+function StepRow({
+  s,
+  st,
+  open,
+  onOpenChange,
+  onCompleted,
+  contoursCourse,
+  multiple,
+}: {
+  s: SeriesDetail
+  st: Step
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCompleted: () => void
+  contoursCourse: Schemas['CourseDto'] | null
+  multiple: boolean
+}) {
+  const { data: me } = useMe()
+  const has = useHasPermission()
+  const candidates = useCandidates()
+  const assign = useAssignStep()
+  const [optimistic, setOptimistic] = useState<string | null>(null)
+  const reduce = useReducedMotion()
+
+  const state = stepState(st)
+  const label = stepLabel(st)
+  const editable = st.status === 'Open' || st.status === 'Pending'
+  const canAssign = has(P.seriesAssign) && !!st.responsibleRole && editable
+  const refusal = completeRefusal(me, st.responsibleRole, st.displayName)
+  const assignee = optimistic ?? (st.assigneeUserId ? String(st.assigneeUserId) : NONE)
+
+  const people = candidates(st.responsibleRole).map((u) => ({ value: String(u.id), label: u.displayName }))
+  if (st.assigneeUserId && !people.some((p) => p.value === String(st.assigneeUserId)))
+    people.push({ value: String(st.assigneeUserId), label: st.assigneeName ?? `#${st.assigneeUserId}` })
+  const options = [{ value: NONE, label: 'Nepřiřazeno' }, ...people]
+
+  const onAssign = (value: string | null) => {
+    if (!value || value === assignee) return
+    setOptimistic(value)
+    const name = options.find((o) => o.value === value)?.label
+    assign.mutate(
+      { stepId: st.id, assigneeUserId: value === NONE ? null : Number(value) },
+      {
+        onSuccess: () => toast({ title: value === NONE ? 'Řešitel odebrán' : 'Řešitel přiřazen', description: `${label}${value === NONE ? '' : ` → ${name}`}`, tone: 'ok' }),
+        onError: (e) => toast({ title: 'Řešitele se nepodařilo změnit', description: errorText(e), tone: 'warn' }),
+        onSettled: () => setOptimistic(null),
+      },
+    )
+  }
+
+  const role = st.responsibleRole ? (roleLabel[st.responsibleRole] ?? st.responsibleRole) : 'systém'
+
+  return (
+    <li id={`step-${st.id}`} data-step={st.step} data-state={state} className="border-t border-line first:border-t-0">
+      <div className="flex flex-wrap items-center gap-x-10 gap-y-3 px-5 py-4">
+        <div className="min-w-48 flex-1 basis-56">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h3 className="m-0 text-h3 font-semibold text-ink">{label}</h3>
+            {st.step === 'Verification' && (
+              <InfoHint label={label}>Ověření plánu fyzikem, pro každý kurz zvlášť. Nevztahuje se, když technika ověření nevyžaduje.</InfoHint>
+            )}
+            <StatusPill state={state} />
+          </div>
+          <p className="m-0 mt-0.5 text-caption text-muted">
+            {role}
+            {st.isReportedToAria && ' · hlásí se do ARIA'}
+          </p>
+        </div>
+
+        <dl className="m-0 flex flex-wrap items-start gap-x-10 gap-y-3">
+          {state === 'done' ? (
+            <>
+              <Fact label="Dokončil/a">
+                {st.completedByName ? (
+                  <Person name={st.completedByName} />
+                ) : (
+                  <span className="text-muted">{st.responsibleRole ? 'Nezaznamenáno' : 'systém'}</span>
+                )}
+              </Fact>
+              {st.completedAt && <Fact label="Dokončeno">{formatDateTime(st.completedAt)}</Fact>}
+            </>
+          ) : state === 'na' ? (
+            <Fact label="Stav">
+              <span className="text-muted">Pro tento kurz se neuplatní</span>
+            </Fact>
+          ) : (
+            <>
+              <Fact label="Termín">
+                {st.dueDate ? (
+                  <span className={cn(state === 'late' && 'font-semibold text-warn')}>
+                    {formatDate(st.dueDate)}
+                    {state === 'late' && <span className="sr-only"> (po termínu)</span>}
+                  </span>
+                ) : (
+                  <span className="text-muted">Nezadáno</span>
+                )}
+              </Fact>
+              <Fact label="Řešitel" className="w-56">
+                {!st.responsibleRole ? (
+                  <span className="text-muted">systém</span>
+                ) : canAssign ? (
+                  <Select
+                    label={`Řešitel – ${label}`}
+                    options={options}
+                    value={assignee}
+                    disabled={assign.isPending}
+                    onValueChange={onAssign}
+                    className={cn('w-full', state !== 'pending' && assignee === NONE && 'border-caution bg-caution-bg')}
+                  />
+                ) : (
+                  <Person name={st.assigneeName} />
+                )}
+              </Fact>
+            </>
+          )}
+        </dl>
+
+        {(contoursCourse || (st.status === 'Open' && st.responsibleRole)) && (
+          <div className="ml-auto flex items-center gap-2">
+            {contoursCourse && (
+              <ContoursLink
+                courseId={contoursCourse.id}
+                code={contoursCourse.code}
+                label={multiple ? `Kontury ${contoursCourse.code}` : undefined}
+                size="md"
+                className="ml-0"
+              />
+            )}
+            {st.status === 'Open' &&
+              st.responsibleRole &&
+              (refusal ? (
+                <Tooltip
+                  content={refusal}
+                  interactive
+                  aria-disabled="true"
+                  className={cn(buttonClass(), 'aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:active:scale-100')}
+                >
+                  <Check aria-hidden size={18} />
+                  Hotovo
+                </Tooltip>
+              ) : (
+                <Button variant={open ? 'secondary' : 'primary'} icon={Check} aria-expanded={open} onClick={() => onOpenChange(!open)}>
+                  Hotovo
+                </Button>
+              ))}
+          </div>
+        )}
+      </div>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="handover"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={reduce ? { duration: 0 } : { duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+            className="overflow-hidden px-5"
+          >
+            <CompleteForm
+              s={s}
+              st={st}
+              onCancel={() => onOpenChange(false)}
+              onDone={() => {
+                onOpenChange(false)
+                onCompleted()
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </li>
+  )
+}
+
+function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st: Step; onCancel: () => void; onDone: () => void }) {
+  const candidates = useCandidates()
+  const complete = useCompleteStep()
+  const [nextAssignee, setNextAssignee] = useState<string>(NONE)
+  const label = stepLabel(st)
+  const next = nextStep(s, st)
+  const options = next
+    ? [{ value: NONE, label: 'Bez předání' }, ...candidates(next.responsibleRole).map((u) => ({ value: String(u.id), label: u.displayName }))]
+    : []
+
+  const confirm = () =>
+    complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: nextAssignee === NONE ? null : Number(nextAssignee) }).then(
+      () => {
+        const who = options.find((o) => o.value === nextAssignee && o.value !== NONE)?.label
+        toast({ title: `${label}: hotovo`, description: who && next ? `${next.displayName} předáno: ${who}` : undefined, tone: 'ok' })
+        onDone()
+      },
+      (e) => toast({ title: 'Krok se nepodařilo dokončit', description: errorText(e), tone: 'warn' }),
+    )
+
+  return (
+    <form
+      onSubmit={(e) => e.preventDefault()}
+      className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-line bg-surface px-4 py-3 text-body"
+    >
+      <span className="font-semibold">Dokončit „{label}“.</span>
+      {next && (
+        <span className="flex items-center gap-2">
+          <span className="text-muted">Předat krok {next.displayName}:</span>
+          <Select label={`Předat – ${next.displayName}`} options={options} value={nextAssignee} onValueChange={(v) => setNextAssignee(v ?? NONE)} className="w-52" />
+        </span>
+      )}
+      <span className="ml-auto flex gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          Zrušit
+        </Button>
+        <Button type="submit" size="sm" onClick={confirm} pendingAnnouncement="Dokončuji krok">
+          Potvrdit
+        </Button>
+      </span>
+    </form>
+  )
+}

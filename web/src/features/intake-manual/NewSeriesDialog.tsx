@@ -2,35 +2,44 @@ import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Check, Plus, UserCheck } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AlertTriangle, ArrowLeft, Check, Plus, UserCheck } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, unwrap } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, buttonClass } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../../components/ui/Dialog'
-import { DateField, Field, FieldDescription, FieldError, FieldLabel, TextArea, TextInput } from '../../components/ui/Field'
-import { InfoHint } from '../../components/ui/InfoHint'
+import { DateField, Field, FieldLabel, TextArea, TextInput } from '../../components/ui/Field'
+import { easeOut } from '../../components/ui/motion'
+import { Pill } from '../../components/ui/Pill'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Select, type SelectOption } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
+import { formatDate } from '../../ui/format'
 import { useLookups } from '../series/queries'
 import { birthNumberDigits, checkBirthNumber, formatBirthNumber } from './birthNumber'
 import { patientLabel, seriesCount, type Patient } from './format'
+import { FormField } from './FormField'
 import { PatientBanner, type BannerPatient } from './PatientBanner'
 import { PatientPicker } from './PatientPicker'
 import { mapProblem, type SaveStage } from './problems'
 import { blank, emptyValues, newSeriesSchema, toId, type NewSeriesField, type NewSeriesValues, type PatientMode } from './schema'
-
-type FieldErrors = Partial<Record<NewSeriesField, string>>
-
-const firstMessage = (errors: unknown[]) => {
-  const e = errors[0]
-  if (!e) return undefined
-  return typeof e === 'string' ? e : (e as { message?: string }).message
-}
+import { SitePicker } from './SitePicker'
+import {
+  draftSummary,
+  flowSteps,
+  STEPS,
+  stepFields,
+  stepHasIssues,
+  stepOf,
+  validationIssues,
+  type FieldErrors,
+  type StepId,
+} from './steps'
+import { WizardStepper, type WizardStep } from './WizardStepper'
 
 const modeOptions: SelectOption<PatientMode>[] = [
   { value: 'existing', label: 'Existující pacient' },
@@ -39,6 +48,8 @@ const modeOptions: SelectOption<PatientMode>[] = [
 
 // Switching the patient type or ticking „first course“ alone loses nothing worth a „discard?“ question.
 const draftFields = (Object.keys(emptyValues) as NewSeriesField[]).filter((k) => k !== 'mode' && k !== 'addCourse')
+
+const ORDER = STEPS.map((s) => s.id)
 
 /** „Nová série“ for the page header: opens the dialog through the URL (?new=1), keeping the other params. */
 export function NewSeriesButton() {
@@ -51,7 +62,7 @@ export function NewSeriesButton() {
   )
 }
 
-/** The new-series form in a dialog. Open while the URL has ?new=1, so links and the AI agent can open it. */
+/** The new-series wizard in a dialog. Open while the URL has ?new=1, so links and the AI agent can open it. */
 export function NewSeriesDialog() {
   const search = useSearch({ strict: false })
   const navigate = useNavigate()
@@ -82,12 +93,8 @@ export function NewSeriesDialog() {
       <DialogContent
         size="lg"
         initialFocus='input[role="combobox"]'
-        className="flex flex-col overflow-hidden p-0 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100"
+        className="flex h-[min(720px,calc(100dvh-2rem))] flex-col overflow-hidden p-0 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100"
       >
-        <header className="border-b border-line px-6 pt-[18px] pr-14 pb-4">
-          <DialogTitle>Nová série</DialogTitle>
-          <p className="m-0 mt-0.5 text-small text-muted">Ruční založení série, když pacient nepřišel z CT importu.</p>
-        </header>
         <NewSeriesForm
           onDirtyChange={setDirty}
           asking={asking}
@@ -105,53 +112,6 @@ export function NewSeriesDialog() {
   )
 }
 
-function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={id} className="py-5 first:pt-0 last:pb-0">
-      <header className="mb-4">
-        <h3 id={id} className="m-0 text-h3 font-semibold text-ink">
-          {title}
-        </h3>
-        {description && <p className="m-0 mt-0.5 text-small text-muted">{description}</p>}
-      </header>
-      {children}
-    </section>
-  )
-}
-
-function FormField({
-  label,
-  description,
-  hint,
-  error,
-  className,
-  children,
-}: {
-  label: string
-  description?: ReactNode
-  /** Longer explanation behind a „?“ next to the label (kept out of the label, so it doesn't join the field's name). */
-  hint?: string
-  error?: string
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <Field invalid={!!error} className={className}>
-      {hint ? (
-        <span className="flex items-center gap-1">
-          <FieldLabel>{label}</FieldLabel>
-          <InfoHint label={label}>{hint}</InfoHint>
-        </span>
-      ) : (
-        <FieldLabel>{label}</FieldLabel>
-      )}
-      {children}
-      {description && <FieldDescription>{description}</FieldDescription>}
-      {error && <FieldError match>{error}</FieldError>}
-    </Field>
-  )
-}
-
 function useExistingPatient(digits: string | null) {
   return useQuery({
     queryKey: ['patients', 'byBirthNumber', digits],
@@ -163,6 +123,22 @@ function useExistingPatient(digits: string | null) {
     },
   })
 }
+
+function StepHeading({ id }: { id: StepId }) {
+  const step = STEPS.find((s) => s.id === id)!
+  const n = ORDER.indexOf(id) + 1
+  return (
+    <header className="mb-5">
+      <h3 id={`new-series-step-${id}`} tabIndex={-1} data-step-heading="" className="m-0 text-h3 font-semibold text-ink outline-none">
+        <span className="sr-only">Krok {n}: </span>
+        {step.label}
+      </h3>
+      <p className="m-0 mt-0.5 text-small text-muted">{step.description}</p>
+    </header>
+  )
+}
+
+const plannedDays = (n: number) => `${n} ${n === 1 ? 'den' : n < 5 ? 'dny' : 'dní'}`
 
 function NewSeriesForm({
   onDirtyChange,
@@ -179,10 +155,17 @@ function NewSeriesForm({
 }) {
   const qc = useQueryClient()
   const { data: lookups } = useLookups()
+  const reduceMotion = useReducedMotion()
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
   const [serverErrors, setServerErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [step, setStep] = useState<StepId>('patient')
+  const [direction, setDirection] = useState<1 | -1>(1)
+  const [reached, setReached] = useState(0)
+  const [attempted, setAttempted] = useState<ReadonlySet<StepId>>(new Set())
+  const [focusRequest, setFocusRequest] = useState<{ target: 'heading' | 'invalid'; n: number } | null>(null)
   const keepEditing = useRef<HTMLButtonElement>(null)
+  const body = useRef<HTMLDivElement>(null)
 
   const form = useForm({
     defaultValues: emptyValues,
@@ -190,19 +173,27 @@ function NewSeriesForm({
     onSubmit: ({ value }) => save(value),
   })
 
-  const submissionAttempts = useStore(form.store, (s) => s.submissionAttempts)
-  const mode = useStore(form.store, (s) => s.values.mode)
-  const addCourse = useStore(form.store, (s) => s.values.addCourse)
-  const birthNumber = useStore(form.store, (s) => s.values.birthNumber)
-  const lastName = useStore(form.store, (s) => s.values.lastName)
-  const firstName = useStore(form.store, (s) => s.values.firstName)
-  const techniqueId = useStore(form.store, (s) => s.values.techniqueId)
-  const dirty = useStore(form.store, (s) => draftFields.some((k) => s.values[k] !== emptyValues[k]))
+  const values = useStore(form.store, (s) => s.values)
+  const { mode, addCourse, birthNumber, lastName, firstName, techniqueId } = values
+  const dirty = draftFields.some((k) => values[k] !== emptyValues[k])
+  const issues = useMemo(() => validationIssues(values), [values])
+  const flow = flowSteps(addCourse)
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
   useEffect(() => {
     if (asking) keepEditing.current?.focus()
   }, [asking])
+
+  useEffect(() => {
+    if (!focusRequest) return
+    const panel = body.current?.querySelector<HTMLElement>(`[data-step="${step}"]`)
+    if (!panel) return
+    if (focusRequest.target === 'invalid') {
+      const invalid = panel.querySelector<HTMLElement>('[aria-invalid="true"]')
+      if (invalid) return invalid.focus()
+    }
+    panel.querySelector<HTMLElement>('[data-step-heading]')?.focus({ preventScroll: true })
+  }, [focusRequest, step])
 
   const rc = birthNumber.trim() ? checkBirthNumber(birthNumber) : null
   const existing = useExistingPatient(mode === 'new' && rc?.ok ? rc.digits : null)
@@ -214,8 +205,8 @@ function NewSeriesForm({
         ? { lastName, firstName, birthNumber: rc.digits }
         : null
 
-  const errorFor = (name: NewSeriesField, meta: { errors: unknown[]; isBlurred: boolean }) =>
-    serverErrors[name] ?? (meta.isBlurred || submissionAttempts > 0 ? firstMessage(meta.errors) : undefined)
+  const errorFor = (name: NewSeriesField, meta: { isBlurred: boolean }) =>
+    serverErrors[name] ?? (meta.isBlurred || attempted.has(stepOf(name)) ? issues[name] : undefined)
 
   const clearServerError = (name: NewSeriesField) =>
     setServerErrors((prev) => {
@@ -224,6 +215,45 @@ function NewSeriesForm({
       delete next[name]
       return next
     })
+
+  const show = (target: StepId, focus: 'heading' | 'invalid') => {
+    const to = ORDER.indexOf(target)
+    setDirection(to >= ORDER.indexOf(step) ? 1 : -1)
+    setStep(target)
+    setReached((r) => Math.max(r, to))
+    if (body.current) body.current.scrollTop = 0
+    setFocusRequest((prev) => ({ target: focus, n: (prev?.n ?? 0) + 1 }))
+  }
+
+  const markAttempted = (steps: StepId[]) => setAttempted((prev) => new Set([...prev, ...steps]))
+
+  /** Forward moves check every step on the way; the first one with a problem opens with its errors shown. */
+  const go = (target: StepId) => {
+    const from = ORDER.indexOf(step)
+    const to = ORDER.indexOf(target)
+    if (to > from) {
+      const blocked = flow.find((s) => ORDER.indexOf(s) >= from && ORDER.indexOf(s) < to && stepHasIssues(s, issues))
+      if (blocked) {
+        markAttempted([blocked])
+        return blocked === step ? setFocusRequest((prev) => ({ target: 'invalid', n: (prev?.n ?? 0) + 1 })) : show(blocked, 'invalid')
+      }
+    }
+    show(target, 'heading')
+  }
+
+  const at = flow.indexOf(step)
+  const isLast = step === 'summary'
+  const next = () => go(flow[Math.min(at + 1, flow.length - 1)])
+  const back = () => at > 0 && go(flow[at - 1])
+
+  const submit = () => {
+    const blocked = flow.find((s) => stepHasIssues(s, issues))
+    if (blocked) {
+      markAttempted(flow)
+      return show(blocked, 'invalid')
+    }
+    return form.handleSubmit()
+  }
 
   const pickPatient = (p: Patient) => {
     setSelectedPatient(p)
@@ -236,6 +266,8 @@ function NewSeriesForm({
     const mapped = mapProblem(error, status, stage)
     setServerErrors(mapped.fields)
     setFormError(mapped.form ? prefix + mapped.form : prefix ? prefix + 'Zkontrolujte zvýrazněná pole.' : null)
+    const first = Object.keys(mapped.fields)[0] as NewSeriesField | undefined
+    if (first) show(stepOf(first), 'invalid')
   }
 
   async function save(v: NewSeriesValues) {
@@ -297,227 +329,230 @@ function NewSeriesForm({
   const planningDays = lookups?.techniques.find((t) => String(t.id) === techniqueId)?.planningDays
   const lookupPlaceholder = lookups ? 'Vyberte' : 'Načítám…'
 
-  return (
-    <form
-      noValidate
-      aria-label="Nová série"
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
-      {bannerPatient && <PatientBanner patient={bannerPatient} />}
+  const stepError = (s: StepId) => stepFields[s].some((f) => serverErrors[f]) || (attempted.has(s) && stepHasIssues(s, issues))
+  const here = ORDER.indexOf(step)
+  const stepperSteps: WizardStep[] = STEPS.map((s, i) => {
+    const skipped = s.id === 'course' && !addCourse
+    const current = i === here
+    return {
+      id: s.id,
+      label: s.label,
+      current,
+      state: skipped ? 'skipped' : stepError(s.id) ? 'error' : current ? 'current' : i < here || i < reached ? 'done' : 'next',
+      clickable: !current && !skipped && i <= Math.max(reached, here),
+      note: s.id === 'course' && !addCourse ? 'nepovinný' : undefined,
+    }
+  })
 
-      <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain px-6 py-5">
-        <Section id="new-series-patient" title="Pacient" description="Vyhledejte pacienta podle příjmení nebo rodného čísla, nebo založte nového.">
-          <div className="flex flex-col gap-4">
-            <form.Field name="mode">
-              {(field) => (
-                <SegmentedControl
-                  label="Typ pacienta"
-                  options={modeOptions}
-                  value={field.state.value}
-                  onValueChange={(v) => {
-                    field.handleChange(v)
-                    setFormError(null)
+  const slide = reduceMotion ? 0 : 24
+  const draft = draftSummary(values)
+
+  const panels: Record<StepId, ReactNode> = {
+    patient: (
+      <div className="flex flex-col gap-4">
+        <form.Field name="mode">
+          {(field) => (
+            <SegmentedControl
+              label="Typ pacienta"
+              options={modeOptions}
+              value={field.state.value}
+              onValueChange={(v) => {
+                field.handleChange(v)
+                setFormError(null)
+              }}
+              className="self-start"
+            />
+          )}
+        </form.Field>
+
+        {mode === 'existing' ? (
+          <form.Field name="patientId">
+            {(field) => (
+              <FormField
+                label="Vyhledat pacienta"
+                error={errorFor('patientId', field.state.meta)}
+                description={
+                  selectedPatient
+                    ? `${seriesCount(selectedPatient.seriesCount)}, nová dostane další volné číslo.`
+                    : 'Např. Horáková nebo 545120/0123. Hledá se během psaní.'
+                }
+              >
+                <PatientPicker
+                  selected={selectedPatient}
+                  onBlur={field.handleBlur}
+                  onSelect={(p) => {
+                    setSelectedPatient(p)
+                    field.handleChange(p ? String(p.id) : null)
+                    clearServerError('patientId')
                   }}
-                  className="self-start"
                 />
-              )}
-            </form.Field>
-
-            {mode === 'existing' ? (
-              <form.Field name="patientId">
-                {(field) => (
-                  <FormField
-                    label="Vyhledat pacienta"
-                    error={errorFor('patientId', field.state.meta)}
-                    description={selectedPatient ? `${seriesCount(selectedPatient.seriesCount)}, nová dostane další volné číslo.` : undefined}
-                  >
-                    <PatientPicker
-                      selected={selectedPatient}
-                      onBlur={field.handleBlur}
-                      onSelect={(p) => {
-                        setSelectedPatient(p)
-                        field.handleChange(p ? String(p.id) : null)
-                        clearServerError('patientId')
-                      }}
-                    />
-                  </FormField>
-                )}
-              </form.Field>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <form.Field name="birthNumber">
-                  {(field) => (
-                    <FormField
-                      label="Rodné číslo"
-                      error={errorFor('birthNumber', field.state.meta)}
-                      description={!errorFor('birthNumber', field.state.meta) ? 'S lomítkem i bez, např. 861115/6312.' : undefined}
-                    >
-                      <TextInput
-                        required
-                        inputMode="numeric"
-                        autoComplete="off"
-                        placeholder="RRMMDD/XXXX"
-                        value={field.state.value}
-                        onValueChange={(v) => {
-                          field.handleChange(v)
-                          clearServerError('birthNumber')
-                        }}
-                        onBlur={() => {
-                          const digits = birthNumberDigits(field.state.value)
-                          if (/^\d{9,10}$/.test(digits)) field.handleChange(formatBirthNumber(digits))
-                          field.handleBlur()
-                        }}
-                        className="tabular-nums"
-                      />
-                    </FormField>
-                  )}
-                </form.Field>
-                <FormField label="Datum narození" description="Odvozeno z rodného čísla.">
-                  <DateField readOnly value={rc?.ok ? rc.birthDate : null} />
-                </FormField>
-                <form.Field name="lastName">
-                  {(field) => (
-                    <FormField label="Příjmení" error={errorFor('lastName', field.state.meta)}>
-                      <TextInput
-                        required
-                        autoComplete="off"
-                        value={field.state.value}
-                        onValueChange={(v) => {
-                          field.handleChange(v)
-                          clearServerError('lastName')
-                        }}
-                        onBlur={field.handleBlur}
-                      />
-                    </FormField>
-                  )}
-                </form.Field>
-                <form.Field name="firstName">
-                  {(field) => (
-                    <FormField label="Jméno" error={errorFor('firstName', field.state.meta)}>
-                      <TextInput
-                        required
-                        autoComplete="off"
-                        value={field.state.value}
-                        onValueChange={(v) => {
-                          field.handleChange(v)
-                          clearServerError('firstName')
-                        }}
-                        onBlur={field.handleBlur}
-                      />
-                    </FormField>
-                  )}
-                </form.Field>
-                {existing.data && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-subtle px-4 py-3 sm:col-span-2">
-                    <p className="m-0 text-small text-ink">
-                      Pacient s tímto rodným číslem už existuje: <span className="font-medium">{patientLabel(existing.data)}</span>,{' '}
-                      {seriesCount(existing.data.seriesCount)}.
-                    </p>
-                    <Button variant="secondary" size="sm" icon={UserCheck} onClick={() => pickPatient(existing.data!)}>
-                      Použít tohoto pacienta
-                    </Button>
-                  </div>
-                )}
-              </div>
+              </FormField>
             )}
-          </div>
-        </Section>
-
-        <Section id="new-series-series" title="Série" description="Termíny kroků a datum R&V se dopočítají z těchto dat.">
+          </form.Field>
+        ) : (
           <div className="grid gap-4 sm:grid-cols-2">
-            <form.Field name="number">
+            <form.Field name="birthNumber">
               {(field) => (
-                <FormField
-                  label="Číslo série"
-                  error={errorFor('number', field.state.meta)}
-                  description="Prázdné = další volné číslo."
-                  hint="Série se číslují C1, C2…; vyšší číslo je normální, když první kurz byl C1.2. Obsazené číslo nejde."
-                >
+                <FormField label="Rodné číslo" error={errorFor('birthNumber', field.state.meta)} description="S lomítkem i bez, např. 861115/6312.">
                   <TextInput
+                    required
                     inputMode="numeric"
                     autoComplete="off"
-                    placeholder="Automaticky"
+                    placeholder="RRMMDD/XXXX"
                     value={field.state.value}
                     onValueChange={(v) => {
                       field.handleChange(v)
-                      clearServerError('number')
+                      clearServerError('birthNumber')
                     }}
-                    onBlur={field.handleBlur}
+                    onBlur={() => {
+                      const digits = birthNumberDigits(field.state.value)
+                      if (/^\d{9,10}$/.test(digits)) field.handleChange(formatBirthNumber(digits))
+                      field.handleBlur()
+                    }}
                     className="tabular-nums"
                   />
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="ctSimulationDate">
+            <FormField label="Datum narození" description="Odvozeno z rodného čísla.">
+              <DateField readOnly value={rc?.ok ? rc.birthDate : null} />
+            </FormField>
+            <form.Field name="lastName">
               {(field) => (
-                <FormField label="CT simulace" error={errorFor('ctSimulationDate', field.state.meta)}>
-                  <DateField
+                <FormField label="Příjmení" error={errorFor('lastName', field.state.meta)}>
+                  <TextInput
+                    required
+                    autoComplete="off"
                     value={field.state.value}
                     onValueChange={(v) => {
                       field.handleChange(v)
-                      clearServerError('ctSimulationDate')
+                      clearServerError('lastName')
                     }}
                     onBlur={field.handleBlur}
                   />
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="contouringDate">
+            <form.Field name="firstName">
               {(field) => (
-                <FormField label="Konturace" error={errorFor('contouringDate', field.state.meta)} hint="Termín, do kdy lékař zakreslí cílové objemy.">
-                  <DateField
+                <FormField label="Jméno" error={errorFor('firstName', field.state.meta)}>
+                  <TextInput
+                    required
+                    autoComplete="off"
                     value={field.state.value}
                     onValueChange={(v) => {
                       field.handleChange(v)
-                      clearServerError('contouringDate')
+                      clearServerError('firstName')
                     }}
                     onBlur={field.handleBlur}
                   />
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="startDate">
-              {(field) => (
-                <FormField
-                  label="Plánované zahájení"
-                  error={errorFor('startDate', field.state.meta)}
-                  hint="Z něj se počítá OVS (pracovní den předem) a filtr Méně než 3 dny."
-                >
-                  <DateField
-                    value={field.state.value}
-                    onValueChange={(v) => {
-                      field.handleChange(v)
-                      clearServerError('startDate')
-                    }}
-                    onBlur={field.handleBlur}
-                  />
-                </FormField>
-              )}
-            </form.Field>
-            <form.Field name="note">
-              {(field) => (
-                <FormField label="Poznámka" error={errorFor('note', field.state.meta)} className="sm:col-span-2">
-                  <TextArea
-                    value={field.state.value}
-                    onValueChange={(v) => {
-                      field.handleChange(v)
-                      clearServerError('note')
-                    }}
-                    onBlur={field.handleBlur}
-                  />
-                </FormField>
-              )}
-            </form.Field>
+            {existing.data && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-subtle px-4 py-3 sm:col-span-2">
+                <p className="m-0 text-small text-ink">
+                  Pacient s tímto rodným číslem už existuje: <span className="font-medium">{patientLabel(existing.data)}</span>,{' '}
+                  {seriesCount(existing.data.seriesCount)}.
+                </p>
+                <Button variant="secondary" size="sm" icon={UserCheck} onClick={() => pickPatient(existing.data!)}>
+                  Použít tohoto pacienta
+                </Button>
+              </div>
+            )}
           </div>
-        </Section>
+        )}
+      </div>
+    ),
 
-        <Section id="new-series-course" title="První kurz" description="Nepovinné. Kurz jde přidat i později v detailu série.">
-          <form.Field name="addCourse">
-            {(field) => (
+    series: (
+      <div className="grid gap-4 sm:grid-cols-2">
+        <form.Field name="number">
+          {(field) => (
+            <FormField
+              label="Číslo série"
+              error={errorFor('number', field.state.meta)}
+              description="Prázdné = další volné číslo."
+              hint="Série se číslují C1, C2…; vyšší číslo je normální, když první kurz byl C1.2. Obsazené číslo nejde."
+            >
+              <TextInput
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Automaticky"
+                value={field.state.value}
+                onValueChange={(v) => {
+                  field.handleChange(v)
+                  clearServerError('number')
+                }}
+                onBlur={field.handleBlur}
+                className="tabular-nums"
+              />
+            </FormField>
+          )}
+        </form.Field>
+        <form.Field name="ctSimulationDate">
+          {(field) => (
+            <FormField label="CT simulace" error={errorFor('ctSimulationDate', field.state.meta)}>
+              <DateField
+                value={field.state.value}
+                onValueChange={(v) => {
+                  field.handleChange(v)
+                  clearServerError('ctSimulationDate')
+                }}
+                onBlur={field.handleBlur}
+              />
+            </FormField>
+          )}
+        </form.Field>
+        <form.Field name="contouringDate">
+          {(field) => (
+            <FormField label="Konturace" error={errorFor('contouringDate', field.state.meta)} hint="Termín, do kdy lékař zakreslí cílové objemy.">
+              <DateField
+                value={field.state.value}
+                onValueChange={(v) => {
+                  field.handleChange(v)
+                  clearServerError('contouringDate')
+                }}
+                onBlur={field.handleBlur}
+              />
+            </FormField>
+          )}
+        </form.Field>
+        <form.Field name="startDate">
+          {(field) => (
+            <FormField
+              label="Plánované zahájení"
+              error={errorFor('startDate', field.state.meta)}
+              hint="Z něj se počítá OVS (pracovní den předem) a filtr Méně než 3 dny."
+            >
+              <DateField
+                value={field.state.value}
+                onValueChange={(v) => {
+                  field.handleChange(v)
+                  clearServerError('startDate')
+                }}
+                onBlur={field.handleBlur}
+              />
+            </FormField>
+          )}
+        </form.Field>
+        <form.Field name="note">
+          {(field) => (
+            <FormField label="Poznámka" error={errorFor('note', field.state.meta)} className="sm:col-span-2">
+              <TextArea
+                value={field.state.value}
+                onValueChange={(v) => {
+                  field.handleChange(v)
+                  clearServerError('note')
+                }}
+                onBlur={field.handleBlur}
+              />
+            </FormField>
+          )}
+        </form.Field>
+        <form.Field name="addCourse">
+          {(field) => (
+            <div className="border-t border-line pt-4 sm:col-span-2">
               <Field className="flex-row items-center gap-2.5">
                 <Checkbox
                   checked={field.state.value}
@@ -534,87 +569,156 @@ function NewSeriesForm({
                 </Checkbox>
                 <FieldLabel className="cursor-pointer">Založit i první kurz</FieldLabel>
               </Field>
-            )}
-          </form.Field>
-
-          {addCourse && (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <form.Field name="siteId">
-                {(field) => (
-                  <FormField label="Lokalita" error={errorFor('siteId', field.state.meta)}>
-                    <Select
-                      size="md"
-                      options={options(lookups?.sites)}
-                      placeholder={lookupPlaceholder}
-                      value={field.state.value}
-                      onValueChange={(v) => {
-                        field.handleChange(v)
-                        field.handleBlur()
-                        clearServerError('siteId')
-                      }}
-                      className="w-full"
-                    />
-                  </FormField>
-                )}
-              </form.Field>
-              <form.Field name="techniqueId">
-                {(field) => (
-                  <FormField
-                    label="Technika"
-                    error={errorFor('techniqueId', field.state.meta)}
-                    hint="Určuje počet pracovních dní na plánování a jestli je potřeba ověření (QA)."
-                    description={planningDays != null ? `Plánování trvá ${planningDays} ${planningDays === 1 ? 'den' : planningDays < 5 ? 'dny' : 'dní'}.` : undefined}
-                  >
-                    <Select
-                      size="md"
-                      options={options(lookups?.techniques)}
-                      placeholder={lookupPlaceholder}
-                      value={field.state.value}
-                      onValueChange={(v) => {
-                        field.handleChange(v)
-                        field.handleBlur()
-                        clearServerError('techniqueId')
-                      }}
-                      className="w-full"
-                    />
-                  </FormField>
-                )}
-              </form.Field>
-              <form.Field name="machineId">
-                {(field) => (
-                  <FormField label="Přístroj" error={errorFor('machineId', field.state.meta)}>
-                    <Select
-                      size="md"
-                      options={options(lookups?.machines)}
-                      placeholder={lookupPlaceholder}
-                      value={field.state.value}
-                      onValueChange={(v) => {
-                        field.handleChange(v)
-                        field.handleBlur()
-                        clearServerError('machineId')
-                      }}
-                      className="w-full"
-                    />
-                  </FormField>
-                )}
-              </form.Field>
-              <form.Field name="courseNote">
-                {(field) => (
-                  <FormField label="Poznámka ke kurzu" error={errorFor('courseNote', field.state.meta)}>
-                    <TextInput
-                      value={field.state.value}
-                      onValueChange={(v) => {
-                        field.handleChange(v)
-                        clearServerError('courseNote')
-                      }}
-                      onBlur={field.handleBlur}
-                    />
-                  </FormField>
-                )}
-              </form.Field>
+              <p className="m-0 mt-1 pl-7 text-small text-muted">
+                {field.state.value
+                  ? 'Lokalitu, techniku a přístroj vyplníte v dalším kroku.'
+                  : 'Nepovinné. Kurz jde přidat i později v detailu série.'}
+              </p>
             </div>
           )}
-        </Section>
+        </form.Field>
+      </div>
+    ),
+
+    course: (
+      <form.Field name="siteId">
+        {(siteField) => (
+          <SitePicker
+            sites={lookups?.sites}
+            value={siteField.state.value}
+            onChange={(v) => {
+              siteField.handleChange(v)
+              if (v) siteField.handleBlur()
+              clearServerError('siteId')
+            }}
+            error={errorFor('siteId', siteField.state.meta)}
+            placeholder={lookupPlaceholder}
+          >
+            <form.Field name="techniqueId">
+              {(field) => (
+                <FormField
+                  label="Technika"
+                  error={errorFor('techniqueId', field.state.meta)}
+                  hint="Určuje počet pracovních dní na plánování a jestli je potřeba ověření (QA)."
+                  description={planningDays != null ? `Plánování trvá ${plannedDays(planningDays)}.` : undefined}
+                >
+                  <Select
+                    size="md"
+                    options={options(lookups?.techniques)}
+                    placeholder={lookupPlaceholder}
+                    value={field.state.value}
+                    onValueChange={(v) => {
+                      field.handleChange(v)
+                      field.handleBlur()
+                      clearServerError('techniqueId')
+                    }}
+                    className="w-full"
+                  />
+                </FormField>
+              )}
+            </form.Field>
+            <form.Field name="machineId">
+              {(field) => (
+                <FormField label="Přístroj" error={errorFor('machineId', field.state.meta)}>
+                  <Select
+                    size="md"
+                    options={options(lookups?.machines)}
+                    placeholder={lookupPlaceholder}
+                    value={field.state.value}
+                    onValueChange={(v) => {
+                      field.handleChange(v)
+                      field.handleBlur()
+                      clearServerError('machineId')
+                    }}
+                    className="w-full"
+                  />
+                </FormField>
+              )}
+            </form.Field>
+            <form.Field name="courseNote">
+              {(field) => (
+                <FormField label="Poznámka ke kurzu" error={errorFor('courseNote', field.state.meta)} className="sm:col-span-2">
+                  <TextInput
+                    value={field.state.value}
+                    onValueChange={(v) => {
+                      field.handleChange(v)
+                      clearServerError('courseNote')
+                    }}
+                    onBlur={field.handleBlur}
+                  />
+                </FormField>
+              )}
+            </form.Field>
+          </SitePicker>
+        )}
+      </form.Field>
+    ),
+
+    summary: (
+      <Summary
+        values={values}
+        patient={selectedPatient}
+        birthDate={rc?.ok ? rc.birthDate : null}
+        lookups={lookups}
+        planningDays={planningDays}
+        onEdit={(s) => go(s === 'course' && !addCourse ? 'series' : s)}
+      />
+    ),
+  }
+
+  return (
+    <form
+      noValidate
+      aria-label="Nová série"
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault()
+        // Enter (or „Další“) only ever moves forward. Creating the series takes an explicit click on „Založit sérii“.
+        if (!isLast) next()
+      }}
+    >
+      <header className="border-b border-line px-6 pt-[18px] pr-14 pb-4">
+        <DialogTitle>Nová série</DialogTitle>
+        <p className="m-0 mt-0.5 text-small text-muted">Ruční založení, když pacient nepřišel z CT importu.</p>
+        <div className="mt-4">
+          <WizardStepper steps={stepperSteps} onSelect={(id) => go(id as StepId)} label="Kroky založení série" />
+        </div>
+      </header>
+
+      {bannerPatient && (
+        <PatientBanner
+          patient={bannerPatient}
+          badge={
+            mode === 'new' ? (
+              <Pill tone="info">Nový pacient</Pill>
+            ) : selectedPatient ? (
+              <Pill tone="outline">Existující · {seriesCount(selectedPatient.seriesCount)}</Pill>
+            ) : null
+          }
+        />
+      )}
+
+      <div ref={body} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-6 py-5">
+        <AnimatePresence initial={false} mode="popLayout" custom={direction}>
+          <motion.section
+            key={step}
+            data-step={step}
+            aria-labelledby={`new-series-step-${step}`}
+            custom={direction}
+            variants={{
+              enter: (d: number) => ({ x: d * slide, opacity: 0 }),
+              center: { x: 0, opacity: 1 },
+              exit: (d: number) => ({ x: d * -slide, opacity: 0 }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.18, ease: easeOut }}
+          >
+            <StepHeading id={step} />
+            {panels[step]}
+          </motion.section>
+        </AnimatePresence>
 
         {formError && (
           <div role="alert" className="mt-5 rounded-md border border-warn bg-warn-bg px-4 py-3 text-small text-ink">
@@ -623,10 +727,19 @@ function NewSeriesForm({
         )}
       </div>
 
-      <footer className="flex min-h-[72px] flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-6 py-4">
+      <footer
+        className={cn(
+          'flex min-h-[72px] shrink-0 flex-wrap items-center gap-2 border-t px-6 py-3 transition-[background-color,border-color] duration-150 ease-out',
+          asking ? 'border-caution bg-caution-bg' : 'border-line bg-surface',
+        )}
+      >
         {asking ? (
           <div role="alert" className="flex w-full flex-wrap items-center justify-end gap-x-4 gap-y-2 transition-opacity duration-150 ease-out starting:opacity-0">
-            <p className="m-0 mr-auto text-body font-medium text-ink">Zahodit rozepsanou sérii?</p>
+            <AlertTriangle aria-hidden size={20} className="shrink-0 text-ink" />
+            <div className="mr-auto min-w-0">
+              <p className="m-0 text-body font-semibold text-ink">Zahodit rozepsanou sérii?</p>
+              {draft && <p className="m-0 text-small text-ink-2">Vyplněné údaje ({draft}) se neuloží.</p>}
+            </div>
             <div className="flex gap-2">
               <Button ref={keepEditing} type="button" variant="secondary" onClick={onKeepEditing}>
                 Pokračovat v úpravách
@@ -638,20 +751,129 @@ function NewSeriesForm({
           </div>
         ) : (
           <>
-            <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-            <Button
-              type="submit"
-              pendingAnnouncement="Zakládám sérii"
-              onClick={(e) => {
-                e.preventDefault()
-                return form.handleSubmit()
-              }}
-            >
-              Založit sérii
-            </Button>
+            <DialogClose className={buttonClass({ variant: 'ghost' })}>Zrušit</DialogClose>
+            <span className="mr-auto" />
+            {at > 0 && (
+              <Button type="button" variant="secondary" icon={ArrowLeft} onClick={back}>
+                Zpět
+              </Button>
+            )}
+            {/* Distinct keys: if React reused one <button> for both, a click on „Další“ in the last step before Souhrn
+                would turn it into the create button mid-click and the browser would submit (it created series unasked). */}
+            {isLast ? (
+              <Button key="create" type="button" pendingAnnouncement="Zakládám sérii" onClick={submit}>
+                Založit sérii
+              </Button>
+            ) : (
+              <Button key="next" type="submit">
+                Další
+              </Button>
+            )}
           </>
         )}
       </footer>
     </form>
+  )
+}
+
+type Lookups = NonNullable<ReturnType<typeof useLookups>['data']>
+
+const nameOf = (items: { id: number; name: string }[] | undefined, id: string | null) => (id ? items?.find((x) => String(x.id) === id)?.name : undefined)
+
+const none = <span className="text-muted">Nezadáno</span>
+
+function SummaryBlock({ title, onEdit, children }: { title: string; onEdit: () => void; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="border-t border-line py-3.5 first:border-t-0 first:pt-0">
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        <h4 className="m-0 text-body font-semibold text-ink">{title}</h4>
+        <Button variant="ghost" size="sm" onClick={onEdit} aria-label={`Upravit: ${title}`}>
+          Upravit
+        </Button>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Rows({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="m-0 grid gap-x-6 gap-y-2.5 sm:grid-cols-3">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex min-w-0 flex-col gap-0.5">
+          <dt className="text-caption text-muted">{label}</dt>
+          <dd className="m-0 min-w-0 text-body break-words text-ink tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Summary({
+  values: v,
+  patient,
+  birthDate,
+  lookups,
+  planningDays,
+  onEdit,
+}: {
+  values: NewSeriesValues
+  patient: Patient | null
+  birthDate: string | null
+  lookups: Lookups | undefined
+  planningDays: number | null | undefined
+  onEdit: (step: StepId) => void
+}) {
+  const date = (iso: string | null) => (iso ? formatDate(iso) : none)
+  const technique = nameOf(lookups?.techniques, v.techniqueId)
+
+  return (
+    <div>
+      <SummaryBlock title="Pacient" onEdit={() => onEdit('patient')}>
+        {v.mode === 'existing' ? (
+          <Rows
+            rows={[
+              ['Pacient', patient ? `${patient.lastName} ${patient.firstName}` : none],
+              ['Rodné číslo', patient ? formatBirthNumber(patient.birthNumber) : none],
+              ['Stav', patient ? `Existující, ${seriesCount(patient.seriesCount)}` : none],
+            ]}
+          />
+        ) : (
+          <Rows
+            rows={[
+              ['Pacient', `${v.lastName.trim()} ${v.firstName.trim()}`.trim() || none],
+              ['Rodné číslo', v.birthNumber.trim() ? formatBirthNumber(birthNumberDigits(v.birthNumber)) : none],
+              ['Datum narození', date(birthDate)],
+              ['Stav', 'Nový pacient, založí se spolu se sérií'],
+            ]}
+          />
+        )}
+      </SummaryBlock>
+      <SummaryBlock title="Série" onEdit={() => onEdit('series')}>
+        <Rows
+          rows={[
+            ['Číslo série', v.number.trim() || 'Automaticky, další volné'],
+            ['CT simulace', date(v.ctSimulationDate)],
+            ['Konturace', date(v.contouringDate)],
+            ['Plánované zahájení', date(v.startDate)],
+            ['Poznámka', v.note.trim() || none],
+          ]}
+        />
+      </SummaryBlock>
+      <SummaryBlock title="První kurz" onEdit={() => onEdit('course')}>
+        {v.addCourse ? (
+          <Rows
+            rows={[
+              ['Lokalita', nameOf(lookups?.sites, v.siteId) ?? none],
+              ['Technika', technique ? (planningDays != null ? `${technique}, plánování ${plannedDays(planningDays)}` : technique) : none],
+              ['Přístroj', nameOf(lookups?.machines, v.machineId) ?? none],
+              ['Poznámka', v.courseNote.trim() || none],
+            ]}
+          />
+        ) : (
+          <p className="m-0 text-body text-muted">Nezakládá se. Kurz jde přidat i později v detailu série.</p>
+        )}
+      </SummaryBlock>
+    </div>
   )
 }

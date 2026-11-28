@@ -16,6 +16,7 @@
   --color-lane: #e3e3e3;          /* kanban columns */
   --color-line: #e3e3e3;          /* borders, dividers */
   --color-line-strong: #cccccc;   /* input + secondary button borders */
+  --bar-soft: #a3a3a3;            /* resting chart bars; the chosen one is ink */
 
   /* text */
   --color-ink: #000000;

@@ -7,7 +7,8 @@ namespace RtCareFlow.App.Integrations;
 
 /// <summary>
 /// Turns workflow changes into OutboxMessage rows on the caller's AppDbContext (saved by the caller, same
-/// transaction). ARIA: Physician → REST API, others → batch file. E-mail: hand-over to the new assignee.
+/// transaction). ARIA: Physician → REST API, others → batch file. Hand-over to the new assignee: an in-app
+/// Notification row and/or an e-mail (OutboxChannel.Email), as the assignee's User.NotificationChannel says.
 /// </summary>
 public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<EmailOptions> email) : IWorkflowNotifier
 {
@@ -45,7 +46,7 @@ public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<
             });
         }
 
-        // Hand-over e-mail when someone else assigned the step (not a self-assignment).
+        // Hand-over notification when someone else assigned the step (not a self-assignment).
         if (actorUserId != assigneeId)
             await AddHandoverAsync(series, notice.Step, assignee, actorUserId, notice.EventId, ct);
     }
@@ -65,29 +66,65 @@ public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<
 
     private async Task AddHandoverAsync(Series series, WorkflowStep step, User assignee, int? fromUserId, long eventId, CancellationToken ct)
     {
-        // A completion with nextAssignee also produces a StepAssigned: send one e-mail, not two.
+        // A completion with nextAssignee also produces a StepAssigned: notify once, not twice.
         var key = $"handover:{series.Id}:{step}:{assignee.Id}";
-        if (await EmailAlreadyQueuedAsync(key, TimeSpan.FromMinutes(5), ct)) return;
+        var window = TimeSpan.FromMinutes(5);
+        if (await NotificationExistsAsync(key, window, ct) || await EmailAlreadyQueuedAsync(key, window, ct)) return;
 
         var from = fromUserId is { } id ? await db.Users.Where(u => u.Id == id).Select(u => u.LastName + " " + u.FirstName).FirstOrDefaultAsync(ct) : null;
         var stepName = WorkflowSteps.Get(step).DisplayName;
+        var stepStateId = await db.StepStates.Where(s => s.SeriesId == series.Id && s.Step == step && s.Status == StepStatus.Open)
+            .Select(s => (int?)s.Id).FirstOrDefaultAsync(ct);
+        if (WantsInApp(assignee.NotificationChannel))
+            AddNotification(new Notification
+            {
+                UserId = assignee.Id,
+                Type = NotificationTypes.StepHandover,
+                Title = $"Předání – {stepName}, série {series.Code}",
+                Body = from is null
+                    ? $"Byl vám přidělen krok „{stepName}“ u série {series.Code}."
+                    : $"{from.Trim()} vám předal(a) krok „{stepName}“ u série {series.Code}.",
+                SeriesId = series.Id,
+                StepStateId = stepStateId,
+                EventId = eventId,
+                DedupeKey = key,
+            });
+
+        if (!WantsEmail(assignee.NotificationChannel)) return;
         var link = SeriesLink(email.Value, series.Id);
-        var mail = new EmailMessage(
+        AddEmail(new EmailMessage(
             To: EmailAddress(assignee),
             ToName: assignee.DisplayName,
             Subject: $"RT-CareFlow: předání – {stepName}, série {series.Code}",
             Body: $"Dobrý den,\n\n{(from is null ? "byl vám přidělen" : $"{from.Trim()} vám předal(a)")} krok „{stepName}“ u série {series.Code}.\n" +
                   $"Detail série: {link}\n\nTato zpráva byla odeslána automaticky systémem RT-CareFlow.",
-            SeriesId: series.Id, SeriesCode: series.Code, Link: link, DedupeKey: key);
-        AddEmail(mail, OutboxMessageTypes.StepHandover, series.Id, eventId);
+            SeriesId: series.Id, SeriesCode: series.Code, Link: link, DedupeKey: key),
+            OutboxMessageTypes.StepHandover, series.Id, eventId);
     }
 
+    internal async Task<bool> NotificationExistsAsync(string key, TimeSpan window, CancellationToken ct)
+    {
+        if (db.Notifications.Local.Any(n => n.DedupeKey == key)) return true;
+        var since = clock.UtcNow - window;
+        return await db.Notifications.AnyAsync(n => n.DedupeKey == key && n.CreatedAt >= since, ct);
+    }
+
+    /// <summary>True when an e-mail with this dedupe key was queued within the window (also unsaved ones).</summary>
     internal async Task<bool> EmailAlreadyQueuedAsync(string key, TimeSpan window, CancellationToken ct)
     {
         var needle = $"\"dedupeKey\":\"{key}\"";
         if (db.OutboxMessages.Local.Any(m => m.Channel == OutboxChannel.Email && m.Payload.Contains(needle))) return true;
         var since = clock.UtcNow - window;
         return await db.OutboxMessages.AnyAsync(m => m.Channel == OutboxChannel.Email && m.CreatedAt >= since && m.Payload.Contains(needle), ct);
+    }
+
+    public static bool WantsInApp(NotificationChannel c) => c is NotificationChannel.Both or NotificationChannel.InApp;
+    public static bool WantsEmail(NotificationChannel c) => c is NotificationChannel.Both or NotificationChannel.Email;
+
+    internal void AddNotification(Notification n)
+    {
+        n.CreatedAt = clock.UtcNow;
+        db.Notifications.Add(n);
     }
 
     internal void AddEmail(EmailMessage mail, string type, int? seriesId, long? eventId) =>

@@ -8,7 +8,7 @@ using RtCareFlow.App.Integrations.Aria;
 
 namespace RtCareFlow.App.Integrations;
 
-/// <summary>Lane D: ARIA outbox + sender, e-mail notifications, deadline job.</summary>
+/// <summary>Lane D: ARIA outbox + sender, e-mail and in-app notifications, deadline job.</summary>
 public static class IntegrationsModule
 {
     public static IServiceCollection AddIntegrations(this IServiceCollection services, IConfiguration config)
@@ -78,6 +78,8 @@ public static class IntegrationsModule
         app.MapPost("/api/admin/jobs/deadline-check", async (DeadlineCheckJob job, CancellationToken ct) => Results.Ok(await job.RunAsync(ct)))
             .WithTags("Jobs").RequirePermission(Permissions.JobsRun)
             .Produces<JobResultDto>().WithStandardErrors();
+
+        app.MapNotificationEndpoints();
         return app;
     }
 
@@ -100,7 +102,7 @@ public static class IntegrationsModule
                     return $"{prefix}: {role} {n.Worker.Name} ({step}, {n.Series.Code}) → pacient {n.Patient.BirthNumber}";
                 case OutboxChannel.Email:
                     var e = OutboxJson.Deserialize<EmailMessage>(m.Payload);
-                    var kind = m.MessageType == OutboxMessageTypes.DeadlineMissed ? "zmeškaný termín" : "předání";
+                    var kind = m.MessageType == OutboxMessageTypes.DailySummary ? "denní přehled" : "předání";
                     return $"E-mail ({kind}): {e.Subject.Replace("RT-CareFlow: ", "")} → {e.To}";
             }
         }
@@ -125,4 +127,7 @@ public record OutboxMessageDto(
     /// The raw message JSON (for the admin outbox view).
     string Payload);
 
-public record JobResultDto(string Job, DateTime StartedAt, int MessagesQueued);
+/// <param name="LateSteps">Late steps found.</param>
+/// <param name="NotificationsCreated">New in-app notifications (one per late step, users who want the bell).</param>
+/// <param name="EmailsQueued">New summary e-mails (one per user, users who want e-mail).</param>
+public record JobResultDto(string Job, DateTime StartedAt, int LateSteps, int NotificationsCreated, int EmailsQueued);
