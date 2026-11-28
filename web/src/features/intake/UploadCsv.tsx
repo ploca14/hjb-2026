@@ -2,9 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { FileInput, FileInputDropzone, FileInputTrigger, type FileRejection } from '@ui-sdk/react/file-input'
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from '@ui-sdk/react/progress'
 import { CircleCheck, Download, FileUp, FileWarning, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { Button, IconButton, buttonClass } from '../../components/ui/Button'
+import { InfoHint } from '../../components/ui/InfoHint'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 
@@ -47,13 +48,43 @@ function rejectionText(rejected: FileRejection[]) {
   return 'Nahrát jde jen jeden soubor CSV.'
 }
 
+const cardClass = 'rounded-lg border border-line bg-surface p-5 shadow-card'
+
+function Title() {
+  return (
+    <h2 className="m-0 flex items-center gap-1.5 text-h3 font-semibold text-ink">
+      Dávky CSV
+      <InfoHint label="Formát CSV" align="start" wide>
+        {/* <wbr> lets the long header wrap after a comma instead of running out of the bubble. */}
+        Hlavička PatientId,<wbr />LastName,<wbr />FirstName,<wbr />CourseId,<wbr />CtSimDate. Hodnoty oddělené čárkou,
+        datum dd.MM.yyyy, kódování UTF-8, soubor do 1 MB.
+      </InfoHint>
+    </h2>
+  )
+}
+
 /**
- * Manual CSV upload for the Import page: the "Nahrát CSV" button opens the file picker, and a file dropped anywhere on
- * the page lands here too. The server parses it exactly like the intake folder; the valid rows join the queue.
+ * The „Dávky CSV“ card of the Import page. With `canUpload` its header holds „Stáhnout vzor“ and „Nahrát CSV“, and the
+ * whole card is the drop zone for a CSV dropped anywhere on the page. The server parses an uploaded file exactly like
+ * the intake folder; the valid rows join the queue. `children` is the batch list.
  */
-export function UploadCsv() {
+export function CsvBatchesCard({ canUpload, children }: { canUpload: boolean; children: ReactNode }) {
+  if (!canUpload)
+    return (
+      <section className={cardClass}>
+        <div className="mb-4">
+          <Title />
+        </div>
+        {children}
+      </section>
+    )
+  return <UploadCard>{children}</UploadCard>
+}
+
+function UploadCard({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
   const [shown, setShown] = useState<Shown | null>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
 
   const upload = useMutation({
     mutationFn: (file: File) =>
@@ -67,7 +98,12 @@ export function UploadCsv() {
           },
         }),
       ),
-    onMutate: (file) => setShown({ kind: 'uploading', fileName: file.name }),
+    onMutate: (file) => {
+      setShown({ kind: 'uploading', fileName: file.name })
+      // A file dropped higher up on the page: bring the card with the progress and the result into view.
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      cardRef.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+    },
     onSuccess: (result, file) => {
       setShown({ kind: 'done', fileName: file.name, result })
       qc.invalidateQueries({ queryKey: ['intake'] })
@@ -94,29 +130,31 @@ export function UploadCsv() {
     >
       {/* The card is the drop zone, and it takes files dropped anywhere on the page. */}
       <FileInputDropzone
+        ref={cardRef}
         target="document"
         className={cn(
-          'block rounded-lg border border-line bg-surface p-5 shadow-card',
-          'transition-[border-color,background-color] duration-150 ease-out motion-reduce:transition-none',
+          'block',
+          cardClass,
+          'transition-[border-color] duration-150 ease-out motion-reduce:transition-none',
           'data-dragging:border-dashed data-dragging:border-ink data-drag-reject:border-warn',
         )}
       >
         {(zone) => (
           <>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              <FileUp aria-hidden size={20} className="shrink-0 text-muted" />
               <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
-                <h2 className="m-0 text-body font-semibold text-ink">
-                  {zone.dragReject ? 'Tohle není soubor CSV' : zone.dragging ? 'Pusťte soubor, hned se nahraje' : 'Nahrát CSV ručně'}
-                </h2>
-                <p className="m-0 text-small text-muted">
-                  Hlavička <span className="font-mono text-caption text-ink-2">PatientId,LastName,FirstName,CourseId,CtSimDate</span>,
-                  oddělené čárkou, datum <span className="tabular-nums">dd.MM.yyyy</span>, UTF-8, do 1 MB. Soubor můžete
-                  přetáhnout kamkoli na stránku.
+                <Title />
+                <p className={cn('m-0 text-small', zone.dragReject ? 'text-warn' : zone.dragging ? 'text-ink' : 'text-muted')}>
+                  {zone.dragReject
+                    ? 'Tohle není soubor CSV.'
+                    : zone.dragging
+                      ? 'Pusťte soubor, hned se nahraje.'
+                      : 'Ze složky CT i nahrané ručně. Soubor můžete přetáhnout kamkoli na stránku.'}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <Button
+                  type="button"
                   variant="ghost"
                   icon={Download}
                   onClick={() => Object.assign(document.createElement('a'), { href: SAMPLE, download: 'vzor-import-ct.csv' }).click()}
@@ -130,6 +168,7 @@ export function UploadCsv() {
               </div>
             </div>
             <Outcome shown={shown} onDismiss={() => setShown(null)} />
+            <div className="mt-4">{children}</div>
           </>
         )}
       </FileInputDropzone>
@@ -137,7 +176,7 @@ export function UploadCsv() {
   )
 }
 
-/** The result under the upload row. Its height animates open (≤200 ms ease-out) instead of pushing the page in one jump. */
+/** The result under the card header. Its height animates open (≤200 ms ease-out) instead of pushing the page in one jump. */
 function Outcome({ shown, onDismiss }: { shown: Shown | null; onDismiss: () => void }) {
   // Keep the last content while the region closes, so it collapses instead of blanking first.
   const [last, setLast] = useState(shown)
@@ -227,7 +266,7 @@ function Done({ fileName, result, onDismiss }: { fileName: string; result: Resul
         }
         title={summary(result)}
         fileName={fileName}
-        hint={result.rowsQueued ? 'nové záznamy čekají níže na potvrzení' : undefined}
+        hint={result.rowsQueued ? 'nové záznamy čekají výše na potvrzení' : undefined}
         onDismiss={onDismiss}
       />
       {listed.length > 0 && (
