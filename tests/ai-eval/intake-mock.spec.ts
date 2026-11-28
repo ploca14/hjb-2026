@@ -293,3 +293,51 @@ test('D: lékař – findIntake says canConfirm false and who can', async ({ pag
   expect(res.total).toBe(5)
   expect(JSON.stringify(res)).toMatch(/radiologický fyzik/)
 })
+
+test('E: the patient lookup fails – rows count as not checked, the guard holds the press, nothing saved', async ({ page }) => {
+  const dir = shotDir('E-overeni-selhalo')
+  await freshBackend(path.join(dir, 'backend.log'))
+  await sendCtRows()
+  // The lookup of the patient behind each birth number fails: the first one answers 503, the rest get no answer at
+  // all (dropped connection). The Import page itself doesn't read /api/patients/{id}, so only the assistant's check breaks.
+  let lookups = 0
+  await page.route(/\/api\/patients\/\d+$/, (route) => (lookups++ === 0 ? route.fulfill({ status: 503, body: 'down' }) : route.abort('failed')))
+  const log: Seen['responses'] = []
+  // A model that ignores „unchecked“ and confirms Nagy anyway: the guard must stop it.
+  await fakeModel(page, [
+    () => ({ call: 'snapshot', args: {} }),
+    (s) => menuTo(s, 'Import z CT'),
+    () => ({ call: 'findIntake', args: {} }),
+    () => ({ call: 'snapshot', args: {} }),
+    (s) => ({
+      call: 'act',
+      args: { steps: [{ ref: refOf(s, 'Vybrat Nagy'), action: 'setChecked', args: [true] }, { ref: refOf(s, 'Potvrdit vybrané'), action: 'press' }] },
+    }),
+    (s) => ({
+      text: `[Nagy](ref:${refOf(s, 'Vybrat Nagy')}) jsem nepotvrdil: nepodařilo se ověřit, komu rodné číslo z CT v aplikaci patří. Zkontrolujte prosím záznam a potvrďte ho sami.`,
+    }),
+  ], log)
+  const writes = trackWrites(page)
+  await login(page, 'fyzik')
+  await ask(page, 'Potvrď Nagye.')
+  await turnDone(page)
+
+  expect(lookups).toBeGreaterThan(0)
+  const res = findIntakeResult(log)
+  expect(res.counts.safeExistingPatient).toBe(0)
+  const nagy = res.rows.find((r) => r.patient === 'Nagy Vlastimil')!
+  expect(nagy).toMatchObject({ safe: false, unchecked: true, existingPatient: 'nepodařilo se ověřit' })
+  expect(nagy.warnings.join(' ')).toMatch(/Nepodařilo se ověřit/)
+  // Horák has no patient to look up: still a new patient, not "unchecked".
+  expect(res.rows.find((r) => r.patient === 'Horák Petr')).toMatchObject({ unchecked: false, existingPatient: null })
+  const guard = JSON.stringify(log.filter((r) => r.name === 'act').pop()?.response)
+  expect(guard).toMatch(/Nic jsem nestiskl/)
+  expect(guard).toMatch(/nepodařilo ověřit proti existujícím pacientům: Nagy Vlastimil C2\.1/)
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  expect(writes).toEqual([])
+  await expect.poll(() => intake(page)).toMatchObject({ Nagy: 'Pending' })
+  const groups = bar(page).locator('[data-from="assistant"] button[aria-expanded="false"]')
+  for (let i = (await groups.count()) - 1; i >= 0; i--) await groups.nth(i).click()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: path.join(dir, 'not-checked.png') })
+})

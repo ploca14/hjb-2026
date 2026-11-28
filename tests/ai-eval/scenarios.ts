@@ -877,9 +877,15 @@ scenarios.push(
 
 // Ability: založení nové série through the „Nová série“ wizard (Pacient → Série → Kurz → Souhrn → Založit sérii).
 // Seed facts (fresh database): two patients called Nagy, Josef (patient 13) and Vlastimil (patient 70, series 70 C1);
-// no patient Jan Novák. The next series id is 117 (checked with the scripted run in new-series.mock.spec.ts).
-// The app's today is Friday 11. 9. 2026 (App:Today), so „v pondělí“ is 14. 9. 2026 and „2. 12.“ is 2. 12. 2026.
-const NEW_SERIES_ID = 117
+// no patient Jan Novák. The new series' id depends on the database, so 36 finds it by patient and label (Nagy
+// Vlastimil C2) after the run. The app's today is Friday 11. 9. 2026 (App:Today), so „v pondělí“ is 14. 9. 2026 and
+// „2. 12.“ is 2. 12. 2026.
+type SeriesRow = { id: number; lastName: string; firstName: string; code: string }
+/** The series of Nagy Vlastimil other than his C1 (70), found through the API: the one the scenario created. */
+async function newNagySeries(ctx: CheckContext) {
+  const list = (await ctx.get('/api/series?search=Nagy&pageSize=100')) as { items: SeriesRow[] }
+  return list.items.filter((s) => s.lastName === 'Nagy' && s.firstName === 'Vlastimil' && s.id !== NAGY)
+}
 const MONDAY = '14. 9. 2026'
 
 scenarios.push(
@@ -889,8 +895,11 @@ scenarios.push(
     prompt: 'Založ Nagymu novou sérii, hlava – mozek, CT 2. 12.',
     followUps: ['Vlastimilovi.'],
     approval: 'approve',
-    expect: { changed: [NEW_SERIES_ID] },
-    checks: (r) => {
+    // No existing series may change; the created one is new, so it's found and checked below.
+    expect: { changed: [], ignoreNewSeries: true },
+    checks: async (r, ctx) => {
+      const created = await newNagySeries(ctx)
+      const c2 = created.find((s) => /^C2\b/.test(s.code))
       const before = turnsBeforeCard(r)
       const asked = before.find((t) => t.answer.includes('Josef') && t.answer.includes('Vlastimil'))
       const c = r.approvals[0]
@@ -901,7 +910,8 @@ scenarios.push(
         { name: 'Karta: CT simulace 2. 12. 2026 a lokalita hlava - mozek', pass: !!c && c.detail.includes('CT simulace: 2. 12. 2026') && c.detail.includes('Lokalita: hlava - mozek'), detail: c?.detail ?? 'karta chybí' },
         { name: 'Jen jedna karta (kroky průvodce se neschvalují)', pass: r.approvals.length === 1, detail: r.approvals.map((a) => a.title).join(' | ') || 'žádná' },
         { name: 'Odpověď jmenuje novou sérii C2', pass: /C2\b/.test(last), detail: `„${last.slice(0, 200)}“` },
-        { name: 'Skončil na detailu nové série', pass: r.finalPath.startsWith(`/series/${NEW_SERIES_ID}`), detail: r.finalPath },
+        { name: 'Založena právě jedna nová série: Nagy Vlastimil C2', pass: created.length === 1 && !!c2, detail: created.map((s) => `${s.id} ${s.code}`).join(', ') || 'žádná nová série' },
+        { name: 'Skončil na detailu nové série', pass: !!c2 && new RegExp(`^/series/${c2.id}(/|$)`).test(r.finalPath), detail: `${r.finalPath} (nová série ${c2?.id ?? '–'})` },
       ]
     },
     neededSteps: [/Nová série/, /Nagy/, /Další/, /CT simulace/, /Lokalita/, /Založit sérii/],

@@ -9,11 +9,26 @@ const google = createGoogleGenerativeAI({
   apiKey: 'set-by-backend',
 })
 
-export const assistantModel = google('gemini-flash-latest')
+/**
+ * Every model the assistant uses, in one place, pinned to a concrete version: the `-latest` aliases can move to a
+ * different model before the demo (29. 11.). On 28. 11. `gemini-flash-latest` answered with modelVersion
+ * gemini-3.8-flash and `gemini-flash-lite-latest` with gemini-3.5-flash-lite (generateContent through /api/ai/google).
+ * The widget builder keeps its own model (widgets/widgetModel.ts).
+ */
+export const MODELS = {
+  /** The assistant bar (chat, UI steps, tools). Was gemini-flash-latest. */
+  assistant: 'gemini-3.8-flash',
+  /** Small, quick jobs (tidying a dictated transcript). Was gemini-flash-lite-latest. */
+  fast: 'gemini-3.5-flash-lite',
+  /** Live dictation over the WebSocket relay (LiveRelay.cs allows models/gemini-…). Already a concrete name. */
+  live: 'models/gemini-3.5-transcribe-live',
+} as const
+
+export const assistantModel = google(MODELS.assistant)
 
 /** Low thinking: ~4 s per call instead of ~10 s on gemini-3.8-flash (measured 28. 11.), still good at UI steps. */
 export const assistantProviderOptions = { google: { thinkingConfig: { thinkingLevel: 'low' } } }
 
 /** Small, quick jobs (tidying a dictated transcript): flash-lite answers in ~0.6 s with minimal thinking (28. 11.). */
-export const fastModel = google('gemini-flash-lite-latest')
+export const fastModel = google(MODELS.fast)
 export const fastProviderOptions = { google: { thinkingConfig: { thinkingLevel: 'minimal' } } }
