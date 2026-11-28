@@ -19,6 +19,16 @@ const reply = (parts: object[]) => `data: ${JSON.stringify({ candidates: [{ cont
 const say = (text: string) => reply([{ text }])
 const call = (name: string, args: object) => reply([{ functionCall: { name, args } }])
 
+type Seen = { ref: string; component?: string; label?: string }
+/** The ref of the first element in the last snapshot result (in the request body) that matches. */
+function refOf(body: string, match: (e: Seen) => boolean): string {
+  const contents = (JSON.parse(body) as { contents: { parts: { functionResponse?: { name: string; response: { content: unknown } } }[] }[] }).contents
+  const snap = contents.flatMap((c) => c.parts).filter((p) => p.functionResponse?.name === 'snapshot').at(-1)
+  const found = (snap?.functionResponse?.response.content as Seen[] | undefined)?.find(match)
+  if (!found) throw new Error('not in the snapshot')
+  return found.ref
+}
+
 /** A model that plays `script` in order; each entry sees the request body (with every tool result so far). */
 async function scriptedModel(page: Page, script: ((body: string) => string)[]) {
   const bodies: string[] = []
@@ -80,7 +90,9 @@ test('fyzik completes Plánování and hands Ověření (QA) to David after appr
   const doneLabel = ((await doneButton.textContent()) ?? '').trim()
   const bodies = await scriptedModel(page, [
     () => call('findSeries', { search: 'Bondarenko' }),
-    () => call('act', { steps: [{ ref: doneLabel, action: 'press' }] }),
+    () => call('snapshot', {}),
+    // Like the model: the done button's ref from the snapshot (its label alone also appears in the Řešitel select).
+    (body) => call('act', { steps: [{ ref: refOf(body, (e) => e.component === 'button' && e.label === doneLabel), action: 'press' }] }),
     () => call('query', { within: 'Předat – Ověření (QA)' }),
     () => call('act', { steps: [{ ref: 'Předat – Ověření (QA)', action: 'setValue', args: [String(DAVID)] }, { ref: 'Potvrdit', action: 'press' }] }),
     () => say('Plánování u Bondarenko Jitka C1 je dokončené, Ověření (QA) má D-anonym David.'),
@@ -90,7 +102,7 @@ test('fyzik completes Plánování and hands Ověření (QA) to David after appr
   await page.screenshot({ path: path.join(shots, '01-fyzik-planovani-konec.png') })
 
   // What the model was told about the series: the open step is a physicist's and belongs to the logged-in user.
-  expect(bodies[1]).toContain('Radiologický fyzik')
+  expect(bodies[1]).toContain('Radiologický fyzik') // findSeries result
   expect(bodies[1]).toMatch(/přihlášený uživatel/)
   // The context names the role, so the prompt's role rules apply.
   expect(bodies[0]).toContain('role Radiologický fyzik')
