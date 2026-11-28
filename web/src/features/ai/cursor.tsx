@@ -35,8 +35,24 @@ function findByText(root: HTMLElement, selector: string, text: unknown) {
   return all.find((e) => norm(e.textContent) === want) ?? all.find((e) => norm(e.textContent).startsWith(want)) ?? null
 }
 
+/** A bare input sits inside the box people see (border, background); frame that box instead. */
+function visualBox(el: HTMLElement): HTMLElement {
+  if (!/^(INPUT|TEXTAREA)$/.test(el.tagName)) return el
+  let node: HTMLElement | null = el.parentElement
+  for (let i = 0; node && i < 3; i++, node = node.parentElement) {
+    const s = getComputedStyle(node)
+    if (parseFloat(s.borderTopWidth) > 0 || s.backgroundColor !== 'rgba(0, 0, 0, 0)') return node
+  }
+  return el
+}
+
 /** The element a step will touch: the tab, header, button or row it names, else the component itself. */
 export function targetOf(step: AgentAction): HTMLElement | null {
+  const el = rawTargetOf(step)
+  return el ? visualBox(el) : null
+}
+
+function rawTargetOf(step: AgentAction): HTMLElement | null {
   const root = elementOf(step.ref) as HTMLElement | null
   if (!root) return null
   const arg = itemLabel(step.ref, step.args[0]) ?? step.args[0]
@@ -106,6 +122,17 @@ export const cursor = {
   },
 }
 
+type Box = { left: number; top: number; width: number; height: number; radius: string }
+
+/** Where the element is and how round its corners are, so the ring hugs its shape. Same object if nothing moved. */
+function boxOf(el: HTMLElement, prev: Box | null): Box {
+  const r = el.getBoundingClientRect()
+  const radius = getComputedStyle(el).borderRadius
+  if (prev && prev.left === r.left && prev.top === r.top && prev.width === r.width && prev.height === r.height && prev.radius === radius)
+    return prev
+  return { left: r.left, top: r.top, width: r.width, height: r.height, radius }
+}
+
 /** The ring only frames something small enough to read as "this control"; big regions get just the pointer. */
 const RING_MAX = { width: 720, height: 140 }
 
@@ -117,9 +144,9 @@ export function AgentCursor() {
     clicking: 0,
     target: null,
   }))
-  const [ring, setRing] = useState<DOMRect | null>(null)
+  const [ring, setRing] = useState<Box | null>(null)
   const [mentioned, setMentioned] = useState<HTMLElement | null>(null)
-  const [mentionRect, setMentionRect] = useState<DOMRect | null>(null)
+  const [mentionRect, setMentionRect] = useState<Box | null>(null)
 
   useEffect(() => {
     setMention = setMentioned
@@ -135,7 +162,7 @@ export function AgentCursor() {
     }
     let frame = 0
     const tick = () => {
-      setMentionRect(mentioned.isConnected ? mentioned.getBoundingClientRect() : null)
+      setMentionRect((prev) => (mentioned.isConnected ? boxOf(mentioned, prev) : null))
       frame = requestAnimationFrame(tick)
     }
     tick()
@@ -160,10 +187,7 @@ export function AgentCursor() {
       const el = s.target
       if (!el || !el.isConnected) setRing(null)
       else {
-        const r = el.getBoundingClientRect()
-        setRing((prev) =>
-          prev && prev.x === r.x && prev.y === r.y && prev.width === r.width && prev.height === r.height ? prev : r,
-        )
+        setRing((prev) => boxOf(el, prev))
       }
       frame = requestAnimationFrame(tick)
     }
@@ -180,14 +204,14 @@ export function AgentCursor() {
     <div aria-hidden data-agent-hidden className="pointer-events-none fixed inset-0 z-[70]">
       {mentionRect && (
         <div
-          className="absolute animate-[ai-mention_1.6s_var(--ease-in-out)_infinite] rounded-lg bg-info/10 outline-2 outline-offset-2 outline-info motion-reduce:animate-none"
-          style={{ left: mentionRect.left, top: mentionRect.top, width: mentionRect.width, height: mentionRect.height }}
+          className="absolute animate-[ai-mention_1.6s_var(--ease-in-out)_infinite] bg-info/10 outline-2 outline-offset-2 outline-info motion-reduce:animate-none"
+          style={{ left: mentionRect.left, top: mentionRect.top, width: mentionRect.width, height: mentionRect.height, borderRadius: mentionRect.radius }}
         />
       )}
       {showRing && (
         <div
-          className="absolute rounded-lg outline-2 outline-offset-2 outline-action/70 transition-opacity duration-200 motion-reduce:transition-none"
-          style={{ left: ring.left, top: ring.top, width: ring.width, height: ring.height, opacity: s.visible ? 1 : 0 }}
+          className="absolute outline-2 outline-offset-2 outline-action/70 transition-opacity duration-200 motion-reduce:transition-none"
+          style={{ left: ring.left, top: ring.top, width: ring.width, height: ring.height, borderRadius: ring.radius, opacity: s.visible ? 1 : 0 }}
         />
       )}
       <div
