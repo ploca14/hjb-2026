@@ -1,0 +1,167 @@
+SET IDENTITY_INSERT dbo.Urychlovac ON;
+GO
+
+INSERT INTO dbo.Urychlovac (UrychlovacID, Nazev, Poznamka, VytvorenoDatumCas, Aktivni)
+VALUES
+    (3,  'LU1',        'TrueBeam',                           '2013-03-15 07:50:00', 1),
+    (4,  'LU2',        'Varian Clinac 2100CD',                '2013-03-15 07:50:00', 0),
+    (5,  'LU3',        'TrueBeam',                           '2013-03-15 07:50:00', 1),
+    (6,  'LU4',        'TrueBeam',                           '2013-03-15 07:50:00', 1),
+    (7,  'LU7',        'Elekta Synergy',                     '2013-03-15 07:50:00', 0),
+    (8,  'LU6',        'Elekta Synergy S',                   '2013-03-15 07:50:00', 0),
+    (9,  'VariSource',  N'Brachyterapeutický afterloadingový ozařovač', '2014-03-21 13:41:47', 0),
+    (10, 'LU5',        'TrueBeam',                           '2016-03-24 15:30:06', 1),
+    (11, 'LU2',        'TrueBeam',                           '2018-02-02 11:16:07', 1),
+    (12, 'Flexitron',  NULL,                                 '2018-03-16 09:41:28', 1);
+GO
+
+SET IDENTITY_INSERT dbo.Urychlovac OFF;
+GO
+
+
+
+SET IDENTITY_INSERT dbo.Technika ON;
+GO
+
+INSERT INTO dbo.Technika (TechnikaID, Nazev, Poznamka, VytvorenoDatumCas, PocetDnuPlanovani, Aktivni, VyzadujeOvereni)
+VALUES
+    (1,  '3DCRT', '3-D conformal radiation therapy',        '2013-03-15 07:50:00', 3, 1, 0),
+    (2,  'IMRT',  'Intensity-modulated radiation therapy',  '2013-03-15 07:50:00', 5, 1, 1),
+    (3,  'RA',    'RapidArc',                                '2013-03-15 07:50:00', 5, 1, 1),
+    (6,  'SBRT',  'Stereotactic body radiation therapy',    '2013-08-29 17:46:37', 5, 1, 1),
+    (8,  'SRT',   'Stereotactic radiation therapy',          '2013-08-30 09:54:18', 0, 1, 1),
+    (9,  'SRS',   'Stereotactic radiosurgery',                '2013-08-30 09:54:37', 0, 1, 1),
+    (12, 'TBI',   'Total body irradiation',                  '2014-03-13 10:32:50', 0, 1, 0),
+    (13, 'BRT',   'Brachyradiotherapy',                       '2014-03-13 10:33:59', 0, 1, 0),
+    (14, 'TSEI',  'Total skin electron irradiation',          '2014-03-13 12:25:10', 0, 1, 0);
+GO
+
+SET IDENTITY_INSERT dbo.Technika OFF;
+GO
+
+
+SET IDENTITY_INSERT dbo.Lokalita ON;
+GO
+
+INSERT INTO dbo.Lokalita (LokalitaID, Nazev, Poznamka, VytvorenoDatumCas, Aktivni)
+VALUES
+    (80,  N'hlava - mozek',                    NULL,                                  '2014-03-31 13:53:47', 1),
+    (81,  N'hlava - WBRT+MTS',                 NULL,                                  '2014-03-31 13:54:09', 1),
+    (82,  N'hlava - jiné',                     NULL,                                  '2014-03-31 13:54:24', 1),
+    (83,  N'head&neck',                        N'krk IMRT',                           '2014-03-31 13:55:02', 1),
+    (84,  N'krk - jiné',                       N'paliativní 3DCRT apod.',             '2014-03-31 13:56:08', 1),
+    (85,  N'mantel',                           N'Hodgkinův lymfom',                   '2014-03-31 13:56:25', 1),
+    (86,  N'mamma',                            N'příp. hrudní stěna',                 '2014-03-31 14:00:11', 1),
+    (87,  N'mamma+LU',                         N'příp. hrudní stěna+LU',              '2014-03-31 14:17:46', 1),
+    (88,  N'hrudník - plíce',                  NULL,                                  '2014-03-31 14:18:21', 1),
+    (89,  N'hrudník - mediastinum',            NULL,                                  '2014-03-31 14:18:28', 1),
+    (90,  N'hrudník - jiné',                   NULL,                                  '2014-03-31 14:18:57', 1),
+    (91,  N'břicho - játra',                   NULL,                                  '2014-03-31 14:19:02', 1),
+    (92,  N'břicho - žaludek',                 NULL,                                  '2014-03-31 14:19:08', 1),
+    (93,  N'břicho - jiné',                    NULL,                                  '2014-03-31 14:19:14', 1),
+    (94,  N'retroperitoneum',                  NULL,                                  '2014-03-31 14:19:19', 1),
+    (95,  N'pánev - GYN',                      NULL,                                  '2014-03-31 14:19:25', 1),
+    (96,  N'pánev - GYN+paraaortální LU',      NULL,                                  '2014-03-31 14:19:33', 1),
+    (97,  N'pánev - prostata',                 NULL,                                  '2014-03-31 14:19:55', 1),
+    (98,  N'pánev - rektum',                   NULL,                                  '2014-03-31 14:20:00', 1),
+    (99,  N'pánev - jiné',                     NULL,                                  '2014-03-31 14:20:04', 1),
+    (100, N'CSI',                              NULL,                                  '2014-03-31 14:20:09', 1),
+    (101, N'jiné',                             NULL,                                  '2014-03-31 14:20:14', 1);
+GO
+
+SET IDENTITY_INSERT dbo.Lokalita OFF;
+GO
+
+
+
+SET IDENTITY_INSERT dbo.Fyzik ON;
+GO
+
+INSERT INTO dbo.Fyzik (FyzikID, Prijmeni, Jmeno, VytvorenoDatumCas, Aktivni)
+VALUES
+    (1,  N'D-anonym',        N'David',      '2013-03-15 07:50:00', 1),
+    (2,  N'K-anonym',       N'Pavel',      '2013-03-15 07:50:00', 1),
+    (3,  N'H-anonym',        N'Beata',      '2013-03-15 07:50:00', 1),
+    (4,  N'B-anonym',      N'Radka',      '2013-03-15 07:50:00', 0),
+    (5,  N'G-anonym',        N'Jan',        '2013-03-15 07:50:00', 1),
+    (6,  N'M-anonym',  N'Lucie',      '2013-03-15 07:50:00', 1),
+    (7,  N'O-anonym',  N'Anna',       '2013-03-15 07:50:00', 1),
+    (8,  N'P-anonym',     N'Kateřina',   '2013-03-15 07:50:00', 1),
+    (9,  N'P-anonym',     N'Tomáš',      '2013-03-15 07:50:00', 1),
+    (10, N'Š-anonym',        N'Ondřej',     '2013-03-15 07:50:00', 0),
+    (12, N'T-anonym',         N'Hana',       '2013-03-15 07:50:00', 0),
+    (13, N'V-anonym',         N'Miroslav',   '2013-03-15 07:50:00', 1),
+    (15, N'Š-anonym',       N'Jiří',       '2014-03-03 12:54:13', 0),
+    (16, N'S-anonym',      N'Jaroslava',  '2014-12-02 10:37:15', 1),
+    (17, N'S-anonym',      N'Jarka',      '2014-12-03 15:23:52', 0),
+    (18, N'D-anonym',      N'Petr',       '2015-02-06 09:11:02', 1),
+    (19, N'P-anonym',        N'Martin',     '2015-07-20 14:32:35', 0),
+    (20, N'D-anonym',   N'Jana',       '2015-12-07 07:36:03', 0),
+    (21, N'Š-anonym',     N'Hana',       '2016-11-21 07:44:05', 1),
+    (22, N'O-anonym',      N'Lucie',      '2017-01-30 06:05:47', 0),
+    (23, N'B-anonym',         N'Vít',        '2017-02-07 16:34:34', 0),
+    (24, N'J-anonym',      N'Veronika',   '2020-06-30 09:31:13', 0),
+    (25, N'Zrušeno',       N'',           '2020-11-06 07:29:31', 1),
+    (26, N'J-anonym',      N'Jaroslava',  '2021-08-16 13:26:49', 0),
+    (27, N'B-anonym',         N'Michal',     '2023-10-23 20:20:52', 0),
+    (28, N'K-anonym',     N'Šárka',      '2025-09-09 15:18:23', 0),
+    (29, N'G-anonym',  N'Pavla',      '2026-04-01 13:24:18', 1),
+    (30, N'B-anonym',      N'Lucie',      '2026-07-03 07:49:58', 0),
+    (31, N'A-anonym',      N'Markéta',    '2026-09-11 08:05:45', 1);
+GO
+
+SET IDENTITY_INSERT dbo.Fyzik OFF;
+GO
+
+
+
+SET IDENTITY_INSERT dbo.Lekar ON;
+GO
+
+INSERT INTO dbo.Lekar (LekarID, Prijmeni, Jmeno, VytvorenoDatumCas, Aktivni)
+VALUES
+    (1,  N'B-anonym',           N'Lukáš',       '2013-03-15 07:50:00', 1),
+    (2,  N'F-anonym',       N'Jana',        '2013-03-15 07:50:00', 1),
+    (3,  N'K-anonym',       N'Jiří',        '2013-03-15 07:50:00', 1),
+    (4,  N'K-anonym',       N'Libor',       '2013-03-15 07:50:00', 1),
+    (5,  N'K-anonym',           N'Tomáš',       '2013-03-15 07:50:00', 1),
+    (6,  N'S-anonym',          N'Marek',       '2013-03-15 07:50:00', 1),
+    (7,  N'N-anonym',         N'Tomáš',       '2013-03-15 07:50:00', 1),
+    (8,  N'N-anonym',     N'Pavla',       '2013-03-15 07:50:00', 0),
+    (9,  N'H-anonym',       N'Petra',       '2013-03-15 07:50:00', 1),
+    (10, N'K-anonym',           N'Pavel',       '2013-03-15 07:50:00', 1),
+    (11, N'S-anonym',      N'Štěpánka',    '2013-03-15 07:50:00', 1),
+    (12, N'P-anonym',        N'Petr',        '2013-03-15 07:50:00', 1),
+    (13, N'Č-anonym',         N'Renata',      '2013-03-15 07:50:00', 1),
+    (14, N'B-anonym',          N'Petr',        '2013-03-15 07:50:00', 1),
+    (15, N'P-anonym',           N'Denis',       '2013-03-15 07:50:00', 1),
+    (16, N'K-anonym',        N'Aleš',        '2013-03-15 07:50:00', 1),
+    (17, N'D-anonym',      N'Hana',        '2013-09-06 11:33:26', 1),
+    (18, N'M-anonym',       N'Hana',        '2013-09-06 11:34:05', 0),
+    (19, N'M-anonym',  N'Jana',        '2013-09-06 11:44:13', 1),
+    (20, N'D-anonym',       N'Radana',      '2013-09-06 11:53:11', 1),
+    (21, N'Č-anonym',        N'Irena',       '2013-09-17 15:00:12', 1),
+    (27, N'S-anonym',      N'Michaela',    '2014-03-21 17:12:13', 0),
+    (28, N'H-anonym',         N'Ludmila',     '2014-03-21 17:12:52', 1),
+    (29, N'Š-anonym',          N'Pavel',       '2014-07-30 14:28:30', 1),
+    (30, N'R-anonym',        N'Olga',        '2014-07-30 14:41:37', 0),
+    (31, N'Č-anonym',          N'Petr',        '2014-09-19 16:06:22', 1),
+    (32, N'R-anonym',             N'Vladimír',    '2014-10-03 15:03:17', 1),
+    (33, N'D-anonym',       N'Eva',         '2015-01-22 13:58:17', 1),
+    (34, N'G-anonym',       N'Jana',        '2015-03-18 14:03:15', 1),
+    (35, N'H-anonym',       N'Lucie',       '2015-11-18 12:35:04', 1),
+    (36, N'S-anonym',       N'Blažena',     '2016-03-01 06:58:05', 1),
+    (37, N'S-anonym',       N'Miroslava',   '2016-11-09 08:30:20', 1),
+    (38, N'Č-anonym',       N'Diana',       '2019-03-27 14:16:50', 1),
+    (39, N'P-anonym',        N'Pavlína',     '2022-03-03 20:04:30', 1),
+    (40, N'K-anonym',        N'Vlasta',      '2023-05-30 12:42:07', 1),
+    (41, N'N-anonym',         N'Helena',      '2023-06-14 07:53:57', 1),
+    (42, N'F-anonym',           N'Igor',        '2023-10-10 20:32:55', 1),
+    (43, N'M-anonym',       N'Mária',       '2024-11-21 15:07:59', 1),
+    (44, N'F-anonym',            N'Dominik',     '2025-01-06 20:19:40', 1),
+    (45, N'V-anonym',        N'Jakub',       '2025-01-06 20:20:14', 1),
+    (46, N'P-anonym',         N'Minh Duc',    '2025-07-07 08:15:45', 1);
+GO
+
+SET IDENTITY_INSERT dbo.Lekar OFF;
+GO

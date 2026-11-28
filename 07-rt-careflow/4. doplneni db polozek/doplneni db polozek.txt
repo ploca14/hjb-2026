@@ -1,0 +1,19 @@
+dbo.Uzivatel
+------------
+ExternalID - pro ID z externího systému
+
+dbo.Lokalita
+------------
+ExternalID - pro ID z externího systému
+
+dbo.Technika
+------------
+ExternalID - pro ID z externího systému
+
+dbo.Urychlovac
+--------------
+ExternalID - pro ID z externího systému
+
+dbo.Serie
+---------
+CtSimDatum - pro datum simulace na CT přístroji (může být naplněný z externího systému)

@@ -1,0 +1,82 @@
+BEGIN TRANSACTION;
+
+-- =========================================================
+-- 1. Přejmenování Fyzik -> Uzivatel (data i FK zůstávají)
+-- =========================================================
+EXEC sp_rename 'dbo.Fyzik', 'Uzivatel';
+GO
+EXEC sp_rename 'dbo.Uzivatel.FyzikID', 'UzivatelID', 'COLUMN';
+GO
+EXEC sp_rename 'PK_Fyzik', 'PK_Uzivatel';
+GO
+
+-- Přidání sloupce Role, existující řádky jsou fyzici
+ALTER TABLE dbo.Uzivatel
+    ADD Role VARCHAR(10) NOT NULL DEFAULT ('Fyzik');
+GO
+
+ALTER TABLE dbo.Uzivatel
+    ADD CONSTRAINT CK_Uzivatel_Role CHECK (Role IN ('Lekar', 'Fyzik'));
+GO
+
+-- =========================================================
+-- 2. Vložení lékařů do Uzivatel s NOVÝMI ID
+--    + zachycení mapování stare LekarID -> nove UzivatelID
+-- =========================================================
+CREATE TABLE #Mapping (OldLekarID INT NOT NULL, NewUzivatelID INT NOT NULL);
+
+MERGE dbo.Uzivatel AS target
+USING (
+    SELECT LekarID, Prijmeni, Jmeno, VytvorenoDatumCas, ZmenenoDatumCas, Aktivni
+    FROM dbo.Lekar
+) AS source
+ON 1 = 0   -- vždy nespárováno -> vždy INSERT
+WHEN NOT MATCHED THEN
+    INSERT (Prijmeni, Jmeno, Role, VytvorenoDatumCas, ZmenenoDatumCas, Aktivni)
+    VALUES (source.Prijmeni, source.Jmeno, 'Lekar', source.VytvorenoDatumCas, source.ZmenenoDatumCas, source.Aktivni)
+OUTPUT source.LekarID, inserted.UzivatelID INTO #Mapping (OldLekarID, NewUzivatelID);
+GO
+
+-- =========================================================
+-- 3. Přemapování Serie.LekarKonturaceID na nová UzivatelID
+-- =========================================================
+-- Nejdřív dolů starý FK, který míří na Lekar
+ALTER TABLE dbo.Serie DROP CONSTRAINT FK_Serie_LekarKonturace;
+GO
+
+UPDATE s
+SET s.LekarKonturaceID = m.NewUzivatelID
+FROM dbo.Serie AS s
+JOIN #Mapping AS m ON s.LekarKonturaceID = m.OldLekarID;
+GO
+
+-- Nový FK, teď na Uzivatel
+ALTER TABLE dbo.Serie
+    ADD CONSTRAINT FK_Serie_LekarKonturace FOREIGN KEY (LekarKonturaceID)
+        REFERENCES dbo.Uzivatel (UzivatelID);
+GO
+
+-- =========================================================
+-- 4. Kontrola integrity PŘED zahozením staré tabulky Lekar
+-- =========================================================
+-- a) počty musí sedět
+SELECT
+    (SELECT COUNT(*) FROM dbo.Lekar)                                    AS PuvodniPocetLekaru,
+    (SELECT COUNT(*) FROM dbo.Uzivatel WHERE Role = 'Lekar')         AS NovyPocetLekaru;
+
+-- b) žádná série by neměla zůstat "osiřelá" (mělo by vrátit 0 řádků)
+SELECT s.SerieID, s.LekarKonturaceID
+FROM dbo.Serie s
+LEFT JOIN dbo.Uzivatel z ON s.LekarKonturaceID = z.UzivatelID
+WHERE s.LekarKonturaceID IS NOT NULL AND z.UzivatelID IS NULL;
+
+-- Pokud obě kontroly sedí, teprve pak:
+DROP TABLE dbo.Lekar;
+DROP TABLE #Mapping;
+
+COMMIT TRANSACTION;
+GO
+
+EXEC sp_rename 'dbo.Serie.FyzikStazeniID', 'StazeniUzivatelID', 'COLUMN';
+EXEC sp_rename 'dbo.Serie.LekarKonturaceID', 'KonturaceUzivatelID', 'COLUMN';
+EXEC sp_rename 'dbo.Serie.FyzikPlanovaniID', 'PlanovaniUzivatelID', 'COLUMN';

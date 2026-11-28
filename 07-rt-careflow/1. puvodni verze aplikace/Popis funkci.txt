@@ -1,0 +1,13 @@
+Sloupec OVS v zobrazení sérií - nejbližší předcházející pracovní den (pondělí–pátek) od data zahájení
+
+Sloupec Zakreslení - pokud není zadán, tak zvýraznit
+
+Sloupec Plánuje - pokud je datum zakreslení, ale není vybrán plánující fyzik, tak zvýraznit
+
+Systém musí podporovat archivaci ozařovacích sérií (pacientů)
+
+Statistika přístrojů, lokalit, fyziků a lékařů.
+
+
+
+

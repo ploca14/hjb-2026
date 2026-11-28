@@ -1,0 +1,179 @@
+-- =========================================================
+-- 1. Nezávislé tabulky / číselníky
+-- =========================================================
+
+CREATE TABLE dbo.Lekar
+(
+    LekarID             INT IDENTITY(1,1)   NOT NULL,
+    Prijmeni            NVARCHAR(100)       NOT NULL,
+    Jmeno               NVARCHAR(100)       NOT NULL,
+    VytvorenoDatumCas   DATETIME2(0)        NOT NULL DEFAULT (SYSDATETIME()),
+    ZmenenoDatumCas     DATETIME2(0)        NULL,
+    Aktivni             BIT                 NOT NULL DEFAULT (1),
+
+    CONSTRAINT PK_Lekar PRIMARY KEY CLUSTERED (LekarID)
+);
+GO
+
+CREATE TABLE dbo.Fyzik
+(
+    FyzikID             INT IDENTITY(1,1)   NOT NULL,
+    Prijmeni            NVARCHAR(100)       NOT NULL,
+    Jmeno               NVARCHAR(100)       NOT NULL,
+    VytvorenoDatumCas   DATETIME2(0)        NOT NULL DEFAULT (SYSDATETIME()),
+    ZmenenoDatumCas     DATETIME2(0)        NULL,
+    Aktivni             BIT                 NOT NULL DEFAULT (1),
+
+    CONSTRAINT PK_Fyzik PRIMARY KEY CLUSTERED (FyzikID)
+);
+GO
+
+CREATE TABLE dbo.Pacient
+(
+    PacientID           INT IDENTITY(1,1)   NOT NULL,
+    RodneCislo          CHAR(10)            NOT NULL,
+    Prijmeni            NVARCHAR(100)       NOT NULL,
+    Jmeno               NVARCHAR(100)       NOT NULL,
+    VytvorenoDatumCas   DATETIME2(0)        NOT NULL DEFAULT (SYSDATETIME()),
+    ZmenenoDatumCas     DATETIME2(0)        NULL,
+
+    CONSTRAINT PK_Pacient PRIMARY KEY CLUSTERED (PacientID),
+    CONSTRAINT UQ_Pacient_RodneCislo UNIQUE (RodneCislo)
+);
+GO
+
+CREATE TABLE dbo.Lokalita
+(
+    LokalitaID          INT IDENTITY(1,1)   NOT NULL,
+    Nazev               NVARCHAR(100)       NOT NULL,
+    Poznamka            NVARCHAR(MAX)       NULL,
+    VytvorenoDatumCas   DATETIME2(0)        NOT NULL DEFAULT (SYSDATETIME()),
+    ZmenenoDatumCas     DATETIME2(0)        NULL,
+    Aktivni             BIT                 NOT NULL DEFAULT (1),
+
+    CONSTRAINT PK_Lokalita PRIMARY KEY CLUSTERED (LokalitaID)
+);
+GO
+
+CREATE TABLE dbo.Technika
+(
+    TechnikaID          INT IDENTITY(1,1)   NOT NULL,
+    Nazev               NVARCHAR(100)       NOT NULL,
+    Poznamka            NVARCHAR(MAX)       NULL,
+    VytvorenoDatumCas   DATETIME2(0)        NOT NULL DEFAULT (SYSDATETIME()),
+    ZmenenoDatumCas     DATETIME2(0)        NULL,
+    PocetDnuPlanovani   INT                 NULL,
+    Aktivni             BIT                 NOT NULL DEFAULT (1),
+    VyzadujeOvereni     BIT                 NOT NULL DEFAULT (0),
+
+    CONSTRAINT PK_Technika PRIMARY KEY CLUSTERED (TechnikaID)
+);
+GO
+
+CREATE TABLE dbo.Urychlovac
+(
+    UrychlovacID        INT IDENTITY(1,1)   NOT NULL,
+    Nazev               NVARCHAR(100)       NOT NULL,
+    Poznamka            NVARCHAR(MAX)       NULL,
+    VytvorenoDatumCas   DATETIME2(0)        NOT NULL DEFAULT (SYSDATETIME()),
+    ZmenenoDatumCas     DATETIME2(0)        NULL,
+    Aktivni             BIT                 NOT NULL DEFAULT (1),
+
+    CONSTRAINT PK_Urychlovac PRIMARY KEY CLUSTERED (UrychlovacID)
+);
+GO
+
+-- =========================================================
+-- 2. Tabulky závislé na Pacientovi
+-- =========================================================
+
+CREATE TABLE dbo.Serie
+(
+    SerieID             INT IDENTITY(1,1)   NOT NULL,
+    PacientID           INT                 NOT NULL,
+    Nazev               NVARCHAR(255)       NOT NULL,
+
+    FyzikStazeniID      INT                 NULL,
+    StazenoDatumCas     DATETIME2(0)        NULL,
+
+    LekarKonturaceID    INT                 NULL,
+    KonturaceDatumCas   DATETIME2(0)        NULL,
+
+    OVSDatum            DATE                NULL,
+    ZahajeniDatum       DATE                NULL,
+    ZakresleniDatum     DATE                NULL,
+
+    FyzikPlanovaniID    INT                 NULL,
+    PlanovaniDatumCas   DATETIME2(0)        NULL,
+
+    Archivovano         BIT                 NOT NULL DEFAULT (1),
+	Odstraneno          BIT                 NOT NULL DEFAULT (1),
+    Poznamka            NVARCHAR(MAX)       NULL,
+
+    VytvorenoDatumCas   DATETIME2(0)        NOT NULL DEFAULT (SYSDATETIME()),
+    ZmenenoDatumCas     DATETIME2(0)        NULL,
+
+    CONSTRAINT PK_Serie PRIMARY KEY CLUSTERED (SerieID),
+
+    CONSTRAINT FK_Serie_Pacient FOREIGN KEY (PacientID)
+        REFERENCES dbo.Pacient (PacientID),
+
+    CONSTRAINT FK_Serie_FyzikStazeni FOREIGN KEY (FyzikStazeniID)
+        REFERENCES dbo.Fyzik (FyzikID),
+
+    CONSTRAINT FK_Serie_LekarKonturace FOREIGN KEY (LekarKonturaceID)
+        REFERENCES dbo.Lekar (LekarID),
+
+    CONSTRAINT FK_Serie_FyzikPlanovani FOREIGN KEY (FyzikPlanovaniID)
+        REFERENCES dbo.Fyzik (FyzikID)
+);
+GO
+
+CREATE NONCLUSTERED INDEX IX_Serie_PacientID        ON dbo.Serie (PacientID);
+CREATE NONCLUSTERED INDEX IX_Serie_FyzikStazeniID   ON dbo.Serie (FyzikStazeniID);
+CREATE NONCLUSTERED INDEX IX_Serie_LekarKonturaceID ON dbo.Serie (LekarKonturaceID);
+CREATE NONCLUSTERED INDEX IX_Serie_FyzikPlanovaniID ON dbo.Serie (FyzikPlanovaniID);
+GO
+
+-- =========================================================
+-- 3. Tabulka závislá na Serii + číselnících
+-- =========================================================
+
+CREATE TABLE dbo.Kurz
+(
+    KurzID              INT IDENTITY(1,1)   NOT NULL,
+    SerieID             INT                 NOT NULL,
+    Nazev               NVARCHAR(255)       NOT NULL,
+
+    LokalitaID          INT                 NULL,
+    TechnikaID          INT                 NULL,
+    UrychlovacID        INT                 NULL,
+
+    Naplanovano         BIT                 NOT NULL DEFAULT (0),
+    Overeno             BIT                 NOT NULL DEFAULT (0),
+
+    Aktivni             BIT                 NOT NULL DEFAULT (1),
+    VytvorenoDatumCas   DATETIME2(0)        NOT NULL DEFAULT (SYSDATETIME()),
+    ZmenenoDatumCas     DATETIME2(0)        NULL,
+
+    CONSTRAINT PK_Kurz PRIMARY KEY CLUSTERED (KurzID),
+
+    CONSTRAINT FK_Kurz_Serie FOREIGN KEY (SerieID)
+        REFERENCES dbo.Serie (SerieID),
+
+    CONSTRAINT FK_Kurz_Lokalita FOREIGN KEY (LokalitaID)
+        REFERENCES dbo.Lokalita (LokalitaID),
+
+    CONSTRAINT FK_Kurz_Technika FOREIGN KEY (TechnikaID)
+        REFERENCES dbo.Technika (TechnikaID),
+
+    CONSTRAINT FK_Kurz_Urychlovac FOREIGN KEY (UrychlovacID)
+        REFERENCES dbo.Urychlovac (UrychlovacID)
+);
+GO
+
+CREATE NONCLUSTERED INDEX IX_Kurz_SerieID       ON dbo.Kurz (SerieID);
+CREATE NONCLUSTERED INDEX IX_Kurz_LokalitaID    ON dbo.Kurz (LokalitaID);
+CREATE NONCLUSTERED INDEX IX_Kurz_TechnikaID    ON dbo.Kurz (TechnikaID);
+CREATE NONCLUSTERED INDEX IX_Kurz_UrychlovacID  ON dbo.Kurz (UrychlovacID);
+GO

@@ -1,0 +1,8 @@
+Aplikace bude zobrazovat souhrnný přehled provozu na jednotlivých ozařovacích přístrojích LU1-LU5.
+
+patientLU.csv - hromadný seznam událostí, ze kterých bude vytvořen přehled
+ActivityNameENU.csv - číselník možných aktivit, ze kterých se bude vytvářet přehled
+Dashboard.docx - možné grafické znázornění souhrnného přehledu
+ActivityNameENU - popis.docx - popis jednotlivých typů aktivit a jejich začlenění
+
+

@@ -1,0 +1,11 @@
+Pro spuštění aplikace Plánování radioterapie je nutné mít na počítači nainstalovaný Microsoft Access.
+
+Pro účely prohlížení aplikace lze využít bezplatnou verzi Microsoft Access Runtime, která je volně dostupná ke stažení na následujících odkazech:
+
+Microsoft 365 (Office 365):
+https://support.microsoft.com/cs-cz/access/download-and-install-microsoft-365-access-runtime
+
+Microsoft Office 2016:
+https://www.microsoft.com/en-us/download/details.aspx?id=50040
+
+Poznámka: Správné fungování aplikace bylo ověřeno v prostředí české jazykové verze systému Windows 10/11 a Microsoft Access.

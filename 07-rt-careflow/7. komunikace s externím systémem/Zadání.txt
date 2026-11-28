@@ -1,0 +1,17 @@
+Při vybraných krocích léčby má nový systém informovat externí systém o tom, který pracovník byl k danému kroku přiřazen. Přenos může probíhat buď dávkovým souborem, nebo přes REST API – podle toho, co externí systém podporuje.
+
+Odeslání informace se vyvolá při přiřazení nebo změně pracovníka u těchto tří akcí:
+
+Staženo – fyzik, který sérii stáhl
+Lékař – lékař, který provedl konturaci
+Plánuje – fyzik, který sérii naplánoval
+
+Ke spuštění dojde jak při prvním přiřazení, tak při jakékoli následné změně (např. přeřazení na jiného pracovníka).
+
+V zásadě jde o informaci: "u tohoto pacienta/této léčby došlo k této akci a provedl ji tento pracovník, v tento čas." Konkrétně:
+
+- o jakou akci jde (staženo / lékař / plánuje),
+- identifikace pacienta a příslušné léčby,
+- identifikace a jméno pracovníka, jeho role,
+- kdy k akci došlo,
+- kdy byla informace odeslána (pro pozdější kontrolu/audit).
