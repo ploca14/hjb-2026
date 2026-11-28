@@ -6,7 +6,7 @@ import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
 import { cn } from '../../lib/cn'
-import { connectStepHooks, needsPerson, takeObservedChanges, uiHistory, uiTools } from './agent'
+import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiHistory, uiTools } from './agent'
 import { AgentCursor, cursor, targetOf } from './cursor'
 import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
@@ -28,11 +28,15 @@ Odpovídej česky, krátce (1–2 věty), prostý text bez Markdownu.
 
 Jak na to:
 - Na začátku zprávy uživatele je v hranatých závorkách stránka, na které je, a co mezitím na stránce sám změnil. Když si nejsi jistý, co na stránce je, udělej snapshot.
+- Nejdřív přejdi na správnou stránku, teprve pak používej její prvky (jinak je aplikace hledá po ostatních stránkách a záložkách). Na Přehled sérií vede „Přehled sérií“ v menu nebo „Zpět na seznam“ na detailu série. Prvky přehledu: dlaždice, „Filtr sérií“, „Hledat“, tabulka „Série“.
 - Otázky typu „co hoří“: na Přehledu sérií zapni odpovídající dlaždici nebo hodnotu v „Filtr sérií“, ať je výsledek vidět, a výsledek shrň. Čísla rychle dá findSeries.
 - Najít pacienta: na Přehledu sérií (když tam nejsi, stiskni „Přehled sérií“) napiš příjmení do pole „Hledat“, pak zjisti řádky přes query within „Série“ a otevři ten správný akcí openRow na „Série“. Když odpovídá víc pacientů nebo sérií, zeptej se, kterého uživatel myslí.
 - Dokončit krok: na detailu série stiskni „Hotovo“ (tlačítko v řádku otevřeného kroku). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel; když odmítne, nic se neuložilo a řekni to.
 - „fyzik D“ znamená radiologického fyzika, jehož jméno nebo příjmení začíná na D. Když odpovídá víc lidí, nehádej: zeptej se a vyjmenuj je. Formulář nech otevřený, po odpovědi pokračuj.
 - Pole „Řešitel – <krok>“ ukládá hned, i to schvaluje uživatel.
+- Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
+- Počty ber z čísla na dlaždici nebo ve „Filtr sérií“, případně z total ve findSeries, nikdy z počtu řádků v tabulce (ta má stránky).
+- Rodná čísla nevypisuj; pacienty rozlišuj jménem, sérií a stavem.
 - Netvrď, že je něco uložené, dokud act nevrátí úspěch u „Potvrdit“. Nic nemaž, nearchivuj a neměň nic, o co uživatel nežádal.`
 
 const SUGGESTIONS = ['Co dnes hoří?', 'Nagy má hotovou konturaci, plánovat bude fyzik D.', 'Které série čekají na plánování?']
@@ -64,8 +68,9 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
     case 'press':
       return `Klikám na ${quote(v ?? label)}`
     case 'setValue': {
-      if (v !== undefined && !looksLikeId(v)) lastLabel.set(s.ref, String(v))
-      const shown = looksLikeId(v) ? (lastLabel.get(`${s.ref}|${String(v)}`) ?? lastLabel.get(s.ref) ?? v) : v
+      const named = itemLabel(s.ref, v) ?? lastLabel.get(`${s.ref}|${String(v)}`)
+      if (v !== undefined && !named && !looksLikeId(v)) lastLabel.set(s.ref, String(v))
+      const shown = named ?? (looksLikeId(v) ? (lastLabel.get(s.ref) ?? v) : v)
       return s.component === 'input' ? `Píšu ${quote(shown)} do pole ${quote(label)}` : `Vybírám ${quote(shown)} · ${label}`
     }
     case 'setPressed':
@@ -76,7 +81,7 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
         .filter((c) => !c.querySelector('button'))
         .map((c) => c.textContent?.trim() ?? '')
       // Surname and first name, never the birth number (first text column).
-      const name = cells.filter((c) => c && !/^\d+$/.test(c)).slice(0, 2).join(' ')
+      const name = cells.filter((c) => c && !/^\d+$/.test(c) && !/^(Zobrazit|Skrýt)\b/.test(c)).slice(0, 2).join(' ')
       return name ? `Otevírám sérii ${quote(name)}` : 'Otevírám řádek'
     }
     case 'setOpen':
@@ -97,7 +102,7 @@ function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<stri
     return { title: lines[0] ?? 'Potvrdit změnu', detail: lines.slice(1).join(' ') }
   }
   if (s.action === 'setValue' && /^Řešitel/.test(s.label ?? '')) {
-    const who = looksLikeId(s.args[0]) ? (lastLabel.get(`${s.ref}|${String(s.args[0])}`) ?? lastLabel.get(s.ref)) : s.args[0]
+    const who = itemLabel(s.ref, s.args[0]) ?? (looksLikeId(s.args[0]) ? lastLabel.get(s.ref) : s.args[0])
     return { title: `Změnit řešitele: ${(s.label ?? '').replace(/^Řešitel – /, '')}`, detail: `Nový řešitel: ${who ?? s.args[0]}` }
   }
   return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: '' }
@@ -175,6 +180,7 @@ export default function AiAssistant() {
     const answerId = crypto.randomUUID()
     const abort = new AbortController()
     turn.current = { id: answerId, abort }
+    cursor.begin()
     setTurns((ts) => [
       ...ts,
       { id: crypto.randomUUID(), role: 'user', text, steps: [], startedAt: Date.now() },
@@ -216,14 +222,20 @@ export default function AiAssistant() {
         error: stopped ? 'Zastaveno.' : 'Asistent teď neodpovídá. Zkuste to znovu.',
       }))
     } finally {
-      cursor.hide()
+      cursor.end()
       turn.current = null
       setBusy(false)
       setPending(null)
+      // The field was hidden while the agent worked; give it back so the person can answer straight away.
+      requestAnimationFrame(() => inputRef.current?.focus())
     }
   }
 
   const stop = () => turn.current?.abort.abort()
+  const close = () => {
+    stop()
+    setOpen(false)
+  }
 
   async function undoAgent() {
     await uiHistory.undoSource('agent')
@@ -261,12 +273,17 @@ export default function AiAssistant() {
         data-agent-hidden
         aria-label="Asistent"
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && !busy) setOpen(false)
+          if (e.key === 'Escape' && !busy && !pending) setOpen(false)
         }}
         className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
       >
-        <div className="pointer-events-auto flex w-full max-w-[680px] animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop motion-reduce:animate-none">
-          {turns.length > 0 && (
+        <div
+          className={cn(
+            'pointer-events-auto flex w-full animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop transition-[max-width] duration-300 ease-(--ease-out) motion-reduce:animate-none motion-reduce:transition-none',
+            busy ? 'max-w-[440px]' : 'max-w-[680px]',
+          )}
+        >
+          {turns.length > 0 && !busy && (
             <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-4 text-small text-muted">
               <Sparkles size={14} aria-hidden className="text-ink" />
               <span className="font-medium text-ink">Asistent</span>
@@ -286,21 +303,14 @@ export default function AiAssistant() {
                   onClick={() => setLogOpen((v) => !v)}
                   className={cn('text-muted transition-[rotate] duration-150', !logOpen && 'rotate-180')}
                 />
-                <IconButton
-                  icon={X}
-                  size="sm"
-                  aria-label="Zavřít asistenta"
-                  disabled={busy}
-                  onClick={() => setOpen(false)}
-                  className="text-muted"
-                />
+                <IconButton icon={X} size="sm" aria-label="Zavřít asistenta" onClick={close} className="text-muted" />
               </span>
             </div>
           )}
 
           {showLog && (
-            <div className="flex h-[min(42vh,380px)] flex-col">
-              <Conversation label="Konverzace s asistentem">
+            <div className="flex max-h-[min(42vh,380px)] flex-col">
+              <Conversation label="Konverzace s asistentem" className="flex-initial">
                 {turns.map((t) => (
                   <Message key={t.id} from={t.role}>
                     {t.role === 'user' ? (
@@ -335,7 +345,7 @@ export default function AiAssistant() {
           )}
 
           {pending && (
-            <div role="alertdialog" aria-label="Potvrďte změnu" className="flex flex-col gap-3 border-b border-line bg-subtle/60 px-4 py-3">
+            <div role="alertdialog" aria-label="Potvrďte změnu" className="flex flex-col gap-3 px-4 py-3">
               <div className="flex flex-col gap-0.5">
                 <span className="text-small text-muted">Asistent čeká na vaše potvrzení</span>
                 <span className="leading-5 font-medium">{pending.title}</span>
@@ -353,9 +363,10 @@ export default function AiAssistant() {
           )}
 
           {busy && !pending && (
-            <div aria-live="polite" className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4 text-small text-muted">
+            <div aria-live="polite" className="flex h-11 shrink-0 items-center gap-2 pr-1.5 pl-4 text-small text-muted">
               <MousePointerClick size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
-              <span className="ai-shimmer truncate">{running?.text ?? 'Přemýšlím…'}</span>
+              <span className="ai-shimmer min-w-0 flex-1 truncate">{running?.text ?? 'Přemýšlím…'}</span>
+              <IconButton type="button" icon={Square} aria-label="Zastavit" variant="ghost" size="sm" onClick={stop} className="rounded-full text-muted" />
             </div>
           )}
 
@@ -370,6 +381,7 @@ export default function AiAssistant() {
           )}
 
           <form
+            hidden={busy}
             className="p-2"
             onSubmit={(e) => {
               e.preventDefault()
@@ -388,11 +400,7 @@ export default function AiAssistant() {
               />
               <div className="flex items-center justify-between gap-2 pl-2.5">
                 <VoiceInputButton voice={voice} hint="Enter odešle" />
-                {busy ? (
-                  <IconButton type="button" icon={Square} aria-label="Zastavit" variant="secondary" size="sm" onClick={stop} className="ml-auto rounded-full" />
-                ) : (
-                  <PromptInputSubmit disabled={!input.trim()} />
-                )}
+                <PromptInputSubmit disabled={!input.trim()} />
               </div>
             </div>
           </form>

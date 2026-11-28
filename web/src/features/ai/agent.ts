@@ -37,7 +37,8 @@ export function needsPerson(s: AgentAction): boolean {
     case 'press': {
       if (s.component === 'tooltip' || s.component === 'tabs') return false
       const t = text(s)
-      return !/^(Hotovo|Dokončit\b|Zrušit$|Přehled sérií$|Rozbalit kurzy$|Nápověda)/.test(t)
+      // Opening, closing, cancelling and moving around; never saving.
+      return !/^(Hotovo|Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b)/.test(t)
     }
     case 'setValue':
     case 'clear':
@@ -96,3 +97,9 @@ export function uiTools(signal: AbortSignal) {
 }
 
 if (import.meta.env.DEV) (window as unknown as { __uiAgent: typeof uiAgent }).__uiAgent = uiAgent
+
+/** The visible label of the item a step picks, when the step names it by value ("44", "_r_7_"). */
+export function itemLabel(ref: string, value: unknown): string | undefined {
+  const entry = uiAgent.snapshot().find((e) => e.ref === ref) as { items?: { value?: unknown; label?: string }[] } | undefined
+  return entry?.items?.find((i) => String(i.value) === String(value))?.label
+}
