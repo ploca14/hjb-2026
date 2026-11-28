@@ -42,7 +42,26 @@ containers use absolute paths (compose does).
 | `Auth__Ldap__Url` | e.g. `ldaps://dc01.mou.local:636` |
 | `Auth__Ldap__UserDnFormat` | bind DN template, e.g. `{0}@mou.local` |
 | `Auth__Ldap__SearchBase` | e.g. `DC=mou,DC=local` |
-| `Auth__Ldap__GroupRoleMap__<groupDN>` | AD group → role code (`Physician`, `MedicalPhysicist`, `Admin`) |
+| `Auth__Ldap__TrustedCaFile` | Optional PEM CA file for LDAPS. Defaults to the operating system trust store. |
+
+Set `Auth:Ldap:GroupRoleMap` in JSON configuration. Keys are group DNs and values are application role codes,
+for example `"CN=RT-Physicians,OU=Groups,DC=mou,DC=local": "Physician"`. Login requires direct membership that
+maps to exactly one role. Supply a short account name using letters, digits, periods, underscores or hyphens.
+The first directory login creates a user without a local password. Existing local accounts keep their own credentials.
+
+#### Demo directory and browser tests
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.ldap.yml up --build
+```
+
+Open http://localhost:8080. Use `dr-ldap` (physician) or `ph-ldap` (physicist), both with `Directory123!`.
+`admin` still signs in locally with `Demo123!`. The OpenLDAP fixture supplies AD-style attributes over LDAPS and runs
+inside the Compose network. The fixture generates its own CA and shares only the public CA certificate with the app.
+
+Run `cd tests/e2e && npm ci && npx playwright install chromium && ./run-fresh.sh` to exercise the clinical handover
+using directory logins. It starts and tears down its own Compose project, database and app data. For an already
+running LDAP demo stack, run `E2E_LDAP=1 npx playwright test` from `tests/e2e`.
 
 ### CT intake (lane D)
 

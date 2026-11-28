@@ -1,0 +1,57 @@
+dn: dc=rtcareflow,dc=test
+objectClass: top
+objectClass: dcObject
+objectClass: organization
+dc: rtcareflow
+o: RT-CareFlow Demo
+
+dn: ou=People,dc=rtcareflow,dc=test
+objectClass: organizationalUnit
+ou: People
+
+dn: ou=Groups,dc=rtcareflow,dc=test
+objectClass: organizationalUnit
+ou: Groups
+
+dn: uid=dr-ldap,ou=People,dc=rtcareflow,dc=test
+objectClass: inetOrgPerson
+objectClass: demoDirectoryAccount
+uid: dr-ldap
+sAMAccountName: dr-ldap
+cn: Eva Adova
+givenName: Eva
+sn: Adova
+mail: dr-ldap@example.test
+userPassword: Directory123!
+memberOf: cn=RT-Physicians,ou=Groups,dc=rtcareflow,dc=test
+
+dn: uid=ph-ldap,ou=People,dc=rtcareflow,dc=test
+objectClass: inetOrgPerson
+objectClass: demoDirectoryAccount
+uid: ph-ldap
+sAMAccountName: ph-ldap
+cn: Pavel Adovy
+givenName: Pavel
+sn: Adovy
+mail: ph-ldap@example.test
+userPassword: Directory123!
+memberOf: cn=RT-Physicists,ou=Groups,dc=rtcareflow,dc=test
+
+dn: uid=no-role-ldap,ou=People,dc=rtcareflow,dc=test
+objectClass: inetOrgPerson
+objectClass: demoDirectoryAccount
+uid: no-role-ldap
+sAMAccountName: no-role-ldap
+cn: Test WithoutRole
+sn: WithoutRole
+userPassword: Directory123!
+
+dn: cn=RT-Physicians,ou=Groups,dc=rtcareflow,dc=test
+objectClass: groupOfNames
+cn: RT-Physicians
+member: uid=dr-ldap,ou=People,dc=rtcareflow,dc=test
+
+dn: cn=RT-Physicists,ou=Groups,dc=rtcareflow,dc=test
+objectClass: groupOfNames
+cn: RT-Physicists
+member: uid=ph-ldap,ou=People,dc=rtcareflow,dc=test

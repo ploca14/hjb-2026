@@ -1,0 +1,30 @@
+# Add to docker-compose.yml for the LDAP demo and browser tests.
+services:
+  app:
+    depends_on:
+      fake-ldap:
+        condition: service_healthy
+    environment:
+      Auth__Ldap__Enabled: "true"
+      Auth__Ldap__Url: ldaps://fake-ldap:636
+      Auth__Ldap__UserDnFormat: uid={0},ou=People,dc=rtcareflow,dc=test
+      Auth__Ldap__SearchBase: ou=People,dc=rtcareflow,dc=test
+      Auth__Ldap__TrustedCaFile: /ldap-ca/ca.crt
+    volumes:
+      - ldap-app-data:/data
+      - ldap-ca:/ldap-ca:ro
+      - ./tests/e2e/fake-ldap/appsettings.Production.json:/app/appsettings.Production.json:ro
+
+  fake-ldap:
+    build: ./tests/e2e/fake-ldap
+    volumes:
+      - ldap-ca:/ldap-ca
+    healthcheck:
+      test: ["CMD", "ldapwhoami", "-x", "-H", "ldaps://fake-ldap:636", "-D", "uid=dr-ldap,ou=People,dc=rtcareflow,dc=test", "-w", "Directory123!"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  ldap-app-data:
+  ldap-ca:

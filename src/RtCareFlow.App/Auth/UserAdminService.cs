@@ -83,6 +83,7 @@ public sealed class UserAdminService(
         if (!string.IsNullOrEmpty(req.Password))
         {
             Require(user.UserName is not null, "Uživatel bez přihlašovacího jména nemůže mít heslo.");
+            Require(user.PasswordHash is not null, "Heslo tohoto uživatele se spravuje v adresáři.");
             Require(req.Password.Length >= 6, "Heslo musí mít alespoň 6 znaků.");
             user.PasswordHash = hasher.HashPassword(user, req.Password);
             user.SecurityStamp = Guid.NewGuid().ToString("N");
@@ -291,7 +292,7 @@ public sealed class UserAdminService(
     }
 
     public static UserDto ToDto(User u) => new(u.Id, u.UserName, u.FirstName, u.LastName, u.DisplayName, u.Email,
-        u.RoleId, u.Role.Name, u.Role.DisplayName, u.ExternalId, u.IsActive, u.PasswordHash is not null && u.UserName is not null,
+        u.RoleId, u.Role.Name, u.Role.DisplayName, u.ExternalId, u.IsActive, u.UserName is not null,
         u.LegacyKey);
 
     private static RoleDto ToDto(Role r, int userCount) => new(r.Id, r.Name, r.DisplayName, r.Description, r.IsSystem,

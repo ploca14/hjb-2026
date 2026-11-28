@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test'
 
-// Runs against a running stack (`docker compose up --build`). `./run-fresh.sh` resets the database first.
+// Runs against a running stack. `./run-fresh.sh` starts an isolated stack with LDAP and a fresh database.
 export default defineConfig({
   testDir: '.',
   timeout: 180_000,

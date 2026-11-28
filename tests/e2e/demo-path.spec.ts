@@ -6,17 +6,22 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 const ARIA = process.env.ARIA_URL ?? 'http://localhost:8090'
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025'
 const API_KEY = process.env.INTAKE_API_KEY ?? 'demo-ct-key'
-const PASSWORD = 'Demo123!'
+const ldapEnabled = process.env.E2E_LDAP === '1'
+const directoryPassword = 'Directory123!'
+const localPassword = 'Demo123!'
+const physician = ldapEnabled ? 'dr-ldap' : 'lekar'
+const physicist = ldapEnabled ? 'ph-ldap' : 'fyzik'
+const clinicalPassword = ldapEnabled ? directoryPassword : localPassword
 
 const birthNumber = '9' + String(Date.now()).slice(-9)
 const lastName = 'Demotestová'
 // How tables show it: „989610/5935“.
 const shownBirthNumber = `${birthNumber.slice(0, 6)}/${birthNumber.slice(6)}`
 
-async function login(page: Page, user: string) {
+async function login(page: Page, user: string, password: string) {
   await page.goto('/login')
   await page.locator('#userName').fill(user)
-  await page.locator('#password').fill(PASSWORD)
+  await page.locator('#password').fill(password)
   await page.getByRole('button', { name: 'Přihlásit se' }).click()
   await expect(page.getByText('Odhlásit se')).toBeVisible()
 }
@@ -28,7 +33,8 @@ async function logout(page: Page) {
 
 async function me(request: APIRequestContext) {
   const r = await request.get('/api/auth/me')
-  return (await r.json()) as { id: number; displayName: string }
+  expect(r.ok()).toBeTruthy()
+  return (await r.json()) as { id: number; displayName: string; roleName: string }
 }
 
 async function integrationLog(request: APIRequestContext, seriesId: number) {
@@ -66,16 +72,28 @@ async function complete(page: Page, label: string, doneButton: string, nextAssig
   await expect(form).toBeHidden()
 }
 
+test('LDAP rejects invalid credentials and accounts without a mapped group', async ({ request }) => {
+  test.skip(!ldapEnabled, 'Requires the LDAP Compose overlay')
+  for (const [userName, password] of [[physician, localPassword], ['no-role-ldap', directoryPassword]]) {
+    const response = await request.post('/api/auth/login', { data: { userName, password } })
+    expect(response.status()).toBe(401)
+    expect((await request.get('/api/auth/me')).status()).toBe(401)
+  }
+})
+
 test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views → admin', async ({ page, request, browser }) => {
-  // Names of the demo users (they took over legacy people during the migration).
+  // Resolve the physician's display name for the clinical hand-over.
   const lekarCtx = await browser.newContext({ baseURL: test.info().project.use.baseURL })
-  await lekarCtx.request.post('/api/auth/login', { data: { userName: 'lekar', password: PASSWORD } })
+  const physicianLogin = await lekarCtx.request.post('/api/auth/login', { data: { userName: physician, password: clinicalPassword } })
+  expect(physicianLogin.ok()).toBeTruthy()
   const lekar = await me(lekarCtx.request)
   await lekarCtx.close()
+  expect(lekar.roleName).toBe('Physician')
 
   // 1. Physicist logs in; Přehled shows migrated series and the overdue KPI.
-  await login(page, 'fyzik')
+  await login(page, physicist, clinicalPassword)
   const fyzik = await me(page.request)
+  expect(fyzik.roleName).toBe('MedicalPhysicist')
   await expect(page.getByRole('heading', { name: 'Přehled sérií' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^\d+ Nezakresleno včas$/ })).toBeVisible()
   await expect(page.getByText(/\b[1-9]\d+ aktivních sérií\b/).first()).toBeVisible()
@@ -173,7 +191,9 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   await logout(page)
 
   // 4. The physician completes Contouring and assigns the planner.
-  await login(page, 'lekar')
+  await login(page, physician, clinicalPassword)
+  expect(await me(page.request)).toMatchObject({ id: lekar.id, roleName: 'Physician' })
+  expect((await page.request.get('/api/roles')).status()).toBe(403)
   await page.goto(`/series/${seriesId}`)
   await complete(page, 'Konturace', 'Konturace je hotová', fyzik.displayName)
   await expectCurrentStep(page, 'Plánování')
@@ -190,7 +210,7 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   await logout(page)
 
   // 7. Admin: migration report, data issues, and one new permission for a role.
-  await login(page, 'admin')
+  await login(page, 'admin', localPassword)
   await page.goto('/admin/data-issues')
   await expect(page.getByText('Migrace z Accessu')).toBeVisible()
   await expect(page.getByText('Serie → Series')).toBeVisible()

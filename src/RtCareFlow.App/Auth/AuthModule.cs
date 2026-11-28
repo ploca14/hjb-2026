@@ -46,7 +46,9 @@ public static class AuthModule
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(KeysPath(config)));
 
         services.AddScoped<IUserClaimsPrincipalFactory<User>, AppUserClaimsPrincipalFactory>();
-        services.Configure<LdapOptions>(config.GetSection("Auth:Ldap"));
+        services.AddOptions<LdapOptions>().Bind(config.GetSection("Auth:Ldap"))
+            .Validate(o => o.IsValid(), "LDAP requires an LDAPS URL, a bind template, a search base, and a group role map.")
+            .ValidateOnStart();
         // Order matters: the login endpoint tries LDAP (when enabled) before local accounts.
         services.AddScoped<ILoginProvider, LdapLoginProvider>();
         services.AddScoped<ILoginProvider, LocalLoginProvider>();
