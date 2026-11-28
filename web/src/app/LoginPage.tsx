@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router'
+import { Navigate } from '@tanstack/react-router'
 import { Button } from '../ui/Button'
 import { useLogin, useMe } from './auth'
 

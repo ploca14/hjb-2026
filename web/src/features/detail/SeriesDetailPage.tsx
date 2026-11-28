@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams } from '@tanstack/react-router'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { useHasPermission, useMe } from '../../app/auth'
 import { P } from '../../app/permissions'
@@ -29,7 +29,7 @@ import { OutboxStatusBadge } from '../admin/outboxBits'
 type Step = Schemas['StepDto']
 
 export function SeriesDetailPage() {
-  const id = Number(useParams().id)
+  const id = Number(useParams({ from: '/_app/series/$id' }).id)
   const { data: s, isLoading, error } = useSeriesDetail(id)
 
   if (isLoading) return <Loading />

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from '@tanstack/react-router'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
@@ -85,7 +85,7 @@ function IssueRow({ d }: { d: Schemas['DataIssueDto'] }) {
         </td>
         <td className="px-2 py-2">
           {d.seriesId ? (
-            <Link className="text-action hover:underline" to={`/series/${d.seriesId}`}>
+            <Link className="text-action hover:underline" to="/series/$id" params={{ id: String(d.seriesId) }}>
               {d.entityLabel}
             </Link>
           ) : (

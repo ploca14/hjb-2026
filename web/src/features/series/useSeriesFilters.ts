@@ -1,5 +1,6 @@
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { SeriesFilter } from './queries'
+import type { SeriesSearch } from './search'
 
 export const FILTERS: { value: SeriesFilter; label: string }[] = [
   { value: 'All', label: 'Vše' },
@@ -11,25 +12,22 @@ export const FILTERS: { value: SeriesFilter; label: string }[] = [
   { value: 'Archived', label: 'Archiv' },
 ]
 
-/** Filter state lives in the URL (?f=&m=&q=&p=), so it survives the view switch and can be shared. */
+/** Filter state lives in the URL (?f=&m=&q=&p=, see search.ts), so it survives the view switch and can be shared. */
 export function useSeriesFilters() {
-  const [params, setParams] = useSearchParams()
-  const filter = (params.get('f') as SeriesFilter | null) ?? 'All'
-  const machineId = Number(params.get('m')) || undefined
-  const search = params.get('q') ?? ''
-  const page = Number(params.get('p')) || 1
-  const set = (patch: Record<string, string | number | undefined>) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (!('p' in patch)) next.delete('p')
-        for (const [k, v] of Object.entries(patch)) {
-          if (v === undefined || v === '' || (k === 'f' && v === 'All')) next.delete(k)
-          else next.set(k, String(v))
-        }
-        return next
-      },
-      { replace: true },
-    )
+  const params = useSearch({ strict: false }) as SeriesSearch
+  const navigate = useNavigate()
+  const filter: SeriesFilter = params.f ?? 'All'
+  const machineId = params.m
+  const search = params.q ?? ''
+  const page = params.p ?? 1
+  const set = (patch: Partial<Record<keyof SeriesSearch, string | number | undefined>>) => {
+    const next: Record<string, unknown> = { ...params }
+    if (!('p' in patch)) delete next.p
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined || v === '' || (k === 'f' && v === 'All')) delete next[k]
+      else next[k] = k === 'm' || k === 'p' ? Number(v) : v
+    }
+    void navigate({ to: '.', search: next as never, replace: true })
+  }
   return { filter, machineId, search, page, set }
 }

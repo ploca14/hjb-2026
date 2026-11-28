@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { api } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { formatDate } from '../../ui/format'
@@ -129,7 +129,7 @@ function Row({ s, open, onToggle }: { s: SeriesListItem; open: boolean; onToggle
     <Fragment>
       <tr
         className={`cursor-pointer hover:bg-action/5 ${hl.hasOverdueStep ? 'font-bold' : ''}`}
-        onClick={() => navigate(`/series/${s.id}`)}
+        onClick={() => navigate({ to: '/series/$id', params: { id: String(s.id) } })}
       >
         <Td className="text-center">
           <button

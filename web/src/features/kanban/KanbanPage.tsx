@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { useMe } from '../../app/auth'
@@ -129,7 +129,7 @@ export function KanbanPage() {
                       s={s}
                       busy={busy === s.id}
                       nextLabel={columns[ci + 1]?.label}
-                      onOpen={() => navigate(`/series/${s.id}`)}
+                      onOpen={() => navigate({ to: '/series/$id', params: { id: String(s.id) } })}
                       onNext={columns[ci + 1] ? () => move(s, columns[ci + 1].key) : undefined}
                       onDragStart={(e) => {
                         e.dataTransfer.setData('text/plain', String(s.id))

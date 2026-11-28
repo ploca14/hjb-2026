@@ -1,6 +1,7 @@
+import type { LinkProps } from '@tanstack/react-router'
 import { P } from './permissions'
 
-export type MenuItem = { to: string; label: string; permission?: string; group: string }
+export type MenuItem = { to: NonNullable<LinkProps['to']>; label: string; permission?: string; group: string }
 
 /** Side menu; an item shows only when the user has its permission. */
 export const menu: MenuItem[] = [
