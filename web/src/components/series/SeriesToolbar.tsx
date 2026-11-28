@@ -9,6 +9,7 @@ import { Button, IconButton } from '../ui/Button'
 import { FilterChips } from '../ui/FilterChips'
 import { SearchField } from '../ui/SearchField'
 import { Select } from '../ui/Select'
+import { activeSeries } from '../../ui/format'
 
 /** Local copy of a URL value: the control updates at once, and follows the URL when it changes elsewhere. */
 function useMirror<T>(external: T) {
@@ -203,7 +204,7 @@ function ResultCount({ filter, result, active, filtered }: { filter: SeriesFilte
   if (result == null) return null
   let text: string
   if (filter === 'Archived') text = `Nalezeno ${result} v archivu`
-  else if (!filtered || active == null) text = `${result} aktivních sérií`
+  else if (!filtered || active == null) text = activeSeries(result)
   else text = `Nalezeno ${result} z ${active}`
   return (
     <p role="status" className="m-0 text-small font-medium whitespace-nowrap text-ink tabular-nums">

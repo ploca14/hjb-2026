@@ -12,7 +12,7 @@ import { SearchField } from '../../components/ui/SearchField'
 import { StepStrip } from '../../components/ui/StepStrip'
 import { cn } from '../../lib/cn'
 import { useUrlState, useUrlText } from '../../lib/useUrlState'
-import { formatBirthNumber, formatDateShort, relativeDays, searchText } from '../../ui/format'
+import { activeSeries, formatBirthNumber, formatDateShort, relativeDays, searchText } from '../../ui/format'
 import { ErrorBox } from '../../ui/States'
 import { useLookups, type SeriesListItem, type WorkflowStep } from '../series/queries'
 import { currentStepOf, daysBetween, isPhysician, patientsOf, serverToday, STEP_ORDER, useAllList, useStepNames } from './myWork'
@@ -183,7 +183,7 @@ export function MyPatientsPage() {
         title="Moji pacienti"
         subtitle={
           <>
-            {data && <span>{all.length} aktivních sérií, </span>}
+            {data && <span>{activeSeries(all.length)}, </span>}
             <span>{physician ? 'u kterých jste ošetřující lékař' : 'na kterých jste měli nebo máte krok'} · řazeno podle zahájení</span>
             {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}
           </>

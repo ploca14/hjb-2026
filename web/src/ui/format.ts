@@ -44,3 +44,6 @@ export const roleLabel: Record<string, string> = {
   MedicalPhysicist: 'Radiologický fyzik',
   Admin: 'Administrátor',
 }
+
+/** „1 aktivní série“, „3 aktivní série“, „94 aktivních sérií“. */
+export const activeSeries = (n: number) => `${n} ${n >= 1 && n <= 4 ? 'aktivní série' : 'aktivních sérií'}`

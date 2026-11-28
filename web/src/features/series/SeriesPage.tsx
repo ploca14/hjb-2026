@@ -11,6 +11,7 @@ import { SeriesKanban } from '../kanban/SeriesKanban'
 import { NewSeriesButton, NewSeriesDialog } from '../intake-manual/NewSeriesDialog'
 import { KpiRow } from '../overview/KpiRow'
 import { useActiveSeriesTotal } from '../overview/useSeriesCounts'
+import { activeSeries } from '../../ui/format'
 import { useSeriesFilter } from './useSeriesFilters'
 import { useSeriesView } from './views'
 
@@ -68,7 +69,7 @@ export function SeriesPage() {
         subtitle={
           <>
             <span>{today()}</span>
-            {activeTotal != null && <span> · {activeTotal} aktivních sérií</span>}
+            {activeTotal != null && <span> · {activeSeries(activeTotal)}</span>}
             {kanban && <span> · přetažením karty do dalšího sloupce dokončíte aktuální krok</span>}
             {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}
           </>
