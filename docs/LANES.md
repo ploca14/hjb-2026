@@ -81,7 +81,7 @@ Merge order into `main`: A → B → D → C. Conflicts resolve in favour of `CO
 
 **v1 scope**
 - App shell (exists: login, side menu by permission, current user + role) – polish it.
-- Screens: Přehled sérií (KPI tiles, filter chips, rows with step strip, dates, assignee, orange overdue), Detail série (steps with assignee select + "Hotovo", courses, dates panel with editable start date, history, ARIA/e-mail log), Import (proposal labels, confirm/reject, batch history with retry), Klasická tabulka (read-only, Access columns, nested courses, toolbar filters, highlights, "Export do Excelu", row click → detail, view switch remembered via `PUT /api/auth/me/preferences`), Kanban (columns per step, drag = complete current step, refused when role doesn't fit), Provoz LU1–LU5 (machines × days, metric toggle), Správa rolí a uživatelů, Datové chyby (resolve), Odchozí zprávy (outbox).
+- Screens: Přehled sérií (KPI tiles, filter chips, rows with step strip, dates, assignee, orange overdue), Detail série (steps with assignee select + "Hotovo", courses, dates panel with editable start date, history, ARIA/e-mail log, notification bell in the shell), Import (proposal labels, confirm/reject, batch history with retry), Klasická tabulka (read-only, Access columns, nested courses, toolbar filters, highlights, "Export do Excelu", row click → detail, view switch remembered via `PUT /api/auth/me/preferences`), Kanban (columns per step, drag = complete current step, refused when role doesn't fit), Provoz LU1–LU5 (machines × days, metric toggle), Správa rolí a uživatelů, Datové chyby (resolve), Odchozí zprávy (outbox).
 - Mock with MSW until lane B/D endpoints are merged; remove mocks after.
 
 **Done when:** every screen is reachable from the menu, works with real data after the merge, and works at 1280 px and at phone width. Screenshots in the lane report.
@@ -111,11 +111,11 @@ Merge order into `main`: A → B → D → C. Conflicts resolve in favour of `CO
 - CT intake API (`X-Api-Key`, idempotent, 400 problem details, 202 + intake id), CSV folder watcher (`Intake:Folder`, archive processed, keep failed for retry), confirm/reject with the create/attach/duplicate rules, intake history.
 - ARIA: `IAriaGateway` with the real HTTP implementation (ARIA Access JSON: `__type`, `{"Value":…}`, `ApiKey` + Basic auth), outbox sender with retries/backoff, physicist assignments as batch CSV into `Aria:BatchFolder`.
 - `RtCareFlow.FakeAria`: the four requests from the XSD, validation and error texts from the reference guide, in-memory state, 200–800 ms latency, fail mode, live console at `/`, seeded from the pack.
-- E-mail via SMTP to Mailpit: hand-over + missed deadline (daily job + manual trigger).
+- Hand-over + missed deadline (daily job + manual trigger) as e-mail via SMTP to Mailpit and/or in-app notifications (bell in the app shell), per the user's channel choice; missed deadlines are e-mailed as one daily summary per user.
 - LU dashboard from `PatientActivity.csv` + `ActivityNameENU.csv` (machines LU1–LU5, days today ±2).
 - `docs/DEPLOYMENT.md`.
 
-**Done when:** a curl intake call shows up in the Import screen; confirming it creates a series; assigning contouring shows the request in the fake ARIA console within seconds; the e-mail shows in Mailpit; fail mode shows retries in the outbox.
+**Done when:** a curl intake call shows up in the Import screen; confirming it creates a series; assigning contouring shows the request in the fake ARIA console within seconds; the e-mail shows in Mailpit and the hand-over in the assignee's notification bell; fail mode shows retries in the outbox.
 
 **Next iterations:** read courses/plans from ARIA (`GetPatientCoursesAndPlanSetupsRequest`) to cut manual entry; OAuth client credentials for intake; HL7/FHIR intake; machine appointments from ARIA for the dashboard instead of the CSV.
 

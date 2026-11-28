@@ -87,6 +87,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         e.Property(x => x.LastName).HasMaxLength(100).IsRequired();
         e.Property(x => x.ExternalId).HasMaxLength(50);
         e.Property(x => x.PreferredView).HasMaxLength(20);
+        e.Property(x => x.NotificationChannel).HasMaxLength(20);
         e.Property(x => x.LegacyKey).HasMaxLength(30);
         e.HasIndex(x => x.LegacyKey).IsUnique().HasFilter("[LegacyKey] IS NOT NULL");
         e.HasOne(x => x.Role).WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
@@ -191,6 +192,21 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         e.Property(x => x.MessageType).HasMaxLength(80).IsUnicode(false);
         e.HasIndex(x => new { x.Status, x.NextAttemptAt });
         e.HasIndex(x => x.SeriesId);
+    }
+}
+
+public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
+{
+    public void Configure(EntityTypeBuilder<Notification> e)
+    {
+        e.ToTable("Notifications");
+        e.Property(x => x.Type).HasMaxLength(40).IsUnicode(false);
+        e.Property(x => x.Title).HasMaxLength(200);
+        e.Property(x => x.Body).HasMaxLength(1000);
+        e.Property(x => x.DedupeKey).HasMaxLength(120).IsUnicode(false);
+        e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        e.HasIndex(x => new { x.UserId, x.ReadAt, x.Id });
+        e.HasIndex(x => x.DedupeKey);
     }
 }
 
