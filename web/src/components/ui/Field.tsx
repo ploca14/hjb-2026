@@ -96,6 +96,21 @@ export function NumberField({
   )
 }
 
+/** The segments of a UI SDK Date Input (dd. mm. rrrr), shared by DateField and DatePickerField. */
+export function DateSegments({ segments }: { segments: ComponentProps<typeof DateInputSegment>['segment'][] }) {
+  return segments.map((segment) => (
+    <DateInputSegment
+      key={segment.key}
+      segment={segment}
+      className={
+        segment.editable
+          ? 'rounded-sm bg-transparent px-0.5 text-center tabular-nums outline-none [field-sizing:content] focus:bg-subtle data-empty:text-muted'
+          : 'text-muted'
+      }
+    />
+  ))
+}
+
 /** Date in the Czech order (dd. mm. rrrr). Value is an ISO date string or null. */
 export function DateField({ className, locale = 'cs-CZ', ...props }: WithClass<Omit<ComponentProps<typeof UiDateInput>, 'children'>>) {
   return (
@@ -109,19 +124,7 @@ export function DateField({ className, locale = 'cs-CZ', ...props }: WithClass<O
         className,
       )}
     >
-      {({ segments }) =>
-        segments.map((segment) => (
-          <DateInputSegment
-            key={segment.key}
-            segment={segment}
-            className={
-              segment.editable
-                ? 'rounded-sm bg-transparent px-0.5 text-center tabular-nums outline-none [field-sizing:content] focus:bg-subtle data-empty:text-muted'
-                : 'text-muted'
-            }
-          />
-        ))
-      }
+      {({ segments }) => <DateSegments segments={segments} />}
     </UiDateInput>
   )
 }
