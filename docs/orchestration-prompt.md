@@ -1,7 +1,7 @@
 # RT-CareFlow v1 – master orchestration prompt
 
 Paste everything below the line into T3 Code as the first message of a new session, from the repo root.
-The MOÚ challenge pack is already unzipped in `./07-rt-careflow/` (gitignored). Fill in `[DEMO TIME]`
+The MOÚ challenge pack is already unzipped in `./07-rt-careflow/` (committed). Fill in `[DEMO TIME]`
 before you run it.
 
 ---

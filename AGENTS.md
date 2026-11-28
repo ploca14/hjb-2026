@@ -32,7 +32,7 @@ Seed logins (password `Demo123!`): `fyzik` (radiologický fyzik), `lekar` (léka
 `ConnectionStrings__Default="Server=localhost,1433;Database=RtCareFlow_<lane>;User Id=sa;Password=RtCareFlow!2026;TrustServerCertificate=True;Encrypt=False"`,
 `ASPNETCORE_URLS=http://localhost:51<NN>` and `VITE_PORT=51<NN+50> VITE_API_TARGET=http://localhost:51<NN>`.
 Lane ports: A 5110, B 5120, C 5130 (Vite 5180), D 5140 (fake ARIA 5145). Shared dev services from `docker compose up -d db mailpit`: SQL Server localhost:1433, Mailpit UI localhost:8025, SMTP localhost:1026.
-The MOÚ pack is gitignored, so a worktree does not have it: `ln -s /Users/ploca14/Work/Fotoknihy/vzory/hjb-2026/07-rt-careflow 07-rt-careflow` in the worktree root.
+The MOÚ challenge pack is committed in `07-rt-careflow/`, so every worktree has it.
 
 ## Where things go
 
