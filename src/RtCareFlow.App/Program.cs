@@ -2,6 +2,7 @@ using RtCareFlow.App.Auth;
 using RtCareFlow.App.Dashboard;
 using RtCareFlow.App.Data;
 using RtCareFlow.App.Features;
+using RtCareFlow.App.Features.Ai;
 using RtCareFlow.App.Fhir;
 using RtCareFlow.App.Intake;
 using RtCareFlow.App.Integrations;
@@ -28,6 +29,7 @@ builder.Services.AddFeatures();                            // lane B
 builder.Services.AddIntake(builder.Configuration);         // lane D
 builder.Services.AddIntegrations(builder.Configuration);   // lane D
 builder.Services.AddDashboard(builder.Configuration);      // lane D
+builder.Services.AddAi(builder.Configuration);             // demo-only AI (delete with Features/Ai)
 
 var app = builder.Build();
 
@@ -51,6 +53,7 @@ app.MapIntakeEndpoints();        // lane D
 app.MapIntegrationEndpoints();   // lane D
 app.MapDashboardEndpoints();     // lane D
 app.MapFhirEndpoints();          // read-only FHIR R4 projection
+app.MapAi();                     // demo-only AI (delete with Features/Ai)
 
 // Unknown /api routes are 404s; everything else is the React SPA.
 app.MapFallback("/api/{**path}", () => Results.NotFound());
