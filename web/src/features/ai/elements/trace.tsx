@@ -1,15 +1,16 @@
 import type { LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { ChevronRight, CircleCheck, CircleX } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, CircleX } from 'lucide-react'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { cn } from '../../../lib/cn'
+import './shimmer.css'
 
-// AI Elements "Trace" on UI SDK: one line per thing the agent did. The title states the status in words, because colour
-// and motion alone don't reach everyone.
-export type TraceStatus = 'running' | 'done' | 'error' | 'pending'
+// AI Elements "Trace" on UI SDK, quiet like T3's activity log: muted text, the action's own icon, the chevron right
+// after the title. The title says the status in words; colour and motion only repeat it.
+export type TraceStatus = 'running' | 'done' | 'error'
 
 export function Trace({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-1 text-small">{children}</div>
+  return <div className="flex flex-col gap-0.5 text-small text-muted">{children}</div>
 }
 
 export function TraceLine({
@@ -17,45 +18,79 @@ export function TraceLine({
   status = 'done',
   title,
   description,
+  indicator,
 }: {
   icon: LucideIcon
   status?: TraceStatus
   title: string
   description?: string
+  indicator?: ReactNode
 }) {
-  const StatusIcon = status === 'error' ? CircleX : status === 'done' ? CircleCheck : Icon
+  const StatusIcon = status === 'error' ? CircleX : Icon
   return (
-    <span data-status={status} className="flex min-w-0 items-center gap-2 text-muted">
-      <StatusIcon
-        size={16}
-        aria-hidden
-        className={cn('shrink-0', status === 'done' && 'text-ok', status === 'error' && 'text-warn')}
-      />
-      <span
-        className={cn(
-          'truncate',
-          status === 'running' ? 'animate-pulse text-ink motion-reduce:animate-none' : status === 'pending' ? 'text-muted' : 'text-ink',
-        )}
-      >
-        {title}
-      </span>
-      {description && <span className="shrink-0 text-muted">{description}</span>}
+    <span data-status={status} className="flex h-6 min-w-0 items-center gap-2">
+      <StatusIcon size={15} strokeWidth={1.75} aria-hidden className={cn('shrink-0', status === 'error' && 'text-warn')} />
+      <span className={cn('truncate', status === 'running' && 'ai-shimmer', status === 'error' && 'text-warn')}>{title}</span>
+      {description && <span className="shrink-0 tabular-nums opacity-70">{description}</span>}
+      {indicator}
     </span>
   )
 }
 
-export function TraceCollapsible({ line, children }: { line: ReactNode; children: ReactNode }) {
+const triggerClass =
+  'group/trace flex w-full cursor-pointer items-center rounded-sm border-0 bg-transparent p-0 text-left text-inherit outline-none transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink data-open:text-ink motion-reduce:transition-none'
+
+const chevron = (Icon: LucideIcon) => (
+  <Icon
+    size={14}
+    strokeWidth={1.75}
+    aria-hidden
+    className="shrink-0 transition-[rotate] duration-150 group-data-open/trace:rotate-90 motion-reduce:transition-none"
+  />
+)
+
+/** A step that expands to show what it did. */
+export function TraceCollapsible({
+  icon,
+  status,
+  title,
+  description,
+  children,
+}: {
+  icon: LucideIcon
+  status?: TraceStatus
+  title: string
+  description?: string
+  children: ReactNode
+}) {
   return (
     <Collapsible>
-      <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 text-left outline-none hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ink">
-        <span className="min-w-0 flex-1">{line}</span>
-        <ChevronRight
+      <CollapsibleTrigger className={triggerClass}>
+        <TraceLine icon={icon} status={status} title={title} description={description} indicator={chevron(ChevronRight)} />
+      </CollapsibleTrigger>
+      <CollapsiblePanel className="my-1 ml-[7px] border-l border-line py-0.5 pl-[16px] leading-5 text-muted">{children}</CollapsiblePanel>
+    </Collapsible>
+  )
+}
+
+/** Several steps under one summary line, like "Continued for 3m 59s". Open while running, folded once done. */
+export function TraceGroup({ summary, running, children }: { summary: string; running: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(running)
+  useEffect(() => {
+    setOpen(running)
+  }, [running])
+  return (
+    <Collapsible open={open} onOpenChange={(next) => setOpen(next)}>
+      <CollapsibleTrigger className={cn(triggerClass, 'h-6 gap-1')}>
+        <span className={cn('truncate', running && 'ai-shimmer')}>{summary}</span>
+        <ChevronDown
           size={14}
+          strokeWidth={1.75}
           aria-hidden
-          className="shrink-0 text-muted transition-transform duration-150 group-data-open:rotate-90 motion-reduce:transition-none"
+          className="shrink-0 transition-[rotate] duration-150 group-data-open/trace:rotate-180 motion-reduce:transition-none"
         />
       </CollapsibleTrigger>
-      <CollapsiblePanel className="mt-1 ml-6 text-small text-muted">{children}</CollapsiblePanel>
+      <CollapsiblePanel className="flex flex-col">{children}</CollapsiblePanel>
     </Collapsible>
   )
 }

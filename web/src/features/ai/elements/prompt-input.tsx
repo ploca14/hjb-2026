@@ -3,17 +3,18 @@ import { ArrowUp } from 'lucide-react'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { IconButton } from '../../../components/ui/Button'
 
-// AI Elements "Prompt input" on UI SDK: Enter sends, Shift+Enter adds a line, the field grows with the text.
+// AI Elements "Prompt input" on UI SDK: a soft filled box, the text on top and the actions in a row below.
+// Enter sends, Shift+Enter adds a line, the field grows with the text.
 export function PromptInput({ onSubmit, children }: { onSubmit: () => void; children: ReactNode }) {
   return (
     <form
-      className="shrink-0 border-t border-line p-3"
+      className="shrink-0 px-4 pt-1 pb-4"
       onSubmit={(e) => {
         e.preventDefault()
         onSubmit()
       }}
     >
-      <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-2 focus-within:outline-2 focus-within:outline-ink">
+      <div className="flex flex-col rounded-2xl bg-subtle p-1.5 outline-1 outline-transparent transition-[outline-color] duration-150 focus-within:outline-line-strong motion-reduce:transition-none">
         {children}
       </div>
     </form>
@@ -46,9 +47,13 @@ export function PromptInputTextarea({
       placeholder={placeholder}
       aria-label={label}
       rows={1}
-      className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-1.5 outline-none"
+      className="max-h-40 min-h-10 resize-none border-0 bg-transparent px-2.5 pt-2 pb-1 leading-5 outline-none placeholder:text-muted"
     />
   )
+}
+
+export function PromptInputFooter({ children }: { children: ReactNode }) {
+  return <div className="flex items-center justify-between gap-2 pl-2.5">{children}</div>
 }
 
 export function PromptInputSubmit({ disabled }: { disabled: boolean }) {
@@ -60,7 +65,7 @@ export function PromptInputSubmit({ disabled }: { disabled: boolean }) {
       variant="primary"
       size="sm"
       disabled={disabled}
-      className="rounded-full"
+      className="ml-auto rounded-full"
     />
   )
 }

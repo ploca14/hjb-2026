@@ -6,15 +6,15 @@ import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Conversation, ConversationEmptyState } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
-import { PromptInput, PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
+import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
 import { Suggestion, Suggestions } from './elements/suggestion'
-import { Trace, TraceCollapsible, TraceLine, type TraceStatus } from './elements/trace'
+import { Trace, TraceCollapsible, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
 import { assistantModel } from './model'
 import { FILTER_LABEL, SeriesResults, type SeriesResult } from './SeriesResults'
 import { assistantTools, type FindSeriesInput, type FindSeriesOutput } from './tools'
 
-type Step = { id: string; status: TraceStatus; title: string; input?: FindSeriesInput; total?: number }
-type Turn = { id: string; role: 'user' | 'assistant'; text: string; steps: Step[]; results: SeriesResult[]; error?: string }
+type Step = { id: string; status: TraceStatus; input?: FindSeriesInput; total?: number; names?: string[] }
+type Turn = { id: string; role: 'user' | 'assistant'; text: string; steps: Step[]; results: SeriesResult[]; startedAt: number; ms?: number; error?: string }
 
 const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow, která v Masarykově onkologickém ústavu sleduje konturování a plánování radioterapie (série → kroky: stažení dat, konturace, plánování, ověření, zadání do R&V, zahájení).
 - Odpovídej česky jako kolega z oddělení: nejvýš 2–3 krátké věty, prostý text bez Markdownu.
@@ -25,8 +25,17 @@ const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow, která v Masarykově onkolo
 
 const SUGGESTIONS = ['Co dnes hoří?', 'Které série čekají na plánování?', 'Kde chybí zakreslení?']
 
-function found(n: number) {
-  return n === 1 ? 'Nalezena 1 série' : n >= 2 && n <= 4 ? `Nalezeny ${n} série` : `Nalezeno ${n} sérií`
+function seriesCount(n: number) {
+  return n === 1 ? '1 série' : n >= 2 && n <= 4 ? `${n} série` : `${n} sérií`
+}
+
+function stepTitle(s: Step) {
+  if (s.status === 'error') return 'Data se nepodařilo načíst'
+  return `${s.status === 'running' ? 'Hledám' : 'Prohledáno'}: ${queryLabel(s.input)}`
+}
+
+function seconds(ms: number) {
+  return `${(ms / 1000).toLocaleString('cs-CZ', { maximumFractionDigits: 1 })} s`
 }
 
 function queryLabel(input?: FindSeriesInput) {
@@ -66,8 +75,8 @@ export default function AiAssistant() {
     const answerId = crypto.randomUUID()
     setTurns((ts) => [
       ...ts,
-      { id: crypto.randomUUID(), role: 'user', text, steps: [], results: [] },
-      { id: answerId, role: 'assistant', text: '', steps: [], results: [] },
+      { id: crypto.randomUUID(), role: 'user', text, steps: [], results: [], startedAt: Date.now() },
+      { id: answerId, role: 'assistant', text: '', steps: [], results: [], startedAt: Date.now() },
     ])
     const userMessage: ModelMessage = { role: 'user', content: text }
     try {
@@ -85,18 +94,24 @@ export default function AiAssistant() {
             ...t,
             steps: [
               ...t.steps,
-              { id: part.toolCallId, status: 'running', title: 'Hledání sérií', input: part.input as FindSeriesInput },
+              { id: part.toolCallId, status: 'running', input: part.input as FindSeriesInput },
             ],
           }))
         else if (part.type === 'tool-result') {
           const output = part.output as FindSeriesOutput
-          patchStep(answerId, part.toolCallId, (s) => ({ ...s, status: 'done', title: found(output.total), total: output.total }))
+          patchStep(answerId, part.toolCallId, (s) => ({
+            ...s,
+            status: 'done',
+            total: output.total,
+            names: output.items.map((i) => `${i.patient} ${i.series}`),
+          }))
           patch(answerId, (t) => ({ ...t, results: addResult(t.results, { input: part.input as FindSeriesInput, output }) }))
         } else if (part.type === 'tool-error')
-          patchStep(answerId, part.toolCallId, (s) => ({ ...s, status: 'error', title: 'Data se nepodařilo načíst' }))
+          patchStep(answerId, part.toolCallId, (s) => ({ ...s, status: 'error' }))
         else if (part.type === 'error') throw part.error
       }
       history.current = [...history.current, userMessage, ...(await result.response).messages]
+      patch(answerId, (t) => ({ ...t, ms: Date.now() - t.startedAt }))
     } catch (e) {
       console.error('AI assistant error', e)
       patch(answerId, (t) => ({ ...t, error: 'Asistent teď neodpovídá. Zkuste to znovu.' }))
@@ -104,6 +119,29 @@ export default function AiAssistant() {
       setBusy(false)
     }
   }
+
+  const renderStep = (s: Step) => (
+    <TraceCollapsible
+      key={s.id}
+      icon={Search}
+      status={s.status}
+      title={stepTitle(s)}
+      description={s.total !== undefined ? seriesCount(s.total) : undefined}
+    >
+      {s.names?.length ? (
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+          {s.names.slice(0, 6).map((n) => (
+            <li key={n} className="truncate">
+              {n}
+            </li>
+          ))}
+          {s.names.length > 6 && <li>… a dalších {s.names.length - 6}</li>}
+        </ul>
+      ) : (
+        'Nic nenalezeno.'
+      )}
+    </TraceCollapsible>
+  )
 
   return (
     <Drawer side="right" open={open} onOpenChange={setOpen}>
@@ -116,22 +154,25 @@ export default function AiAssistant() {
         initialFocus="#ai-input"
         className="flex h-full w-[min(420px,100vw)] flex-col border-l border-line bg-surface shadow-pop outline-none"
       >
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-4">
-          <Sparkles size={18} aria-hidden />
-          <DrawerTitle className="m-0 text-body font-semibold">Asistent</DrawerTitle>
+        <header className="flex shrink-0 items-start gap-3 border-b border-line px-5 py-3.5">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <DrawerTitle className="m-0 text-body leading-5 font-semibold">Asistent</DrawerTitle>
+            <p className="m-0 text-small leading-5 text-muted">Hledá v aktuálních sériích, nic nemění.</p>
+          </div>
           <DrawerClose
             aria-label="Zavřít asistenta"
-            className="ml-auto inline-flex size-9 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-ink outline-none hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ink"
+            className="-mr-1.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-muted outline-none transition-colors duration-150 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink motion-reduce:transition-none"
           >
-            <X size={18} aria-hidden />
+            <X size={16} aria-hidden />
           </DrawerClose>
         </header>
 
         <Conversation label="Konverzace s asistentem">
           {turns.length === 0 && (
             <ConversationEmptyState
+              icon={Sparkles}
               title="Na co se chcete zeptat?"
-              description="Asistent hledá v aktuálních sériích. Zatím jen radí, nic nemění."
+              description="Třeba které série hoří, kde chybí zakreslení nebo kdo čeká na plánování."
             >
               <Suggestions>
                 {SUGGESTIONS.map((s) => (
@@ -146,24 +187,31 @@ export default function AiAssistant() {
                 <MessageContent from="user">{t.text}</MessageContent>
               ) : (
                 <>
-                  {t.steps.length > 0 && (
+                  {t.steps.length === 1 && <Trace>{renderStep(t.steps[0])}</Trace>}
+                  {t.steps.length > 1 && (
                     <Trace>
-                      {t.steps.map((s) => (
-                        <TraceCollapsible key={s.id} line={<TraceLine icon={Search} status={s.status} title={s.title} />}>
-                          Hledáno: {queryLabel(s.input)}
-                          {s.total !== undefined && ` · výsledek ${s.total}`}
-                        </TraceCollapsible>
-                      ))}
+                      <TraceGroup
+                        running={t.ms === undefined}
+                        summary={
+                          t.ms === undefined
+                            ? stepTitle(t.steps[t.steps.length - 1])
+                            : `Prohledáno ${t.steps.length}× · ${seconds(t.ms)}`
+                        }
+                      >
+                        {t.steps.map(renderStep)}
+                      </TraceGroup>
                     </Trace>
                   )}
                   {t.text && <MessageContent from="assistant">{t.text}</MessageContent>}
-                  {!t.text && !t.error && busy && t.steps.every((s) => s.status !== 'running') && (
-                    <TraceLine icon={Sparkles} status="running" title="Přemýšlím…" />
+                  {!t.text && !t.error && t.ms === undefined && t.steps.every((s) => s.status !== 'running') && (
+                    <Trace>
+                      <TraceLine icon={Sparkles} status="running" title="Přemýšlím…" />
+                    </Trace>
                   )}
                   {t.results.map((r) => (
                     <SeriesResults key={`${r.input.filter ?? ''}|${r.input.search ?? ''}`} {...r} />
                   ))}
-                  {t.error && <p className="m-0 text-warn">{t.error}</p>}
+                  {t.error && <p className="m-0 text-small text-warn">{t.error}</p>}
                 </>
               )}
             </Message>
@@ -179,7 +227,10 @@ export default function AiAssistant() {
             placeholder="Napište, co potřebujete…"
             label="Zpráva asistentovi"
           />
-          <PromptInputSubmit disabled={busy || !input.trim()} />
+          <PromptInputFooter>
+            <span className="text-small text-muted">Shift+Enter nový řádek</span>
+            <PromptInputSubmit disabled={busy || !input.trim()} />
+          </PromptInputFooter>
         </PromptInput>
       </DrawerContent>
     </Drawer>
