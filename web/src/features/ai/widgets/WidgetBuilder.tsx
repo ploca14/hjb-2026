@@ -307,13 +307,14 @@ function Builder({
 
 /**
  * Springs of the one composer element changing shape. Opening (pill → box) is the big move, so it gets the longest
- * spring and a touch of bounce: it reads as the pill swelling into the form. The working pill is a smaller move.
- * Folding back on close is the exit: shorter and without bounce.
+ * spring and only a hint of bounce: a bigger one overshoots the 680 px box and keeps it settling for ~0.7 s, which
+ * reads as wobble, not smoothness. The working pill is a smaller move. Folding back on close is the exit: shorter and
+ * without bounce.
  */
 const MORPH = {
-  box: { type: 'spring', duration: 0.5, bounce: 0.2 },
-  pill: { type: 'spring', duration: 0.45, bounce: 0.12 },
-  entry: { type: 'spring', duration: 0.5, bounce: 0.2 },
+  box: { type: 'spring', duration: 0.42, bounce: 0.08 },
+  pill: { type: 'spring', duration: 0.4, bounce: 0.08 },
+  entry: { type: 'spring', duration: 0.42, bounce: 0.08 },
   fold: { type: 'spring', duration: 0.35, bounce: 0 },
 } as const
 
@@ -550,14 +551,23 @@ function Composer({
               <motion.div
                 key="box"
                 layout="position"
-                // The content lands while the box is still settling; a short blur hides the crossfade with the pill.
-                initial={{ opacity: 0, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, filter: 'blur(0px)', transition: { delay: 0.1, duration: 0.2 } }}
+                // The content lands while the box is still settling. Opacity only: a blur on this whole subtree would
+                // repaint it on every frame of the morph.
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: { delay: 0.1, duration: 0.2, ease: [0.23, 1, 0.32, 1] } }}
                 exit={{ opacity: 0, transition: { duration: 0.06 } }}
               >
                 {fresh ? (
                   <header className="flex items-start gap-3 px-5 pt-5">
-                    <Bot size={36} />
+                    {/* The bot's canvas sets itself up on idle time, which would land in the middle of the morph and
+                        cost it frames; it comes in once the box has settled. */}
+                    {!morphing ? (
+                      <motion.span className="flex" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.15 } }}>
+                        <Bot size={36} />
+                      </motion.span>
+                    ) : (
+                      <span aria-hidden className="size-9 shrink-0" />
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="m-0 text-h3 font-semibold">{editing ? 'Co na widgetu změnit?' : 'Co chcete na nástěnce vidět?'}</p>
                       <p className="m-0 mt-0.5 text-small text-muted">
