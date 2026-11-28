@@ -80,14 +80,22 @@ public sealed class PatientActivityImporter(
 
             var activity = request.ToActivity();
             var data = Summary("aria-api", [activity], 0);
-            new EventLog(db, new SystemActor("system:aria"), TimeProvider.System)
-                .Append(EventTypes.PatientActivityImported, EntityType, 0, data: data);
+            AriaEventLog().Append(EventTypes.PatientActivityImported, EntityType, 0, data: data);
             await db.SaveChangesAsync(ct);
         }
         finally { Gate.Release(); }
     }
 
-    public async Task<PatientActivityImportDto> UploadAsync(PatientActivityCsvFile parsed, byte[] bytes, string fileName, CancellationToken ct)
+    public Task<PatientActivityImportDto> UploadFromAriaAsync(PatientActivityCsvFile parsed, ReadOnlyMemory<byte> bytes, CancellationToken ct) =>
+        UploadAsync(parsed, bytes, "PatientActivity.csv", AriaEventLog(), ct);
+
+    public Task<PatientActivityImportDto> UploadAsync(PatientActivityCsvFile parsed, ReadOnlyMemory<byte> bytes, string fileName, CancellationToken ct) =>
+        UploadAsync(parsed, bytes, fileName, events, ct);
+
+    private EventLog AriaEventLog() => new(db, new SystemActor("system:aria"), TimeProvider.System);
+
+    private async Task<PatientActivityImportDto> UploadAsync(PatientActivityCsvFile parsed, ReadOnlyMemory<byte> bytes, string fileName,
+        IEventLog eventLog, CancellationToken ct)
     {
         var data = Summary(fileName, parsed.Rows, parsed.Skipped);
         await Gate.WaitAsync(ct);
@@ -97,14 +105,30 @@ public sealed class PatientActivityImporter(
             Directory.CreateDirectory(options.Value.UploadFolder);
             // Write next to the target and swap it in, so the dashboard never reads a half-written file.
             var temp = Path.Combine(options.Value.UploadFolder, $".upload-{Guid.NewGuid():N}.tmp");
-            await File.WriteAllBytesAsync(temp, bytes, ct);
-            Archive(target);
-            File.Move(temp, target, overwrite: true);
+            try
+            {
+                await File.WriteAllBytesAsync(temp, bytes, ct);
+                var archived = Archive(target);
+                File.Move(temp, target, overwrite: true);
 
-            var record = events.Append(EventTypes.PatientActivityImported, EntityType, 0, data: data);
-            await db.SaveChangesAsync(ct);
-            log.LogInformation("ARIA appointment export uploaded: {Rows} rows, {Skipped} skipped", data.Rows, data.Skipped);
-            return ToDto(record.Id, PatientActivityImportAction.Upload, record.OccurredAt, record.Actor, data);
+                var record = eventLog.Append(EventTypes.PatientActivityImported, EntityType, 0, data: data);
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch
+                {
+                    if (archived is null) File.Delete(target);
+                    else File.Move(archived, target, overwrite: true);
+                    throw;
+                }
+                log.LogInformation("ARIA appointment export uploaded: {Rows} rows, {Skipped} skipped", data.Rows, data.Skipped);
+                return ToDto(record.Id, PatientActivityImportAction.Upload, record.OccurredAt, record.Actor, data);
+            }
+            finally
+            {
+                File.Delete(temp);
+            }
         }
         finally
         {
@@ -182,13 +206,15 @@ public sealed class PatientActivityImporter(
         new(id, action, at, by, d?.FileName, d?.Rows ?? 0, d?.Skipped ?? 0, d?.FirstDay, d?.LastDay);
 
     /// <summary>Copies the current upload to archive/ (newest <see cref="ArchiveSize"/> kept), for audit and going back by hand.</summary>
-    private void Archive(string target)
+    private string? Archive(string target)
     {
-        if (!File.Exists(target)) return;
+        if (!File.Exists(target)) return null;
         var folder = Path.Combine(options.Value.UploadFolder, "archive");
         Directory.CreateDirectory(folder);
-        File.Copy(target, Path.Combine(folder, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-PatientActivity.csv"), overwrite: true);
+        var archived = Path.Combine(folder, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-PatientActivity.csv");
+        File.Copy(target, archived, overwrite: true);
         foreach (var old in new DirectoryInfo(folder).GetFiles("*-PatientActivity.csv").OrderByDescending(f => f.Name).Skip(ArchiveSize))
             old.Delete();
+        return archived;
     }
 }

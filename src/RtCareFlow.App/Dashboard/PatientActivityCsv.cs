@@ -47,7 +47,7 @@ public static class PatientActivityCsv
         string text;
         try
         {
-            using var reader = new StreamReader(stream, StrictUtf8, detectEncodingFromByteOrderMarks: false);
+            using var reader = new StreamReader(stream, StrictUtf8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
             text = await reader.ReadToEndAsync(ct);
         }
         catch (DecoderFallbackException)
