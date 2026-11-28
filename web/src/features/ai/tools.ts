@@ -26,7 +26,8 @@ function loadStepRoles() {
 }
 
 /** What the model sees about one series: enough to answer, nothing more (no birth number). */
-function compact(s: Schemas['SeriesListItemDto'], roles: Map<string, string | null>) {
+function compact(s: Schemas['SeriesListItemDto'], roles: Map<string, string | null>, meId: number | null) {
+  const mine = s.currentAssigneeUserId != null && s.currentAssigneeUserId === meId
   return {
     seriesId: s.id,
     patient: `${s.lastName} ${s.firstName}`,
@@ -34,7 +35,9 @@ function compact(s: Schemas['SeriesListItemDto'], roles: Map<string, string | nu
     currentStep: s.currentStep ? STEP_CS[s.currentStep] : null,
     // Who may press „Hotovo“ on the current step; null = the system completes it.
     currentStepRole: s.currentStep ? (roles.get(s.currentStep) ?? null) : null,
-    currentAssignee: s.currentAssigneeName,
+    // Whose the open step is, decided here from user ids, so the model never has to match (or invent) names.
+    currentAssignee: mine ? `${s.currentAssigneeName} (přihlášený uživatel)` : s.currentAssigneeName,
+    currentStepOwner: !s.currentStep ? null : mine ? 'přihlášený uživatel' : s.currentAssigneeUserId == null ? 'nikdo' : 'jiný uživatel',
     contouringDate: s.contouringDate,
     startDate: s.startDate,
     daysToStart: s.daysToStart,
@@ -46,7 +49,8 @@ const findSeries = tool({
     description:
       'Vyhledá aktivní ozařovací série. Použij pro otázky na konkrétního pacienta (search = příjmení) ' +
       'nebo na to, co je potřeba řešit (filter). Vrací max. 20 sérií a souhrnná čísla (kpis). ' +
-      'U série je aktuální krok, role, která ho dokončuje (currentStepRole), a jeho řešitel (currentAssignee).',
+      'U série je aktuální krok, role, která ho dokončuje (currentStepRole), jeho řešitel (currentAssignee) ' +
+      'a čí ten krok je (currentStepOwner: přihlášený uživatel / jiný uživatel / nikdo).',
     inputSchema: z.object({
       search: z.string().optional().describe('Příjmení nebo jeho část, bez diakritiky není potřeba.'),
       filter: z
@@ -58,11 +62,12 @@ const findSeries = tool({
         ),
     }),
     execute: async ({ search, filter }) => {
-      const [res, roles] = await Promise.all([
+      const [res, roles, me] = await Promise.all([
         unwrap(api.GET('/api/series', { params: { query: { search, filter, pageSize: 20 } } })),
         loadStepRoles().catch(() => new Map<string, string | null>()),
+        unwrap(api.GET('/api/auth/me')).catch(() => null),
       ])
-      return { total: res.total, kpis: res.kpis, items: res.items.map((s) => compact(s, roles)) }
+      return { total: res.total, kpis: res.kpis, items: res.items.map((s) => compact(s, roles, me?.id ?? null)) }
     },
 })
 
