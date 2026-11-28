@@ -55,3 +55,9 @@ export const formatDay = (iso: string, today: string) => (iso.startsWith(today.s
 
 /** The Řešitel option for „nobody“. */
 export const NONE = 'none'
+
+const fetchHistory = (id: number) => unwrap(api.GET('/api/series/{id}/history', { params: { path: { id } } }))
+export type HistoryEntry = Awaited<ReturnType<typeof fetchHistory>>[number]
+
+/** The series' change history, shared by the Historie tab and „Poslední změny“. */
+export const useSeriesHistory = (id: number) => useQuery({ queryKey: ['history', id], queryFn: () => fetchHistory(id) })

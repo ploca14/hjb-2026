@@ -12,6 +12,8 @@ import { NowCard } from './NowCard'
 import { ContoursDrawer } from './contours/ContoursDrawer'
 import { useContoursParam } from './contours/useContoursParam'
 import { SeriesActions, SeriesSubtitle, SeriesSwitcher } from './SeriesHeader'
+import { RecentChanges } from './RecentChanges'
+import { SeriesDates } from './SeriesDates'
 import { SeriesOverview } from './SeriesOverview'
 import { treeValue } from './shared'
 
@@ -51,6 +53,11 @@ export function SeriesDetailPage() {
       row.animate([{ boxShadow: 'inset 3px 0 0 var(--color-brand)' }, { boxShadow: 'inset 3px 0 0 transparent' }], { duration: 1400, easing: 'ease-out' })
   }, [reveal, reduce])
 
+  const openHistory = () => {
+    setView({ ...view, tab: 'history' })
+    requestAnimationFrame(() => document.getElementById('detail-tabs')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }))
+  }
+
   const openCourse = (courseId: number) => {
     setView({ id, tab: 'courses', courseId })
     setReveal({ courseId })
@@ -59,7 +66,8 @@ export function SeriesDetailPage() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="grid items-start gap-x-6 xl:grid-cols-[16rem_minmax(0,1fr)]">
-        <aside className="max-xl:hidden xl:sticky xl:top-7 xl:max-h-[calc(100dvh-3.5rem)] xl:overflow-y-auto">
+        {/* Sticky under the page's top padding; taller than the viewport, it scrolls on its own (px/pb keep the card shadows). */}
+        <aside className="max-xl:hidden xl:sticky xl:top-7 xl:-mx-1 xl:flex xl:max-h-[calc(100dvh-3.5rem)] xl:flex-col xl:gap-5 xl:overflow-y-auto xl:px-1 xl:pb-1 xl:[scrollbar-width:none]">
           {treeSeries && (
             <DetailTree
               s={treeSeries}
@@ -71,6 +79,8 @@ export function SeriesDetailPage() {
               }}
             />
           )}
+          {s && <SeriesDates key={`dates-${s.id}`} s={s} layout="list" />}
+          {s && <RecentChanges key={`recent-${s.id}`} s={s} onAll={openHistory} />}
         </aside>
         <div className="min-w-0">
           <PageHeader

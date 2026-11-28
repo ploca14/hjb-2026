@@ -1,18 +1,15 @@
 import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle'
 import { Check, CircleAlert, Minus, TriangleAlert } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useState } from 'react'
 import type { Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { stepState, stepStateLabel, type StepState } from '../../components/detail/stepState'
 import { ButtonLink } from '../../components/ui/ButtonLink'
-import { InfoHint } from '../../components/ui/InfoHint'
 import { cn } from '../../lib/cn'
-import { relativeDays } from '../../ui/format'
 import type { SeriesDetail } from '../series/queries'
-import { DatesDialog } from './DatesDialog'
-import { formatDay, seriesToday } from './shared'
+import { SeriesDates } from './SeriesDates'
 import { StepPanel } from './StepPanel'
 
 type Step = Schemas['StepDto']
@@ -63,8 +60,6 @@ export function SeriesOverview({
   const [picked, setPicked] = useState<WorkflowStep | null>(null)
   const stage = list.find((x) => x.step === picked) ?? null
   const openIssues = s.dataIssues.filter((d) => d.status === 'Open')
-  const today = seriesToday(s)
-  const fmt = (iso: string) => formatDay(iso, today)
 
   return (
     <div className={cn('flex flex-col gap-5', className)}>
@@ -111,28 +106,9 @@ export function SeriesOverview({
         )}
       </AnimatePresence>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-5">
-        <dl className="m-0 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <DateFact label="CT simulace" date={s.ctSimulationDate} fmt={fmt} />
-          <DateFact label="Zakreslení" date={s.contouringDate} fmt={fmt} hint="Termín konturace (krok K); od něj se počítá termín plánování." />
-          <DateFact
-            label="Zahájení"
-            date={s.startDate}
-            fmt={fmt}
-            extra={s.startDate && s.daysToStart !== null ? relativeDays(s.daysToStart) : undefined}
-          />
-          <DateFact
-            label="R&V"
-            date={s.recordAndVerifyDate}
-            fmt={fmt}
-            hint="Datum zadání do R&V (OVS): poslední pracovní den před zahájením (bez víkendů a svátků). Počítá se samo z data zahájení."
-          />
-        </dl>
-        {has(P.seriesEdit) && (
-          <div className="-mr-3 ml-auto">
-            <DatesDialog s={s} />
-          </div>
-        )}
+      {/* With the left column (xl) the dates have their own card next to the tree. */}
+      <div className="border-t border-line pt-5 xl:hidden">
+        <SeriesDates s={s} layout="row" />
       </div>
 
       {(s.note || openIssues.length > 0) && (
@@ -186,32 +162,5 @@ function StageIcon({ state }: { state: StepState }) {
         <Minus size={12} />
       ) : null}
     </span>
-  )
-}
-
-function DateFact({
-  label,
-  date,
-  fmt,
-  hint,
-  extra,
-}: {
-  label: string
-  date: string | null
-  fmt: (iso: string) => string
-  hint?: string
-  extra?: ReactNode
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-1.5 text-body">
-      <dt className="flex items-center gap-1 text-muted">
-        {label}
-        {hint && <InfoHint label={label}>{hint}</InfoHint>}
-      </dt>
-      <dd className="m-0 flex items-baseline gap-x-1.5 tabular-nums">
-        {date ? <span className="font-medium text-ink">{fmt(date)}</span> : <span className="text-muted">nezadáno</span>}
-        {extra && <span className="text-small text-muted">{extra}</span>}
-      </dd>
-    </div>
   )
 }

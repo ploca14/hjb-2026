@@ -12,11 +12,10 @@ import { ErrorBox, Loading } from '../../ui/States'
 import { channelLabel } from '../admin/outbox'
 import type { SeriesDetail } from '../series/queries'
 import { Card } from './Card'
+import { useSeriesHistory, type HistoryEntry } from './shared'
 
-type HistoryEntry = NonNullable<Awaited<ReturnType<typeof fetchHistory>>>[number]
 type OutboxMessage = Schemas['OutboxMessageDto']
 
-const fetchHistory = (id: number) => unwrap(api.GET('/api/series/{id}/history', { params: { path: { id } } }))
 
 const tabClass = cn(
   'relative z-10 inline-flex h-12 shrink-0 cursor-pointer items-center gap-2 border-0 bg-transparent px-3 text-body font-medium text-muted outline-none',
@@ -55,7 +54,7 @@ export function DetailTabs({
   const has = useHasPermission()
   // The log is for whoever runs the integrations (admin), not the clinical roles, which can read the outbox too.
   const showLog = has(P.outboxManage)
-  const history = useQuery({ queryKey: ['history', s.id], queryFn: () => fetchHistory(s.id) })
+  const history = useSeriesHistory(s.id)
   const integration = useQuery({
     enabled: showLog,
     queryKey: ['integration-log', s.id],
