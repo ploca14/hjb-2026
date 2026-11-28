@@ -33,6 +33,7 @@ services:
       ConnectionStrings__Default: Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD:-RtCareFlow!2026};TrustServerCertificate=True;Encrypt=False
       App__Today: ${APP_TODAY:-}
       Seed__DemoPassword: ${DEMO_PASSWORD:-Demo123!}
+      Auth__KeysPath: /data/keys
       # Legacy import reads the pack's T-SQL fill scripts from here (lane A).
       Legacy__ScriptsPath: /pack/2. migrace do mssql
       # CT intake (lane D)

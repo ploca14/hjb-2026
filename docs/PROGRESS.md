@@ -10,7 +10,7 @@
 | Lane | Status |
 | --- | --- |
 | A – Data | Phase 1 running (branch `lane/a-data`) |
-| B – API | Phase 1 running (branch `lane/b-api`) |
+| B – API | Phase 1 done (`afb81fc`), waiting to merge after A |
 | C – Frontend | Phase 1 running (branch `lane/c-frontend`, MSW mocks) |
 | D – Integrations | Phase 1 running (branch `lane/d-integrations`) |
 
