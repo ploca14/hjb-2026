@@ -10,7 +10,8 @@ import { GlimmScope, type GlimmScopeHandle } from 'glimm/react'
 import { PageHeader } from '../../../components/shell/PageHeader'
 import { Button } from '../../../components/ui/Button'
 import { ErrorNotice } from '../../admin/pageKit'
-import { Bot, WidgetBuilder, type Available, type StageRect } from './WidgetBuilder'
+import { Bot } from '../Bot'
+import { WidgetBuilder, type Available, type StageRect } from './WidgetBuilder'
 import { widgetApi, widgetQueryKey, type Breakpoint, type LayoutItem, type SavedLayout, type WidgetDto } from './api'
 import {
   BREAKPOINTS,

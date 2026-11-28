@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Button, buttonClass } from '../../components/ui/Button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '../../components/ui/Dialog'
-import { DateField, Field, FieldDescription, FieldLabel, TextArea } from '../../components/ui/Field'
+import { DatePickerField } from '../../components/ui/DatePicker'
+import { Field, FieldDescription, FieldLabel, TextArea } from '../../components/ui/Field'
 import { toast } from '../../components/ui/toast'
 import { errorText } from '../../ui/errors'
 import { formatDate } from '../../ui/format'
@@ -54,16 +55,28 @@ export function DatesDialog({ s }: { s: SeriesDetail }) {
         <form onSubmit={(e) => e.preventDefault()} className="mt-5 flex flex-col gap-4">
           <Field>
             <FieldLabel>CT simulace</FieldLabel>
-            <DateField value={f.ct} onValueChange={(v) => setF({ ...f, ct: v })} />
+            <DatePickerField label="CT simulace" value={f.ct} onValueChange={(v) => setF({ ...f, ct: v })} />
           </Field>
           <Field>
             <FieldLabel>Zakreslení</FieldLabel>
-            <DateField value={f.contouring} onValueChange={(v) => setF({ ...f, contouring: v })} />
+            <DatePickerField
+              label="Zakreslení"
+              value={f.contouring}
+              onValueChange={(v) => setF({ ...f, contouring: v })}
+              min={f.ct}
+              month={f.ct}
+            />
             {!f.contouring && <FieldDescription>Bez data zakreslení nejde spočítat termín konturace.</FieldDescription>}
           </Field>
           <Field>
             <FieldLabel>Zahájení</FieldLabel>
-            <DateField value={f.start} onValueChange={(v) => setF({ ...f, start: v })} />
+            <DatePickerField
+              label="Zahájení"
+              value={f.start}
+              onValueChange={(v) => setF({ ...f, start: v })}
+              min={f.contouring ?? f.ct}
+              month={f.contouring ?? f.ct}
+            />
           </Field>
           <Field>
             <FieldLabel>Poznámka</FieldLabel>
