@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
-import { BotAvatar, type BotAvatarState } from 'bot-avatars'
-import { ArrowUp, BarChart3, Check, ChevronRight, Database, List, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, Check, ChevronRight, Database, List, MessageSquareText, PencilRuler, Plus, Sparkles, Square, Table2, Trash2, X, type LucideIcon } from 'lucide-react'
 import { Button as UiButton } from '@ui-sdk/react/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
@@ -9,7 +8,11 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { Button, IconButton } from '../../../components/ui/Button'
 import { easeOut } from '../../../components/ui/motion'
 import { cn } from '../../../lib/cn'
+import { Bot } from '../Bot'
+import { PromptInputSubmit } from '../elements/prompt-input'
 import { Trace, TraceLine } from '../elements/trace'
+import { VoiceBeam } from '../elements/voice-beam'
+import { useVoiceInput, VoiceInputButton } from '../elements/voice-input'
 import '../elements/shimmer.css'
 import { widgetApi, type SaveWidget, type WidgetDto } from './api'
 import { generateWidget, prefetchSchema, STEPS, type BuiltWidget, type Progress } from './generate'
@@ -30,13 +33,6 @@ export type Available = {
  */
 export type StageRect = { left: number; top: number; width: number; height: number; ghost: HTMLElement | null }
 
-/** The bot: a square of glossy MOÚ-orange plastic. It works (hops, spins) while Gemini builds. */
-export function Bot({ state = 'default', size = 28 }: { state?: BotAvatarState; size?: number }) {
-  // Orange, not MOÚ's #f04600: under plastic shading and the library's default saturation that one reads as red.
-  return (
-    <BotAvatar type="square" shading="plastic" color="#ff8a00" saturation={1.2} state={state} size={size} aria-hidden className="shrink-0" />
-  )
-}
 
 const EXAMPLES: { icon: LucideIcon; label: string; request: string }[] = [
   { icon: BarChart3, label: 'Graf: vytížení ozařovačů', request: 'Graf vytížení ozařovačů na příštích 14 dní, rozdělený podle techniky.' },
@@ -82,8 +78,12 @@ export function WidgetBuilder(props: Props) {
   return (
     <Dialog
       open={props.open}
-      onOpenChange={(o) => props.onOpenChange(o)}
+      onOpenChange={(o) => {
+        if (!o) assistantPill(true)
+        props.onOpenChange(o)
+      }}
       onOpenChangeComplete={(o) => {
+        assistantPill(!o)
         if (!o) props.onClosed?.()
       }}
       // A stray click next to a result must not throw it away; Esc and the close button still close.
@@ -100,7 +100,7 @@ export function WidgetBuilder(props: Props) {
         initialFocus="[data-builder-input]"
         className={cn(
           'pointer-events-none fixed inset-0 z-50 m-0 flex h-dvh max-h-none w-full max-w-none flex-col items-center justify-between',
-          'gap-4 border-0 bg-transparent p-4 outline-none sm:p-6',
+          'gap-4 border-0 bg-transparent p-4 pb-5 outline-none sm:p-6 sm:pb-5',
           'transition-opacity duration-200 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150',
         )}
       >
@@ -275,6 +275,15 @@ function Builder({
   )
 }
 
+/**
+ * The builder grows out of the assistant's pill (same place, same bot), so while it's open the real pill under the
+ * scrim is hidden; it's back as soon as the builder starts to close, so the composer fades out over it.
+ */
+function assistantPill(visible: boolean) {
+  if (visible) delete document.documentElement.dataset.widgetBuilder
+  else document.documentElement.dataset.widgetBuilder = ''
+}
+
 /** A fixed copy of the preview at its place, so the card doesn't vanish while the builder closes. */
 function leaveGhost(stage: HTMLElement | null): StageRect | null {
   if (!stage) return null
@@ -429,24 +438,44 @@ function Composer({
   const traceOpen = !!running && traceFor === running.startedAt
   // The box and the pill are one element that changes shape, so the eye follows it. It clips only while it changes
   // shape (the outgoing content must not show outside it); settled, the working bot may hop out over its edge.
-  const [settledAsPill, setSettledAsPill] = useState(!!running)
-  const morphing = !reduce && settledAsPill !== !!running
+  // It opens as the assistant's pill (where „Přidat widget“ comes from) and grows into the box on the next frame.
+  const [entering, setEntering] = useState(() => !reduce && !running)
+  useEffect(() => {
+    if (!entering) return
+    let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => setEntering(false))))
+    return () => cancelAnimationFrame(id)
+  }, [entering])
+  useEffect(() => {
+    if (!entering && !running) inputRef.current?.focus()
+  }, [entering, running, inputRef])
+  const shape = running ? 'pill' : entering ? 'entry' : 'box'
+  const [settled, setSettled] = useState(shape)
+  const morphing = !reduce && settled !== shape
+  const voice = useVoiceInput(draft, setDraft)
   return (
     <div className="pointer-events-auto relative flex w-full shrink-0 justify-center">
       <AnimatePresence>{running && traceOpen && <TracePanel progress={running.progress} />}</AnimatePresence>
       <motion.div
         layout
         className={cn(
-          'relative bg-surface text-ink shadow-pop',
+          'relative border border-line bg-surface text-ink shadow-pop',
           morphing && 'overflow-hidden',
-          running ? 'w-[min(440px,100%)]' : 'w-[min(640px,100%)]',
+          shape === 'pill' ? 'w-[min(440px,100%)]' : shape === 'entry' ? 'max-w-full' : 'w-[min(680px,100%)]',
         )}
-        style={{ borderRadius: running ? 28 : 20 }}
+        style={{ borderRadius: shape === 'pill' ? 28 : shape === 'entry' ? 22 : 16 }}
         transition={reduce ? { duration: 0 } : { type: 'spring', duration: 0.45, bounce: 0.12 }}
-        onLayoutAnimationComplete={() => setSettledAsPill(!!running)}
+        onLayoutAnimationComplete={() => setSettled(shape)}
       >
         <AnimatePresence mode="popLayout" initial={false}>
-          {running ? (
+          {entering ? (
+            <motion.div key="entry" layout="position" exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+              {/* A copy of the assistant's pill, so the builder starts exactly where the eye already is. */}
+              <div aria-hidden className="flex h-[42px] items-center gap-2.5 pr-5 pl-2.5 text-body whitespace-nowrap text-muted">
+                <Bot size={26} />
+                Zeptejte se asistenta nebo řekněte, co je hotové…
+              </div>
+            </motion.div>
+          ) : running ? (
             <motion.div key="pill" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
               <Pill running={running} traceOpen={traceOpen} onToggleTrace={() => setTraceFor(traceOpen ? null : running.startedAt)} onStop={onStop} />
             </motion.div>
@@ -485,29 +514,36 @@ function Composer({
               {available.length > 0 && <Hidden available={available} onAddExisting={onAddExisting} onDeleted={onDeleted} />}
 
               <form
-                className="px-3 pt-3 pb-2"
+                className="p-2 pt-3"
                 onSubmit={(e) => {
                   e.preventDefault()
+                  if (voice.listening) voice.stop()
                   onRun(draft)
                 }}
               >
-                <div className="flex items-end gap-2 rounded-2xl border border-line-strong bg-surface p-1.5 transition-[border-color,box-shadow] duration-150 focus-within:border-ink focus-within:shadow-[0_0_0_3px_var(--color-brand-bg)] motion-reduce:transition-none">
-                  <Textarea
-                    ref={inputRef}
-                    data-builder-input=""
-                    autoResize
-                    submitShortcut="enter"
-                    value={draft}
-                    onValueChange={(v) => setDraft(v)}
-                    onSubmit={() => onRun(draft)}
-                    placeholder={fresh ? 'Např. vytížení ozařovačů na příštích 14 dní podle techniky' : 'Co upravit? Např. „přidej i příští týden“'}
-                    aria-label={fresh ? 'Co chcete vidět' : 'Co upravit'}
-                    rows={fresh ? 2 : 1}
-                    className="max-h-40 min-h-10 flex-1 resize-none border-0 bg-transparent px-2.5 pt-2 pb-1 text-body leading-5 outline-none placeholder:text-muted"
-                  />
-                  <IconButton type="submit" icon={ArrowUp} aria-label="Odeslat" variant="primary" size="sm" disabled={!draft.trim()} className="rounded-full" />
-                </div>
-                <p className="m-0 mt-1.5 px-1 text-right text-caption text-muted">Enter odešle · Shift+Enter nový řádek</p>
+                <VoiceBeam active={voice.listening}>
+                  <div className="flex flex-col rounded-xl bg-subtle p-1.5">
+                    <Textarea
+                      ref={inputRef}
+                      data-builder-input=""
+                      autoResize
+                      submitShortcut="enter"
+                      value={draft}
+                      onValueChange={(v) => setDraft(v)}
+                      onSubmit={() => onRun(draft)}
+                      placeholder={
+                        voice.listening ? 'Poslouchám…' : fresh ? 'Např. vytížení ozařovačů na příštích 14 dní podle techniky' : 'Co upravit? Např. „přidej i příští týden“'
+                      }
+                      aria-label={fresh ? 'Co chcete vidět' : 'Co upravit'}
+                      rows={fresh ? 2 : 1}
+                      className="max-h-40 min-h-10 resize-none border-0 bg-transparent px-2.5 pt-2 pb-1 text-body leading-5 outline-none placeholder:text-muted"
+                    />
+                    <div className="flex items-center justify-between gap-2 pl-2.5">
+                      <VoiceInputButton voice={voice} hint="Enter odešle · Shift+Enter nový řádek" />
+                      <PromptInputSubmit disabled={!draft.trim()} />
+                    </div>
+                  </div>
+                </VoiceBeam>
               </form>
             </motion.div>
           )}
