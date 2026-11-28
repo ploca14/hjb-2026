@@ -22,6 +22,7 @@ import { assistantModel, assistantProviderOptions } from './model'
 import { useEscapeToClose } from './escape'
 import { optionKey, pushToTalkHint, usePushToTalk } from './push-to-talk'
 import { assistantTools, FILTER_LABEL, type FindSeriesInput } from './tools'
+import { TAKEN_OVER, watchTakeover } from './takeover'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
@@ -275,6 +276,8 @@ export default function AiAssistant() {
   const lastLabel = useRef(new Map<string, string>())
   const refused = useRef<{ form: HTMLFormElement | null } | null>(null)
   const approvedCards = useRef<string[]>([])
+  /** What the person did to take over the running turn; told to the model with the next message. */
+  const takenOver = useRef<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceInput(input, setInput)
   // Hold ⌥/Alt: dictate until the key goes up. Double-tap: hands-free until a tap (long pauses allowed).
@@ -395,12 +398,21 @@ export default function AiAssistant() {
       { id: answerId, role: 'assistant', text: '', steps: [], startedAt: Date.now() },
     ])
     const changes = takeObservedChanges()
+    const tookOver = takenOver.current
+    takenOver.current = null
     const who = me
       ? `Přihlášen: ${me.displayName}, role ${me.roleDisplayName}${me.permissions.includes(P.stepOverride) ? ' (smí dokončovat kroky všech rolí)' : ''}; `
       : ''
-    const context = `[${who}Stránka: ${window.location.pathname}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
+    const context = `[${who}Stránka: ${window.location.pathname}${tookOver ? `; uživatel převzal řízení a sám udělal: ${tookOver} (co se tím uložilo, uložil on, ne asistent)` : ''}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
     const userMessage: ModelMessage = { role: 'user', content: `${context}\n${text}` }
     refused.current = null
+    // The person always wins: using the page while the agent works stops the turn, like Stop.
+    const unwatch = watchTakeover((what) => {
+      if (turn.current?.abort !== abort) return
+      takenOver.current = what
+      abort.abort()
+      cursor.end()
+    })
     try {
       const result = streamText({
         model: assistantModel,
@@ -444,13 +456,16 @@ export default function AiAssistant() {
     } catch (e) {
       const stopped = abort.signal.aborted
       if (!stopped) console.error('AI assistant error', e)
+      // Keep the stopped turn in the conversation, so the model knows its steps didn't finish.
+      if (takenOver.current && !history.current.includes(userMessage)) history.current.push(userMessage, { role: 'assistant', content: `(${TAKEN_OVER})` })
       patch(answerId, (t) => ({
         ...t,
         ms: Date.now() - t.startedAt,
         steps: t.steps.map((s) => ({ ...s, status: s.status === 'running' ? 'error' : s.status })),
-        error: stopped ? 'Zastaveno.' : 'Asistent teď neodpovídá. Zkuste to znovu.',
+        error: takenOver.current ? TAKEN_OVER : stopped ? 'Zastaveno.' : 'Asistent teď neodpovídá. Zkuste to znovu.',
       }))
     } finally {
+      unwatch()
       cursor.end()
       turn.current = null
       setBusy(false)
@@ -589,7 +604,7 @@ export default function AiAssistant() {
                         </Trace>
                       )}
                       {t.text && <MessageContent from="assistant">{withMentions(t.text)}</MessageContent>}
-                      {t.error && <p className="m-0 text-small text-warn">{t.error}</p>}
+                      {t.error && <p className={cn('m-0 text-small', t.error === TAKEN_OVER ? 'text-muted' : 'text-warn')}>{t.error}</p>}
                     </>
                   )}
                 </Message>

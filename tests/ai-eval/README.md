@@ -91,3 +91,14 @@ Scenario-specific checks (`checks` in `scenarios.ts`):
 - `<scenario>/result.json`, `<scenario>/backend.log`, `vite.log`.
 
 Scenarios and the seed facts they rely on are in `scenarios.ts`.
+
+## "The user always wins" (mocked model)
+
+`takeover.spec.ts` checks that using the page while the agent works stops it: a menu click, a select change, the
+page's own „Potvrdit“ while an approval card waits (saved once, by the person), and that scrolling or moving the mouse
+doesn't. The model is mocked (route interception of `/api/ai/google/**`), so it costs nothing and is deterministic.
+It runs against a running stack; case 3 completes Konturace of series 70, so use a fresh database:
+
+```sh
+EVAL_WEB_PORT=5207 npx playwright test -c takeover.config.ts
+```
