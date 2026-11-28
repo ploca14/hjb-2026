@@ -215,7 +215,7 @@ export function ImportPage() {
                 <Button
                   icon={Check}
                   disabled={!chosen.length || confirm.isPending}
-                  data-agent-confirm={`Potvrdí ${chosen.length} vybraných CT záznamů a založí z nich série.`}
+                  data-agent-confirm={`Potvrdí vybrané CT záznamy (${chosen.length}) a založí z nich série.`}
                   onClick={() => confirm.mutateAsync(chosen).catch(() => undefined)}>
                   Potvrdit vybrané
                 </Button>
@@ -263,7 +263,7 @@ export function ImportPage() {
               </Field>
               <DialogFooter>
                 <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-                <Button type="submit" icon={X} disabled={reject.isPending || !chosen.length} data-agent-confirm={`Zamítne ${chosen.length} vybraných CT záznamů.`}>
+                <Button type="submit" icon={X} disabled={reject.isPending || !chosen.length} data-agent-confirm={`Zamítne vybrané CT záznamy (${chosen.length}).`}>
                   Zamítnout
                 </Button>
               </DialogFooter>
