@@ -1,5 +1,5 @@
 import { Button as UiButton } from '@ui-sdk/react/button'
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { cn } from '../../lib/cn'
 import type { DaySource } from './DayControl'
 import { dayShort, formatOperating, isActive, metricLong, metricTab, num, valueOf, type DayData, type Metric, type WindowDay } from './data'
@@ -17,9 +17,6 @@ export type MachineTableProps = {
   /** How the last day change was asked for; a key press doesn't slide the columns. */
   source: RefObject<DaySource>
 }
-
-/** Tint of the „Provozní doba“ sub-rows. */
-const TIME_ROW_BG = 'bg-info-bg'
 
 /**
  * How high a count is, as a grey pill behind the number. The lower half of the window's range stays plain, so most of
@@ -73,8 +70,9 @@ function useColumnShift(root: RefObject<HTMLDivElement | null>, day: string, sou
 }
 
 /**
- * The table from the assignment's Word: machines down, Datum −2 … Datum +2 across, and per machine two sub-rows, the
- * chosen indicator and, on a light blue band, the machine's operating time. Rows sit on a 4 px grid: header 32,
+ * The table from the assignment's Word: machines down, Datum −2 … Datum +2 across. Each machine reads as one row of two
+ * lines, the chosen indicator and under it, small and grey, the machine's operating time (Milan, 28. 11.: the blue
+ * time band made it unclear which row was which). Hovering any of its cells highlights the machine's whole row. Rows sit on a 4 px grid: header 32,
  * machine 28 + 20, Celkem 32. The selected day is the middle column inside a black frame from the header's top to
  * Celkem's bottom; the frame never moves, the days move under it. A machine that did not run shows „–“; a day after
  * the data end stays empty and says so in its header. The other days' headers are buttons that select that day.
@@ -89,6 +87,7 @@ export function MachineTable({ machines, models, days, metric, latest, onDay, so
   const value = (d: DayData, m: string) => (isActive(d.cells.get(m)) ? valueOf(d.cells.get(m), metric.code) : 0)
   const total = (d: DayData) => machines.reduce((a, m) => a + value(d, m), 0)
   const rank = levelScale(days.filter((d) => !noData(d)).flatMap((d) => machines.map((m) => value(d, m))))
+  const [hover, setHover] = useState<string | null>(null)
 
   return (
     <div className="-mx-1 overflow-x-auto px-1 pb-1">
@@ -98,14 +97,23 @@ export function MachineTable({ machines, models, days, metric, latest, onDay, so
         aria-label={`${metricLong(metric)} a provozní doba podle přístroje, ${dayShort(days[0].day)} až ${dayShort(days[days.length - 1].day)}`}
         // clip, so the 12 px column slide never spills over the edge and flashes a horizontal scrollbar
         className="relative grid min-w-[37rem] overflow-x-clip"
+        onPointerLeave={() => setHover(null)}
         style={{
           gridTemplateColumns: `minmax(5rem, 0.6fr) repeat(${days.length}, minmax(6.5rem, 1fr))`,
           gridTemplateRows: `32px repeat(${machines.length}, 28px 20px) 32px`,
         }}
       >
-        {/* the operating-time sub-rows: one light blue band per machine under the day columns */}
+        {/* the hovered machine: both of its lines and its name on one quiet band, so the eye keeps the row */}
         {machines.map((m, i) => (
-          <div key={m} aria-hidden className={cn('pointer-events-none', TIME_ROW_BG)} style={{ gridColumn: '2 / -1', gridRow: countRow(i) + 1 }} />
+          <div
+            key={m}
+            aria-hidden
+            className={cn(
+              'pointer-events-none -mx-1 rounded-sm transition-colors duration-100 ease-out motion-reduce:transition-none',
+              hover === m ? 'bg-subtle' : 'bg-transparent',
+            )}
+            style={{ gridColumn: '1 / -1', gridRow: `${countRow(i)} / span 2` }}
+          />
         ))}
         {/* hairlines under the header and every machine; a darker one above Celkem */}
         <div aria-hidden className="pointer-events-none border-b border-line" style={{ gridColumn: '1 / -1', gridRow: 1 }} />
@@ -131,7 +139,7 @@ export function MachineTable({ machines, models, days, metric, latest, onDay, so
         </div>
 
         {machines.map((m, r) => (
-          <MachineRows key={m} machine={m} model={models?.get(m)} row={countRow(r)} days={days} metric={metric} noData={noData} rank={rank} />
+          <MachineRows key={m} machine={m} model={models?.get(m)} row={countRow(r)} days={days} metric={metric} noData={noData} rank={rank} onHover={setHover} />
         ))}
 
         <div role="row" className="contents">
@@ -170,6 +178,7 @@ function MachineRows({
   metric,
   noData,
   rank,
+  onHover,
 }: {
   machine: string
   model?: string
@@ -178,11 +187,13 @@ function MachineRows({
   metric: Metric
   noData: (d: WindowDay) => boolean
   rank: (v: number) => number
+  onHover: (machine: string) => void
 }) {
+  const enter = () => onHover(machine)
   return (
     <>
       <div role="row" className="contents">
-        <span role="rowheader" className="relative flex items-center text-small font-semibold text-ink" style={{ gridColumn: 1, gridRow: row }}>
+        <span role="rowheader" onPointerEnter={enter} className="relative flex items-center text-small font-semibold text-ink" style={{ gridColumn: 1, gridRow: row }}>
           {machine}
           <span className="sr-only">, {metricTab(metric)}</span>
         </span>
@@ -191,7 +202,7 @@ function MachineRows({
           const v = valueOf(cell, metric.code)
           const r = rank(v)
           return (
-            <span key={d.day} role="cell" data-day-cell="" className="relative flex flex-col items-center justify-center tabular-nums" style={{ gridColumn: i + 2, gridRow: row }}>
+            <span key={d.day} role="cell" data-day-cell="" onPointerEnter={enter} className="relative flex flex-col items-center justify-center tabular-nums" style={{ gridColumn: i + 2, gridRow: row }}>
               {noData(d) ? (
                 <span className="sr-only">bez dat</span>
               ) : isActive(cell) ? (
@@ -214,7 +225,7 @@ function MachineRows({
         })}
       </div>
       <div role="row" className="contents">
-        <span role="rowheader" className="relative flex items-center text-caption text-muted" style={{ gridColumn: 1, gridRow: row + 1 }}>
+        <span role="rowheader" onPointerEnter={enter} className="relative flex items-center text-caption text-muted" style={{ gridColumn: 1, gridRow: row + 1 }}>
           <span className="sr-only">{machine}, provozní doba</span>
           <span aria-hidden>{model}</span>
         </span>
@@ -225,7 +236,8 @@ function MachineRows({
               key={d.day}
               role="cell"
               data-day-cell=""
-              className="relative flex items-center justify-center text-caption whitespace-nowrap text-ink-2 tabular-nums"
+              onPointerEnter={enter}
+              className="relative flex items-start justify-center text-caption whitespace-nowrap text-muted tabular-nums"
               style={{ gridColumn: i + 2, gridRow: row + 1 }}
             >
               {!noData(d) && isActive(cell) ? formatOperating(cell!) : null}
@@ -268,23 +280,14 @@ function DayHeader({ day, noData, onDay }: { day: WindowDay; noData: boolean; on
 }
 
 /**
- * The key beside the title. The samples wear the cell's own styles (the count, the time on its blue band) rather than
- * made-up numbers; the ramp sample shows how the counts are ranked; „–“ is a machine that did not run that day.
+ * The key beside the title: what the big number is, what the small grey time under it is, and „–“ for a machine that
+ * did not run that day. The grey pills behind high counts explain themselves and have no key (Milan, 28. 11.).
  */
 export function TableKey() {
   return (
     <ul className="m-0 flex list-none flex-wrap items-center gap-x-5 gap-y-1 p-0 text-caption whitespace-nowrap text-ink-2">
       <li className="text-small font-semibold text-ink">Počet pacientů</li>
-      <li className={cn('inline-flex h-6 items-center rounded-sm px-2', TIME_ROW_BG)}>Provozní doba (první – poslední ozáření)</li>
-      <li className="inline-flex items-center gap-1.5">
-        nízké
-        <span aria-hidden className="inline-flex gap-0.5">
-          {LEVEL_BG.map((c) => (
-            <span key={c} className={cn('h-3 w-3 rounded-[3px]', c || 'ring-1 ring-line ring-inset')} />
-          ))}
-        </span>
-        vysoké
-      </li>
+      <li className="text-muted">pod ním provozní doba (první – poslední ozáření)</li>
       <li className="inline-flex items-center gap-1.5">
         <span aria-hidden className="text-h3 leading-none text-muted">
           –
