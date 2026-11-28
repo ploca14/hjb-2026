@@ -51,6 +51,7 @@ public static class ErrorCodes
     public const string InvalidRoleCode = "InvalidRoleCode";
     public const string LookupNameTaken = "LookupNameTaken";
     public const string SystemRole = "SystemRole";
+    public const string RoleInUse = "RoleInUse";
     public const string RoleMismatch = "RoleMismatch";
     public const string StepNotOpen = "StepNotOpen";
     public const string StepClosed = "StepClosed";

@@ -177,6 +177,7 @@ Nothing is ever updated or deleted; corrections are new events.
 | `IntakeRejected` | IntakeRecord | `reason` |
 | `DataIssueResolved` | DataIssue | `data: { rule }`, `reason` |
 | `RoleCreated` / `RoleUpdated` | Role | `changes` (code, name, description, permissions), `data: { added, removed }` |
+| `RoleDeleted` | Role | `changes` (code, name, description, permissions → null), `data: { name, displayName, permissions }` |
 | `LookupCreated` / `LookupUpdated` | Site \| Technique \| Machine | `changes` (name, note, externalId, isActive; planningDays, requiresVerification for a technique) |
 | `UserCreated` / `UserUpdated` | User | `changes` (never passwords) |
 | `LegacyImported` | LegacyImportRun | `data: { runId, counts }` |
@@ -204,6 +205,7 @@ at **`/api/docs`** (Scalar). DTO field lists: see `web/openapi.json` or the C# r
 | `GET /api/roles` | – | `RoleDto[]` | `roles.manage` |
 | `POST /api/roles` | `SaveRoleRequest` | `RoleDto` 201 | `roles.manage` |
 | `PUT /api/roles/{id}` | `SaveRoleRequest` | `RoleDto` / 400 `InvalidRoleCode` / 409 code taken or system role code changed | `roles.manage` |
+| `DELETE /api/roles/{id}` | – | 204 / 409 `SystemRole` / 409 `RoleInUse` (a user has it, active or not, or a workflow step is its responsibility); deletes its permissions | `roles.manage` |
 | `GET /api/permissions` | – | `PermissionDto[]` | `roles.manage` |
 
 `POST`/`PUT /api/roles` validate a new or changed code (rule in § 1, `Role`); an existing code that predates the

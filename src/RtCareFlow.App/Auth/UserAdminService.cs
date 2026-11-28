@@ -7,7 +7,7 @@ using RtCareFlow.App.Features.Shared;
 
 namespace RtCareFlow.App.Auth;
 
-/// <summary>Users and roles (admin screens). Every change writes UserCreated/UserUpdated/RoleCreated/RoleUpdated.</summary>
+/// <summary>Users and roles (admin screens). Every change writes UserCreated/UserUpdated/RoleCreated/RoleUpdated/RoleDeleted.</summary>
 public sealed class UserAdminService(
     AppDbContext db,
     IEventLog events,
@@ -176,6 +176,60 @@ public sealed class UserAdminService(
         events.Append(EventTypes.RoleUpdated, nameof(Role), role.Id, changes: changes, data: new { added, removed });
         await db.SaveChangesAsync(ct);
         return await GetRoleAsync(id, ct);
+    }
+
+    /// <summary>
+    /// Deletes a custom role with its permission rows. Refused (409) for a system role, a role that any user has
+    /// (active or not, with or without a login) and a role a workflow step is responsible for.
+    /// </summary>
+    public async Task DeleteRoleAsync(int id, CancellationToken ct = default)
+    {
+        var role = await db.Roles.Include(r => r.Permissions).FirstOrDefaultAsync(r => r.Id == id, ct)
+                   ?? throw ErrorCodes.NotFoundError("Role");
+        if (role.IsSystem)
+            throw new DomainException(ErrorCodes.SystemRole, "Systémovou roli nelze smazat.");
+        var userCount = await db.Users.CountAsync(u => u.RoleId == id, ct);
+        if (userCount > 0)
+            throw new DomainException(ErrorCodes.RoleInUse, RoleHasUsersMessage(userCount));
+        var step = await db.StepDefinitions.AsNoTracking().Where(d => d.ResponsibleRole == role.Name)
+            .OrderBy(d => d.Order).Select(d => d.DisplayName).FirstOrDefaultAsync(ct);
+        if (step is not null)
+            throw new DomainException(ErrorCodes.RoleInUse, $"Role odpovídá za krok {step}, proto ji nelze smazat.");
+
+        var perms = role.Permissions.Select(p => p.Permission).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        db.Roles.Remove(role); // RolePermissions go with it (cascade)
+        events.Append(EventTypes.RoleDeleted, nameof(Role), role.Id,
+            changes:
+            [
+                new FieldChange("name", role.Name, null),
+                new FieldChange("displayName", role.DisplayName, null),
+                new FieldChange("description", role.Description, null),
+                new FieldChange("permissions", string.Join(",", perms), null),
+            ],
+            data: new { name = role.Name, displayName = role.DisplayName, permissions = perms });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // a user got the role between the check and the delete (Users.RoleId is ON DELETE RESTRICT)
+            var now = await db.Users.CountAsync(u => u.RoleId == id, ct);
+            if (now == 0) throw;
+            throw new DomainException(ErrorCodes.RoleInUse, RoleHasUsersMessage(now));
+        }
+    }
+
+    /// <summary>„Roli má přiřazeného 1 uživatele / přiřazené 3 uživatele / přiřazených 5 uživatelů.“</summary>
+    private static string RoleHasUsersMessage(int n)
+    {
+        var (adj, noun, them) = n switch
+        {
+            1 => ("přiřazeného", "uživatele", "ho"),
+            >= 2 and <= 4 => ("přiřazené", "uživatele", "je"),
+            _ => ("přiřazených", "uživatelů", "je"),
+        };
+        return $"Roli má {adj} {n} {noun}. Nejdřív {them} přesuňte do jiné role.";
     }
 
     // ---- helpers ----
