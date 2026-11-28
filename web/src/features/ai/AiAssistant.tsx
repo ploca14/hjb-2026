@@ -9,6 +9,7 @@ import { Message, MessageContent } from './elements/message'
 import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
 import { Suggestion, Suggestions } from './elements/suggestion'
 import { Trace, TraceCollapsible, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
+import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel } from './model'
 import { ProposalCard, type Decision } from './ProposalCard'
 import { FILTER_LABEL, SeriesResults, type SeriesResult } from './SeriesResults'
@@ -93,6 +94,7 @@ export default function AiAssistant() {
   const history = useRef<ModelMessage[]>([])
   // Decisions on proposals since the last message; the model learns them with the next question.
   const decisions = useRef<string[]>([])
+  const voice = useVoiceInput(input, setInput)
 
   if (!has(P.seriesRead)) return null
 
@@ -296,11 +298,11 @@ export default function AiAssistant() {
             value={input}
             onValueChange={setInput}
             onSubmit={() => void ask(input)}
-            placeholder="Napište, co potřebujete…"
+            placeholder={voice.listening ? 'Poslouchám…' : 'Napište, co potřebujete…'}
             label="Zpráva asistentovi"
           />
           <PromptInputFooter>
-            <span className="text-small text-muted">Shift+Enter nový řádek</span>
+            <VoiceInputButton voice={voice} hint="Shift+Enter nový řádek" />
             <PromptInputSubmit disabled={busy || !input.trim()} />
           </PromptInputFooter>
         </PromptInput>
