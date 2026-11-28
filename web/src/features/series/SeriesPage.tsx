@@ -11,21 +11,31 @@ import { SeriesKanban } from '../kanban/SeriesKanban'
 import { NewSeriesButton, NewSeriesDialog } from '../intake-manual/NewSeriesDialog'
 import { KpiRow } from '../overview/KpiRow'
 import { useActiveSeriesTotal } from '../overview/useSeriesCounts'
-import { useSeriesFilters } from './useSeriesFilters'
+import { useSeriesFilter } from './useSeriesFilters'
 import { useSeriesView } from './views'
 
-/** The content's last height with data, held while a view or filter loads so the page doesn't collapse and jump back. */
+/**
+ * The content's last height with data, held while a view or filter loads so the page doesn't collapse and jump back.
+ * Written straight to the element's style: a resize (every row, every card) costs no React render.
+ */
 function useReservedHeight(loading: boolean) {
   const ref = useRef<HTMLDivElement>(null)
-  const [height, setHeight] = useState(0)
+  const last = useRef(0)
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el || loading) return
-    const observer = new ResizeObserver(([entry]) => setHeight(entry.borderBoxSize[0]?.blockSize ?? 0))
+    if (!el) return
+    if (loading) {
+      if (last.current) el.style.minHeight = `${last.current}px`
+      return
+    }
+    el.style.minHeight = ''
+    const observer = new ResizeObserver(([entry]) => {
+      last.current = Math.round(entry.borderBoxSize[0]?.blockSize ?? 0)
+    })
     observer.observe(el)
     return () => observer.disconnect()
   }, [loading])
-  return { ref, minHeight: loading && height ? height : undefined }
+  return ref
 }
 
 const today = () => {
@@ -36,9 +46,9 @@ const today = () => {
 /** Přehled sérií: one page, two views of the same filtered series (Tabulka | Kanban, ?v=). The page is the only vertical scroller. */
 export function SeriesPage() {
   const view = useSeriesView()
-  const { filter } = useSeriesFilters()
+  const filter = useSeriesFilter()
   // The table and the board ask for the same list (same query key), so switching views doesn't load anything.
-  const { data, isFetching, isLoading } = useSeriesTableQuery()
+  const { data, isFetching, isLoading, isPlaceholderData } = useSeriesTableQuery()
   const exportCsv = useSeriesCsvExport()
   const activeTotal = useActiveSeriesTotal()
   const kanban = view === 'kanban'
@@ -77,8 +87,9 @@ export function SeriesPage() {
       />
       <NewSeriesDialog />
       <KpiRow kpis={data?.kpis} />
-      <SeriesToolbar counts={data ? { [filter]: data.total } : undefined} />
-      <div ref={content.ref} style={{ minHeight: content.minHeight }}>
+      {/* While a new filter loads, data is still the previous filter's list: don't lend its total to the new chip. */}
+      <SeriesToolbar counts={data && !isPlaceholderData ? { [filter]: data.total } : undefined} />
+      <div ref={content}>
         <div
           key={view}
           className={cn(switched && 'transition-opacity duration-[120ms] ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none')}

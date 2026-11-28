@@ -40,7 +40,6 @@ export function DialogContent({ size = 'md', showClose = true, className, childr
           'data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 data-ending-style:duration-150',
           'motion-reduce:transition-opacity',
           widths[size],
-          showClose && 'pr-14',
           className,
         )}
       >
@@ -59,7 +58,7 @@ export function DialogContent({ size = 'md', showClose = true, className, childr
 }
 
 export function DialogTitle({ className, ...props }: Omit<ComponentProps<typeof UiDialogTitle>, 'className'> & { className?: string }) {
-  return <UiDialogTitle {...props} className={cn('m-0 text-h2 font-semibold text-ink', className)} />
+  return <UiDialogTitle {...props} className={cn('m-0 pr-10 text-h2 font-semibold text-ink', className)} />
 }
 
 export function DialogDescription({

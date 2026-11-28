@@ -408,8 +408,13 @@ export function DataTable<Row>({
             </parts.Row>
             {open && renderExpanded && (
               <tr data-detail-for={id}>
-                <td colSpan={colCount} className="border-b border-line bg-canvas px-3 py-2.5 [tbody>tr:last-child>&]:border-b-0">
-                  {renderExpanded(row)}
+                {/* White row with an inset panel: a canvas-grey row blended into the page background. */}
+                <td
+                  colSpan={colCount}
+                  className="border-b border-line bg-surface py-2 [tbody>tr:last-child>&]:border-b-0"
+                  style={{ paddingInline: EXPAND_WIDTH }}
+                >
+                  <div className="rounded-md border border-line bg-canvas/50 px-2 py-1.5">{renderExpanded(row)}</div>
                 </td>
               </tr>
             )}

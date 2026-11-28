@@ -1,9 +1,9 @@
 import { useQueries } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { countQuery } from '../../features/overview/useSeriesCounts'
+import { countQuery, useActiveSeriesTotal } from '../../features/overview/useSeriesCounts'
 import { useLookups, type SeriesFilter } from '../../features/series/queries'
-import { FILTERS, useSeriesFilters } from '../../features/series/useSeriesFilters'
+import { FILTERS, useSeriesFilters, type SeriesFilterPatch } from '../../features/series/useSeriesFilters'
 import { cn } from '../../lib/cn'
 import { Button, IconButton } from '../ui/Button'
 import { FilterChips } from '../ui/FilterChips'
@@ -36,22 +36,26 @@ const FILTER_HINTS: Record<SeriesFilter, string> = {
 }
 
 /**
- * Series count behind every chip for the current machine and search, plus the unfiltered active total: one
- * pageSize=1 request each (the API has no per-filter totals). Under the 'series' key, so any series change refreshes them.
+ * Series count behind every chip for the current machine and search: one pageSize=1 request each (the API has no
+ * per-filter totals). Under the 'series' key, so any series change refreshes them. The unfiltered active total is the
+ * shared useActiveSeriesTotal (the page subtitle's query), not a second copy here.
  */
 function useFilterCounts(machineId: number | undefined, search: string, enabled: boolean) {
   return useQueries({
-    queries: [...FILTERS.map((f) => countQuery(f.value, machineId, search, enabled)), countQuery('All', undefined, '', enabled)],
+    queries: FILTERS.map((f) => countQuery(f.value, machineId, search, enabled)),
     combine: (results) => {
       const counts: Partial<Record<SeriesFilter, number>> = {}
       FILTERS.forEach((f, i) => {
         const n = results[i].data
         if (n != null) counts[f.value] = n
       })
-      return { counts, active: results[FILTERS.length].data }
+      return counts
     },
   })
 }
+
+/** How long typing pauses before the search reaches the URL (and the list and count requests). The field itself is instant. */
+const SEARCH_DEBOUNCE_MS = 250
 
 /** Defers a URL write by a frame, so the control paints its new state before the filtered list's render blocks the thread. */
 const afterPaint = (fn: () => void) => requestAnimationFrame(() => setTimeout(fn))
@@ -72,7 +76,8 @@ export type SeriesToolbarProps = {
 export function SeriesToolbar({ counts, fetchCounts = true, children }: SeriesToolbarProps) {
   const { filter, machineId, search, set } = useSeriesFilters()
   const fetched = useFilterCounts(machineId, search, fetchCounts)
-  const shown = { ...fetched.counts, ...counts }
+  const active = useActiveSeriesTotal()
+  const shown = { ...fetched, ...counts }
   const { data: lookups } = useLookups()
   const [chip, setChip] = useMirror(filter)
   const [machine, setMachine] = useMirror(machineId ? String(machineId) : ALL_MACHINES)
@@ -87,7 +92,7 @@ export function SeriesToolbar({ counts, fetchCounts = true, children }: SeriesTo
   const machineName = lookups?.machines.find((m) => m.id === machineId)?.name ?? (machineId ? `#${machineId}` : null)
   const filterLabel = FILTERS.find((f) => f.value === filter)?.label ?? filter
 
-  const clear = (patch: Parameters<typeof set>[0]) => {
+  const clear = (patch: SeriesFilterPatch) => {
     if ('q' in patch) {
       clearTimeout(timer.current)
       setText('')
@@ -141,7 +146,7 @@ export function SeriesToolbar({ counts, fetchCounts = true, children }: SeriesTo
           onValueChange={(v) => {
             setText(v)
             clearTimeout(timer.current)
-            timer.current = setTimeout(() => set({ q: v }), 300)
+            timer.current = setTimeout(() => set({ q: v }), SEARCH_DEBOUNCE_MS)
           }}
           className={cn('w-60 max-sm:w-full', search && 'border-ink')}
         />
@@ -151,18 +156,24 @@ export function SeriesToolbar({ counts, fetchCounts = true, children }: SeriesTo
             {tokens.map((t) => (
               <ActiveToken key={t.key} token={t} onRemove={() => clear(t.patch)} />
             ))}
-            <Button variant="ghost" size="sm" onClick={() => clear({ f: undefined, m: undefined, q: undefined })} className="h-7 px-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={X}
+              onClick={() => clear({ f: undefined, m: undefined, q: undefined })}
+              className="h-7 gap-1 px-2 text-warn hover:bg-warn-bg hover:text-warn"
+            >
               Zrušit vše
             </Button>
           </div>
         )}
-        <ResultCount filter={filter} result={result} active={fetched.active} filtered={tokens.length > 0} />
+        <ResultCount filter={filter} result={result} active={active} filtered={tokens.length > 0} />
       </div>
     </div>
   )
 }
 
-type Token = { key: string; label: string; prefix?: string; remove: string; patch: Parameters<ReturnType<typeof useSeriesFilters>['set']>[0] }
+type Token = { key: string; label: string; prefix?: string; remove: string; patch: SeriesFilterPatch }
 
 function ActiveToken({ token, onRemove }: { token: Token; onRemove: () => void }) {
   return (
