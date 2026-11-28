@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -37,6 +38,20 @@ public static class AuthModule
             o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
         });
 
+        // Cookies survive restarts: keep the Data Protection key ring in a folder (Auth:KeysPath).
+        // A relative path is resolved against the app's base directory (/app in Docker, bin/… locally), never the
+        // working directory: `dotnet run` uses the project folder, where ./data would be the source ./Data on macOS.
+        var dataProtection = services.AddDataProtection().SetApplicationName("RtCareFlow");
+        if (!BuildContext.IsOpenApiGeneration)
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(KeysPath(config)));
+
+        services.AddScoped<IUserClaimsPrincipalFactory<User>, AppUserClaimsPrincipalFactory>();
+        services.Configure<LdapOptions>(config.GetSection("Auth:Ldap"));
+        // Order matters: the login endpoint tries LDAP (when enabled) before local accounts.
+        services.AddScoped<ILoginProvider, LdapLoginProvider>();
+        services.AddScoped<ILoginProvider, LocalLoginProvider>();
+        services.AddScoped<UserAdminService>();
+
         services.AddAuthorization();
         services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
         services.AddScoped<IAuthorizationHandler, PermissionHandler>();
@@ -45,6 +60,10 @@ public static class AuthModule
         services.AddScoped<ICurrentActor, HttpCurrentActor>();
         return services;
     }
+
+    /// <summary>Folder of the Data Protection key ring (config <c>Auth:KeysPath</c>, default <c>data/keys</c>).</summary>
+    public static string KeysPath(IConfiguration config) =>
+        Path.GetFullPath(config["Auth:KeysPath"] is { Length: > 0 } path ? path : Path.Combine("data", "keys"), AppContext.BaseDirectory);
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
@@ -113,5 +132,22 @@ public sealed class PermissionService(AppDbContext db) : IPermissionService
 public sealed class HttpCurrentActor(IHttpContextAccessor http) : ICurrentActor
 {
     public int? UserId => http.HttpContext?.User.GetUserId();
-    public string Name => http.HttpContext?.User.Identity?.Name ?? "system";
+    /// <summary>The user's display name ("Fyzik Demo"), falling back to the login name.</summary>
+    public string Name => http.HttpContext?.User is { } u
+        ? u.FindFirstValue(AppUserClaimsPrincipalFactory.DisplayNameClaim) ?? u.Identity?.Name ?? "system"
+        : "system";
+}
+
+/// <summary>Adds the display name to the cookie so events can name the actor without a DB lookup.</summary>
+public sealed class AppUserClaimsPrincipalFactory(UserManager<User> users, IOptions<IdentityOptions> options)
+    : UserClaimsPrincipalFactory<User>(users, options)
+{
+    public const string DisplayNameClaim = "rtcf:display_name";
+
+    protected override async Task<ClaimsIdentity> GenerateClaimsAsync(User user)
+    {
+        var identity = await base.GenerateClaimsAsync(user);
+        identity.AddClaim(new Claim(DisplayNameClaim, user.DisplayName));
+        return identity;
+    }
 }

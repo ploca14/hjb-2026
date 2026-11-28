@@ -12,15 +12,23 @@ internal static class AuthEndpoints
     {
         var auth = app.MapGroup("/api/auth").WithTags("Auth");
 
-        auth.MapPost("/login", async (LoginRequest req, SignInManager<User> signIn, AppDbContext db, IPermissionService perms) =>
+        auth.MapPost("/login", async (LoginRequest req, IEnumerable<ILoginProvider> providers, SignInManager<User> signIn,
+                AppDbContext db, IPermissionService perms, CancellationToken ct) =>
         {
-            var user = await db.Users.FirstOrDefaultAsync(u => u.UserName == req.UserName && u.IsActive);
+            User? user = null;
+            foreach (var provider in providers.Where(p => p.IsEnabled))
+            {
+                user = await provider.AuthenticateAsync(req.UserName ?? "", req.Password ?? "", ct);
+                if (user is not null) break;
+            }
             if (user is null) return Results.Problem(statusCode: 401, title: "Neplatné přihlašovací údaje");
-            var result = await signIn.PasswordSignInAsync(user, req.Password, isPersistent: true, lockoutOnFailure: false);
-            if (!result.Succeeded) return Results.Problem(statusCode: 401, title: "Neplatné přihlašovací údaje");
+            await signIn.SignInAsync(user, isPersistent: true);
             return Results.Ok(await LoadMe(db, perms, user.Id));
         })
         .AllowAnonymous()
+        .WithSummary("Log in (sets the rtcf.auth cookie)")
+        .WithDescription("Seed logins: fyzik, lekar, admin – password Demo123!. Tries LDAP first when Auth:Ldap:Enabled, then local accounts.")
+        .WithRequestExample(new { userName = "fyzik", password = "Demo123!" })
         .Produces<MeDto>()
         .ProducesProblem(401);
 
@@ -42,6 +50,9 @@ internal static class AuthEndpoints
         {
             var user = await db.Users.FindAsync(http.User.GetUserId());
             if (user is null) return Results.Unauthorized();
+            if (req.PreferredView is not (null or "overview" or "classic" or "kanban"))
+                return Results.Problem(statusCode: 400, title: "Neznámé zobrazení (overview | classic | kanban).");
+            // A UI preference, not a state change of the domain: no event.
             user.PreferredView = req.PreferredView;
             await db.SaveChangesAsync();
             return Results.NoContent();
@@ -50,14 +61,33 @@ internal static class AuthEndpoints
         .Produces(204);
 
         var users = app.MapGroup("/api/users").WithTags("Users").RequirePermission(Permissions.UsersManage);
-        users.MapGet("/", () => Stub.NotImplemented("B")).Produces<List<UserDto>>().WithStandardErrors();
-        users.MapPost("/", (CreateUserRequest req) => Stub.NotImplemented("B")).Produces<UserDto>(201).WithStandardErrors();
-        users.MapPut("/{id:int}", (int id, UpdateUserRequest req) => Stub.NotImplemented("B")).Produces<UserDto>().WithStandardErrors();
+        users.MapGet("/", (UserAdminService svc, CancellationToken ct) => svc.ListUsersAsync(ct))
+            .WithSummary("All people (app users and legacy physicians/physicists without a login)")
+            .Produces<List<UserDto>>().WithStandardErrors();
+        users.MapPost("/", async (CreateUserRequest req, UserAdminService svc, CancellationToken ct) =>
+            {
+                var user = await svc.CreateUserAsync(req, ct);
+                return Results.Created($"/api/users/{user.Id}", user);
+            })
+            .WithSummary("Create a user; UserName + Password null → a person without a login")
+            .Produces<UserDto>(201).ProducesProblem(409).WithStandardErrors();
+        users.MapPut("/{id:int}", (int id, UpdateUserRequest req, UserAdminService svc, CancellationToken ct) => svc.UpdateUserAsync(id, req, ct))
+            .WithSummary("Update a user (Password null → unchanged)")
+            .Produces<UserDto>().WithStandardErrors();
 
         var roles = app.MapGroup("/api/roles").WithTags("Roles").RequirePermission(Permissions.RolesManage);
-        roles.MapGet("/", () => Stub.NotImplemented("B")).Produces<List<RoleDto>>().WithStandardErrors();
-        roles.MapPost("/", (SaveRoleRequest req) => Stub.NotImplemented("B")).Produces<RoleDto>(201).WithStandardErrors();
-        roles.MapPut("/{id:int}", (int id, SaveRoleRequest req) => Stub.NotImplemented("B")).Produces<RoleDto>().WithStandardErrors();
+        roles.MapGet("/", (UserAdminService svc, CancellationToken ct) => svc.ListRolesAsync(ct))
+            .Produces<List<RoleDto>>().WithStandardErrors();
+        roles.MapPost("/", async (SaveRoleRequest req, UserAdminService svc, CancellationToken ct) =>
+            {
+                var role = await svc.CreateRoleAsync(req, ct);
+                return Results.Created($"/api/roles/{role.Id}", role);
+            })
+            .WithSummary("Create a role with a set of permissions")
+            .Produces<RoleDto>(201).ProducesProblem(409).WithStandardErrors();
+        roles.MapPut("/{id:int}", (int id, SaveRoleRequest req, UserAdminService svc, CancellationToken ct) => svc.UpdateRoleAsync(id, req, ct))
+            .WithSummary("Update a role; the permission list replaces the old one (applies immediately, no re-login)")
+            .Produces<RoleDto>().ProducesProblem(409).WithStandardErrors();
 
         app.MapGet("/api/permissions", () =>
                 Permissions.All.Select(p => new PermissionDto(p.Code, p.Group, p.DisplayName)).ToList())
