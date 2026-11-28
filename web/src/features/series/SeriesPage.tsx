@@ -1,18 +1,26 @@
-import { Download } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
+import { Archive, ChartColumn, ChevronDown, Download, RefreshCw } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useAppToday } from '../../app/auth'
 import { SeriesToolbar } from '../../components/series/SeriesToolbar'
 import { ViewSwitch } from '../../components/series/ViewSwitch'
 import { PageHeader } from '../../components/shell/PageHeader'
-import { Button } from '../../components/ui/Button'
+import { Button, buttonClass } from '../../components/ui/Button'
+import { ButtonLink } from '../../components/ui/ButtonLink'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { cn } from '../../lib/cn'
+import { useListFilters, useVisibleSeries } from '../classic/columnFilters'
 import { SeriesTable } from '../classic/SeriesTable'
+import { menuContent, menuItem } from '../detail/shared'
 import { useSeriesCsvExport, useSeriesTableQuery } from '../classic/useSeriesTable'
 import { SeriesKanban } from '../kanban/SeriesKanban'
 import { NewSeriesButton, NewSeriesDialog } from '../intake-manual/NewSeriesDialog'
 import { KpiRow } from '../overview/KpiRow'
 import { useActiveSeriesTotal } from '../overview/useSeriesCounts'
 import { activeSeries, formatLongDate } from '../../ui/format'
+import { QuickCounts } from './QuickCounts'
 import { useSeriesFilter } from './useSeriesFilters'
 import { useSeriesView } from './views'
 
@@ -49,6 +57,12 @@ export function SeriesPage() {
   const { data, isFetching, isLoading, isPlaceholderData } = useSeriesTableQuery()
   const exportCsv = useSeriesCsvExport()
   const activeTotal = useActiveSeriesTotal()
+  const visible = useVisibleSeries(data?.items)
+  const { active: clientFiltered } = useListFilters()
+  const qc = useQueryClient()
+  // „Obnovit“: the list, the chip counts and the KPIs are all under ['series'].
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['series'] })
+  const refreshing = isFetching && !isLoading
   const kanban = view === 'kanban'
   const content = useReservedHeight(isLoading)
   // Only a switch fades the new view in; the first render of the page doesn't.
@@ -68,11 +82,26 @@ export function SeriesPage() {
             <span>{formatLongDate(today)}</span>
             {activeTotal != null && <span> · {activeSeries(activeTotal)}</span>}
             {kanban && <span> · přetažením karty do dalšího sloupce dokončíte aktuální krok</span>}
-            {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}
+            {refreshing && <span aria-hidden> · obnovuji…</span>}
           </>
         }
         actions={
           <>
+            <StatisticsMenu />
+            {/* TODO(archive): switch to the Archiv pacientů page (`to="/archive"`) once that route is merged; until then the Archiv filter. */}
+            <ButtonLink to="/" search={{ f: 'Archived' }} variant="ghost" icon={Archive}>
+              Archiv pacientů
+            </ButtonLink>
+            <Tooltip
+              interactive
+              aria-label="Obnovit seznam"
+              content={refreshing ? 'Obnovuji seznam…' : 'Obnovit seznam'}
+              onClick={refresh}
+              aria-busy={refreshing || undefined}
+              className={cn(buttonClass({ variant: 'secondary' }), 'w-10 px-0')}
+            >
+              <RefreshCw aria-hidden size={18} className={cn(refreshing && 'animate-spin motion-reduce:animate-none')} />
+            </Tooltip>
             {/* Shown on the board too (Figma), so nothing in the header moves when the view changes. */}
             <Button variant="secondary" icon={Download} onClick={exportCsv.run}>
               Export CSV
@@ -83,9 +112,11 @@ export function SeriesPage() {
       />
       <NewSeriesDialog />
       <KpiRow kpis={data?.kpis} />
+      <QuickCounts items={data && !isPlaceholderData ? data.items : undefined} />
       {/* While a new filter loads, data is still the previous filter's list: don't lend its total to the new chip. */}
       <SeriesToolbar
         counts={data && !isPlaceholderData ? { [filter]: data.total } : undefined}
+        shown={data && !isPlaceholderData && clientFiltered ? visible.length : undefined}
         // Next to the list it switches (Milan, 28. 11.), not in the page header.
         aside={<ViewSwitch caption={false} />}
       />
@@ -98,5 +129,28 @@ export function SeriesPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+/** Statistika → Přístroje / Lokality: the statistics page opened on that dimension (?podle=). */
+function StatisticsMenu() {
+  const navigate = useNavigate()
+  const open = (podle: 'pristroje' | 'lokality') => void navigate({ to: '/statistics', search: { podle } as never })
+  return (
+    <Menu>
+      <MenuTrigger className={cn(buttonClass({ variant: 'ghost' }), 'group')}>
+        <ChartColumn aria-hidden size={18} className="shrink-0" />
+        Statistika
+        <ChevronDown aria-hidden size={16} className="text-muted transition-[rotate] duration-200 ease-out group-data-open:rotate-180 motion-reduce:transition-none" />
+      </MenuTrigger>
+      <MenuContent sideOffset={4} align="end" className={menuContent}>
+        <MenuItem value="pristroje" onSelect={() => open('pristroje')} className={menuItem}>
+          Statistika – přístroje
+        </MenuItem>
+        <MenuItem value="lokality" onSelect={() => open('lokality')} className={menuItem}>
+          Statistika – lokality
+        </MenuItem>
+      </MenuContent>
+    </Menu>
   )
 }

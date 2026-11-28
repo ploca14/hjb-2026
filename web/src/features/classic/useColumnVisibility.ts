@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { SeriesColumn } from './columns'
 
-const STORAGE_KEY = 'fabled.seriesTable.columns'
+/** v2: Staženo and Archiv became default columns (AC-SCR-01); choices stored before that start over. */
+const STORAGE_KEY = 'fabled.seriesTable.columns.v2'
 
 type Visibility = Record<string, boolean>
 
