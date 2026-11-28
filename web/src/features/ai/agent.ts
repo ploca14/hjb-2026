@@ -35,10 +35,12 @@ export function needsPerson(s: AgentAction): boolean {
   const label = s.label ?? ''
   switch (s.action) {
     case 'press': {
-      if (s.component === 'tooltip' || s.component === 'tabs') return false
+      // A popover only opens (e.g. „Vrátit k úpravě“ shows the reason form; its „Vrátit“ is what needs the person).
+      if (s.component === 'tooltip' || s.component === 'tabs' || s.component === 'popover') return false
       const t = text(s)
-      // Opening, closing, cancelling and moving around; never saving.
-      return !/^(Hotovo|Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b)/.test(t)
+      // Opening, closing, cancelling and moving around; never saving. „Přidat kurz“ and „Kontury kurzu …“ only open a
+      // form or the contours drawer; „Uložit kurz“, „Schválit kontury“ and „Vrátit“ save and stay with the person.
+      return !/^(Hotovo|Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Zavřít kontury$)/.test(t)
     }
     case 'setValue':
     case 'clear':

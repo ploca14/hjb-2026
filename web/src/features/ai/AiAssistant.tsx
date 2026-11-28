@@ -64,7 +64,15 @@ Schopnost: přiřazení řešitele (např. „Plánování u Nagye dej Davidovi�
 - Když už je vybraný člověk řešitelem, nic neměň a řekni to.
 - Změnu udělej akcí setValue na tom poli s value vybrané možnosti; odebrání řešitele je výběr „Nepřiřazeno“. Pole ukládá hned, proto vše schvaluje uživatel v kartě; nic dalšího nemačkej.
 - Když pole u kroku není (krok je hotový nebo ho dělá systém), řekni to a skonči.
-- Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.`
+- Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.
+
+Schopnost: kurzy a kontury (např. „Přidej Nagymu kurz na LU3, hlava – mozek, technika RA“, „Schval kontury kurzu C1.1 u Pham“, „Vrať kontury u Kuznetsové k úpravě, chybí PTV“):
+- Přidat kurz: otevři sérii pacienta (u kurzu stačí ověřit pacienta a sérii, na kroku nezáleží) a stiskni „Přidat kurz“. Otevře se formulář, nic se tím neukládá. Lokalitu, techniku a přístroj vyber v polích „Lokalita“, „Technika“ a „Přístroj“, vždy jen z jejich možností (zjistíš přes query within to pole); pomlčky a mezery nerozhodují („hlava – mozek“ je „hlava - mozek“). „Číslo kurzu“ nech prázdné, doplní se další.
+- Když uživatel lokalitu, techniku nebo přístroj neuvedl, nebo jeho hodnota v možnostech pole není či odpovídá víc možnostem, nehádej: zeptej se a vyjmenuj nejbližší možnosti (např. VMAT v nabídce techniky není, nejbližší je RA). Formulář nech otevřený, po odpovědi ho dovyplň. Pak stiskni „Uložit kurz“; uložení schvaluje uživatel.
+- Kontury: na detailu série stiskni „Kontury kurzu <kód>“ u kurzu, o kterém uživatel mluví (když má série víc kurzů a kurz neuvedl, zeptej se). Otevře se panel kontur, nic se tím neukládá.
+- Schválit kontury: v panelu stiskni „Schválit kontury“; schvaluje uživatel. Schválením se dokončí krok Konturace, takže pro něj platí stejná pravidla jako pro dokončení kroku (findSeries: currentStep musí být Konturace, role, čí je krok). Když je „Schválit kontury“ neaktivní, řekni důvod z jeho vysvětlivky a skonči; nehledej jinou cestu (nedokončuj krok jiným tlačítkem).
+- Vrátit kontury k úpravě: v panelu stiskni „Vrátit k úpravě“ (otevře formulář), do pole „Důvod“ napiš důvod uživatele a stiskni „Vrátit“; vrácení schvaluje uživatel. Když uživatel důvod neuvedl, zeptej se na něj dřív, než cokoli vyplníš.
+- Netvrď, že je kurz přidaný nebo kontury schválené či vrácené, dokud act nevrátí úspěch u „Uložit kurz“, „Schválit kontury“ nebo „Vrátit“.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
@@ -130,23 +138,52 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
   }
 }
 
-/** Whose series the page shows ("Tuvshin Dana · série C1"), read through the API, so the card names the patient. */
-async function seriesOnPage(): Promise<string | null> {
+/** The series the page shows, read through the API, so the card names the patient (and the course). */
+async function seriesDetailOnPage() {
   const id = /^\/series\/(\d+)/.exec(window.location.pathname)?.[1]
   if (!id) return null
   try {
-    const s = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: Number(id) } } }))
-    return `${s.patient.lastName} ${s.patient.firstName} · série ${s.code}`
+    return await unwrap(api.GET('/api/series/{id}', { params: { path: { id: Number(id) } } }))
   } catch {
     return null
   }
 }
 
+/** The course whose contours drawer is open (`?kontury=<courseId>`), as "kurz C1.1 (hlava - mozek)". */
+function contoursCourse(s: Awaited<ReturnType<typeof seriesDetailOnPage>>) {
+  const id = Number(new URLSearchParams(window.location.search).get('kontury'))
+  const c = s?.courses.find((x) => x.id === id)
+  return c ? `kurz ${c.code}${c.siteName ? ` (${c.siteName})` : ''}` : null
+}
+
+/** What the course form will save: each filled field by its label, the way it shows ("Lokalita: hlava - mozek"). */
+function courseFormFields(form: HTMLFormElement) {
+  return uiAgent
+    .snapshot()
+    .flatMap((e) => {
+      const node = elementOf(e.ref) as HTMLElement | null
+      if (!node || !form.contains(node) || !e.label || (e.component !== 'select' && e.component !== 'input')) return []
+      const v = e.component === 'select' ? (itemLabel(e.ref, e.value) ?? node.textContent?.trim()) : String(e.value ?? '')
+      return v && v !== '–' ? [`${e.label}: ${v}`] : []
+    })
+    .join(', ')
+}
+
 /** What the person is asked to approve: the patient and series, then the form's own sentence ("Dokončit „Konturace“. Předat krok Plánování: …"). */
 async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
-  const whose = await seriesOnPage()
+  const series = await seriesDetailOnPage()
+  const whose = series ? `${series.patient.lastName} ${series.patient.firstName} · série ${series.code}` : null
   const withWhose = (detail: string) => [whose, detail].filter(Boolean).join(' · ')
   const form = el?.closest('form')
+  // Courses and contours: the card names patient, series, course and what happens, not the form's labels.
+  const pressed = s.action === 'press' ? String(s.args[0] ?? s.label ?? '') : ''
+  if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form) || 'bez lokality, techniky a přístroje') }
+  if (pressed === 'Schválit kontury')
+    return { title: 'Schválit kontury', detail: withWhose([contoursCourse(series), 'krok Konturace bude hotový'].filter(Boolean).join(' · ')) }
+  if (pressed === 'Vrátit' && form) {
+    const reason = form.querySelector('textarea')?.value.trim()
+    return { title: 'Vrátit kontury k úpravě', detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
+  }
   if (form) {
     const lines = form.innerText
       .split('\n')
@@ -221,6 +258,11 @@ async function discardForm(form: HTMLFormElement | null, signal: AbortSignal) {
     .snapshot()
     .find((e) => e.component === 'button' && e.label === 'Zrušit' && form.contains(elementOf(e.ref) as Node | null))
   if (cancel) await uiAgent.act({ steps: [{ ref: cancel.ref, action: 'press' }] }, { signal })
+  // A popover's form („Vrátit k úpravě“) has no kit „Zrušit“: close the open popover instead (setOpen saves nothing).
+  else {
+    const popover = uiAgent.snapshot().find((e) => e.component === 'popover' && e.open === true)
+    if (popover) await uiAgent.act({ steps: [{ ref: popover.ref, action: 'setOpen', args: [false] }] }, { signal })
+  }
 }
 
 const MENTION = /\[([^\]]+)\]\(ref:([A-Za-z0-9_-]+)\)/g
