@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Responsive, useContainerWidth, type Layout, type ResizeHandleAxis, type ResponsiveLayouts } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
@@ -296,10 +296,38 @@ function Grid({
   }, [layout.layouts])
 
   const current = layout.layouts[bp] ?? layout.layouts.lg ?? []
-  const sizeOf = (id: string) => {
-    const item = current.find((l) => l.i === id)
-    return { w: Math.min(item?.w ?? 6, cols), h: item?.h ?? 4, cols }
-  }
+
+  // react-grid-layout 2 keeps the size of the card being resized in a ref and draws it only when the grid re-renders,
+  // so without a redraw on every move the card jumps from cell to cell behind the pointer. The redraw stops at the
+  // grid items: the cards inside are the same elements (below) and their size badge reads liveSize.
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const cardElements = useMemo(() => {
+    const out = new Map<string, ReactNode>()
+    const items = layout.layouts[bp] ?? layout.layouts.lg ?? []
+    for (const id of layout.cards) {
+      const c = cards.get(id)
+      if (!c) continue
+      const item = items.find((l) => l.i === id)
+      const parsed = parseCardId(id)
+      out.set(
+        id,
+        <WidgetCard
+          cardId={id}
+          title={c.title}
+          explanation={c.explanation}
+          size={{ w: Math.min(item?.w ?? 6, cols), h: item?.h ?? 4, cols }}
+          editMode={editMode}
+          actions={{
+            onRemove: () => onChange(withoutCard(layout, id)),
+            onWidth: (w) => onChange(withWidth(layout, id, w)),
+            onMove: (dir) => onChange(moved(layout, id, dir)),
+            onEdit: parsed?.kind === 'widget' && c.widget ? () => onEdit(c.widget!) : undefined,
+          }}
+        />,
+      )
+    }
+    return out
+  }, [layout, cards, bp, cols, editMode, onChange, onEdit])
 
   const onLayoutChange = (_current: Layout, all: ResponsiveLayouts) => {
     const layouts: SavedLayout['layouts'] = {}
@@ -345,8 +373,10 @@ function Grid({
           // In edit mode the whole card is the handle; the menu and the resize corner aren't.
           dragConfig={{ enabled: editMode, cancel: '.ai-card-nodrag, .react-resizable-handle' }}
           resizeConfig={{ enabled: editMode, handles: RESIZE_HANDLES, handleComponent: resizeHandle }}
-          // While resizing only the card's size badge follows the pointer (liveSize), not the whole grid.
-          onResize={(_layout, _old, item) => item && setLiveSize({ i: item.i, w: item.w, h: item.h })}
+          onResize={(_layout, _old, item) => {
+            if (item) setLiveSize({ i: item.i, w: item.w, h: item.h })
+            redraw()
+          }}
           onResizeStop={(_layout, _old, item) => {
             setLiveSize(null)
             land(item?.i)
@@ -355,24 +385,8 @@ function Grid({
           onLayoutChange={onLayoutChange}
         >
           {layout.cards.map((id, index) => {
-            const c = cards.get(id)
-            if (!c) return null
-            const parsed = parseCardId(id)
-            const card = (
-              <WidgetCard
-                cardId={id}
-                title={c.title}
-                explanation={c.explanation}
-                size={sizeOf(id)}
-                editMode={editMode}
-                actions={{
-                  onRemove: () => onChange(withoutCard(layout, id)),
-                  onWidth: (w) => onChange(withWidth(layout, id, w)),
-                  onMove: (dir) => onChange(moved(layout, id, dir)),
-                  onEdit: parsed?.kind === 'widget' && c.widget ? () => onEdit(c.widget!) : undefined,
-                }}
-              />
-            )
+            const card = cardElements.get(id)
+            if (!card) return null
             return (
               // --card-index offsets each card's wiggle so they don't move in step.
               <div key={id} style={{ '--card-index': index } as CSSProperties}>
