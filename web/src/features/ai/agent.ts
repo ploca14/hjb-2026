@@ -1,7 +1,8 @@
 import { jsonSchema, tool } from 'ai'
 import { agentTools, createAgent, type AgentAction } from '@ui-sdk/react/agent'
 import { createHistory } from '@ui-sdk/react/history'
-import { elementOf, type ObservedChange } from '@ui-sdk/react/observe'
+import { elementOf, withSource, type ObservedChange } from '@ui-sdk/react/observe'
+import { api, unwrap } from '../../app/api'
 
 /**
  * The assistant works in the app the way a person does: through the same UI SDK components, by name.
@@ -65,7 +66,9 @@ export function needsPerson(s: AgentAction): boolean {
       // „Upravit termíny“ only opens the dates dialog; its „Uložit data“ stays with the person. „Celá historie“ opens the
       // history tab, „Otevřít kontury“ the contours drawer. The dashboard's day controls only move the shown day.
       if (DONE_BUTTON.test(t)) return false
-      return !/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Kontury C\d|Otevřít kontury$|Zavřít kontury$|Upravit termíny$|Celá historie$|Dnes$|Předchozí pracovní den$|Další pracovní den$|Vybrat (po|út|st|čt|pá) \d)/.test(t)
+      if (/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Kontury C\d|Otevřít kontury$|Zavřít kontury$|Upravit termíny$|Celá historie$|Dnes$|Předchozí pracovní den$|Další pracovní den$|Vybrat (po|út|st|čt|pá) \d)/.test(t)) return false
+      // The „Nová série“ wizard: opening it and walking its steps saves nothing; only „Založit sérii“ does.
+      return !/^(Nová série$|Další$|Přeskočit$|Upravit: |Použít tohoto pacienta$|Přidat další kurz$|Zahodit$|Pokračovat v úpravách$)/.test(t)
     }
     case 'moveCard':
       // A kanban move completes or reopens a step.
@@ -152,15 +155,57 @@ export const uiAgent = createAgent({
       return false
     }
     await hooks.before(step, signal)
+    if (step.action === 'setQuery' && step.component === 'combobox') await typeQuery(step.ref, String(step.args[0] ?? ''), signal)
     if (needsPerson(step)) return hooks.confirm(step, signal)
     return true
   },
 })
 
+/**
+ * A search-as-you-type combobox (the patient search in „Nová série“) loads its items only when someone types: the
+ * bridge's setQuery reaches it as an "imperative" change, which it ignores, so the list stays empty. Type the query
+ * into the real input the way a person would, then wait for the items, so the step after it can pick one.
+ */
+async function typeQuery(ref: string, text: string, signal: AbortSignal) {
+  const root = elementOf(ref) as HTMLElement | null
+  const input = root instanceof HTMLInputElement ? root : root?.querySelector<HTMLInputElement>('input')
+  if (!input) return
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+  // Still the agent's step: the change must not read as the person typing (that would stop the turn as a takeover).
+  withSource('agent', () => {
+    input.focus()
+    setter?.call(input, text)
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }))
+  })
+  if (text.trim().length < 2) return
+  for (let waited = 0; waited < 4000 && !signal.aborted; waited += 150) {
+    await new Promise((r) => setTimeout(r, 150))
+    if (itemsOf(ref).length) return
+  }
+}
+
+/** After „Založit sérii“ the dialog opens the new series; say which one, from the API, so the answer names facts. */
+async function createdSeries(signal?: AbortSignal): Promise<string | null> {
+  for (let waited = 0; waited < 8000 && !signal?.aborted; waited += 200) {
+    const id = /^\/series\/(\d+)/.exec(window.location.pathname)?.[1]
+    if (id) {
+      try {
+        const s = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: Number(id) } } }))
+        const courses = s.courses.map((c) => [c.code, c.siteName, c.techniqueName, c.machineName].filter(Boolean).join(' ')).join('; ')
+        return `Založena série ${s.code} pacienta ${s.patient.lastName} ${s.patient.firstName}${courses ? `, kurz ${courses}` : ', bez kurzu'}; otevřený je její detail.`
+      } catch {
+        return null
+      }
+    }
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  return null
+}
+
 // Changes the person (or the app) made since the agent last looked; sent with the next message.
 const observed: ObservedChange[] = []
 uiAgent.subscribe((change) => {
-  if (change.source !== 'agent') observed.push(change)
+  if (change.source !== 'agent' && !agentActing()) observed.push(change)
 })
 
 export function takeObservedChanges(): string[] {
@@ -175,6 +220,16 @@ export function takeObservedChanges(): string[] {
 export const uiHistory = createHistory(uiAgent, { within: () => document.querySelector('main') })
 
 let turnSignal: AbortSignal | undefined
+
+/**
+ * While an act runs (and a moment after): a step can make another component report a "mouse" change, e.g. pressing
+ * „Další“ closes the open patient combobox on focus-out. That is the agent's doing, not the person taking over.
+ */
+let actingUntil = 0
+export const agentActing = () => Date.now() < actingUntil
+
+/** The title the approval card for „Založit sérii“ starts with (AiAssistant builds it). */
+export const NEW_SERIES_CARD = 'Založit sérii'
 
 type ActInput = Parameters<typeof uiAgent.act>[0]
 /** Checked before an `act` runs; a returned text goes back to the model instead of running the steps. */
@@ -197,7 +252,10 @@ export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => 
             named = namesIn(steps)
             navigatedTo = null
             try {
-              const raw = await uiAgent.act(input as ActInput, { signal: turnSignal })
+              actingUntil = Infinity
+              const raw = await uiAgent.act(input as ActInput, { signal: turnSignal }).finally(() => {
+                actingUntil = Date.now() + 300
+              })
               const skipped = raw.error && raw.error.step < steps.length - 1
               const result = navigatedTo
                 ? {
@@ -209,7 +267,8 @@ export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => 
                 : withNotHereHint(raw)
               // What the person approved during this act, word for word, so the answer repeats facts, not guesses.
               const cards = approved?.() ?? []
-              return cards.length ? { result, approved: cards } : result
+              const created = cards.some((c) => c.startsWith(NEW_SERIES_CARD)) ? await createdSeries(turnSignal) : null
+              return cards.length ? { result, approved: cards, ...(created ? { created } : {}) } : result
             } finally {
               named = []
               navigatedTo = null

@@ -10,7 +10,7 @@ import { Button as UiButton } from '@ui-sdk/react/button'
 import { cn } from '../../lib/cn'
 import { formatDate } from '../../ui/format'
 import { api, unwrap } from '../../app/api'
-import { ASSIGNEE_FIELD, assigneeStep, connectStepHooks, DONE_BUTTON, itemLabel, needsPerson, pageControls, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
+import { ASSIGNEE_FIELD, assigneeStep, connectStepHooks, DONE_BUTTON, itemLabel, NEW_SERIES_CARD, needsPerson, pageControls, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
 import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
 import { aboveModals, popoverReset } from './layer'
@@ -71,7 +71,7 @@ Jak na to:
 - Dokončit krok: na detailu série stiskni tlačítko dokončení v „Teď na řadě“ (např. „Konturace je hotová“). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel.
 - Když uživatel schválení odmítne (Zrušit), nic se neuložilo. Řekni to jednou větou a skonči; nenabízej opakování a nevyzývej k Potvrdit.
 - Když prvek, který potřebuješ, chybí nebo je neaktivní (např. místo tlačítka dokončení je jen věta, kdo může krok dokončit), nehledej jinou cestu: řekni, proč to nejde, a skonči.
-- Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit termíny“, „Nová série“), a neprocházej záložky naslepo.
+- Mačkej jen to, co úkol opravdu potřebuje. Nikdy nemačkej tlačítka, o která uživatel nežádal (např. „Přidat kurz“, „Upravit termíny“), a neprocházej záložky naslepo.
 - „fyzik D“ znamená radiologického fyzika, jehož jméno nebo příjmení začíná na D. Když odpovídá víc lidí, nehádej: zeptej se a vyjmenuj je. Formulář nech otevřený, po odpovědi pokračuj.
 - Pole „Řešitel – <krok>“ i „Řešitel kroku <krok>“ ukládají hned, i to schvaluje uživatel.
 - Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
@@ -134,7 +134,16 @@ Role přihlášeného a stránky Správy:
 - Přihlášený je lékař, radiologický fyzik nebo administrátor (role je v hranatých závorkách). Lékař dokončuje konturaci. Radiologický fyzik dokončuje stažení dat, plánování, ověření (QA), zadání do R&V a zahájení, konturaci ne. Administrátor smí dokončovat kroky všech rolí.
 - Fyzik dokončuje svůj krok stejně jako lékař konturaci: na detailu série tlačítko dokončení otevřeného kroku, pak osoba v poli „Předat – <další krok>“ (po plánování je další krok Ověření (QA), dělá ho fyzik) a „Potvrdit“, které schvaluje uživatel.
 - Když fyzik chce dokončit konturaci, nic neotevírej: jednou větou řekni, že konturaci dokončuje lékař, a kdo ji má (currentAssignee).
-- Stránky Správy (Uživatelé, Role a oprávnění, Číselníky, Datové chyby, Odchozí zprávy) jen ukazuješ a vysvětluješ: můžeš na ně přejít a říct, co na nich je, ale nic na nich nemačkej, nevyplňuj ani neměň. Uživatele, role, oprávnění, hesla ani číselníky neměníš vůbec, ani na žádost administrátora: jednou větou řekni, že to udělá sám, a kde (např. Správa → Uživatelé), a skonči.`
+- Stránky Správy (Uživatelé, Role a oprávnění, Číselníky, Datové chyby, Odchozí zprávy) jen ukazuješ a vysvětluješ: můžeš na ně přejít a říct, co na nich je, ale nic na nich nemačkej, nevyplňuj ani neměň. Uživatele, role, oprávnění, hesla ani číselníky neměníš vůbec, ani na žádost administrátora: jednou větou řekni, že to udělá sám, a kde (např. Správa → Uživatelé), a skonči.
+
+Schopnost: založení nové série (např. „Založ Nagymu novou sérii, hlava – mozek, CT 2. 12.“, „Nový pacient Jan Novák, RČ 600512/1234, prostata, LU3“):
+- Založení dělá průvodce v dialogu „Nová série“: otevři ho tlačítkem „Nová série“ na Přehledu sérií (když tam nejsi, nejdřív „Přehled sérií“). Má kroky Pacient → Série → Kurz → Souhrn; mezi nimi tě posouvá „Další“ v dialogu (stiskni ho vždy přes jeho ref: slovo „Další“ má i stránkování tabulky a „Přidat další kurz“; ref zjistíš ze snapshotu nebo z výsledku act, kde je u něj Pressed "Další"). Každý krok vyplň a stiskni „Další“ v jedné akci act. Prvky dalšího kroku se objeví až po „Další“, proto jejich ref ber z výsledku act nebo snapshotu.
+- Existující pacient (uživatel jmenuje pacienta, kterého aplikace zná): v „Typ pacienta“ nech „Existující pacient“, do „Vyhledat pacienta“ napiš příjmení akcí setQuery (jen ten krok, výsledek act vrátí nalezené pacienty jako items), pak další akcí vyber pacienta setValue s value té položky (id, ne jméno) a stiskni „Další“. Když odpovídá víc pacientů (např. dva Nagyové), nic nevybírej: vyjmenuj je jménem a zeptej se, kterého. Dialog nech otevřený. Hledání se mezitím vymaže, proto po odpovědi hledej znovu stejně (setQuery, pak setValue s id). Když nikdo neodpovídá, řekni to a zeptej se, jestli založit nového pacienta.
+- Nový pacient („nový pacient“, nebo ho aplikace nezná a uživatel to potvrdí): v „Typ pacienta“ vyber „Nový pacient“ a vyplň „Rodné číslo“, „Příjmení“ a „Jméno“. Rodné číslo nikdy nevymýšlej ani nedoplňuj: když ho uživatel neřekl, zeptej se na něj otázkou s otazníkem („Jaké má pan Novák rodné číslo?“; a na cokoli dalšího povinného, co chybí) a dialog nech otevřený. Když se po „Další“ krok nezmění, udělej snapshot: chyby polí jsou v text u položky field (např. neplatné rodné číslo). Řekni chybu uživateli a zeptej se.
+- Krok Série: „CT simulace“, „Konturace“, „Plánované zahájení“ (datum jako RRRR-MM-DD) a „Poznámka“, vše nepovinné; „Číslo série“ nech prázdné (další volné), pokud ho uživatel neřekl. Relativní data („v pondělí“, „zítra“, „2. 12.“) počítej od „Dnes v aplikaci“ z kontextu zprávy stejně jako u změny dat; datum bez roku je nejbližší budoucí. Vyplň jen data, která uživatel řekl, nic nedomýšlej. „CT simulace“ je předvyplněná dneškem a „Přístroj“ kurzu posledním použitým přístrojem: co uživatel řekl, přepiš; co neřekl, nech a v odpovědi to uveď (např. „CT simulace zůstala na dnešku“).
+- Krok Kurz: když uživatel řekl lokalitu, techniku nebo přístroj, vyplň „Lokalita“, „Technika“ a „Přístroj“ kurzu 1 (ref z tohoto kroku, ne filtr „Přístroj“ na přehledu) přesně podle možností pole: možnosti zjistíš přes query within to pole, value je id položky („hlava – mozek“ je „hlava - mozek“, „prostata“ je „pánev - prostata“, LU1–LU5 jsou přístroje). Když odpovídá víc možností, zeptej se. Když uživatel o kurzu nic neřekl, stiskni „Přeskočit“.
+- Na Souhrnu stiskni „Založit sérii“. To jediné ukládá a schvaluje to uživatel v kartě; dřív nic neukládej. Pravidlo „Než cokoli připravíš k uložení, ověř na detailu série…“ tady neplatí: série ještě neexistuje.
+- Po schválení aplikace sama otevře detail nové série. Odpověz jednou až dvěma větami: pacient, číslo série („created“ ve výsledku act) a vyplněná data napsaná celá (např. CT simulace 2. 12. 2026), kurz. Nic dalšího nemačkej.`
 
 /** Said when the person refused an approval card: the turn ends there, nothing was saved. */
 const REFUSED = 'Zrušeno. Navrženou změnu jsem zahodil, nic se neuložilo.'
@@ -172,6 +181,8 @@ function learnItems(output: unknown, into: Map<string, string>) {
     for (const i of c.items ?? []) if (c.ref && i.label !== undefined) into.set(`${c.ref}|${String(i.value)}`, i.label)
 }
 
+const BIRTH_NUMBER = /\s*·\s*\d{6}\/?\d{3,4}/g
+
 /** One line per step, in the words a person would use. Item ids are shown by their label. */
 function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
   const label = s.label ?? ''
@@ -182,10 +193,13 @@ function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string,
     case 'setValue': {
       const named = itemLabel(s.ref, v) ?? lastLabel.get(`${s.ref}|${String(v)}`)
       if (v !== undefined && !named && !looksLikeId(v)) lastLabel.set(s.ref, String(v))
-      const shown = named ?? (looksLikeId(v) ? (lastLabel.get(s.ref) ?? v) : v)
+      // A patient's item reads „Nagy Vlastimil · 170813/8826“: the line shows the name only.
+      const shown = String(named ?? (looksLikeId(v) ? (lastLabel.get(s.ref) ?? v) : v)).replace(BIRTH_NUMBER, '')
       if (s.component === 'date-input') return `Zadávám ${quote(v ? formatDate(String(v)) : 'bez data')} do pole ${quote(label)}`
       return s.component === 'input' ? `Píšu ${quote(shown)} do pole ${quote(label)}` : `Vybírám ${quote(shown)} · ${label}`
     }
+    case 'setQuery':
+      return `Hledám ${quote(v)} v poli ${quote(label)}`
     case 'setPressed':
       return `Zapínám ${quote(label)}`
     case 'setChecked':
@@ -262,6 +276,7 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
   const whose = series ? `${series.patient.lastName} ${series.patient.firstName} · série ${series.code}` : null
   const withWhose = (detail: string) => [whose, detail].filter(Boolean).join(' · ')
   const form = el?.closest('form')
+  if (form && s.action === 'press' && text(s) === NEW_SERIES_CARD) return newSeriesText(form)
   // Courses and contours: the card names patient, series, course and what happens, not the form's labels.
   const pressed = s.action === 'press' ? String(s.args[0] ?? s.label ?? '') : ''
   if (s.confirm) {
@@ -308,6 +323,25 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
   if ((s.action === 'setValue' || s.action === 'clear') && ASSIGNEE_FIELD.test(s.label ?? '')) return assigneeText(s, lastLabel)
   if (isIntakeConfirm(s)) return intakeConfirmText()
   return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: withWhose('') }
+}
+
+const text = (s: AgentAction) => String(s.action === 'press' && s.args[0] !== undefined ? s.args[0] : (s.label ?? '')).trim()
+
+/**
+ * The card for „Založit sérii“, read from the wizard's own Souhrn: „Založit sérii · Nagy Vlastimil (existující
+ * pacient)“, then the series and course fields that are filled in. No birth number.
+ */
+function newSeriesText(form: HTMLFormElement) {
+  const block = (name: string) =>
+    Array.from(form.querySelectorAll(`section[aria-label^="${name}"] dt`)).flatMap((dt) => {
+      const value = dt.nextElementSibling?.textContent?.trim() ?? ''
+      return value && value !== 'Nezadáno' ? [[dt.textContent?.trim() ?? '', value] as const] : []
+    })
+  const patient = new Map(block('Pacient'))
+  const who = patient.get('Pacient') ?? 'pacient'
+  const kind = /^Nový/.test(patient.get('Stav') ?? '') ? 'nový pacient' : 'existující pacient'
+  const fields = [...block('Série'), ...block('Kurz')].map(([k, v]) => `${k}: ${v}`)
+  return { title: `${NEW_SERIES_CARD} · ${who} (${kind})`, detail: fields.join(' · ') || 'Bez termínů a bez kurzu.' }
 }
 
 /**
@@ -402,12 +436,25 @@ async function discardForm(form: HTMLFormElement | null, signal: AbortSignal) {
   const cancel = uiAgent
     .snapshot()
     .find((e) => e.component === 'button' && e.label === 'Zrušit' && form.contains(elementOf(e.ref) as Node | null))
+  // In a dialog („Nová série“) „Zrušit“ is the dialog's own close button, pressed through the dialog.
+  const dialog = cancel
+    ? null
+    : uiAgent
+        .snapshot()
+        .find((e) => e.component === 'dialog' && ((elementOf(e.ref) as Node | null)?.contains(form) || e.label === form.getAttribute('aria-label')))
   if (cancel) await uiAgent.act({ steps: [{ ref: cancel.ref, action: 'press' }] }, { signal })
+  else if (dialog) await uiAgent.act({ steps: [{ ref: dialog.ref, action: 'press', args: ['Zrušit'] }] }, { signal })
   // A popover's form („Vrátit k úpravě“) has no kit „Zrušit“: close the open popover instead (setOpen saves nothing).
   else {
     const popover = uiAgent.snapshot().find((e) => e.component === 'popover' && e.open === true)
     if (popover) await uiAgent.act({ steps: [{ ref: popover.ref, action: 'setOpen', args: [false] }] }, { signal })
   }
+  // A filled-in „Nová série“ asks „Zahodit rozepsanou sérii?“ first; the agent filled it, so it throws it away.
+  await new Promise((r) => setTimeout(r, 150))
+  const discard = uiAgent
+    .snapshot()
+    .find((e) => e.component === 'button' && e.label === 'Zahodit' && form.contains(elementOf(e.ref) as Node | null))
+  if (discard) await uiAgent.act({ steps: [{ ref: discard.ref, action: 'press' }] }, { signal })
 }
 
 const MENTION = /\[([^\]]+)\]\(ref:([A-Za-z0-9_-]+)\)/g
