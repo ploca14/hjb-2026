@@ -52,8 +52,44 @@ export function needsPerson(s: AgentAction): boolean {
   }
 }
 
+/**
+ * Components that only open other places: the main menu, tabs, sections, pages. When a step names a control that
+ * isn't on the page, the bridge opens each of their items in turn to look for it (UI SDK "Behind a Closed Tab or
+ * Section"). On stage that reads as the assistant wandering through the app, so the only openings allowed are the
+ * ones the model asked for by name in the current call.
+ */
+const REVEALERS = new Set(['navigation-menu', 'tabs', 'accordion', 'collapsible', 'pagination'])
+
+/** What the model named in the `act` or `query` call that's running: refs, labels, places before „>“, item texts. */
+let named: string[] = []
+
+const fold = (v: unknown) =>
+  String(v ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+
+function namesIn(steps: { ref?: unknown; args?: unknown }[]): string[] {
+  return steps.flatMap((s) => {
+    const ref = typeof s.ref === 'string' ? s.ref : ''
+    const args = Array.isArray(s.args) ? s.args.filter((a) => typeof a === 'string' || typeof a === 'number') : []
+    return [ref, ...ref.split('>'), ...args].map(fold).filter(Boolean)
+  })
+}
+
+/** A step the bridge made up while searching: it opens a menu item, tab, section or page the model never named. */
+export function isProbe(step: AgentAction): boolean {
+  if (!REVEALERS.has(step.component)) return false
+  const own = [step.ref, step.label, ...step.args.flatMap((a) => [a, itemLabel(step.ref, a)])].map(fold).filter(Boolean)
+  return !named.some((n) => own.some((o) => o === n || (n.length >= 3 && o.length >= 3 && (o.includes(n) || n.includes(o)))))
+}
+
 export const uiAgent = createAgent({
   allow: async (step, { signal }) => {
+    // Refused quietly: no cursor, no activity line, no card. The step then fails as "not found" (see uiTools).
+    if (isProbe(step)) return false
     if (!hooks) return false
     await hooks.before(step, signal)
     if (needsPerson(step)) return hooks.confirm(step, signal)
@@ -97,17 +133,65 @@ export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => 
           if (name === 'act') {
             const stop = await guard?.(input as ActInput)
             if (stop) return { error: stop }
-            const result = await uiAgent.act(input as ActInput, { signal: turnSignal })
-            // What the person approved during this act, word for word, so the answer repeats facts, not guesses.
-            const cards = approved?.() ?? []
-            return cards.length ? { result, approved: cards } : result
+            const steps = (input as { steps?: { ref?: unknown; args?: unknown }[] }).steps ?? []
+            named = namesIn(steps)
+            try {
+              const result = withNotHereHint(await uiAgent.act(input as ActInput, { signal: turnSignal }))
+              // What the person approved during this act, word for word, so the answer repeats facts, not guesses.
+              const cards = approved?.() ?? []
+              return cards.length ? { result, approved: cards } : result
+            } finally {
+              named = []
+            }
           }
-          if (name === 'query') return uiAgent.query(input as Parameters<typeof uiAgent.query>[0])
+          if (name === 'query') {
+            const q = input as Parameters<typeof uiAgent.query>[0]
+            named = namesIn([{ ref: (q as { within?: unknown }).within }])
+            try {
+              return await uiAgent.query(q)
+            } finally {
+              named = []
+            }
+          }
           return uiAgent.snapshot()
         },
       }),
     ]),
   )
+}
+
+type ActResult = Awaited<ReturnType<typeof uiAgent.act>>
+
+/** A step on a control that isn't here fails as "No component …"; say plainly what to do instead of searching. */
+function withNotHereHint(result: ActResult): ActResult {
+  const message = result.error?.message ?? ''
+  const missing = /^No component "([^"]*)"/.exec(message)?.[1]
+  if (!result.error || !missing) return result
+  const hint = `Ovládací prvek „${missing}“ na této stránce není a jinde ho nehledám. Nejdřív přejdi na správnou stránku (Hlavní menu, „Zpět na seznam“) nebo otevři záložku, kde je, a pak krok zopakuj.`
+  return { ...result, error: { ...result.error, message: `${hint} ${message}` } }
+}
+
+/** Kinds that only explain something; listing them would just crowd the page summary. */
+const NOT_CONTROLS = new Set(['tooltip', 'toast', 'toaster', 'toast-region'])
+
+/**
+ * The controls on the page now, compact, sent with each message so the model rarely needs a snapshot round:
+ * `c12 Hledat (search-field)`. Hidden, off-page and help-only components are left out.
+ */
+export function pageControls(max = 1500): string {
+  const lines: string[] = []
+  let length = 0
+  for (const e of uiAgent.snapshot()) {
+    if (!e.label || e.offPage || NOT_CONTROLS.has(e.component) || /^(Nápověda|Vysvětlivka)\b/.test(e.label)) continue
+    const line = `${e.ref} ${e.label.replace(/\s+/g, ' ').slice(0, 60)} (${e.component}${e.actions.length ? '' : ', neaktivní'})`
+    if (length + line.length > max) {
+      lines.push('…')
+      break
+    }
+    lines.push(line)
+    length += line.length + 2
+  }
+  return lines.join('; ')
 }
 
 if (import.meta.env.DEV) (window as unknown as { __uiAgent: typeof uiAgent }).__uiAgent = uiAgent

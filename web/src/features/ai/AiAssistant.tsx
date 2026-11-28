@@ -10,7 +10,7 @@ import { Button as UiButton } from '@ui-sdk/react/button'
 import { cn } from '../../lib/cn'
 import { formatDate } from '../../ui/format'
 import { api, unwrap } from '../../app/api'
-import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
+import { connectStepHooks, itemLabel, needsPerson, pageControls, takeObservedChanges, uiAgent, uiHistory, uiTools, type ActGuard } from './agent'
 import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
 import { aboveModals, popoverReset } from './layer'
@@ -471,7 +471,9 @@ export default function AiAssistant() {
       : ''
     const day = await todayContext().catch(() => '')
     const context = `[${who}${day ? `${day}; ` : ''}Stránka: ${window.location.pathname}${tookOver ? `; uživatel převzal řízení a sám udělal: ${tookOver} (co se tím uložilo, uložil on, ne asistent)` : ''}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
-    const userMessage: ModelMessage = { role: 'user', content: `${context}\n${text}` }
+    // What's on this page right now, so the model acts on it directly instead of looking around first.
+    const controls = `[Prvky na stránce: ${pageControls() || 'žádné'}]`
+    const userMessage: ModelMessage = { role: 'user', content: `${context}\n${controls}\n${text}` }
     refused.current = null
     // The person always wins: using the page while the agent works stops the turn, like Stop.
     const unwatch = watchTakeover((what) => {
