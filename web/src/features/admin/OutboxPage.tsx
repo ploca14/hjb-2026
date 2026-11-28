@@ -11,7 +11,7 @@ import { Button, buttonClass } from '../../components/ui/Button'
 import { FilterChips } from '../../components/ui/FilterChips'
 import { toast } from '../../components/ui/toast'
 import { formatDateTime } from '../../ui/format'
-import { channelLabel, outboxStatusLabel } from './outbox'
+import { BATCH_FILE_HINT, channelLabel, DEAD_HINT, outboxStatusLabel } from './outbox'
 import { OutboxStatusBadge } from './outboxBits'
 import { EmptyState, ErrorNotice, TableSkeleton } from './pageKit'
 import { toastError } from './toastError'
@@ -50,7 +50,12 @@ const columns: DataTableColumn<Message>[] = [
     text: (m) => outboxStatusLabel[m.status][0],
     cell: (m) => <OutboxStatusBadge status={m.status} />,
   },
-  { id: 'attempts', header: 'Pokusy', align: 'end', sortValue: (m) => m.attempts, cell: (m) => <span className="tabular-nums">{m.attempts}</span> },
+  {
+    id: 'attempts',
+    header: 'Pokusy',
+    headerHint: 'Kolikrát se systém pokusil zprávu odeslat.',
+    align: 'end',
+    sortValue: (m) => m.attempts, cell: (m) => <span className="tabular-nums">{m.attempts}</span> },
 ]
 
 export function OutboxPage() {
@@ -84,7 +89,7 @@ export function OutboxPage() {
   const toggle = (id: string) => setExpanded((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
 
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHeader
         title="Odchozí zprávy"
         subtitle="ARIA (REST a dávkové soubory) a e-maily; obnovuje se každé 3 s"
@@ -96,54 +101,56 @@ export function OutboxPage() {
           )
         }
       />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <FilterChips
-          label="Stav zprávy"
-          value={status}
-          onValueChange={setStatus}
-          options={[
-            { value: 'all', label: 'Vše' },
-            { value: 'Pending', label: 'Čeká' },
-            { value: 'Sent', label: 'Odesláno' },
-            { value: 'Failed', label: 'Chyba' },
-            { value: 'Dead', label: 'Neodesláno' },
-          ]}
-        />
-        <span aria-hidden className="hidden h-5 w-px bg-line sm:block" />
-        <FilterChips
-          label="Kanál"
-          value={channel}
-          onValueChange={setChannel}
-          options={[
-            { value: 'all', label: 'Všechny kanály' },
-            { value: 'AriaApi', label: 'ARIA REST' },
-            { value: 'AriaBatchFile', label: 'ARIA soubor' },
-            { value: 'Email', label: 'E-mail' },
-          ]}
-        />
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <FilterChips
+            label="Stav zprávy"
+            value={status}
+            onValueChange={setStatus}
+            options={[
+              { value: 'all', label: 'Vše' },
+              { value: 'Pending', label: 'Čeká' },
+              { value: 'Sent', label: 'Odesláno' },
+              { value: 'Failed', label: 'Chyba' },
+              { value: 'Dead', label: 'Neodesláno', hint: DEAD_HINT },
+            ]}
+          />
+          <span aria-hidden className="hidden h-5 w-px bg-line sm:block" />
+          <FilterChips
+            label="Kanál"
+            value={channel}
+            onValueChange={setChannel}
+            options={[
+              { value: 'all', label: 'Všechny kanály' },
+              { value: 'AriaApi', label: 'ARIA REST' },
+              { value: 'AriaBatchFile', label: 'ARIA soubor', hint: BATCH_FILE_HINT },
+              { value: 'Email', label: 'E-mail' },
+            ]}
+          />
+        </div>
+        {list.error && <ErrorNotice error={list.error} />}
+        {list.isLoading && <TableSkeleton cols={5} />}
+        {list.data && (
+          <DataTable
+            label="Odchozí zprávy"
+            columns={columns}
+            rows={list.data}
+            getRowId={(m) => m.id}
+            rowLabel={(m) => `${channelLabel[m.channel]} ${m.messageType}: ${m.summary}`}
+            expanded={expanded}
+            onExpandedChange={(ids) => setExpanded(ids)}
+            onOpenRow={(m) => toggle(String(m.id))}
+            maxHeight="calc(100dvh - 15rem)"
+            expandLabel={(m, open) => (open ? `Skrýt obsah zprávy ${m.id}` : `Obsah zprávy ${m.id}`)}
+            renderExpanded={(m) => (
+              <MessageDetail message={m} canRetry={has(P.outboxManage)} onRetry={() => retry.mutateAsync(m.id).catch(() => undefined)} />
+            )}
+            empty={<EmptyState icon={Mail} title="Žádné zprávy" hint="Zprávy pro ARIA a e-maily vznikají při změnách kroků sérií." />}
+          />
+        )}
+        {!!list.data?.length && <p className="m-0 text-caption text-muted">Kliknutím na řádek zobrazíte obsah zprávy a chybu.</p>}
       </div>
-      {list.error && <ErrorNotice error={list.error} />}
-      {list.isLoading && <TableSkeleton cols={5} />}
-      {list.data && (
-        <DataTable
-          label="Odchozí zprávy"
-          columns={columns}
-          rows={list.data}
-          getRowId={(m) => m.id}
-          rowLabel={(m) => `${channelLabel[m.channel]} ${m.messageType}: ${m.summary}`}
-          expanded={expanded}
-          onExpandedChange={(ids) => setExpanded(ids)}
-          onOpenRow={(m) => toggle(String(m.id))}
-          maxHeight="calc(100dvh - 15rem)"
-          expandLabel={(m, open) => (open ? `Skrýt obsah zprávy ${m.id}` : `Obsah zprávy ${m.id}`)}
-          renderExpanded={(m) => (
-            <MessageDetail message={m} canRetry={has(P.outboxManage)} onRetry={() => retry.mutateAsync(m.id).catch(() => undefined)} />
-          )}
-          empty={<EmptyState icon={Mail} title="Žádné zprávy" hint="Zprávy pro ARIA a e-maily vznikají při změnách kroků sérií." />}
-        />
-      )}
-      {!!list.data?.length && <p className="m-0 text-caption text-muted">Kliknutím na řádek zobrazíte obsah zprávy a chybu.</p>}
-    </div>
+    </>
   )
 }
 

@@ -2,7 +2,7 @@ export type BirthNumberCheck = { ok: true; digits: string; birthDate: string } |
 
 export const birthNumberDigits = (value: string) => value.replace(/[\s/]/g, '')
 
-/** "8611156316" → "861115/6316" */
+/** "8611156312" → "861115/6312" */
 export const formatBirthNumber = (digits: string) => (digits.length > 6 ? `${digits.slice(0, 6)}/${digits.slice(6)}` : digits)
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -14,7 +14,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
  */
 export function checkBirthNumber(value: string, today = new Date()): BirthNumberCheck {
   const digits = birthNumberDigits(value)
-  if (!/^\d{9,10}$/.test(digits)) return { ok: false, message: 'Rodné číslo má 9 nebo 10 číslic, např. 861115/6316.' }
+  if (!/^\d{9,10}$/.test(digits)) return { ok: false, message: 'Rodné číslo má 9 nebo 10 číslic, např. 861115/6312.' }
 
   const yy = Number(digits.slice(0, 2))
   let month = Number(digits.slice(2, 4))
@@ -44,4 +44,27 @@ export function checkBirthNumber(value: string, today = new Date()): BirthNumber
   }
 
   return { ok: true, digits, birthDate: `${year}-${pad(month)}-${pad(day)}` }
+}
+
+export type BirthFacts = { birthDate: Date | null; sex: 'female' | 'male' | null }
+
+/** Birth date and sex read from the digits alone (no check digit), so it works for legacy and anonymized numbers too. */
+export function birthFacts(value: string): BirthFacts {
+  const digits = birthNumberDigits(value)
+  if (!/^\d{9,10}$/.test(digits)) return { birthDate: null, sex: null }
+  const yy = Number(digits.slice(0, 2))
+  const rawMonth = Number(digits.slice(2, 4))
+  const day = Number(digits.slice(4, 6))
+  const sex = rawMonth > 50 ? 'female' : 'male'
+  const month = rawMonth > 70 ? rawMonth - 70 : rawMonth > 50 ? rawMonth - 50 : rawMonth > 20 ? rawMonth - 20 : rawMonth
+  const year = digits.length === 9 || yy >= 54 ? 1900 + yy : 2000 + yy
+  const date = new Date(year, month - 1, day)
+  const valid = month >= 1 && month <= 12 && date.getMonth() === month - 1 && date.getDate() === day
+  return { birthDate: valid ? date : null, sex }
+}
+
+export function ageOn(birthDate: Date, today = new Date()) {
+  const beforeBirthday =
+    today.getMonth() < birthDate.getMonth() || (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate())
+  return today.getFullYear() - birthDate.getFullYear() - (beforeBirthday ? 1 : 0)
 }

@@ -1,5 +1,6 @@
 import { Toggle } from '@ui-sdk/react/toggle'
 import { cn } from '../../lib/cn'
+import { RollingNumber } from './RollingNumber'
 
 export type KpiTone = 'default' | 'warn' | 'brand'
 
@@ -28,8 +29,10 @@ export function KpiTile({ title, value, hint, tone = 'default', pressed, onPress
       pressed={pressed}
       onPressedChange={onPressedChange ? (p) => onPressedChange(p) : undefined}
       className={cn(
-        'flex min-w-0 cursor-pointer flex-col items-start gap-1 rounded-lg p-4 text-left select-none',
-        'transition-[scale,border-color,box-shadow] duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100',
+        'flex h-full min-w-0 cursor-pointer flex-col items-start gap-1 rounded-lg p-4 text-left select-none',
+        // A large tile: 0.985 reads like the kit's 0.97 on a button without visibly shrinking the card.
+        'transition-[scale,border-color,box-shadow,background-color] duration-150 ease-out active:scale-[0.985]',
+        'motion-reduce:transition-[border-color,box-shadow,background-color] motion-reduce:active:scale-100',
         'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
         tones[tone],
         className,
@@ -39,7 +42,7 @@ export function KpiTile({ title, value, hint, tone = 'default', pressed, onPress
         {tone === 'warn' ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-warn" /> : null}
         {title}
       </span>
-      <span className="text-display font-semibold tabular-nums">{value}</span>
+      <RollingNumber value={value} className="h-(--text-display--line-height) text-display font-semibold" />
       {hint ? <span className={cn('text-caption', brand ? 'text-on-strong/85' : 'text-muted')}>{hint}</span> : null}
     </Toggle>
   )

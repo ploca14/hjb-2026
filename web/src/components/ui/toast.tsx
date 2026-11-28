@@ -1,6 +1,7 @@
 import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast as uiToast } from '@ui-sdk/react/toast'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/cn'
+import { focusRing, pressable } from './Button'
 
 export type ToastTone = 'neutral' | 'ok' | 'warn'
 
@@ -53,7 +54,10 @@ export function Toaster() {
             'data-expanded:[--y:calc(-1*(var(--toast-offset)+var(--toast-index)*8px))] data-expanded:[scale:1]',
             'transition-[translate,scale,opacity,height] duration-[400ms] ease-out',
             'data-starting-style:transition-none data-starting-style:opacity-0 data-starting-style:data-front:[--y:100%]',
-            'data-ending-style:opacity-0 data-ending-style:duration-200 data-swiping:transition-none',
+            // Exit mirrors the entry: the front toast drops back below the edge; a swiped toast keeps going the way it was thrown.
+            'data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:data-front:not-data-swipe-direction:[--y:100%] data-swiping:transition-none',
+            'data-[swipe-direction=right]:[translate:calc(var(--toast-swipe-x,0px)+100%)_calc(var(--y)+var(--toast-swipe-y,0px))]',
+            'data-[swipe-direction=down]:[translate:var(--toast-swipe-x,0px)_calc(var(--y)+var(--toast-swipe-y,0px)+100%)]',
             'motion-reduce:transition-opacity',
           )}
         >
@@ -64,7 +68,7 @@ export function Toaster() {
           </div>
           <ToastClose
             aria-label="Zavřít"
-            className="absolute top-2.5 right-2.5 grid size-7 cursor-pointer place-items-center rounded-sm text-muted transition-[scale,background-color,color] duration-150 ease-out outline-none hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink active:scale-[0.97] motion-reduce:transition-none"
+            className={cn('absolute top-2.5 right-2.5 grid size-7 cursor-pointer place-items-center rounded-sm text-muted hover:bg-subtle hover:text-ink', focusRing, pressable)}
           >
             <X aria-hidden size={16} />
           </ToastClose>

@@ -5,9 +5,8 @@ export type MenuItem = { to: NonNullable<LinkProps['to']>; label: string; permis
 
 /** Side menu; an item shows only when the user has its permission. */
 export const menu: MenuItem[] = [
+  // Tabulka and Kanban are views of this one page (?v=), not menu items.
   { to: '/', label: 'Přehled sérií', permission: P.seriesRead, group: 'Série' },
-  { to: '/kanban', label: 'Kanban', permission: P.seriesRead, group: 'Série' },
-  { to: '/classic', label: 'Klasická tabulka', permission: P.seriesRead, group: 'Série' },
   { to: '/import', label: 'Import z CT', permission: P.intakeRead, group: 'Série' },
   { to: '/dashboard', label: 'Provoz LU1–LU5', permission: P.dashboardRead, group: 'Provoz' },
   { to: '/admin/users', label: 'Uživatelé', permission: P.usersManage, group: 'Správa' },

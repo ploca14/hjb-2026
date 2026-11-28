@@ -16,8 +16,4 @@ declare module '@tanstack/react-router' {
   interface Register {
     router: ReturnType<typeof createAppRouter>
   }
-  interface HistoryState {
-    /** Explicit visit to Přehled (menu, view switch): "/" must not redirect to the preferred view. */
-    explicit?: boolean
-  }
 }

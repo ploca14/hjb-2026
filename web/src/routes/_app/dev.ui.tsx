@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Plus, Save, Search, Trash2 } from 'lucide-react'
+import { Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Schemas } from '../../app/api'
 import { SeriesToolbar } from '../../components/series/SeriesToolbar'
@@ -16,6 +16,8 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Select } from '../../components/ui/Select'
 import { StepStrip } from '../../components/ui/StepStrip'
 import { toast } from '../../components/ui/toast'
+import { InfoHint } from '../../components/ui/InfoHint'
+import { Tooltip, TruncatedText } from '../../components/ui/Tooltip'
 
 export const Route = createFileRoute('/_app/dev/ui')({ component: UiShowcase })
 
@@ -117,7 +119,7 @@ function UiShowcase() {
             value={density}
             onValueChange={setDensity}
           />
-          <ViewSwitch current="overview" />
+          <ViewSwitch />
           <span className="text-small text-muted">(přepínač zobrazení opravdu naviguje)</span>
         </Row>
       </Section>
@@ -129,12 +131,14 @@ function UiShowcase() {
             { value: 'all', label: 'Vše', count: 128 },
             { value: 'mine', label: 'Moje', count: 12 },
             { value: 'late', label: 'Nezakresleno včas', count: 4 },
-            { value: 'archive', label: 'Archiv' },
+            { value: 'archive', label: 'Archiv', count: 311 },
           ]}
           value={chip}
           onValueChange={setChip}
         />
       </Section>
+
+      <MotionSection />
 
       <Section title="KpiTile">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -255,6 +259,47 @@ function UiShowcase() {
         </Row>
       </Section>
 
+      <Section title="Tooltip · InfoHint">
+        <Row>
+          <Tooltip render={<button type="button" />} className={buttonClass({ variant: 'secondary', size: 'sm' })} content="Uloží změny série">
+            Uložit
+          </Tooltip>
+          <Tooltip render={<button type="button" />} aria-label="Obnovit" className={buttonClass({ variant: 'ghost', size: 'sm' })} content="Obnovit seznam">
+            <RefreshCw aria-hidden size={16} />
+          </Tooltip>
+          <Pill tone="warn" hint="Termín kroku už minul a krok není hotový.">
+            Po termínu
+          </Pill>
+          <Pill tone="caution" hint="Datum zakreslení je zadané, ale plánování nemá přiřazeného fyzika.">
+            Chybí plánující
+          </Pill>
+          <span className="w-40">
+            <TruncatedText text="Prostata · VMAT · TrueBeam 2 (LU3), kurz C1.2" className="text-caption text-ink-2" />
+          </span>
+        </Row>
+        <Row>
+          <span className="inline-flex items-center gap-1.5 text-small font-medium text-ink-2">
+            Zakreslení
+            <InfoHint label="Zakreslení">Datum, do kdy má lékař hotovou konturaci. Je to termín kroku K.</InfoHint>
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-small font-medium text-ink-2">
+            OVS
+            <InfoHint label="OVS" side="bottom">
+              Datum zadání do R&amp;V: poslední pracovní den před zahájením. Počítá se samo.
+            </InfoHint>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-small font-medium text-on-strong">
+            Na oranžové
+            <InfoHint label="Na oranžové" tone="onStrong">
+              Varianta pro tmavé a oranžové plochy.
+            </InfoHint>
+          </span>
+        </Row>
+        <p className="m-0 text-caption text-muted">
+          První tooltip čeká 500 ms, další při přejíždění naskočí hned. InfoHint se otevře i klepnutím (dotykové obrazovky).
+        </p>
+      </Section>
+
       <Section title="SeriesToolbar (URL f / m / q)">
         <SeriesToolbar counts={{ All: 128, Mine: 12, ContouringOverdue: 4 }}>
           <Button size="sm" icon={Plus}>
@@ -264,5 +309,100 @@ function UiShowcase() {
       </Section>
 
     </div>
+  )
+}
+
+const LONG_FILTERS = [
+  { value: 'all', label: 'Vše' },
+  { value: 'mine', label: 'Moje' },
+  { value: 'soon', label: 'Méně než 3 dny' },
+  { value: 'plan', label: 'K plánování' },
+  { value: 'incomplete', label: 'Neúplné záznamy' },
+  { value: 'late', label: 'Nezakresleno včas' },
+  { value: 'archive', label: 'Archiv' },
+] as const
+
+type LongFilter = (typeof LONG_FILTERS)[number]['value']
+
+const randomCounts = () =>
+  Object.fromEntries(LONG_FILTERS.map((f) => [f.value, Math.floor(Math.random() * (f.value === 'all' ? 200 : 40))])) as Record<
+    LongFilter,
+    number
+  >
+
+/** Motion in the kit: sliding active pill, rolling counts, edge-faded scroll, controls that keep their size. */
+function MotionSection() {
+  const [filter, setFilter] = useState<LongFilter>('all')
+  const [counts, setCounts] = useState<Record<LongFilter, number> | null>(() => randomCounts())
+  const [view, setView] = useState<'table' | 'kanban'>('table')
+  const [kpi, setKpi] = useState(false)
+  const [machine, setMachine] = useState<string | null>('1')
+
+  return (
+    <Section title="Motion">
+      <p className="m-0 text-small text-muted">
+        Černý štítek se přesouvá mezi filtry, počty se při změně přetočí. Šířka prvků se při přepnutí nemění. Se
+        sníženým pohybem (prefers-reduced-motion) se vše přepne hned.
+      </p>
+      <Row>
+        <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => setCounts(randomCounts())}>
+          Změnit počty
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => setCounts(null)}>
+          Počty se načítají
+        </Button>
+      </Row>
+      <FilterChips
+        label="Filtr v ukázce pohybu"
+        options={LONG_FILTERS.map((f) => ({ ...f, count: counts?.[f.value] }))}
+        showCounts
+        value={filter}
+        onValueChange={setFilter}
+      />
+      <div className="max-w-sm rounded-md border border-dashed border-line-strong p-3">
+        <p className="mt-0 mb-2 text-caption text-muted">Úzký řádek: posouvá se do strany, okraje se ztrácejí, vybraný filtr je vždy vidět.</p>
+        <FilterChips
+          label="Filtr v úzkém řádku"
+          options={LONG_FILTERS.map((f) => ({ ...f, count: counts?.[f.value] }))}
+          showCounts
+          value={filter}
+          onValueChange={setFilter}
+        />
+      </div>
+      <Row>
+        <SegmentedControl
+          label="Zobrazení v ukázce"
+          options={[
+            { value: 'table', label: 'Tabulka' },
+            { value: 'kanban', label: 'Kanban' },
+          ]}
+          value={view}
+          onValueChange={setView}
+        />
+        <Select
+          label="Přístroj v ukázce pohybu"
+          options={[
+            { value: '1', label: 'Halcyon' },
+            { value: '2', label: 'TrueBeam 2 (bunkr B)' },
+            { value: '3', label: 'Ethos' },
+          ]}
+          value={machine}
+          onValueChange={setMachine}
+        />
+        <Button onClick={() => wait(1500)} pendingAnnouncement="Ukládám">
+          Uložit bez ikony
+        </Button>
+      </Row>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <KpiTile
+          tone="warn"
+          title="Nezakresleno včas"
+          value={counts?.late ?? 0}
+          hint="počet se přetočí po „Změnit počty“"
+          pressed={kpi}
+          onPressedChange={setKpi}
+        />
+      </div>
+    </Section>
   )
 }

@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
-import { Link, Navigate, useLocation } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { Button } from '../components/ui/Button'
-import { viewPath } from '../features/series/views'
-import { useHasPermission, useMe } from './auth'
+import { useHasPermission } from './auth'
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -34,13 +33,4 @@ export function NotFoundPage() {
       </Button>
     </Notice>
   )
-}
-
-/** Landing on "/" (after login or a fresh load) opens the user's preferred view; explicit visits to Přehled don't. */
-export function PreferredView({ children }: { children: ReactNode }) {
-  const { data: me } = useMe()
-  const explicit = useLocation({ select: (l) => l.state.explicit })
-  const target = viewPath(me?.preferredView)
-  if (!explicit && target !== '/') return <Navigate to={target} search={true} replace />
-  return <>{children}</>
 }

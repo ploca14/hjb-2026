@@ -1,4 +1,3 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { Check } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useState } from 'react'
@@ -9,8 +8,10 @@ import { StatusPill } from '../../components/detail/StatusPill'
 import { chipLook, stepLabel, stepState } from '../../components/detail/stepState'
 import { Avatar } from '../../components/ui/Avatar'
 import { Button, buttonClass } from '../../components/ui/Button'
+import { InfoHint } from '../../components/ui/InfoHint'
 import { Select } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { formatDate, formatDateTime, roleLabel } from '../../ui/format'
@@ -145,9 +146,16 @@ function StepRow({
           {state === 'done' ? <Check size={15} strokeWidth={2.5} /> : st.shortCode}
         </span>
         <div className="min-w-0 flex-1">
-          <div className={cn('truncate text-body font-semibold', state === 'na' && 'font-medium text-muted')}>
-            <span className="sr-only">{st.shortCode} · </span>
-            {label}
+          <div className={cn('flex min-w-0 items-center gap-1 text-body font-semibold', state === 'na' && 'font-medium text-muted')}>
+            <span className="truncate">
+              <span className="sr-only">{st.shortCode} · </span>
+              {label}
+            </span>
+            {st.step === 'Verification' && (
+              <InfoHint label={label}>
+                Ověření plánu fyzikem, pro každý kurz zvlášť. Nevztahuje se, když technika ověření nevyžaduje.
+              </InfoHint>
+            )}
           </div>
           <div className="truncate text-caption text-muted">{sub.join(' · ')}</div>
         </div>
@@ -190,23 +198,14 @@ function StepRow({
         <div className="flex justify-end">
           {st.status === 'Open' && st.responsibleRole && (
             refusal ? (
-              <Tooltip>
-                <TooltipTrigger
-                  aria-disabled="true"
-                  className={cn(buttonClass({ size: 'sm' }), 'aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:active:scale-100')}
-                >
-                  <Check aria-hidden size={16} />
-                  Hotovo
-                </TooltipTrigger>
-                <TooltipContent
-                  side="top"
-                  className={cn(
-                    'm-0 max-w-64 rounded-md border-0 bg-ink px-2.5 py-1.5 text-caption text-on-strong shadow-pop',
-                    'transition-[opacity,scale] duration-150 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-opacity',
-                  )}
-                >
-                  {refusal}
-                </TooltipContent>
+              <Tooltip
+                content={refusal}
+                render={<button type="button" />}
+                aria-disabled="true"
+                className={cn(buttonClass({ size: 'sm' }), 'aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:active:scale-100')}
+              >
+                <Check aria-hidden size={16} />
+                Hotovo
               </Tooltip>
             ) : (
               <Button size="sm" variant={open ? 'secondary' : 'primary'} icon={Check} aria-expanded={open} onClick={() => onOpenChange(!open)}>

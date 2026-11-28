@@ -29,3 +29,23 @@ export function Logo({ showOrg = true, tone = 'light', className }: { showOrg?: 
     </span>
   )
 }
+
+/**
+ * „Logotyp s MOÚ“ (Figma: 02 · Název a logo): the Fabled lockup, a hairline, then the MOÚ symbol as co-branding.
+ * For the login screen and other places with room; the sidebar keeps the plain Logo.
+ */
+export function CoBrandLogo({ className }: { className?: string }) {
+  return (
+    <span className={cn('inline-flex items-center gap-4', className)}>
+      <span className="inline-flex min-w-0 items-center gap-3">
+        <LogoMark size={40} />
+        <span className="flex min-w-0 flex-col">
+          <span className="text-h1 leading-8 font-semibold text-ink">Fabled</span>
+          <span className="text-caption whitespace-nowrap text-ink-2">Masarykův onkologický ústav</span>
+        </span>
+      </span>
+      <span aria-hidden className="h-10 w-px shrink-0 bg-line-strong" />
+      <img src="/mou-symbol.png" alt="Logo MOÚ" width={40} height={40} className="size-10 shrink-0 object-contain" />
+    </span>
+  )
+}

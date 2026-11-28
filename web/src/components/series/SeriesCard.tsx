@@ -1,10 +1,12 @@
 import { CalendarDays } from 'lucide-react'
+import { memo } from 'react'
 import type { Schemas } from '../../app/api'
 import { cn } from '../../lib/cn'
-import { formatDateShort, relativeDays } from '../../ui/format'
+import { formatDate, formatDateShort, relativeDays } from '../../ui/format'
 import { Avatar } from '../ui/Avatar'
 import { Pill, type PillTone } from '../ui/Pill'
 import { StepStrip } from '../ui/StepStrip'
+import { Tooltip, TruncatedText } from '../ui/Tooltip'
 
 type Series = Schemas['SeriesListItemDto']
 
@@ -25,25 +27,59 @@ function seriesIsLate(s: Series) {
   return s.highlights.hasOverdueStep || !!s.steps.find((x) => x.step === s.currentStep)?.isLate
 }
 
-type Flag = { tone: PillTone; label: string }
+type Flag = { tone: PillTone; label: string; hint: string }
+
+const STEP_NAMES: Partial<Record<Schemas['WorkflowStep'], string>> = {
+  DataDownload: 'stažení dat',
+  Contouring: 'konturace',
+  Planning: 'plánování',
+  Verification: 'ověření (QA)',
+  RecordAndVerify: 'zadání do R&V',
+  Start: 'zahájení',
+}
+
+function lateHint(s: Series) {
+  const late = s.steps.filter((x) => x.isLate)
+  const which = late.map((x) => `${STEP_NAMES[x.step] ?? x.shortCode}${x.dueDate ? ` (termín ${formatDateShort(x.dueDate)})` : ''}`).join(', ')
+  return `${which ? `Po termínu: ${which}. ` : ''}Termín kroku už minul a krok není hotový. Dokončete ho, nebo se domluvte s řešitelem.`
+}
 
 /** Most urgent first: the card shows the first one and counts the rest. */
 function flagsOf(s: Series): Flag[] {
   const startingSoon = !!s.currentStep && s.daysToStart != null && s.daysToStart >= 0 && s.daysToStart <= 3
   const flags: (Flag | false)[] = [
-    seriesIsLate(s) && { tone: 'warn', label: 'Po termínu' },
-    s.highlights.missingPlanner && { tone: 'caution', label: 'Chybí plánující' },
-    s.highlights.missingContouringDate && { tone: 'caution', label: 'Bez data konturace' },
-    startingSoon && { tone: 'brand', label: capitalize(relativeDays(s.daysToStart)) },
-    s.hasOpenDataIssue && { tone: 'data', label: 'Datová chyba' },
+    seriesIsLate(s) && { tone: 'warn', label: 'Po termínu', hint: lateHint(s) },
+    s.highlights.missingPlanner && {
+      tone: 'caution',
+      label: 'Chybí plánující',
+      hint: 'Datum zakreslení je zadané, ale krok Plánování nemá přiřazeného fyzika. Přiřaďte ho v detailu série.',
+    },
+    s.highlights.missingContouringDate && {
+      tone: 'caution',
+      label: 'Bez data konturace',
+      hint: 'Série nemá datum zakreslení, takže nejde spočítat termín konturace ani plánování. Doplňte ho v detailu série.',
+    },
+    startingSoon && {
+      tone: 'brand',
+      label: capitalize(relativeDays(s.daysToStart)),
+      hint: `Ozařování začíná ${relativeDays(s.daysToStart)}${s.startDate ? ` (${formatDate(s.startDate)})` : ''}. Plán musí být ověřený a zadaný do R&V${s.recordAndVerifyDate ? ` do ${formatDate(s.recordAndVerifyDate)}` : ' den předem'}.`,
+    },
+    s.hasOpenDataIssue && {
+      tone: 'data',
+      label: 'Datová chyba',
+      hint: 'Záznam převzatý z Accessu porušuje pravidlo nové databáze (např. duplicitní číslo). Opraví ho správce v sekci Datové chyby.',
+    },
   ]
   return flags.filter((f): f is Flag => !!f)
 }
 
 const compactPill = 'min-w-0 shrink gap-1 py-0.5 pr-2 pl-2 text-caption'
 
-/** Figma "SeriesCard": one series on the kanban board (presentational). Narrow cards drop secondary text. */
-export function SeriesCard({ series: s, className }: { series: Series; className?: string }) {
+/**
+ * Figma "SeriesCard": one series on the kanban board (presentational). Narrow cards drop secondary text. Memoized:
+ * the board re-renders every card on each drag step and refetch, and a card only changes with its series object.
+ */
+export const SeriesCard = memo(function SeriesCard({ series: s, className }: { series: Series; className?: string }) {
   const current = s.steps.find((x) => x.step === s.currentStep)
   const late = seriesIsLate(s)
   const [flag, ...more] = flagsOf(s)
@@ -72,16 +108,27 @@ export function SeriesCard({ series: s, className }: { series: Series; className
         <span className="shrink-0 text-small font-medium text-muted tabular-nums">{s.code}</span>
         {flag && (
           <div className="ml-auto flex min-w-0 items-center gap-1">
-            <Pill tone={flag.tone} className={compactPill}>
+            <Pill tone={flag.tone} hint={flag.hint} className={compactPill}>
               <span className="truncate">{flag.label}</span>
             </Pill>
             {more.length > 0 && (
-              <span
-                title={more.map((f) => f.label).join(', ')}
-                className="shrink-0 rounded-full bg-subtle px-1.5 py-0.5 text-caption font-medium text-ink-2 tabular-nums"
+              <Tooltip
+                aria-label={`Další upozornění: ${more.map((f) => f.label).join(', ')}`}
+                content={
+                  <span className="flex flex-col gap-1">
+                    <span className="font-semibold">Další upozornění</span>
+                    {more.map((f) => (
+                      <span key={f.label}>
+                        <span className="font-medium">{f.label}:</span> <span className="text-on-strong/75">{f.hint}</span>
+                      </span>
+                    ))}
+                  </span>
+                }
+                contentClassName="max-w-72"
+                className="shrink-0 cursor-help rounded-full bg-subtle px-1.5 py-0.5 text-caption font-medium text-ink-2 tabular-nums"
               >
                 +{more.length}
-              </span>
+              </Tooltip>
             )}
           </div>
         )}
@@ -95,9 +142,7 @@ export function SeriesCard({ series: s, className }: { series: Series; className
       </div>
 
       {meta && (
-        <div className="truncate text-caption text-ink-2" title={meta}>
-          {meta}
-        </div>
+        <TruncatedText text={meta} className="text-caption text-ink-2" />
       )}
 
       <StepStrip steps={s.steps} size="sm" />
@@ -109,14 +154,17 @@ export function SeriesCard({ series: s, className }: { series: Series; className
           {date}
         </span>
         {s.currentStep && (
-          <span className="ml-auto flex min-w-0 items-center gap-1.5" title={assignee ?? 'Nepřiřazeno'}>
+          <Tooltip
+            content={assignee ? `Řešitel aktuálního kroku: ${assignee}` : 'Aktuální krok nemá řešitele. Přiřaďte ho v detailu série.'}
+            className="ml-auto flex min-w-0 items-center gap-1.5"
+          >
             <Avatar name={assignee} />
             <span className={cn('hidden truncate text-caption @[15rem]:inline', surname ? 'text-ink-2' : 'text-muted')}>
               {surname ?? 'Nepřiřazeno'}
             </span>
-          </span>
+          </Tooltip>
         )}
       </div>
     </article>
   )
-}
+})

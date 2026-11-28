@@ -3,8 +3,11 @@ import { Navigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
-import { LoaderCircle } from 'lucide-react'
-import { Logo } from '../components/brand/Logo'
+import { Toggle } from '@ui-sdk/react/toggle'
+import { Eye, EyeOff, LoaderCircle } from 'lucide-react'
+import { CoBrandLogo } from '../components/brand/Logo'
+import { pressable } from '../components/ui/Button'
+import { cn } from '../lib/cn'
 import { useLogin, useMe } from './auth'
 
 const inputClass =
@@ -15,6 +18,7 @@ export function LoginPage() {
   const login = useLogin()
   const [userName, setUserName] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
 
   if (me) return <Navigate to="/" replace />
 
@@ -27,9 +31,9 @@ export function LoginPage() {
     <div className="flex min-h-full flex-col items-center justify-center gap-6 bg-canvas px-4 py-10">
       <form
         onSubmit={submit}
-        className="flex w-full max-w-[400px] flex-col gap-5 rounded-lg border border-line bg-surface p-8 shadow-card"
+        className="flex w-full max-w-[420px] flex-col gap-5 rounded-lg border border-line bg-surface p-6 shadow-card sm:p-8"
       >
-        <Logo />
+        <CoBrandLogo className="mb-2 max-w-full" />
         <h1 className="m-0 text-h2 font-semibold text-ink">Přihlášení</h1>
 
         <div className="flex flex-col gap-4">
@@ -47,31 +51,49 @@ export function LoginPage() {
           </Field>
           <Field className="flex flex-col gap-1.5">
             <FieldLabel className="text-small font-medium text-ink-2">Heslo</FieldLabel>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onValueChange={(v) => setPassword(v)}
-              className={inputClass}
-            />
+            <div className="relative">
+              <Input
+                id="password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                required
+                value={password}
+                onValueChange={(v) => setPassword(v)}
+                className={`${inputClass} pr-11`}
+              />
+              {/* A toggle keeps one name; aria-pressed says whether the password is shown. */}
+              <Toggle
+                aria-label="Zobrazit heslo"
+                pressed={showPassword}
+                onPressedChange={setShowPassword}
+                className="absolute top-1 right-1 inline-flex size-8 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-muted outline-none transition-[color,background-color,scale] duration-150 ease-(--ease-out) hover:bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ink active:scale-[0.97] data-pressed:text-ink motion-reduce:transition-none"
+              >
+                {showPassword ? <Eye aria-hidden size={18} strokeWidth={1.75} /> : <EyeOff aria-hidden size={18} strokeWidth={1.75} />}
+              </Toggle>
+            </div>
           </Field>
         </div>
 
-        {login.isError && (
-          <div role="alert" className="flex items-center gap-2 rounded-md bg-warn-bg px-3 py-2.5 text-small text-ink">
-            <span aria-hidden className="size-2 shrink-0 rounded-full bg-warn" />
-            Neplatné přihlašovací údaje.
-          </div>
-        )}
+        {/* The slot keeps the alert's height (38 px), so a failed login fades the message in without pushing the button down. */}
+        <div role="alert" className="-my-1.5 min-h-[38px]">
+          {login.isError && (
+            <div className="flex items-center gap-2 rounded-md bg-warn-bg px-3 py-2.5 text-small text-ink transition-[opacity,translate] duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0">
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-warn" />
+              Neplatné přihlašovací údaje.
+            </div>
+          )}
+        </div>
 
         <Button
           type="submit"
           disabled={login.isPending}
           focusableWhenDisabled
-          className="relative flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-md border-0 bg-action px-4 text-body font-semibold text-on-strong outline-none transition-[background-color,transform] duration-150 ease-(--ease-out) hover:bg-action-hover focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 active:scale-[0.98] data-disabled:cursor-default data-disabled:bg-action-hover"
+          className={cn(
+            'relative flex h-10 w-full items-center justify-center gap-2 rounded-md border-0 bg-action px-4 text-body font-semibold text-on-strong outline-none hover:bg-action-hover focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2',
+            pressable,
+            'data-disabled:cursor-default data-disabled:bg-action-hover data-disabled:active:scale-100',
+          )}
         >
           {login.isPending && <LoaderCircle size={16} aria-hidden className="animate-spin motion-reduce:animate-none" />}
           Přihlásit se

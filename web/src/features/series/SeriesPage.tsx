@@ -1,0 +1,91 @@
+import { Download } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { SeriesToolbar } from '../../components/series/SeriesToolbar'
+import { ViewSwitch } from '../../components/series/ViewSwitch'
+import { PageHeader } from '../../components/shell/PageHeader'
+import { Button } from '../../components/ui/Button'
+import { cn } from '../../lib/cn'
+import { SeriesTable } from '../classic/SeriesTable'
+import { useSeriesCsvExport, useSeriesTableQuery } from '../classic/useSeriesTable'
+import { SeriesKanban } from '../kanban/SeriesKanban'
+import { NewSeriesButton, NewSeriesDialog } from '../intake-manual/NewSeriesDialog'
+import { KpiRow } from '../overview/KpiRow'
+import { useActiveSeriesTotal } from '../overview/useSeriesCounts'
+import { useSeriesFilters } from './useSeriesFilters'
+import { useSeriesView } from './views'
+
+/** The content's last height with data, held while a view or filter loads so the page doesn't collapse and jump back. */
+function useReservedHeight(loading: boolean) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || loading) return
+    const observer = new ResizeObserver(([entry]) => setHeight(entry.borderBoxSize[0]?.blockSize ?? 0))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [loading])
+  return { ref, minHeight: loading && height ? height : undefined }
+}
+
+const today = () => {
+  const s = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).format(new Date())
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** Přehled sérií: one page, two views of the same filtered series (Tabulka | Kanban, ?v=). The page is the only vertical scroller. */
+export function SeriesPage() {
+  const view = useSeriesView()
+  const { filter } = useSeriesFilters()
+  // The table and the board ask for the same list (same query key), so switching views doesn't load anything.
+  const { data, isFetching, isLoading } = useSeriesTableQuery()
+  const exportCsv = useSeriesCsvExport()
+  const activeTotal = useActiveSeriesTotal()
+  const kanban = view === 'kanban'
+  const content = useReservedHeight(isLoading)
+  // Only a switch fades the new view in; the first render of the page doesn't.
+  const [shownView, setShownView] = useState(view)
+  const [switched, setSwitched] = useState(false)
+  if (view !== shownView) {
+    setShownView(view)
+    setSwitched(true)
+  }
+
+  return (
+    <div className="flex flex-col">
+      <PageHeader
+        title="Přehled sérií"
+        subtitle={
+          <>
+            <span>{today()}</span>
+            {activeTotal != null && <span> · {activeTotal} aktivních sérií</span>}
+            {kanban && <span> · přetažením karty do dalšího sloupce dokončíte aktuální krok</span>}
+            {isFetching && !isLoading && <span aria-hidden> · obnovuji…</span>}
+          </>
+        }
+        actions={
+          <>
+            {/* Figma: the view switch sits in the header left of the actions, apart from the filters it doesn't belong to. */}
+            <ViewSwitch className="mr-1" />
+            {/* Shown on the board too (Figma), so nothing in the header moves when the view changes. */}
+            <Button variant="secondary" icon={Download} onClick={exportCsv.run}>
+              Export CSV
+            </Button>
+            <NewSeriesButton />
+          </>
+        }
+      />
+      <NewSeriesDialog />
+      <KpiRow kpis={data?.kpis} />
+      <SeriesToolbar counts={data ? { [filter]: data.total } : undefined} />
+      <div ref={content.ref} style={{ minHeight: content.minHeight }}>
+        <div
+          key={view}
+          className={cn(switched && 'transition-opacity duration-[120ms] ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none')}
+        >
+          {kanban ? <SeriesKanban /> : <SeriesTable />}
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -25,9 +25,27 @@ export type KanbanOptions = {
   cards?: KanbanCardDef[]
   onMoveRequest?: (cardId: string, from: string, to: string, details: KanbanMoveDetails) => KanbanMoveResult
   onOpen?: (cardId: string, details: KanbanOpenDetails) => void
+  /** Why a card can't go from one column to another, or null when it can. A drag skips refused columns and shows them as such. */
+  moveRefusal?: (cardId: string, from: string, to: string) => string | null
+  /** A pointer drag was released over a refused column, so the card went back. */
+  onRefusedDrop?: (cardId: string, column: string, reason: string) => void
 }
 
 type Pending = Record<string, { to: string; index: number }>
+
+/** A card part's state. `from` is the column it was picked up in, while it moves. */
+export type KanbanCardState = { moving: boolean; dragging: boolean; pending: boolean; from: string | null }
+
+/**
+ * A column part's state. While a card moves, `drop` says how this column takes it: the card's own column (`source`),
+ * one it may go to (`allowed`) or one it may not (`refused`, `refusal` says why). `dropTarget`: the card would land here now.
+ */
+export type KanbanColumnState = {
+  count: number
+  dropTarget: boolean
+  drop: 'source' | 'allowed' | 'refused' | null
+  refusal: string | null
+}
 
 /** What an agent reads in `agent.snapshot()`. */
 export type KanbanBoardSnapshot = { id: string; label: string; cards: { id: string; label: string }[] }[]
@@ -46,6 +64,19 @@ function describe(columns: KanbanColumnDef[], cards: KanbanCardDef[], lists: Tra
     label: c.label,
     cards: (lists[c.id] ?? []).map((id) => ({ id, label: labels.get(id) ?? id })),
   }))
+}
+
+function columnState<S extends { moving: TransferDraft | null }>(
+  state: S,
+  api: { transfer: { lists: (state: S) => TransferLists }; refusalOf: (cardId: string, to: string) => string | null },
+  key: string,
+): KanbanColumnState {
+  const count = api.transfer.lists(state)[key]?.length ?? 0
+  const moving = state.moving
+  if (!moving) return { count, dropTarget: false, drop: null, refusal: null }
+  if (moving.from === key) return { count, dropTarget: false, drop: 'source', refusal: null }
+  const refusal = api.refusalOf(moving.key, key)
+  return { count, dropTarget: !!moving.lists[key]?.includes(moving.key), drop: refusal ? 'refused' : 'allowed', refusal }
 }
 
 const fold = (text: string) =>
@@ -67,10 +98,12 @@ function find<T extends { id: string; label: string }>(all: T[], query: string, 
   throw new Error(`„${query}“ odpovídá ${hits.length} položkám: ${hits.slice(0, 8).map((x) => x.label).join(', ')}. Upřesněte.`)
 }
 
-function czechMessage({ type, label, list, position, total }: TransferMessage): string {
+function czechMessage({ type, label, list, position, total }: TransferMessage, targets: string[], blocked: string | null): string {
   switch (type) {
-    case 'grab':
-      return `${label} zvednuta, sloupec ${list}. Šipkami vlevo a vpravo vyberte sloupec, mezerníkem nebo Enterem položte, Escape přesun zruší.`
+    case 'grab': {
+      const where = targets.length ? `Lze ji položit do sloupce ${targets.join(', ')}.` : `Teď ji nelze přesunout. ${blocked ?? ''}`
+      return `${label} zvednuta, sloupec ${list}. ${where} Šipkami vlevo a vpravo vyberte sloupec, mezerníkem nebo Enterem položte, Escape přesun zruší.`
+    }
     case 'move':
       return `${label}: sloupec ${list}, pozice ${position} z ${total}.`
     case 'drop':
@@ -83,7 +116,14 @@ function czechMessage({ type, label, list, position, total }: TransferMessage): 
 /** Kanban board: columns of cards; moving a card to another column is a request the app may refuse. */
 export const kanban = definePrimitive({
   name: 'kanban',
-  options: { columns: 'value', cards: 'value', onMoveRequest: 'action', onOpen: 'callback' },
+  options: {
+    columns: 'value',
+    cards: 'value',
+    onMoveRequest: 'action',
+    onOpen: 'callback',
+    moveRefusal: 'callback',
+    onRefusedDrop: 'callback',
+  },
   controlled: ['board'],
   state: (options: KanbanOptions) => {
     const columns = options.columns ?? []
@@ -117,6 +157,16 @@ export const kanban = definePrimitive({
       const probe = { onProbe: (_value: unknown, details: { source: ChangeSource }) => void (source = details.source) }
       dispatch({ options: () => probe }, 'onProbe', null, { reason, event })
       return source
+    }
+
+    const columnOf = (cardId: string) => {
+      const { moving, lists } = store.get()
+      if (moving?.key === cardId) return moving.from
+      return Object.entries(lists).find(([, ids]) => ids.includes(cardId))?.[0] ?? cards().find((c) => c.id === cardId)?.column ?? ''
+    }
+    const refusalOf = (cardId: string, to: string): string | null => {
+      const from = columnOf(cardId)
+      return to === from ? null : (opts().moveRefusal?.(cardId, from, to) ?? null)
     }
 
     const refusal = (cardId: string, to: string, error?: unknown) =>
@@ -179,16 +229,39 @@ export const kanban = definePrimitive({
       return { accepted: true, settled }
     }
 
+    // The column under a dragging pointer: a release over a refused column says why the card went back,
+    // and never drops it into the last allowed column the draft passed through.
+    let hover: string | null = null
+    let dragged: { key: string; from: string } | null = null
+    const track = (event: PointerEvent) => {
+      const el = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-kanban-column]')
+      const next = el?.dataset.kanbanColumn ?? null
+      if (next === hover) return
+      hover = next
+      // Over a refused column the slot goes home, so it never shows a landing spot the drop won't use.
+      if (dragged && next && next !== dragged.from && refusalOf(dragged.key, next))
+        transfer.moveTo(dragged.from, Math.max(0, store.get().lists[dragged.from]?.indexOf(dragged.key) ?? 0))
+    }
+    const stopTracking = () => window.removeEventListener('pointermove', track, true)
+    context.onDestroy(stopTracking)
+
     const transfer = createTransfer(context, {
       key: 'lists',
       draft: 'moving',
-      set: (_lists, d) => d.from !== d.to && request(d.key, d.from, d.to, d.reason, d.event, d.index).accepted,
+      set: (_lists, d) =>
+        d.from !== d.to && !(d.reason === 'drag' && hover && hover !== d.to) && request(d.key, d.from, d.to, d.reason, d.event, d.index).accepted,
       order: () => columns().map((c) => c.id),
+      accepts: (key, list) => !refusalOf(key, list),
       disabled: (key) => key in store.get().pending,
       label: cardLabel,
       listLabel: columnLabel,
-      message: czechMessage,
-      createAutoScroll: { edge: 56, speed: 18 },
+      message: (m) => {
+        const all = columns()
+        const next = all[all.findIndex((c) => c.id === columnOf(m.key)) + 1]
+        const targets = all.filter((c) => c.id !== columnOf(m.key) && !refusalOf(m.key, c.id)).map((c) => c.label)
+        return czechMessage(m, targets, next ? refusalOf(m.key, next.id) : null)
+      },
+      createAutoScroll: { edge: 72, speed: 20 },
     })
 
     const roving = createRovingFocus(context, {
@@ -229,7 +302,27 @@ export const kanban = definePrimitive({
     let dragEndedAt = 0
     context.onDestroy(
       store.subscribe(() => {
-        if (store.get().moving?.pointer) dragEndedAt = Date.now()
+        const moving = store.get().moving
+        if (moving?.pointer) {
+          dragEndedAt = Date.now()
+          if (!dragged) {
+            dragged = { key: moving.key, from: moving.from }
+            hover = moving.from
+            window.addEventListener('pointermove', track, true)
+          }
+          return
+        }
+        if (!dragged) return
+        const { key, from } = dragged
+        const over = hover
+        dragged = null
+        hover = null
+        stopTracking()
+        const reason = over && over !== from ? (opts().moveRefusal?.(key, from, over) ?? null) : null
+        if (over && reason) {
+          announce(`Nelze přesunout. ${reason}`, { priority: 'assertive' })
+          opts().onRefusedDrop?.(key, over, reason)
+        }
       }),
     )
 
@@ -240,6 +333,7 @@ export const kanban = definePrimitive({
     return {
       transfer,
       roving,
+      refusalOf,
       /** Moves a card (id or label) to a column (id or label) through `onMoveRequest`. Rejects with the refusal. */
       moveCard(card: string, column: string): Promise<void> {
         const c = find(cards(), card, 'Karta')
@@ -273,28 +367,34 @@ export const kanban = definePrimitive({
     }
   },
   slots: (slot) => ({
-    root: slot<object, { lists: TransferLists; moving: string | null; pointer: boolean }>({
+    root: slot<object, { lists: TransferLists; moving: string | null; pointer: boolean; settling: boolean }>({
       role: 'group',
       state: (state, { api }) => ({
         lists: api.transfer.lists(state),
         moving: state.moving?.key ?? null,
         pointer: !!state.moving?.pointer,
+        settling: Object.keys(state.pending).length > 0,
       }),
-      attrs: () => ({ 'aria-roledescription': 'nástěnka' }),
+      attrs: (state) => ({ 'aria-roledescription': 'nástěnka', 'data-board-moving': state.moving ? '' : undefined }),
     }),
     help: slot({
       attrs: (_state, part) => ({ id: `${part.id}-help`, hidden: '' }),
     }),
-    column: slot<{ value: string; label: string }, { count: number; dropTarget: boolean }>({
+    column: slot<{ value: string; label: string }, KanbanColumnState>({
       props: { value: 'string', label: 'string' },
       role: 'group',
-      state: (state, { api, key }) => ({
-        count: api.transfer.lists(state)[key]?.length ?? 0,
-        dropTarget: !!state.moving && state.moving.from !== key && !!state.moving.lists[key]?.includes(state.moving.key),
-      }),
+      state: (state, { api, key }) => columnState(state, api, key),
       attrs: (state, part) => {
-        const target = !!state.moving && state.moving.from !== part.key && !!state.moving.lists[part.key]?.includes(state.moving.key)
-        return { 'aria-label': part.props.label, 'data-drop-target': target ? '' : undefined }
+        const s = columnState(state, part.api, part.key)
+        const flag = (on: boolean) => (on ? '' : undefined)
+        return {
+          'aria-label': part.props.label,
+          'data-kanban-column': part.key,
+          'data-drop-target': flag(s.dropTarget),
+          'data-drop-allowed': flag(s.drop === 'allowed'),
+          'data-drop-refused': flag(s.drop === 'refused'),
+          'data-drop-source': flag(s.drop === 'source'),
+        }
       },
     }),
     list: slot<{ value: string; label: string }>({
@@ -304,7 +404,7 @@ export const kanban = definePrimitive({
       attrs: (_state, part) => ({ 'aria-label': part.props.label }),
       bind: (el, { api, key }) => api.transfer.bindList(el, key),
     }),
-    card: slot<{ value: string }, { moving: boolean; dragging: boolean; pending: boolean }>({
+    card: slot<{ value: string }, KanbanCardState>({
       props: { value: 'string' },
       role: 'option',
       focus: 'roving',
@@ -312,6 +412,7 @@ export const kanban = definePrimitive({
         moving: api.transfer.moving(state, key),
         dragging: api.transfer.dragging(state, key),
         pending: key in state.pending,
+        from: state.moving?.key === key ? state.moving.from : null,
       }),
       attrs: (state, part) => ({
         'aria-selected': String(part.api.transfer.moving(state, part.key)),

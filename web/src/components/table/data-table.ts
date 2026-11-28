@@ -45,6 +45,8 @@ const GRID_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'E
 
 const compact = (row: TableRowInfo) => ({ id: row.id, ...row.values })
 
+const fromControl = (event?: Event) => event?.target instanceof Element && !!event.target.closest('button, a, input')
+
 export const dataTable = definePrimitive({
   name: 'data-table',
   options: {
@@ -244,13 +246,16 @@ export const dataTable = definePrimitive({
       state: (state, { props }) => ({
         sorted: state.sort?.column === props.column ? state.sort.direction : null,
       }),
+      // A press on a control inside the header (its „?“ hint) belongs to that control: no sort, no focus move.
       press: ({ api, props }, event) => {
-        if (props.column) api.cycleSort(props.column, event)
+        if (props.column && !fromControl(event)) api.cycleSort(props.column, event)
       },
       on: {
-        keydown: (event, { api, props }) => api.headerKeydown(event as KeyboardEvent, props.column),
+        keydown: (event, { api, props }) => {
+          if (!fromControl(event)) api.headerKeydown(event as KeyboardEvent, props.column)
+        },
         pointerdown: (event, { api, props }) => {
-          api.grid.focus(props, { reason: 'item-press', event })
+          if (!fromControl(event)) api.grid.focus(props, { reason: 'item-press', event })
         },
       },
       bind: (el, { api, props }) => api.grid.bind(el, props),

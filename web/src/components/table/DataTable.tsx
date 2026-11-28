@@ -1,8 +1,9 @@
-import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { ChangeDetails } from '@ui-sdk/core'
 import { createParts, usePart, usePrimitive } from '@ui-sdk/react/primitive'
 import { ChevronDown, ChevronRight, ChevronsUpDown, ChevronUp } from 'lucide-react'
 import { cn } from '../../lib/cn'
+import { InfoHint } from '../ui/InfoHint'
 import {
   dataTable,
   type RowReason,
@@ -11,6 +12,7 @@ import {
   type TableRowInfo,
   type TableSort,
 } from './data-table'
+import { useViewportSticky } from './viewport-sticky'
 
 export type { SortDirection, TableSort } from './data-table'
 export type SortDetails = ChangeDetails<SortReason>
@@ -21,6 +23,8 @@ type SortValue = string | number | boolean | null | undefined
 export type DataTableColumn<Row> = {
   id: string
   header: string
+  /** What a non-obvious header means: a „?“ next to it explains it (and replaces the header's native title). */
+  headerHint?: string
   cell: (row: Row) => ReactNode
   /** Plain text for the agent; defaults to the sort value. */
   text?: (row: Row) => string | null | undefined
@@ -34,6 +38,8 @@ export type DataTableColumn<Row> = {
   className?: string
   cellClassName?: (row: Row) => string | undefined
   cellTitle?: (row: Row) => string | undefined
+  /** Placeholder while `loading`; defaults to a text bar. */
+  skeleton?: ReactNode
 }
 
 export type DataTableProps<Row> = {
@@ -64,9 +70,27 @@ export type DataTableProps<Row> = {
   isRowLate?: (row: Row) => boolean
   rowClassName?: (row: Row) => string | undefined
   empty?: ReactNode
+  /** First load: skeleton rows in the real column layout, so nothing jumps when data arrives. */
+  loading?: boolean
+  /** Refetch with the old rows still shown: they fade a little, the layout stays. */
+  busy?: boolean
+  /** Rendered inside the card above the header (counts, column menu). */
+  toolbar?: ReactNode
+  /** Pinned under the rows inside the card, e.g. pagination. */
+  footer?: ReactNode
+  /** `compact`: 36 px rows and tighter padding, for the Access-like series list. */
+  density?: 'comfortable' | 'compact'
+  /**
+   * Caps the table's height and scrolls it inside the card, header row sticking to the card's top. Without it the
+   * table grows with the page and the header row sticks to the top of the viewport.
+   */
   maxHeight?: string
-  /** `fixed`: columns keep their `width`, long text is cut with an ellipsis and the full text is in the cell's title. */
+  /**
+   * `fixed`: columns keep their `width`, long text is cut with an ellipsis and the full text is in the cell's title.
+   * Columns without a width share the rest, at least `minAutoWidth` each; below that the card scrolls sideways.
+   */
   layout?: 'auto' | 'fixed'
+  minAutoWidth?: number
   /** Leading columns that stay put while the table scrolls sideways. */
   stickyColumns?: number
   className?: string
@@ -112,8 +136,14 @@ export function DataTable<Row>({
   isRowLate,
   rowClassName,
   empty,
+  loading = false,
+  busy = false,
+  toolbar,
+  footer,
+  density = 'comfortable',
   maxHeight,
   layout = 'auto',
+  minAutoWidth = 72,
   stickyColumns = 0,
   className,
   tableClassName,
@@ -188,9 +218,25 @@ export function DataTable<Row>({
     },
   })
 
+  const scroller = useRef<HTMLDivElement>(null)
+  const skeleton = loading && rows.length === 0
+  useViewportSticky(
+    {
+      subject: scroller,
+      heads: (el) => Array.from(el.querySelectorAll<HTMLElement>(':scope > table > thead')),
+      travel: (el, [head]) => (el.querySelector(':scope > table')?.clientHeight ?? 0) - head.offsetHeight,
+      enabled: !maxHeight,
+    },
+    [skeleton],
+  )
+
   const colCount = columns.length + offset
   const fixed = layout === 'fixed'
-  const EXPAND_WIDTH = 40
+  const compact = density === 'compact'
+  const EXPAND_WIDTH = compact ? 28 : 40
+  const minWidth = fixed
+    ? columns.reduce((sum, c) => sum + (typeof c.width === 'number' ? c.width : minAutoWidth), expandable ? EXPAND_WIDTH : 0)
+    : undefined
   const stickyLeft: (number | undefined)[] = []
   let left = expandable ? EXPAND_WIDTH : 0
   columns.forEach((c, i) => {
@@ -213,14 +259,25 @@ export function DataTable<Row>({
     if (stickyLeft[i] !== undefined) style.left = stickyLeft[i]
     return style
   }
+  const pad = compact ? 'px-2' : 'px-3'
+  // Compact headers read like Access: sentence case, no idle sort icons (they cost a column's width).
+  const headerType = compact ? 'text-caption text-ink-2' : 'text-label text-muted uppercase'
   const cellBase =
-    'h-11 border-b border-line px-3 align-middle text-small whitespace-nowrap text-ink outline-none scroll-mt-10 [tbody>tr:last-child>&]:border-b-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink'
+    (compact ? 'h-9 px-2 ' : 'h-11 px-3 ') +
+    'border-b border-line align-middle text-small whitespace-nowrap text-ink outline-none scroll-mt-[calc(var(--sticky-top,0px)+2.75rem)] [tbody>tr:last-child>&]:border-b-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink'
 
   const head = (
-    <thead>
+    <thead className={cn(!maxHeight && 'relative z-20')}>
       <parts.Row id="__header" index={0}>
         {expandable && (
-          <parts.Header id="0:0" row={0} col={0} column="" className={cn(headerBase, 'w-10', frozen && 'left-0 z-20')}>
+          <parts.Header
+            id="0:0"
+            row={0}
+            col={0}
+            column=""
+            style={{ width: EXPAND_WIDTH }}
+            className={cn(headerBase, headerType, compact ? 'h-9 px-0' : 'h-10 px-3', frozen && 'left-0 z-20')}
+          >
             <span className="sr-only">Detail</span>
           </parts.Header>
         )}
@@ -234,9 +291,13 @@ export function DataTable<Row>({
               col={i + offset}
               column={c.id}
               style={cellStyle(c, i, true)}
-              title={fixed ? c.header : undefined}
+              title={fixed && !c.headerHint ? c.header : undefined}
               className={cn(
+                'group/th',
                 headerBase,
+                headerType,
+                compact ? 'h-9' : 'h-10',
+                pad,
                 alignClass[c.align ?? 'start'],
                 sortable && 'cursor-pointer select-none hover:text-ink',
                 stickyLeft[i] !== undefined && cn('z-20', i === lastSticky && 'shadow-[inset_-1px_0_0_var(--color-line)]'),
@@ -246,7 +307,13 @@ export function DataTable<Row>({
               {(state) => (
                 <span className={cn('inline-flex max-w-full items-center gap-1', justifyClass[c.align ?? 'start'])}>
                   <span className="truncate">{c.header}</span>
-                  {sortable && <SortIcon sorted={state.sorted} />}
+                  {c.headerHint && (
+                    // The bubble is a DOM child of the header: reset the header's nowrap, weight and caps it would inherit.
+                    <span className="inline-flex font-normal tracking-normal whitespace-normal normal-case">
+                      <InfoHint label={c.header}>{c.headerHint}</InfoHint>
+                    </span>
+                  )}
+                  {sortable && <SortIcon sorted={state.sorted} quiet={compact} />}
                 </span>
               )}
             </parts.Header>
@@ -256,8 +323,31 @@ export function DataTable<Row>({
     </thead>
   )
 
-  const body = (
-    <tbody>
+  const skeletonBody = (
+    <tbody aria-hidden>
+      {Array.from({ length: 10 }, (_, r) => (
+        <tr key={r}>
+          {expandable && <td className={cn(cellBase, frozen && 'sticky left-0 z-[1] bg-surface')} />}
+          {columns.map((c, i) => (
+            <td key={c.id} style={stickyLeft[i] !== undefined ? cellStyle(c, i, false) : undefined} className={cn(cellBase, stickyCell(i))}>
+              {c.skeleton ?? (
+                <span
+                  className="block h-3 animate-pulse rounded-sm bg-subtle motion-reduce:animate-none"
+                  style={{ width: `${45 + ((r * 17 + i * 29) % 40)}%` }}
+                />
+              )}
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  )
+
+  const body = skeleton ? skeletonBody : (
+    <tbody
+      aria-busy={busy || undefined}
+      className={cn('transition-opacity duration-200 ease-(--ease-out) motion-reduce:transition-none', busy && 'opacity-60')}
+    >
       {sortedRows.map((row, r) => {
         const id = String(getRowId(row))
         const info = rowInfo[r]
@@ -271,7 +361,8 @@ export function DataTable<Row>({
               index={r + 1}
               data-late={late ? '' : undefined}
               className={cn(
-                'transition-colors duration-[120ms] ease-(--ease-out) hover:bg-canvas data-selected:bg-lane motion-reduce:transition-none',
+                // No motion: rows swap 100+ times a day, and hover/selection follow the pointer and keys instantly.
+                'hover:bg-canvas data-selected:bg-lane',
                 (onOpenRow || selectable) && 'cursor-pointer',
                 rowClassName?.(row),
               )}
@@ -282,7 +373,7 @@ export function DataTable<Row>({
                   row={r + 1}
                   col={0}
                   rowId={id}
-                  className={cn(cellBase, 'w-10 px-0 text-center', frozen && 'sticky left-0 z-[1] bg-surface [tr:hover>&]:bg-canvas [tr[data-selected]>&]:bg-lane', lateEdge)}
+                  className={cn(cellBase, 'px-0 text-center', frozen && 'sticky left-0 z-[1] bg-surface [tr:hover>&]:bg-canvas [tr[data-selected]>&]:bg-lane', lateEdge)}
                 >
                   <ChevronRight
                     size={16}
@@ -335,6 +426,7 @@ export function DataTable<Row>({
     {
       'aria-label': label,
       className: cn('w-full border-separate border-spacing-0', fixed && 'table-fixed', tableClassName),
+      style: minWidth ? { minWidth } : undefined,
       children: (
         <>
           {head}
@@ -346,19 +438,43 @@ export function DataTable<Row>({
   )
 
   return (
-    <div className={cn('overflow-hidden rounded-lg border border-line bg-surface shadow-card', className)}>
-      <div className="overflow-auto" style={maxHeight ? { maxHeight } : undefined}>
+    // `overflow-clip`, not hidden: a hidden card would be the scroller the header row sticks to.
+    <div className={cn('overflow-clip rounded-lg border border-line bg-surface shadow-card', className)}>
+      {toolbar}
+      <div
+        ref={scroller}
+        className={cn('[scrollbar-width:thin]', maxHeight ? 'overflow-auto' : 'overflow-x-auto')}
+        style={maxHeight ? { maxHeight } : undefined}
+      >
         {table}
-        {rows.length === 0 && empty}
+        {skeleton && (
+          <span role="status" className="sr-only">
+            Načítám…
+          </span>
+        )}
+        {rows.length === 0 && !skeleton && empty}
       </div>
+      {footer ? <div className="border-t border-line">{footer}</div> : null}
     </div>
   )
 }
 
 const headerBase =
-  'sticky top-0 z-10 h-10 border-b border-line bg-surface px-3 align-middle text-label font-semibold whitespace-nowrap text-muted uppercase outline-none transition-colors duration-[120ms] ease-(--ease-out) focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none'
+  'sticky top-0 z-10 border-b border-line bg-surface align-middle font-semibold whitespace-nowrap outline-none transition-colors duration-[120ms] ease-(--ease-out) focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none'
 
-function SortIcon({ sorted }: { sorted: 'asc' | 'desc' | null }) {
+/** `quiet`: the idle icon shows only on hover or focus. */
+function SortIcon({ sorted, quiet }: { sorted: 'asc' | 'desc' | null; quiet?: boolean }) {
   const Icon = sorted === 'asc' ? ChevronUp : sorted === 'desc' ? ChevronDown : ChevronsUpDown
-  return <Icon size={14} strokeWidth={2} aria-hidden className={sorted ? 'text-ink' : 'text-line-strong'} />
+  return (
+    <Icon
+      size={14}
+      strokeWidth={2}
+      aria-hidden
+      className={cn(
+        'shrink-0',
+        sorted ? 'text-ink' : 'text-line-strong',
+        quiet && !sorted && 'hidden group-hover/th:inline-block group-focus-visible/th:inline-block',
+      )}
+    />
+  )
 }

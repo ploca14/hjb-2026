@@ -47,6 +47,7 @@ const columns: DataTableColumn<User>[] = [
   {
     id: 'aria',
     header: 'ARIA ID',
+    headerHint: 'Identifikátor uživatele v ARIA; posílá se při přiřazení kroku. Bez něj se úkol do ARIA nepropíše.',
     sortValue: (u) => u.externalId,
     text: (u) => u.externalId ?? 'chybí',
     cell: (u) => (u.externalId ? <span className="font-mono text-caption">{u.externalId}</span> : <Pill tone="caution">chybí</Pill>),
@@ -73,7 +74,7 @@ export function UsersPage() {
     .filter((u) => !q || `${u.displayName} ${u.userName ?? ''} ${u.externalId ?? ''}`.toLowerCase().includes(q.toLowerCase()))
 
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHeader
         title="Uživatelé"
         subtitle="Lékaři, fyzici a správci; ARIA ID se posílá při přiřazení kroku"
@@ -83,35 +84,37 @@ export function UsersPage() {
           </Button>
         }
       />
-      <div className="flex flex-wrap items-center gap-3">
-        <FilterChips
-          label="Uživatelé"
-          value={scope}
-          onValueChange={setScope}
-          options={[
-            { value: 'all', label: 'Všichni', count: all.length },
-            { value: 'login', label: 'S přihlášením', count: all.filter((u) => u.canLogin).length },
-          ]}
-        />
-        <SearchField label="Hledat uživatele" placeholder="Jméno, login nebo ARIA ID…" value={q} onValueChange={setQ} className="w-full sm:ml-auto sm:w-72" />
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <FilterChips
+            label="Uživatelé"
+            value={scope}
+            onValueChange={setScope}
+            options={[
+              { value: 'all', label: 'Všichni', count: all.length },
+              { value: 'login', label: 'S přihlášením', count: all.filter((u) => u.canLogin).length },
+            ]}
+          />
+          <SearchField label="Hledat uživatele" placeholder="Jméno, login nebo ARIA ID…" value={q} onValueChange={setQ} className="w-full sm:ml-auto sm:w-72" />
+        </div>
+        {users.error && <ErrorNotice error={users.error} />}
+        {users.isLoading && <TableSkeleton cols={6} />}
+        {users.data && (
+          <DataTable
+            label="Uživatelé"
+            columns={columns}
+            rows={list}
+            getRowId={(u) => u.id}
+            rowLabel={(u) => u.displayName}
+            defaultSort={{ column: 'name', direction: 'asc' }}
+            onOpenRow={(u) => setEditing(u)}
+            maxHeight="calc(100dvh - 15rem)"
+            rowClassName={(u) => (u.isActive ? undefined : 'text-muted [&_td]:text-muted')}
+            empty={<EmptyState icon={Users} title="Nikoho jsme nenašli" hint={q ? `Žádný uživatel neodpovídá „${q}“.` : undefined} />}
+          />
+        )}
+        <p className="m-0 text-caption text-muted">Kliknutím na řádek uživatele upravíte.</p>
       </div>
-      {users.error && <ErrorNotice error={users.error} />}
-      {users.isLoading && <TableSkeleton cols={6} />}
-      {users.data && (
-        <DataTable
-          label="Uživatelé"
-          columns={columns}
-          rows={list}
-          getRowId={(u) => u.id}
-          rowLabel={(u) => u.displayName}
-          defaultSort={{ column: 'name', direction: 'asc' }}
-          onOpenRow={(u) => setEditing(u)}
-          maxHeight="calc(100dvh - 15rem)"
-          rowClassName={(u) => (u.isActive ? undefined : 'text-muted [&_td]:text-muted')}
-          empty={<EmptyState icon={Users} title="Nikoho jsme nenašli" hint={q ? `Žádný uživatel neodpovídá „${q}“.` : undefined} />}
-        />
-      )}
-      <p className="m-0 text-caption text-muted">Kliknutím na řádek uživatele upravíte.</p>
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent size="lg">
@@ -125,7 +128,7 @@ export function UsersPage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }
 

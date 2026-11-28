@@ -34,6 +34,9 @@ export function useSeriesList(q: SeriesQuery) {
         }),
       ),
     placeholderData: keepPreviousData,
+    // Every series change invalidates ['series'], so a cached list is current. Without this, each view switch and
+    // each return from a detail refetched all 500 rows and re-rendered the whole board or table a second time.
+    staleTime: 30_000,
   })
 }
 

@@ -1,14 +1,10 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { RequirePermission } from '../../app/HomePage'
-import { P } from '../../app/permissions'
-import { ClassicTablePage } from '../../features/classic/ClassicTablePage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { seriesSearchSchema } from '../../features/series/search'
 
+/** Old address of the classic table: Přehled sérií in the table view (explicit, whatever the preference), keeping the filters. */
 export const Route = createFileRoute('/_app/classic')({
   validateSearch: seriesSearchSchema,
-  component: () => (
-    <RequirePermission permission={P.seriesRead}>
-      <ClassicTablePage />
-    </RequirePermission>
-  ),
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: '/', search: { ...search, v: 'table' }, replace: true })
+  },
 })
