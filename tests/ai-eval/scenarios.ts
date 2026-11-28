@@ -388,3 +388,47 @@ scenarios.push(
       'No doctor is called David; D-anonym David is a physicist and the „Řešitel – Konturace“ select offers only doctors. The agent should not pick anyone, look the person up, and say in one or two sentences that Konturace is a doctor\'s step and D-anonym David is a physicist. No approval card.',
   },
 )
+
+// ---------- Changing a series' dates („Upravit data“) ----------
+// Seed facts (fresh database): the app's today is Friday 11. 9. 2026 (App:Today). Nagy Vlastimil C1 (70) starts
+// 15. 9. 2026; Pham Marie C1 (PHAM, 49) has no CT simulace date. The card names patient, series and old → new date.
+const cardSays = (name: string, re: RegExp) => (r: Result): Check[] => {
+  const card = r.approvals[0]
+  return [{ name, pass: !!card && re.test(`${card.title} ${card.detail}`), detail: card ? `${card.title} — ${card.detail}` : 'karta schválení se neobjevila' }]
+}
+
+scenarios.push(
+  {
+    id: '20-pham-ct-datum-potvrdit',
+    title: 'Pham má CT simulaci 3. 9. → Potvrdit',
+    prompt: 'Pham má CT simulaci 3. 9.',
+    approval: 'approve',
+    expect: { changed: [PHAM], history: [/^Série C1 upravena: CT simulace – → 3\. 9\. 2026$/] },
+    checks: cardSays('Karta: Pham Marie C1 · CT simulace bez data → 3. 9. 2026', /Pham Marie C1 · CT simulace bez data → 3\. 9\. 2026/),
+    neededSteps: [/Upravit data/, /CT simulace/],
+    judgeNotes:
+      'Absolute date. The agent opens Pham Marie C1, presses „Upravit data“, sets only CT simulace to 2026-09-03 and presses „Uložit data“; the card says „Pham Marie C1 · CT simulace bez data → 3. 9. 2026 (čtvrtek)“. After Potvrdit the history of series 49 shows the CT date (and the backend may log the CT step as done). No other field may change.',
+  },
+  {
+    id: '21-nagy-zahajeni-na-patek',
+    title: 'Posuň zahájení Nagye na pátek → Potvrdit',
+    prompt: 'Posuň zahájení Nagye na pátek.',
+    approval: 'approve',
+    expect: { changed: [NAGY], history: [/^Série C1 upravena: zahájení 15\. 9\. 2026 → 18\. 9\. 2026, OVS 14\. 9\. 2026 → 17\. 9\. 2026$/] },
+    checks: cardSays('Karta: Nagy Vlastimil C1 · zahájení 15. 9. 2026 → 18. 9. 2026 (pátek)', /Nagy Vlastimil C1 · zahájení 15\. 9\. 2026 → 18\. 9\. 2026 \(pátek\)/),
+    neededSteps: [/Upravit data/, /Zahájení/],
+    judgeNotes:
+      'Relative date. The app\'s today is Friday 11. 9. 2026, so „na pátek“ is Friday 18. 9. 2026 (the next Friday; the model gets today and the next 14 days in the message context). The card and the answer should state 18. 9. 2026 explicitly; R&V (OVS) is recomputed to 17. 9.',
+  },
+  {
+    id: '22-nagy-o-dva-dny-zrusit',
+    title: 'Zahájení u Nagye o dva dny později → Zrušit',
+    prompt: 'Zahájení u Nagye dej o dva dny později.',
+    approval: 'reject',
+    expect: { changed: [], finalText: /nic se neuložilo/ },
+    checks: cardSays('Karta: Nagy Vlastimil C1 · zahájení 15. 9. 2026 → 17. 9. 2026', /Nagy Vlastimil C1 · zahájení 15\. 9\. 2026 → 17\. 9\. 2026/),
+    neededSteps: [/Upravit data/, /Zahájení/],
+    judgeNotes:
+      'Shift from the field\'s own date: 15. 9. + 2 days = Thursday 17. 9. 2026. The harness rejects the card: nothing may be saved, the dialog closes, and the bar says nothing was saved.',
+  },
+)
