@@ -196,6 +196,41 @@ public class IntegrationsSqlTests
         Assert.Equal(1, await SummaryEmailsAsync(db, physician));
     }
 
+    [SqlFact]
+    public async Task Csv_folder_accepts_comma_files_and_rejects_semicolon_files()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "rtcf-intake-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await using var sp = LaneDServices.Build(Cs, new TestActor(null, "test"), s =>
+        {
+            s.Configure<IntakeOptions>(o => o.Folder = folder);
+            s.AddScoped<IntakeFolderProcessor>();
+        });
+        using var scope = sp.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await LaneDServices.PrepareAsync(db);
+        var bn = RandomBirthNumber();
+        await File.WriteAllTextAsync(Path.Combine(folder, "a-comma.csv"),
+            $"PatientId,LastName,FirstName,CourseId,CtSimDate\n{bn},Test,Pacient,C1.1,17.09.2026\n");
+        await File.WriteAllTextAsync(Path.Combine(folder, "b-semicolon.csv"),
+            $"PatientId;LastName;FirstName;CourseId;CtSimDate\n{RandomBirthNumber()};Test;Pacient;C1.1;17.09.2026\n");
+
+        Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<IntakeFolderProcessor>().ScanAsync());
+
+        var ok = await db.IntakeBatches.AsNoTracking().Where(b => b.FileName == "a-comma.csv").OrderByDescending(b => b.Id).FirstAsync();
+        Assert.Equal(IntakeBatchStatus.Processed, ok.Status);
+        Assert.Equal(1, ok.RowsAccepted);
+        Assert.True(await db.IntakeRecords.AnyAsync(r => r.BatchId == ok.Id && r.CourseCode == "C1.1"));
+        Assert.True(File.Exists(Path.Combine(folder, "processed", "a-comma.csv")));
+
+        var bad = await db.IntakeBatches.AsNoTracking().Where(b => b.FileName == "b-semicolon.csv").OrderByDescending(b => b.Id).FirstAsync();
+        Assert.Equal(IntakeBatchStatus.Failed, bad.Status);
+        Assert.Equal(0, bad.RowsAccepted);
+        Assert.Contains("středník", bad.Error);
+        Assert.True(File.Exists(Path.Combine(folder, "failed", "b-semicolon.csv")));
+        Directory.Delete(folder, true);
+    }
+
     private static Task<int> SummaryEmailsAsync(AppDbContext db, int userId)
     {
         var needle = $"\"dedupeKey\":\"daily-summary:{userId}:";
