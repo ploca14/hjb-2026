@@ -8,15 +8,13 @@ using RtCareFlow.App.Integrations.Aria;
 
 namespace RtCareFlow.App.Integrations;
 
-/// <summary>Lane D: ARIA outbox + sender, e-mail notifications, deadline job.</summary>
+/// <summary>Lane D: ARIA outbox + sender, in-app notifications, deadline job.</summary>
 public static class IntegrationsModule
 {
     public static IServiceCollection AddIntegrations(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<AriaOptions>(config.GetSection("Aria"));
         services.PostConfigure<AriaOptions>(o => o.BatchFolder = LanePaths.Resolve(o.BatchFolder));
-        services.Configure<SmtpOptions>(config.GetSection("Smtp"));
-        services.Configure<EmailOptions>(config.GetSection("Email"));
         services.Configure<OutboxOptions>(config.GetSection("Outbox"));
         services.Configure<JobsOptions>(config.GetSection("Jobs"));
 
@@ -25,7 +23,6 @@ public static class IntegrationsModule
         services.AddHttpClient<IAriaGateway, AriaHttpGateway>((sp, http) =>
             http.Timeout = TimeSpan.FromSeconds(Math.Max(1, sp.GetRequiredService<IOptions<AriaOptions>>().Value.TimeoutSeconds)));
         services.AddSingleton<AriaBatchFileWriter>();
-        services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddScoped<OutboxDispatcher>();
         services.AddScoped<OutboxProcessor>();
         services.AddScoped<DeadlineCheckJob>();
@@ -65,7 +62,7 @@ public static class IntegrationsModule
             })
             .RequirePermission(Permissions.OutboxManage).Produces<OutboxMessageDto>().WithStandardErrors();
 
-        // ARIA + e-mail log shown in the series detail side panel.
+        // ARIA log shown in the series detail side panel.
         app.MapGet("/api/series/{id:int}/integration-log", async (int id, AppDbContext db, CancellationToken ct) =>
             {
                 if (!await db.Series.AnyAsync(s => s.Id == id, ct)) return Results.NotFound();
@@ -78,6 +75,8 @@ public static class IntegrationsModule
         app.MapPost("/api/admin/jobs/deadline-check", async (DeadlineCheckJob job, CancellationToken ct) => Results.Ok(await job.RunAsync(ct)))
             .WithTags("Jobs").RequirePermission(Permissions.JobsRun)
             .Produces<JobResultDto>().WithStandardErrors();
+
+        app.MapNotificationEndpoints();
         return app;
     }
 
@@ -98,10 +97,6 @@ public static class IntegrationsModule
                     var step = Enum.TryParse<WorkflowStep>(n.Action, out var s) ? WorkflowSteps.Get(s).DisplayName : n.Action;
                     var prefix = m.Channel == OutboxChannel.AriaApi ? "ARIA" : "ARIA dávka";
                     return $"{prefix}: {role} {n.Worker.Name} ({step}, {n.Series.Code}) → pacient {n.Patient.BirthNumber}";
-                case OutboxChannel.Email:
-                    var e = OutboxJson.Deserialize<EmailMessage>(m.Payload);
-                    var kind = m.MessageType == OutboxMessageTypes.DeadlineMissed ? "zmeškaný termín" : "předání";
-                    return $"E-mail ({kind}): {e.Subject.Replace("RT-CareFlow: ", "")} → {e.To}";
             }
         }
         catch (System.Text.Json.JsonException) { }
@@ -125,4 +120,5 @@ public record OutboxMessageDto(
     /// The raw message JSON (for the admin outbox view).
     string Payload);
 
-public record JobResultDto(string Job, DateTime StartedAt, int MessagesQueued);
+/// <param name="ItemsCreated">Deadline check: number of notifications created.</param>
+public record JobResultDto(string Job, DateTime StartedAt, int ItemsCreated);

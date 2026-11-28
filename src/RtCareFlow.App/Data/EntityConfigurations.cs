@@ -194,6 +194,21 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
     }
 }
 
+public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
+{
+    public void Configure(EntityTypeBuilder<Notification> e)
+    {
+        e.ToTable("Notifications");
+        e.Property(x => x.Type).HasMaxLength(40).IsUnicode(false);
+        e.Property(x => x.Title).HasMaxLength(200);
+        e.Property(x => x.Body).HasMaxLength(1000);
+        e.Property(x => x.DedupeKey).HasMaxLength(120).IsUnicode(false);
+        e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        e.HasIndex(x => new { x.UserId, x.ReadAt, x.Id });
+        e.HasIndex(x => x.DedupeKey);
+    }
+}
+
 public class DataIssueConfiguration : IEntityTypeConfiguration<DataIssue>
 {
     public void Configure(EntityTypeBuilder<DataIssue> e)

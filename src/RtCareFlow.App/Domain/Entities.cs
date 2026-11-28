@@ -268,7 +268,7 @@ public class OutboxMessage
 {
     public long Id { get; set; }
     public OutboxChannel Channel { get; set; }
-    /// <summary>E.g. "UpdateDoctorAssignedToPatient", "StepHandover", "DeadlineMissed".</summary>
+    /// <summary>E.g. "AssignmentNotice".</summary>
     public string MessageType { get; set; } = "";
     /// <summary>JSON of the channel-specific message (see CONTRACTS.md).</summary>
     public string Payload { get; set; } = "{}";
@@ -281,6 +281,30 @@ public class OutboxMessage
     public int? SeriesId { get; set; }
     /// <summary>EventRecord that caused this message.</summary>
     public long? EventId { get; set; }
+}
+
+/// <summary>An in-app notification for one user (hand-over of a step, missed deadline). Never holds a birth number.</summary>
+public class Notification
+{
+    public long Id { get; set; }
+    /// <summary>Recipient.</summary>
+    public int UserId { get; set; }
+    public User User { get; set; } = null!;
+    /// <summary>A constant from Integrations/NotificationTypes: "StepHandover" | "DeadlineMissed".</summary>
+    public string Type { get; set; } = "";
+    /// <summary>Czech one-line title shown in the notification list.</summary>
+    public string Title { get; set; } = "";
+    /// <summary>Czech message text.</summary>
+    public string Body { get; set; } = "";
+    public int? SeriesId { get; set; }
+    public int? StepStateId { get; set; }
+    /// <summary>EventRecord that caused this notification (null for the deadline job).</summary>
+    public long? EventId { get; set; }
+    /// <summary>Creates a notification only once (hand-over per step and assignee; deadline per step and day).</summary>
+    public string DedupeKey { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    /// <summary>When the recipient marked it as read; null = unread.</summary>
+    public DateTime? ReadAt { get; set; }
 }
 
 public class DataIssue

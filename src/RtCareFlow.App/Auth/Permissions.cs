@@ -41,7 +41,7 @@ public static class Permissions
         new(UsersManage, "Správa", "Spravovat uživatele"),
         new(RolesManage, "Správa", "Spravovat role a oprávnění"),
         new(DataIssuesManage, "Správa", "Spravovat datové chyby a migraci"),
-        new(OutboxRead, "Správa", "Zobrazit odchozí zprávy (ARIA, e-mail)"),
+        new(OutboxRead, "Správa", "Zobrazit odchozí zprávy (ARIA)"),
         new(OutboxManage, "Správa", "Znovu odeslat odchozí zprávy"),
         new(JobsRun, "Správa", "Ručně spouštět úlohy"),
     ];

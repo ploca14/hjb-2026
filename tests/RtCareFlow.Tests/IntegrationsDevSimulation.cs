@@ -16,7 +16,7 @@ public sealed class DevFactAttribute : FactAttribute
 
 /// <summary>
 /// Temporary stand-in for lane B's step endpoints: assigns steps of a series in a running dev database through
-/// IEventLog + IWorkflowNotifier, so the running app's outbox sender delivers to fake ARIA / batch folder / Mailpit.
+/// IEventLog + IWorkflowNotifier, so the running app's outbox sender delivers to fake ARIA / batch folder (hand-over notifications land in the app).
 ///
 ///   RTCF_DEV_DB=RtCareFlow_D RTCF_DEV_SERIES=1 RTCF_DEV_ACTOR=admin \
 ///   RTCF_DEV_SIMULATE="DataDownload:fyzik,Contouring:lekar" \

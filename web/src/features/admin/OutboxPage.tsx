@@ -81,7 +81,7 @@ export function OutboxPage() {
   const job = useMutation({
     mutationFn: () => unwrap(api.POST('/api/admin/jobs/deadline-check')),
     onSuccess: (res) => {
-      toast({ title: `Kontrola termínů: zařazeno ${res.messagesQueued} zpráv.`, tone: 'ok' })
+      toast({ title: `Kontrola termínů: vytvořeno ${res.itemsCreated} upozornění.`, tone: 'ok' })
       qc.invalidateQueries({ queryKey: ['outbox'] })
     },
     onError: (e) => toastError('Kontrola termínů selhala', e),
@@ -92,7 +92,7 @@ export function OutboxPage() {
     <>
       <PageHeader
         title="Odchozí zprávy"
-        subtitle="ARIA (REST a dávkové soubory) a e-maily; obnovuje se každé 3 s"
+        subtitle="ARIA (REST a dávkové soubory); obnovuje se každé 3 s"
         actions={
           has(P.jobsRun) && (
             <Button variant="secondary" icon={CalendarClock} onClick={() => job.mutateAsync().catch(() => undefined)}>
@@ -124,7 +124,6 @@ export function OutboxPage() {
               { value: 'all', label: 'Všechny kanály' },
               { value: 'AriaApi', label: 'ARIA REST' },
               { value: 'AriaBatchFile', label: 'ARIA soubor', hint: BATCH_FILE_HINT },
-              { value: 'Email', label: 'E-mail' },
             ]}
           />
         </div>
@@ -145,7 +144,7 @@ export function OutboxPage() {
             renderExpanded={(m) => (
               <MessageDetail message={m} canRetry={has(P.outboxManage)} onRetry={() => retry.mutateAsync(m.id).catch(() => undefined)} />
             )}
-            empty={<EmptyState icon={Mail} title="Žádné zprávy" hint="Zprávy pro ARIA a e-maily vznikají při změnách kroků sérií." />}
+            empty={<EmptyState icon={Mail} title="Žádné zprávy" hint="Zprávy pro ARIA vznikají při změnách kroků sérií." />}
           />
         )}
         {!!list.data?.length && <p className="m-0 text-caption text-muted">Kliknutím na řádek zobrazíte obsah zprávy a chybu.</p>}

@@ -68,7 +68,7 @@ public enum IntakeProposal
 public enum IntakeBatchStatus { Processed, Failed }
 
 [JsonConverter(typeof(JsonStringEnumConverter<OutboxChannel>))]
-public enum OutboxChannel { AriaApi, AriaBatchFile, Email }
+public enum OutboxChannel { AriaApi, AriaBatchFile }
 
 [JsonConverter(typeof(JsonStringEnumConverter<OutboxStatus>))]
 public enum OutboxStatus { Pending, Sent, Failed, Dead }

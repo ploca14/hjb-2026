@@ -38,6 +38,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `IntakeBatch` | `FileName`, `ReceivedAt`, `Status`, `RowsRead`, `RowsAccepted`, `Error` | CSV folder files |
 | `EventRecord` (`Events`) | `OccurredAt`, `UserId`, `Actor`, `Type`, `EntityType`, `EntityId`, `SeriesId`, `PatientId`, `Payload` (JSON), `Reason` | – |
 | `OutboxMessage` | `Channel`, `MessageType`, `Payload` (JSON), `Status`, `Attempts`, `NextAttemptAt`, `SentAt`, `LastError`, `SeriesId`, `EventId` | – |
+| `Notification` | `UserId` (recipient), `Type` (`StepHandover` \| `DeadlineMissed`), `Title`, `Body`, `SeriesId`, `StepStateId`, `EventId`, `DedupeKey`, `CreatedAt`, `ReadAt` | – |
 | `DataIssue` | `EntityType`, `EntityId`, `Rule`, `Detail`, `Status`, `ResolvedAt`, `ResolvedByUserId`, `ResolutionNote` | – |
 | `LegacyImportRun` | `StartedAt`, `FinishedAt`, `Succeeded`, `Report` (JSON of `MigrationReportDto`) | – |
 
@@ -120,7 +121,7 @@ Every endpoint checks a permission via `.RequirePermission(Permissions.X)`, neve
 | `users.manage` | users | | | ✓ |
 | `roles.manage` | roles and their permissions | | | ✓ |
 | `dataissues.manage` | data issues, migration report | | | ✓ |
-| `outbox.read` | outbox (ARIA, e-mail) | | ✓ | ✓ |
+| `outbox.read` | outbox (ARIA) | | ✓ | ✓ |
 | `outbox.manage` | retry outbox messages | | | ✓ |
 | `jobs.run` | run background jobs by hand | | | ✓ |
 
@@ -257,7 +258,10 @@ failed ones to `failed/` (retry moves them back).
 | `GET /api/outbox?status=&channel=&take=` | – | `OutboxMessageDto[]` (newest first) | `outbox.read` |
 | `POST /api/outbox/{id}/retry` | – | `OutboxMessageDto` | `outbox.manage` |
 | `GET /api/series/{id}/integration-log` | – | `OutboxMessageDto[]` for that series | `series.read` |
-| `POST /api/admin/jobs/deadline-check` | – | `JobResultDto` | `jobs.run` |
+| `POST /api/admin/jobs/deadline-check` | – | `JobResultDto` (`itemsCreated` = notifications) | `jobs.run` |
+| `GET /api/notifications?unreadOnly=&take=` | – | `NotificationListDto` (`unreadCount`, `items` newest first) – own only | logged in |
+| `POST /api/notifications/{id}/read` | – | `NotificationDto` (404 for someone else's) | logged in |
+| `POST /api/notifications/read-all` | – | `MarkReadResultDto` | logged in |
 | `GET /api/dashboard/machines?date=` | – | `MachineDashboardDto` (machines LU1–LU5 × days `date ± 2`; default `date` = `Today`) | `dashboard.read` |
 
 ### Data issues, migration (lane A)
@@ -326,10 +330,12 @@ Delivery: a hosted service polls `Pending`/`Failed` messages with `NextAttemptAt
 `Attempts++`, `LastError`, `NextAttemptAt = now + 2^attempts × 5 s` (max 5 min); after 10 attempts → `Dead`.
 `POST /api/outbox/{id}/retry` resets it to `Pending`.
 
-**E-mail** (`Channel = Email`, SMTP → Mailpit): `MessageType = "StepHandover"` when a step's assignee is set by
-someone else or the next step opens with an assignee; `"DeadlineMissed"` from the daily job (07:00, and
-`POST /api/admin/jobs/deadline-check`) for each late step, once per step per day. E-mails contain the series
-code and a link to the series detail, **no birth number**.
+**In-app notifications** (`Notification`, no e-mail – change of 2026-11-28, replaced the `Email` outbox channel):
+`Type = "StepHandover"` for the new assignee when a step's assignee is set by someone else or the next step opens
+with an assignee (one per step and assignee within 5 min); `"DeadlineMissed"` from the daily job (07:00, and
+`POST /api/admin/jobs/deadline-check`) for each late step, once per step per day. Written by `IWorkflowNotifier` in
+the same transaction as the change. Shown in the bell in the app shell (polled every 15 s); a click marks it read
+and opens the series detail. They contain the series code, **no birth number**.
 
 **Fake ARIA** (`RtCareFlow.FakeAria`) accepts the same URL, headers and JSON for
 `UpdateDoctorAssignedToPatientRequest`, `GetDoctorsAssignedToPatientRequest`,
