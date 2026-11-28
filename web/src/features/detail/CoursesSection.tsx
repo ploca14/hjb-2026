@@ -14,6 +14,7 @@ import { errorText } from '../../ui/errors'
 import { useAddCourse, useLookups, type SeriesDetail } from '../series/queries'
 import { Badge } from './Badge'
 import { ContoursLink } from './contours/ContoursLink'
+import { MachinePicker } from './MachinePicker'
 import { ASSUMED_BREAST_SIDE } from './contours/fixture'
 
 type Course = Schemas['CourseDto']
@@ -26,7 +27,8 @@ export function courseRegion(c: Course): BodyRegion | null {
 
 const row = cn(
   'grid grid-cols-1 items-center gap-x-4 gap-y-2 border-t border-line px-6 py-3 first:border-t-0',
-  '@xl:grid-cols-[minmax(0,1fr)_9.5rem_8.5rem_auto]',
+  // One line only where the course name keeps its room; narrower, the picker and badges wrap below it.
+  '@3xl:grid-cols-[minmax(0,1fr)_7.5rem_9.5rem_8.5rem_auto]',
   'transition-colors duration-150 ease-out motion-reduce:transition-none has-[[data-pressed]]:bg-brand-bg/60',
 )
 
@@ -103,7 +105,11 @@ export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; sel
 }
 
 function CourseRow({ c, mapped, onSelect }: { c: Course; mapped: boolean; onSelect: () => void }) {
-  const gear = [c.techniqueName, c.machineName].filter(Boolean).join(' · ')
+  const has = useHasPermission()
+  const canMove = has(P.seriesEdit)
+  // With the picker in its own column the caption keeps only the technique; read-only users see the machine there.
+  const gear = [c.techniqueName, canMove ? null : c.machineName].filter(Boolean).join(' · ')
+  const gearEmpty = canMove ? 'technika nezadána' : 'technika a přístroj nezadány'
   return (
     <div id={`course-${c.id}`} className={cn(row, !c.isActive && 'text-muted')} onClick={onSelect}>
       <Toggle
@@ -126,10 +132,11 @@ function CourseRow({ c, mapped, onSelect }: { c: Course; mapped: boolean; onSele
             </span>
           )}
           <span aria-hidden>·</span>
-          <span>{gear || 'technika a přístroj nezadány'}</span>
+          <span>{gear || gearEmpty}</span>
         </span>
       </Toggle>
-      <div className="col-span-full flex flex-wrap items-center gap-2 @xl:contents">
+      <div className="col-span-full flex flex-wrap items-center gap-2 @3xl:contents">
+        {canMove ? <MachinePicker c={c} /> : <span className="max-@3xl:hidden" />}
         <span>{c.isPlanned ? <Badge tone="ok">Naplánováno</Badge> : <Badge tone="missing">Nenaplánováno</Badge>}</span>
         <span>
           {!c.requiresVerification ? (

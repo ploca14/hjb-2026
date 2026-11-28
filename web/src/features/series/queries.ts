@@ -124,6 +124,16 @@ export function useAddCourse() {
   })
 }
 
+/** PUT /api/courses/{id}: the whole course (site, technique, machine, flags, note) plus an optional reason for the history. */
+export function useUpdateCourse() {
+  const changed = useSeriesChanged()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Schemas['UpdateCourseRequest'] }) =>
+      unwrap(api.PUT('/api/courses/{id}', { params: { path: { id } }, body })),
+    onSuccess: changed,
+  })
+}
+
 export function useArchiveSeries() {
   const changed = useSeriesChanged()
   return useMutation({

@@ -22,7 +22,8 @@ export type SelectProps<T extends string> = {
   options: SelectOption<T>[]
   value?: T | null
   defaultValue?: T | null
-  onValueChange?: (value: T | null) => void
+  /** `details.cancel()` keeps the current value, e.g. while a confirm dialog decides. */
+  onValueChange?: (value: T | null, details: { cancel: () => void }) => void
   /** Accessible name of the trigger. Leave it out inside a Field, whose FieldLabel names it. */
   label?: string
   placeholder?: string
@@ -60,7 +61,7 @@ export function Select<T extends string>({
       items={options.map(({ value: v, label: l, disabled: d }) => ({ value: v, label: l, disabled: d }))}
       value={value}
       defaultValue={defaultValue}
-      onValueChange={onValueChange ? (v) => onValueChange((v as T | null) ?? null) : undefined}
+      onValueChange={onValueChange ? (v, details) => onValueChange((v as T | null) ?? null, details) : undefined}
       placeholder={placeholder}
       name={name}
       disabled={disabled}
