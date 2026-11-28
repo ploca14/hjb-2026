@@ -82,7 +82,7 @@ type ActInput = Parameters<typeof uiAgent.act>[0]
 export type ActGuard = (input: ActInput) => Promise<string | null>
 
 /** The UI SDK tools for the model, run in this browser. */
-export function uiTools(signal: AbortSignal, guard?: ActGuard) {
+export function uiTools(signal: AbortSignal, guard?: ActGuard, approved?: () => string[]) {
   turnSignal = signal
   return Object.fromEntries(
     agentTools.map(({ name, description, inputSchema }) => [
@@ -94,7 +94,10 @@ export function uiTools(signal: AbortSignal, guard?: ActGuard) {
           if (name === 'act') {
             const stop = await guard?.(input as ActInput)
             if (stop) return { error: stop }
-            return uiAgent.act(input as ActInput, { signal: turnSignal })
+            const result = await uiAgent.act(input as ActInput, { signal: turnSignal })
+            // What the person approved during this act, word for word, so the answer repeats facts, not guesses.
+            const cards = approved?.() ?? []
+            return cards.length ? { result, approved: cards } : result
           }
           if (name === 'query') return uiAgent.query(input as Parameters<typeof uiAgent.query>[0])
           return uiAgent.snapshot()
