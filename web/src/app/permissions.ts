@@ -15,4 +15,5 @@ export const P = {
   outboxRead: 'outbox.read',
   outboxManage: 'outbox.manage',
   jobsRun: 'jobs.run',
+  lookupsManage: 'lookups.manage',
 } as const

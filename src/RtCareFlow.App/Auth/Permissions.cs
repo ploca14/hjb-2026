@@ -23,6 +23,7 @@ public static class Permissions
     public const string OutboxRead = "outbox.read";
     public const string OutboxManage = "outbox.manage";
     public const string JobsRun = "jobs.run";
+    public const string LookupsManage = "lookups.manage";
 
     public record PermissionInfo(string Code, string Group, string DisplayName);
 
@@ -44,6 +45,7 @@ public static class Permissions
         new(OutboxRead, "Správa", "Zobrazit odchozí zprávy (ARIA, e-mail)"),
         new(OutboxManage, "Správa", "Znovu odeslat odchozí zprávy"),
         new(JobsRun, "Správa", "Ručně spouštět úlohy"),
+        new(LookupsManage, "Správa", "Spravovat číselníky (lokality, techniky, přístroje)"),
     ];
 
     public record SeedRole(string Name, string DisplayName, string[] Permissions);

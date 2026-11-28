@@ -30,7 +30,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `Technique` (`Techniques`) | `Name`, `Note`, `ExternalId`, `PlanningDays`, `RequiresVerification`, `IsActive` | `Technika` (`PocetDnuPlanovani`, `VyzadujeOvereni`) |
 | `Machine` (`Machines`) | `Name` (e.g. `LU1`), `Note`, `ExternalId`, `IsActive` | `Urychlovac` |
 | `User` (`Users`, ASP.NET Identity) | `UserName`/`PasswordHash` (null = no login), `FirstName`, `LastName`, `ExternalId` (ARIA DoctorId), `RoleId` FK, `IsActive`, `PreferredView`, `NotificationChannel` (`Both` \| `InApp` \| `Email`, default `Both`), `LegacyKey` (`"Lekar:7"`, `"Fyzik:30"`) | `Lekar` + `Fyzik` → `Uzivatel` |
-| `Role` (`Roles`) | `Name` (code, unique), `DisplayName` (Czech), `Description`, `IsSystem` | – |
+| `Role` (`Roles`) | `Name` (code, unique ignoring case; letters and single hyphens `^[A-Za-z]+(-[A-Za-z]+)*$`, max 50, case kept as typed; fixed for system roles), `DisplayName` (Czech), `Description`, `IsSystem` | – |
 | `RolePermission` (`RolePermissions`) | PK (`RoleId`, `Permission`) | – |
 | `WorkflowStepDefinition` | PK `Step`, `Order`, `DisplayName`, `ShortCode`, `ResponsibleRole`, `Scope`, `IsReportedToAria`, `DeadlineRule` | – |
 | `WorkflowStepState` | `SeriesId`, `CourseId` (course-scoped steps only), `Step`, `Status`, `AssigneeUserId`, `DueDate`, `CompletedAt`, `CompletedByUserId` | `FyzikStazeniID`/`StazenoDatumCas`, `LekarKonturaceID`/`KonturaceDatumCas`, `FyzikPlanovaniID`/`PlanovaniDatumCas`, `Kurz.Overeno` |
@@ -124,6 +124,10 @@ Every endpoint checks a permission via `.RequirePermission(Permissions.X)`, neve
 | `outbox.read` | outbox (ARIA, e-mail) | | ✓ | ✓ |
 | `outbox.manage` | retry outbox messages | | | ✓ |
 | `jobs.run` | run background jobs by hand | | | ✓ |
+| `lookups.manage` | lookup tables: sites, techniques, machines (Správa → Číselníky) | | | ✓ |
+
+The system `Admin` role holds every permission: a permission added after a database was seeded is granted to it on
+the next start (one `RoleUpdated` event by `system:migration`).
 
 ### Seed users
 
@@ -159,7 +163,8 @@ Nothing is ever updated or deleted; corrections are new events.
 | `IntakeConfirmed` | IntakeRecord | `data: { patientId, seriesId, proposal }` |
 | `IntakeRejected` | IntakeRecord | `reason` |
 | `DataIssueResolved` | DataIssue | `data: { rule }`, `reason` |
-| `RoleCreated` / `RoleUpdated` | Role | `changes` (permissions added/removed) |
+| `RoleCreated` / `RoleUpdated` | Role | `changes` (code, name, description, permissions), `data: { added, removed }` |
+| `LookupCreated` / `LookupUpdated` | Site \| Technique \| Machine | `changes` (name, note, externalId, isActive; planningDays, requiresVerification for a technique) |
 | `UserCreated` / `UserUpdated` | User | `changes` (never passwords) |
 | `LegacyImported` | LegacyImportRun | `data: { runId, counts }` |
 
@@ -185,8 +190,32 @@ at **`/api/docs`** (Scalar). DTO field lists: see `web/openapi.json` or the C# r
 | `PUT /api/users/{id}` | `UpdateUserRequest` | `UserDto` | `users.manage` |
 | `GET /api/roles` | – | `RoleDto[]` | `roles.manage` |
 | `POST /api/roles` | `SaveRoleRequest` | `RoleDto` 201 | `roles.manage` |
-| `PUT /api/roles/{id}` | `SaveRoleRequest` | `RoleDto` | `roles.manage` |
+| `PUT /api/roles/{id}` | `SaveRoleRequest` | `RoleDto` / 400 `InvalidRoleCode` / 409 code taken or system role code changed | `roles.manage` |
 | `GET /api/permissions` | – | `PermissionDto[]` | `roles.manage` |
+
+`POST`/`PUT /api/roles` validate a new or changed code (rule in § 1, `Role`); an existing code that predates the
+rule may stay unchanged.
+
+### Lookup tables – Správa → Číselníky (lane B)
+
+| Verb + path | Request | Response | Permission |
+| --- | --- | --- | --- |
+| `GET /api/admin/sites` | – | `LookupAdminItemDto[]` (inactive included, `courseCount`) | `lookups.manage` |
+| `POST /api/admin/sites` | `SaveLookupItemRequest` | `LookupAdminItemDto` 201 / 409 | `lookups.manage` |
+| `PUT /api/admin/sites/{id}` | `SaveLookupItemRequest` | `LookupAdminItemDto` / 409 | `lookups.manage` |
+| `GET /api/admin/techniques` | – | `TechniqueAdminDto[]` | `lookups.manage` |
+| `POST /api/admin/techniques` | `SaveTechniqueRequest` | `TechniqueAdminDto` 201 / 409 | `lookups.manage` |
+| `PUT /api/admin/techniques/{id}` | `SaveTechniqueRequest` | `TechniqueAdminDto` / 409 | `lookups.manage` |
+| `GET /api/admin/machines` | – | `LookupAdminItemDto[]` | `lookups.manage` |
+| `POST /api/admin/machines` | `SaveLookupItemRequest` | `LookupAdminItemDto` 201 / 409 | `lookups.manage` |
+| `PUT /api/admin/machines/{id}` | `SaveLookupItemRequest` | `LookupAdminItemDto` / 409 | `lookups.manage` |
+
+No delete: courses reference these rows, so `isActive = false` retires one. `GET /api/lookups` still returns every
+row with its `isActive`, and the forms offer only the active ones; existing courses keep an inactive row. Rules:
+`name` required (max 100), `externalId` max 50 (its id in ARIA or another external system), `planningDays` 0–30 or
+null; two **active** rows of one kind may not share a name (409 `LookupNameTaken`), inactive duplicates are fine
+(the pack has an old inactive `LU2`). A technique's `planningDays` / `requiresVerification` apply when a series' due
+dates are next recalculated.
 
 ### Patients, series, courses, steps (lane B)
 

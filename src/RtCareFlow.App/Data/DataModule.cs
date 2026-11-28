@@ -83,6 +83,28 @@ public static class DataModule
             });
         }
         await db.SaveChangesAsync();
+        await GrantNewPermissionsToAdminAsync(db);
+    }
+
+    /// <summary>
+    /// The system Admin role holds every permission. A permission added after a database was seeded (e.g.
+    /// <c>lookups.manage</c>) is granted to it on the next start, with a RoleUpdated event by <c>system:migration</c>.
+    /// </summary>
+    private static async Task GrantNewPermissionsToAdminAsync(AppDbContext db)
+    {
+        var admin = await db.Roles.Include(r => r.Permissions).FirstOrDefaultAsync(r => r.Name == RoleCodes.Admin && r.IsSystem);
+        if (admin is null) return;
+        var current = admin.Permissions.Select(p => p.Permission).ToHashSet();
+        var added = Permissions.All.Select(p => p.Code).Where(c => !current.Contains(c)).ToList();
+        if (added.Count == 0) return;
+
+        admin.Permissions.AddRange(added.Select(p => new RolePermission { RoleId = admin.Id, Permission = p }));
+        var events = new EventLog(db, new SystemActor("system:migration"), TimeProvider.System);
+        events.Append(EventTypes.RoleUpdated, nameof(Role), admin.Id,
+            changes: [new FieldChange("permissions", string.Join(",", current.Order(StringComparer.Ordinal)),
+                string.Join(",", current.Concat(added).Order(StringComparer.Ordinal)))],
+            data: new { added, removed = Array.Empty<string>() });
+        await db.SaveChangesAsync();
     }
 
     /// <summary>Demo logins (contract: docs/CONTRACTS.md § Seed users). Lane A maps them to legacy people.</summary>

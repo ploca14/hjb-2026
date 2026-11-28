@@ -20,6 +20,7 @@ export const menu: MenuItem[] = [
   { to: '/dashboard', label: 'Provoz LU1–LU5', permission: P.dashboardRead, group: 'Provoz' },
   { to: '/admin/users', label: 'Uživatelé', permission: P.usersManage, group: 'Správa' },
   { to: '/admin/roles', label: 'Role a oprávnění', permission: P.rolesManage, group: 'Správa' },
+  { to: '/admin/lookups', label: 'Číselníky', permission: P.lookupsManage, group: 'Správa' },
   { to: '/admin/data-issues', label: 'Datové chyby', permission: P.dataIssuesManage, group: 'Správa' },
   { to: '/admin/outbox', label: 'Odchozí zprávy', permission: P.outboxRead, group: 'Správa' },
 ]

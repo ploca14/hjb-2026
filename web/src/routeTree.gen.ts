@@ -17,6 +17,7 @@ import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppImportRouteImport } from './routes/_app/import'
 import { Route as AppKanbanRouteImport } from './routes/_app/kanban'
 import { Route as AppAdminDataIssuesRouteImport } from './routes/_app/admin/data-issues'
+import { Route as AppAdminLookupsRouteImport } from './routes/_app/admin/lookups'
 import { Route as AppAdminOutboxRouteImport } from './routes/_app/admin/outbox'
 import { Route as AppAdminRolesRouteImport } from './routes/_app/admin/roles'
 import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
@@ -63,6 +64,11 @@ const AppKanbanRoute = AppKanbanRouteImport.update({
 const AppAdminDataIssuesRoute = AppAdminDataIssuesRouteImport.update({
   id: '/admin/data-issues',
   path: '/admin/data-issues',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminLookupsRoute = AppAdminLookupsRouteImport.update({
+  id: '/admin/lookups',
+  path: '/admin/lookups',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAdminOutboxRoute = AppAdminOutboxRouteImport.update({
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/import': typeof AppImportRoute
   '/kanban': typeof AppKanbanRoute
   '/admin/data-issues': typeof AppAdminDataIssuesRoute
+  '/admin/lookups': typeof AppAdminLookupsRoute
   '/admin/outbox': typeof AppAdminOutboxRoute
   '/admin/roles': typeof AppAdminRolesRoute
   '/admin/users': typeof AppAdminUsersRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/kanban': typeof AppKanbanRoute
   '/': typeof AppIndexRoute
   '/admin/data-issues': typeof AppAdminDataIssuesRoute
+  '/admin/lookups': typeof AppAdminLookupsRoute
   '/admin/outbox': typeof AppAdminOutboxRoute
   '/admin/roles': typeof AppAdminRolesRoute
   '/admin/users': typeof AppAdminUsersRoute
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/_app/kanban': typeof AppKanbanRoute
   '/_app/': typeof AppIndexRoute
   '/_app/admin/data-issues': typeof AppAdminDataIssuesRoute
+  '/_app/admin/lookups': typeof AppAdminLookupsRoute
   '/_app/admin/outbox': typeof AppAdminOutboxRoute
   '/_app/admin/roles': typeof AppAdminRolesRoute
   '/_app/admin/users': typeof AppAdminUsersRoute
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
     | '/import'
     | '/kanban'
     | '/admin/data-issues'
+    | '/admin/lookups'
     | '/admin/outbox'
     | '/admin/roles'
     | '/admin/users'
@@ -186,6 +196,7 @@ export interface FileRouteTypes {
     | '/kanban'
     | '/'
     | '/admin/data-issues'
+    | '/admin/lookups'
     | '/admin/outbox'
     | '/admin/roles'
     | '/admin/users'
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | '/_app/kanban'
     | '/_app/'
     | '/_app/admin/data-issues'
+    | '/_app/admin/lookups'
     | '/_app/admin/outbox'
     | '/_app/admin/roles'
     | '/_app/admin/users'
@@ -277,6 +289,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminDataIssuesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/admin/lookups': {
+      id: '/_app/admin/lookups'
+      path: '/admin/lookups'
+      fullPath: '/admin/lookups'
+      preLoaderRoute: typeof AppAdminLookupsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/admin/outbox': {
       id: '/_app/admin/outbox'
       path: '/admin/outbox'
@@ -343,6 +362,7 @@ interface AppRouteChildren {
   AppKanbanRoute: typeof AppKanbanRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAdminDataIssuesRoute: typeof AppAdminDataIssuesRoute
+  AppAdminLookupsRoute: typeof AppAdminLookupsRoute
   AppAdminOutboxRoute: typeof AppAdminOutboxRoute
   AppAdminRolesRoute: typeof AppAdminRolesRoute
   AppAdminUsersRoute: typeof AppAdminUsersRoute
@@ -360,6 +380,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppKanbanRoute: AppKanbanRoute,
   AppIndexRoute: AppIndexRoute,
   AppAdminDataIssuesRoute: AppAdminDataIssuesRoute,
+  AppAdminLookupsRoute: AppAdminLookupsRoute,
   AppAdminOutboxRoute: AppAdminOutboxRoute,
   AppAdminRolesRoute: AppAdminRolesRoute,
   AppAdminUsersRoute: AppAdminUsersRoute,

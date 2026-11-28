@@ -48,6 +48,8 @@ public static class ErrorCodes
     public const string BirthNumberExists = "BirthNumberExists";
     public const string UserNameTaken = "UserNameTaken";
     public const string RoleNameTaken = "RoleNameTaken";
+    public const string InvalidRoleCode = "InvalidRoleCode";
+    public const string LookupNameTaken = "LookupNameTaken";
     public const string SystemRole = "SystemRole";
     public const string RoleMismatch = "RoleMismatch";
     public const string StepNotOpen = "StepNotOpen";
