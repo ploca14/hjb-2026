@@ -1,312 +1,403 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { stepCountIs, streamText, type ModelMessage } from 'ai'
-import { ClipboardCheck, Search, Sparkles, X } from 'lucide-react'
-import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from '@ui-sdk/react/drawer'
+import type { AgentAction } from '@ui-sdk/react/agent'
+import { ChevronDown, Eye, MousePointerClick, Search, Sparkles, Square, Undo2, X } from 'lucide-react'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
-import { Conversation, ConversationEmptyState } from './elements/conversation'
+import { Button, IconButton } from '../../components/ui/Button'
+import { cn } from '../../lib/cn'
+import { connectStepHooks, needsPerson, takeObservedChanges, uiHistory, uiTools } from './agent'
+import { AgentCursor, cursor, targetOf } from './cursor'
+import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
-import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
+import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
 import { Suggestion, Suggestions } from './elements/suggestion'
-import { Trace, TraceCollapsible, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
+import { Trace, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
 import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
-import { assistantModel } from './model'
-import { ProposalCard, type Decision } from './ProposalCard'
-import { FILTER_LABEL, SeriesResults, type SeriesResult } from './SeriesResults'
-import { assistantTools, type FindSeriesInput, type FindSeriesOutput, type Proposal, type ProposeOutput } from './tools'
+import { assistantModel, assistantProviderOptions } from './model'
+import { assistantTools, FILTER_LABEL, type FindSeriesInput } from './tools'
+import './elements/shimmer.css'
 
-type Step = {
-  id: string
-  tool: string
-  status: TraceStatus
-  input?: FindSeriesInput
-  total?: number
-  names?: string[]
-  refusal?: string
-  candidates?: string[]
-}
-type Turn = {
-  id: string
-  role: 'user' | 'assistant'
-  text: string
-  steps: Step[]
-  results: SeriesResult[]
-  proposals: { id: string; proposal: Proposal }[]
-  startedAt: number
-  ms?: number
-  error?: string
-}
+type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
+type Turn = { id: string; role: 'user' | 'assistant'; text: string; steps: Activity[]; startedAt: number; ms?: number; error?: string }
+type Pending = { title: string; detail: string; answer: (yes: boolean) => void }
 
-const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow, která v Masarykově onkologickém ústavu sleduje konturování a plánování radioterapie (série → kroky: stažení dat, konturace, plánování, ověření, zadání do R&V, zahájení).
-- Odpovídej česky jako kolega z oddělení: nejvýš 2–3 krátké věty, prostý text bez Markdownu.
-- Výsledky nástroje findSeries se uživateli pod tvou odpovědí zobrazí automaticky jako přehledný seznam. Série proto NEVYPISUJ. Shrň jen počty a řekni, čím začít (nejvýš 1–2 pacienti jménem a proč).
-- Data o sériích získávej jen nástrojem findSeries. Nic si nevymýšlej; když nástroj nic nevrátí, řekni to.
-- O termínech rozhoduj podle polí daysToStart a highlights z nástroje, ne podle vlastního odhadu data.
-- Změny (dokončení kroku, přiřazení řešitele) nikdy neprovádíš sám. Připrav je nástrojem proposeStepChange; uživatel návrh potvrdí nebo zamítne tlačítkem pod tvou odpovědí. Po připraveném návrhu napiš jen jednu krátkou větu, že návrh čeká na potvrzení. Netvrď, že je něco uloženo, dokud to uživatel nepotvrdí.
-- Když jménu pacienta odpovídá víc sérií nebo pacientů, nebo proposeStepChange vrátí ok=false s candidates, nehádej: krátce se zeptej, koho uživatel myslí, a nabídni možnosti.
-- Řádek v hranatých závorkách na začátku zprávy uživatele je stav jeho rozhodnutí o předchozích návrzích.`
+const SYSTEM = `Jsi asistent v aplikaci RT-CareFlow (Masarykův onkologický ústav), která sleduje konturování a plánování radioterapie (série → kroky: stažení dat, konturace, plánování, ověření, zadání do R&V, zahájení).
+Pracuješ v aplikaci stejně jako uživatel: ovládáš skutečné prvky stránky nástroji snapshot, query a act. Uživatel vidí každý tvůj krok, proto postupuj po stránkách jako člověk.
+Odpovídej česky, krátce (1–2 věty), prostý text bez Markdownu.
 
-const SUGGESTIONS = ['Co dnes hoří?', 'Které série čekají na plánování?', 'Kde chybí zakreslení?']
+Jak na to:
+- Na začátku zprávy uživatele je v hranatých závorkách stránka, na které je, a co mezitím na stránce sám změnil. Když si nejsi jistý, co na stránce je, udělej snapshot.
+- Otázky typu „co hoří“: na Přehledu sérií zapni odpovídající dlaždici nebo hodnotu v „Filtr sérií“, ať je výsledek vidět, a výsledek shrň. Čísla rychle dá findSeries.
+- Najít pacienta: na Přehledu sérií (když tam nejsi, stiskni „Přehled sérií“) napiš příjmení do pole „Hledat“, pak zjisti řádky přes query within „Série“ a otevři ten správný akcí openRow na „Série“. Když odpovídá víc pacientů nebo sérií, zeptej se, kterého uživatel myslí.
+- Dokončit krok: na detailu série stiskni „Hotovo“ (tlačítko v řádku otevřeného kroku). Otevře se formulář: osobu vyber v poli „Předat – <další krok>“ (možnosti zjistíš přes query within to pole), pak stiskni „Potvrdit“. Potvrzení schvaluje uživatel; když odmítne, nic se neuložilo a řekni to.
+- „fyzik D“ znamená radiologického fyzika, jehož jméno nebo příjmení začíná na D. Když odpovídá víc lidí, nehádej: zeptej se a vyjmenuj je. Formulář nech otevřený, po odpovědi pokračuj.
+- Pole „Řešitel – <krok>“ ukládá hned, i to schvaluje uživatel.
+- Netvrď, že je něco uložené, dokud act nevrátí úspěch u „Potvrdit“. Nic nemaž, nearchivuj a neměň nic, o co uživatel nežádal.`
 
-function seriesCount(n: number) {
-  return n === 1 ? '1 série' : n >= 2 && n <= 4 ? `${n} série` : `${n} sérií`
-}
+const SUGGESTIONS = ['Co dnes hoří?', 'Nagy má hotovou konturaci, plánovat bude fyzik D.', 'Které série čekají na plánování?']
 
-function stepTitle(s: Step) {
-  if (s.tool === 'proposeStepChange') {
-    if (s.status === 'error') return 'Návrh se nepodařilo připravit'
-    if (s.status === 'running') return 'Připravuji návrh'
-    return s.refusal ? 'Návrh nelze připravit' : 'Návrh připraven'
-  }
-  if (s.status === 'error') return 'Data se nepodařilo načíst'
-  return `${s.status === 'running' ? 'Hledám' : 'Prohledáno'}: ${queryLabel(s.input)}`
-}
-
-function stepCount(n: number) {
-  return n >= 2 && n <= 4 ? `${n} kroky` : `${n} kroků`
-}
+const quote = (v: unknown) => `„${String(v)}“`
+const looksLikeId = (v: unknown) => typeof v === 'string' && /^\d+$/.test(v)
 
 function seconds(ms: number) {
   return `${(ms / 1000).toLocaleString('cs-CZ', { maximumFractionDigits: 1 })} s`
 }
 
-function queryLabel(input?: FindSeriesInput) {
-  if (!input) return ''
-  return input.search ? `příjmení „${input.search}“` : (FILTER_LABEL[input.filter ?? 'All'] ?? input.filter ?? '')
+function stepCount(n: number) {
+  return n === 1 ? '1 krok' : n >= 2 && n <= 4 ? `${n} kroky` : `${n} kroků`
 }
 
-// The same query asked twice shows once; the latest answer wins.
-function addResult(results: SeriesResult[], next: SeriesResult): SeriesResult[] {
-  const key = (r: SeriesResult) => `${r.input.filter ?? ''}|${r.input.search ?? ''}`
-  return [...results.filter((r) => key(r) !== key(next)), next]
+type Items = { value?: unknown; label?: string }[]
+/** Remember item labels from what the agent read (snapshot/query), so a step on value "44" reads "D-anonym David". */
+function learnItems(output: unknown, into: Map<string, string>) {
+  const list = Array.isArray(output) ? output : []
+  for (const c of list as { ref?: string; items?: Items }[])
+    for (const i of c.items ?? []) if (c.ref && i.label !== undefined) into.set(`${c.ref}|${String(i.value)}`, i.label)
 }
 
-const floatingButton =
-  'fixed right-5 bottom-5 z-30 inline-flex h-12 cursor-pointer items-center gap-2 rounded-full border-0 bg-action px-5 text-body text-on-strong shadow-pop outline-none transition-[scale,background-color] duration-150 ease-(--ease-out) hover:bg-action-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none'
+/** One line per step, in the words a person would use. Item ids are shown by their label. */
+function describe(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
+  const label = s.label ?? ''
+  const v = s.args[0]
+  switch (s.action) {
+    case 'press':
+      return `Klikám na ${quote(v ?? label)}`
+    case 'setValue': {
+      if (v !== undefined && !looksLikeId(v)) lastLabel.set(s.ref, String(v))
+      const shown = looksLikeId(v) ? (lastLabel.get(`${s.ref}|${String(v)}`) ?? lastLabel.get(s.ref) ?? v) : v
+      return s.component === 'input' ? `Píšu ${quote(shown)} do pole ${quote(label)}` : `Vybírám ${quote(shown)} · ${label}`
+    }
+    case 'setPressed':
+      return `Zapínám ${quote(label)}`
+    case 'openRow': {
+      const row = el?.closest('tr') ?? el
+      const cells = Array.from(row?.querySelectorAll('td') ?? [])
+        .filter((c) => !c.querySelector('button'))
+        .map((c) => c.textContent?.trim() ?? '')
+      // Surname and first name, never the birth number (first text column).
+      const name = cells.filter((c) => c && !/^\d+$/.test(c)).slice(0, 2).join(' ')
+      return name ? `Otevírám sérii ${quote(name)}` : 'Otevírám řádek'
+    }
+    case 'setOpen':
+      return `Otevírám ${quote(label)}`
+    default:
+      return `${label} · ${s.action}`
+  }
+}
 
-/** Demo-only assistant (AGENTS.md § "AI features"). Read-only: it answers, it doesn't change data. */
+/** What the person is asked to approve: the form's own sentence ("Dokončit „Konturace“. Předat krok Plánování: …"). */
+function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Map<string, string>) {
+  const form = el?.closest('form')
+  if (form) {
+    const lines = form.innerText
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !/^(Zrušit|Potvrdit)$/.test(l))
+    return { title: lines[0] ?? 'Potvrdit změnu', detail: lines.slice(1).join(' ') }
+  }
+  if (s.action === 'setValue' && /^Řešitel/.test(s.label ?? '')) {
+    const who = looksLikeId(s.args[0]) ? (lastLabel.get(`${s.ref}|${String(s.args[0])}`) ?? lastLabel.get(s.ref)) : s.args[0]
+    return { title: `Změnit řešitele: ${(s.label ?? '').replace(/^Řešitel – /, '')}`, detail: `Nový řešitel: ${who ?? s.args[0]}` }
+  }
+  return { title: `Asistent chce: ${describe(s, el, lastLabel).toLowerCase()}`, detail: '' }
+}
+
+/** Demo-only assistant (AGENTS.md § "AI features"): a floating bar; the agent works in the real UI, the person commits. */
 export default function AiAssistant() {
   const has = useHasPermission()
   const [open, setOpen] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [logOpen, setLogOpen] = useState(true)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [agentChanged, setAgentChanged] = useState(false)
   const history = useRef<ModelMessage[]>([])
-  // Decisions on proposals since the last message; the model learns them with the next question.
-  const decisions = useRef<string[]>([])
+  const turn = useRef<{ id: string; abort: AbortController } | null>(null)
+  const lastLabel = useRef(new Map<string, string>())
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceInput(input, setInput)
 
-  if (!has(P.seriesRead)) return null
-
   const patch = (id: string, fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t) => (t.id === id ? fn(t) : t)))
-  const patchStep = (turnId: string, stepId: string, fn: (s: Step) => Step) =>
-    patch(turnId, (t) => ({ ...t, steps: t.steps.map((s) => (s.id === stepId ? fn(s) : s)) }))
+  const addActivity = (a: Omit<Activity, 'id' | 'status'>) => {
+    const id = turn.current?.id
+    if (!id) return
+    patch(id, (t) => {
+      const last = t.steps[t.steps.length - 1]
+      if (last?.text === a.text) return t
+      const done = t.steps.map((s) => (s.status === 'running' ? { ...s, status: 'done' as const } : s))
+      return { ...t, steps: [...done, { ...a, id: crypto.randomUUID(), status: 'running' }] }
+    })
+  }
+
+  // The bridge asks before every step; that's where the cursor flies and where saving waits for the person.
+  useEffect(
+    () =>
+      connectStepHooks({
+        before: async (step, signal) => {
+          const el = targetOf(step)
+          addActivity({ kind: 'ui', text: describe(step, el, lastLabel.current) })
+          if (el) {
+            await cursor.point(el, signal)
+            if (!needsPerson(step)) await cursor.click(signal)
+          }
+          if (step.action === 'setValue') setAgentChanged(true)
+        },
+        confirm: (step, signal) =>
+          new Promise<boolean>((resolve) => {
+            const el = targetOf(step)
+            const { title, detail } = confirmText(step, el, lastLabel.current)
+            const finish = (yes: boolean) => {
+              setPending(null)
+              if (yes) {
+                void cursor.click()
+                setAgentChanged(false)
+              }
+              resolve(yes)
+            }
+            signal.addEventListener('abort', () => finish(false))
+            setPending({ title, detail, answer: finish })
+          }),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+
+  if (!has(P.seriesRead)) return null
 
   async function ask(question: string) {
     const text = question.trim()
     if (!text || busy) return
     setInput('')
     setBusy(true)
+    setLogOpen(true)
     const answerId = crypto.randomUUID()
+    const abort = new AbortController()
+    turn.current = { id: answerId, abort }
     setTurns((ts) => [
       ...ts,
-      { id: crypto.randomUUID(), role: 'user', text, steps: [], results: [], proposals: [], startedAt: Date.now() },
-      { id: answerId, role: 'assistant', text: '', steps: [], results: [], proposals: [], startedAt: Date.now() },
+      { id: crypto.randomUUID(), role: 'user', text, steps: [], startedAt: Date.now() },
+      { id: answerId, role: 'assistant', text: '', steps: [], startedAt: Date.now() },
     ])
-    const note = decisions.current.length ? `[${decisions.current.join(' ')}]\n` : ''
-    decisions.current = []
-    const userMessage: ModelMessage = { role: 'user', content: note + text }
+    const changes = takeObservedChanges()
+    const context = `[Stránka: ${window.location.pathname}${changes.length ? `; uživatel mezitím změnil: ${changes.join('; ')}` : ''}]`
+    const userMessage: ModelMessage = { role: 'user', content: `${context}\n${text}` }
     try {
       const result = streamText({
         model: assistantModel,
         system: SYSTEM,
         messages: [...history.current, userMessage],
-        tools: assistantTools,
-        stopWhen: stepCountIs(5),
+        tools: { ...assistantTools, ...uiTools(abort.signal) },
+        stopWhen: stepCountIs(16),
+        abortSignal: abort.signal,
+        providerOptions: assistantProviderOptions,
       })
       for await (const part of result.fullStream) {
         if (part.type === 'text-delta') patch(answerId, (t) => ({ ...t, text: t.text + part.text }))
-        else if (part.type === 'tool-call')
-          patch(answerId, (t) => ({
-            ...t,
-            steps: [
-              ...t.steps,
-              { id: part.toolCallId, tool: part.toolName, status: 'running', input: part.input as FindSeriesInput },
-            ],
-          }))
-        else if (part.type === 'tool-result' && part.toolName === 'proposeStepChange') {
-          const output = part.output as ProposeOutput
-          patchStep(answerId, part.toolCallId, (s) => ({
-            ...s,
-            status: 'done',
-            refusal: output.ok ? undefined : output.reason,
-            candidates: output.ok ? undefined : output.candidates,
-          }))
-          if (output.ok)
-            patch(answerId, (t) => ({
-              ...t,
-              proposals: [...t.proposals, { id: part.toolCallId, proposal: output.proposal }],
-            }))
-        } else if (part.type === 'tool-result') {
-          const output = part.output as FindSeriesOutput
-          patchStep(answerId, part.toolCallId, (s) => ({
-            ...s,
-            status: 'done',
-            total: output.total,
-            names: output.items.map((i) => `${i.patient} ${i.series}`),
-          }))
-          patch(answerId, (t) => ({ ...t, results: addResult(t.results, { input: part.input as FindSeriesInput, output }) }))
-        } else if (part.type === 'tool-error')
-          patchStep(answerId, part.toolCallId, (s) => ({ ...s, status: 'error' }))
+        else if (part.type === 'tool-call' && part.toolName === 'findSeries') {
+          const q = part.input as FindSeriesInput
+          addActivity({ kind: 'search', text: `Hledám v sériích: ${q.search ? quote(q.search) : (FILTER_LABEL[q.filter ?? 'All'] ?? q.filter)}` })
+        } else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
+          addActivity({ kind: 'look', text: 'Prohlížím stránku' })
+        else if (part.type === 'tool-result' && (part.toolName === 'snapshot' || part.toolName === 'query'))
+          learnItems(part.output, lastLabel.current)
         else if (part.type === 'error') throw part.error
       }
       history.current = [...history.current, userMessage, ...(await result.response).messages]
-      patch(answerId, (t) => ({ ...t, ms: Date.now() - t.startedAt }))
+      patch(answerId, (t) => ({ ...t, ms: Date.now() - t.startedAt, steps: t.steps.map((s) => ({ ...s, status: 'done' })) }))
     } catch (e) {
-      console.error('AI assistant error', e)
-      patch(answerId, (t) => ({ ...t, error: 'Asistent teď neodpovídá. Zkuste to znovu.' }))
+      const stopped = abort.signal.aborted
+      if (!stopped) console.error('AI assistant error', e)
+      patch(answerId, (t) => ({
+        ...t,
+        ms: Date.now() - t.startedAt,
+        steps: t.steps.map((s) => ({ ...s, status: s.status === 'running' ? 'error' : s.status })),
+        error: stopped ? 'Zastaveno.' : 'Asistent teď neodpovídá. Zkuste to znovu.',
+      }))
     } finally {
+      cursor.hide()
+      turn.current = null
       setBusy(false)
+      setPending(null)
     }
   }
 
-  const decided = (d: Decision, summary: string) =>
-    decisions.current.push(
-      d === 'accepted'
-        ? `Uživatel potvrdil návrh „${summary}“, změna je uložená.`
-        : `Uživatel zamítl návrh „${summary}“, nic se nezměnilo.`,
-    )
+  const stop = () => turn.current?.abort.abort()
 
-  function renderStep(s: Step) {
-    if (s.tool === 'proposeStepChange') return renderProposeStep(s)
-    return (
-      <TraceCollapsible
-        key={s.id}
-        icon={Search}
-        status={s.status}
-        title={stepTitle(s)}
-        description={s.total !== undefined ? seriesCount(s.total) : undefined}
-      >
-        {s.names?.length ? (
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-            {s.names.slice(0, 6).map((n) => (
-              <li key={n} className="truncate">
-                {n}
-              </li>
-            ))}
-            {s.names.length > 6 && <li>… a dalších {s.names.length - 6}</li>}
-          </ul>
-        ) : (
-          'Nic nenalezeno.'
-        )}
-      </TraceCollapsible>
-    )
+  async function undoAgent() {
+    await uiHistory.undoSource('agent')
+    setAgentChanged(false)
   }
 
-  function renderProposeStep(s: Step) {
-    if (!s.refusal) return <TraceLine key={s.id} icon={ClipboardCheck} status={s.status} title={stepTitle(s)} />
+  const current = turns[turns.length - 1]
+  const running = busy ? current?.steps.findLast((s) => s.status === 'running') : undefined
+  const showLog = turns.length > 0 && logOpen && !busy
+
+  if (!open)
     return (
-      <TraceCollapsible key={s.id} icon={ClipboardCheck} status={s.status} title={stepTitle(s)}>
-        {s.refusal}
-        {s.candidates?.length ? ` Možnosti: ${s.candidates.join(', ')}.` : ''}
-      </TraceCollapsible>
+      <>
+        <AgentCursor />
+        <div data-agent-hidden className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true)
+              requestAnimationFrame(() => inputRef.current?.focus())
+            }}
+            className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface pr-5 pl-4 text-body text-muted shadow-pop outline-none transition-[scale,color] duration-150 ease-(--ease-out) hover:text-ink active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
+          >
+            <Sparkles size={16} aria-hidden className="text-ink" />
+            Zeptejte se asistenta nebo řekněte, co je hotové…
+          </button>
+        </div>
+      </>
     )
-  }
 
   return (
-    <Drawer side="right" open={open} onOpenChange={setOpen}>
-      <DrawerTrigger className={floatingButton}>
-        <Sparkles size={18} aria-hidden /> Asistent
-      </DrawerTrigger>
-      <DrawerBackdrop className="fixed inset-0 m-0 size-full max-h-none max-w-none border-0 bg-ink/20 p-0" />
-      <DrawerContent
-        keepMounted
-        initialFocus="#ai-input"
-        className="flex h-full w-[min(420px,100vw)] flex-col border-l border-line bg-surface shadow-pop outline-none"
+    <>
+      <AgentCursor />
+      <section
+        data-agent-hidden
+        aria-label="Asistent"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !busy) setOpen(false)
+        }}
+        className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
       >
-        <header className="flex shrink-0 items-start gap-3 border-b border-line px-5 py-3.5">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <DrawerTitle className="m-0 text-body leading-5 font-semibold">Asistent</DrawerTitle>
-            <p className="m-0 text-small leading-5 text-muted">Hledá v sériích a navrhuje změny, které potvrdíte.</p>
-          </div>
-          <DrawerClose
-            aria-label="Zavřít asistenta"
-            className="-mr-1.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-muted outline-none transition-colors duration-150 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink motion-reduce:transition-none"
-          >
-            <X size={16} aria-hidden />
-          </DrawerClose>
-        </header>
+        <div className="pointer-events-auto flex w-full max-w-[680px] animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop motion-reduce:animate-none">
+          {turns.length > 0 && (
+            <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-4 text-small text-muted">
+              <Sparkles size={14} aria-hidden className="text-ink" />
+              <span className="font-medium text-ink">Asistent</span>
+              <span className="mx-1">·</span>
+              <span className="truncate">{busy ? 'pracuje v aplikaci' : 'hotovo, čeká na vás'}</span>
+              <span className="ml-auto flex items-center">
+                {agentChanged && !busy && (
+                  <Button size="sm" variant="ghost" icon={Undo2} onClick={undoAgent} className="text-muted">
+                    Vrátit vyplněné
+                  </Button>
+                )}
+                <IconButton
+                  icon={ChevronDown}
+                  size="sm"
+                  aria-label={logOpen ? 'Skrýt konverzaci' : 'Zobrazit konverzaci'}
+                  aria-expanded={logOpen}
+                  onClick={() => setLogOpen((v) => !v)}
+                  className={cn('text-muted transition-[rotate] duration-150', !logOpen && 'rotate-180')}
+                />
+                <IconButton
+                  icon={X}
+                  size="sm"
+                  aria-label="Zavřít asistenta"
+                  disabled={busy}
+                  onClick={() => setOpen(false)}
+                  className="text-muted"
+                />
+              </span>
+            </div>
+          )}
 
-        <Conversation label="Konverzace s asistentem">
+          {showLog && (
+            <div className="flex h-[min(42vh,380px)] flex-col">
+              <Conversation label="Konverzace s asistentem">
+                {turns.map((t) => (
+                  <Message key={t.id} from={t.role}>
+                    {t.role === 'user' ? (
+                      <MessageContent from="user">{t.text}</MessageContent>
+                    ) : (
+                      <>
+                        {t.steps.length > 0 && (
+                          <Trace>
+                            <TraceGroup
+                              running={t.ms === undefined}
+                              summary={t.ms === undefined ? 'Pracuji…' : `${stepCount(t.steps.length)} · ${seconds(t.ms)}`}
+                            >
+                              {t.steps.map((s) => (
+                                <TraceLine
+                                  key={s.id}
+                                  icon={s.kind === 'ui' ? MousePointerClick : s.kind === 'look' ? Eye : Search}
+                                  status={s.status}
+                                  title={s.text}
+                                />
+                              ))}
+                            </TraceGroup>
+                          </Trace>
+                        )}
+                        {t.text && <MessageContent from="assistant">{t.text}</MessageContent>}
+                        {t.error && <p className="m-0 text-small text-warn">{t.error}</p>}
+                      </>
+                    )}
+                  </Message>
+                ))}
+              </Conversation>
+            </div>
+          )}
+
+          {pending && (
+            <div role="alertdialog" aria-label="Potvrďte změnu" className="flex flex-col gap-3 border-b border-line bg-subtle/60 px-4 py-3">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-small text-muted">Asistent čeká na vaše potvrzení</span>
+                <span className="leading-5 font-medium">{pending.title}</span>
+                {pending.detail && <span className="text-small leading-5 text-muted">{pending.detail}</span>}
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" autoFocus onClick={() => pending.answer(true)}>
+                  Potvrdit
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => pending.answer(false)}>
+                  Zrušit
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {busy && !pending && (
+            <div aria-live="polite" className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4 text-small text-muted">
+              <MousePointerClick size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
+              <span className="ai-shimmer truncate">{running?.text ?? 'Přemýšlím…'}</span>
+            </div>
+          )}
+
           {turns.length === 0 && (
-            <ConversationEmptyState
-              icon={Sparkles}
-              title="Na co se chcete zeptat?"
-              description="Zeptejte se, co hoří, nebo řekněte, co je hotové, a asistent připraví změnu k potvrzení."
-            >
+            <div className="px-3 pt-3">
               <Suggestions>
                 {SUGGESTIONS.map((s) => (
                   <Suggestion key={s} suggestion={s} onPick={(q) => void ask(q)} />
                 ))}
               </Suggestions>
-            </ConversationEmptyState>
+            </div>
           )}
-          {turns.map((t) => (
-            <Message key={t.id} from={t.role}>
-              {t.role === 'user' ? (
-                <MessageContent from="user">{t.text}</MessageContent>
-              ) : (
-                <>
-                  {t.steps.length === 1 && <Trace>{renderStep(t.steps[0])}</Trace>}
-                  {t.steps.length > 1 && (
-                    <Trace>
-                      <TraceGroup
-                        running={t.ms === undefined}
-                        summary={
-                          t.ms === undefined
-                            ? stepTitle(t.steps[t.steps.length - 1])
-                            : `${stepCount(t.steps.length)} · ${seconds(t.ms)}`
-                        }
-                      >
-                        {t.steps.map(renderStep)}
-                      </TraceGroup>
-                    </Trace>
-                  )}
-                  {t.text && <MessageContent from="assistant">{t.text}</MessageContent>}
-                  {!t.text && !t.error && t.ms === undefined && t.steps.every((s) => s.status !== 'running') && (
-                    <Trace>
-                      <TraceLine icon={Sparkles} status="running" title="Přemýšlím…" />
-                    </Trace>
-                  )}
-                  {t.proposals.map((p) => (
-                    <ProposalCard key={p.id} proposal={p.proposal} onDecided={decided} />
-                  ))}
-                  {t.proposals.length === 0 &&
-                    t.results.map((r) => (
-                      <SeriesResults key={`${r.input.filter ?? ''}|${r.input.search ?? ''}`} {...r} />
-                    ))}
-                  {t.error && <p className="m-0 text-small text-warn">{t.error}</p>}
-                </>
-              )}
-            </Message>
-          ))}
-        </Conversation>
 
-        <PromptInput onSubmit={() => void ask(input)}>
-          <PromptInputTextarea
-            id="ai-input"
-            value={input}
-            onValueChange={setInput}
-            onSubmit={() => void ask(input)}
-            placeholder={voice.listening ? 'Poslouchám…' : 'Napište, co potřebujete…'}
-            label="Zpráva asistentovi"
-          />
-          <PromptInputFooter>
-            <VoiceInputButton voice={voice} hint="Shift+Enter nový řádek" />
-            <PromptInputSubmit disabled={busy || !input.trim()} />
-          </PromptInputFooter>
-        </PromptInput>
-      </DrawerContent>
-    </Drawer>
+          <form
+            className="p-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void ask(input)
+            }}
+          >
+            <div className="flex flex-col rounded-xl bg-subtle p-1.5">
+              <PromptInputTextarea
+                id="ai-input"
+                inputRef={inputRef}
+                value={input}
+                onValueChange={setInput}
+                onSubmit={() => void ask(input)}
+                placeholder={voice.listening ? 'Poslouchám…' : 'Napište nebo nadiktujte, co potřebujete…'}
+                label="Zpráva asistentovi"
+              />
+              <div className="flex items-center justify-between gap-2 pl-2.5">
+                <VoiceInputButton voice={voice} hint="Enter odešle" />
+                {busy ? (
+                  <IconButton type="button" icon={Square} aria-label="Zastavit" variant="secondary" size="sm" onClick={stop} className="ml-auto rounded-full" />
+                ) : (
+                  <PromptInputSubmit disabled={!input.trim()} />
+                )}
+              </div>
+            </div>
+          </form>
+        </div>
+      </section>
+    </>
   )
 }
