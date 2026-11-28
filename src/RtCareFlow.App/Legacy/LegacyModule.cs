@@ -11,7 +11,8 @@ public static class LegacyModule
 {
     public static IServiceCollection AddLegacy(this IServiceCollection services)
     {
-        services.AddScoped<ILegacyImporter, NoOpLegacyImporter>();
+        services.AddScoped<ILegacyImporter, LegacyImporter>();
+        services.AddScoped<IDataIssueService, DataIssueService>();
         return services;
     }
 
@@ -19,16 +20,6 @@ public static class LegacyModule
     {
         LegacyEndpoints.Map(app);
         return app;
-    }
-}
-
-/// <summary>Placeholder until lane A implements the real importer.</summary>
-internal sealed class NoOpLegacyImporter(ILogger<NoOpLegacyImporter> log) : ILegacyImporter
-{
-    public Task ImportIfEmptyAsync(CancellationToken ct = default)
-    {
-        log.LogWarning("Legacy import not implemented yet (lane A)");
-        return Task.CompletedTask;
     }
 }
 
@@ -40,4 +31,35 @@ public static class DataIssueRules
     public const string DuplicateSeriesNumber = "DuplicateSeriesNumber";
     public const string UnparsableCode = "UnparsableCode";
     public const string MissingReference = "MissingReference";
+}
+
+/// <summary>Czech labels of the data issue rules (UI + migration report).</summary>
+public static class DataIssueRuleInfo
+{
+    public static readonly IReadOnlyList<(string Rule, string DisplayName)> All =
+    [
+        (DataIssueRules.DuplicateCourseNumber, "Duplicitní číslo kurzu v sérii"),
+        (DataIssueRules.CourseSeriesMismatch, "Kód kurzu neodpovídá sérii"),
+        (DataIssueRules.DuplicateSeriesNumber, "Duplicitní číslo série u pacienta"),
+        (DataIssueRules.UnparsableCode, "Nečitelný kód série nebo kurzu"),
+        (DataIssueRules.MissingReference, "Odkaz na neexistující záznam"),
+    ];
+
+    public static string DisplayName(string rule) => All.FirstOrDefault(r => r.Rule == rule).DisplayName ?? rule;
+}
+
+/// <summary>Allowed-but-notable legacy patterns: reported in the migration report, not data issues.</summary>
+public static class Observations
+{
+    public const string SeriesStartingAboveOne = "SeriesStartingAboveOne";
+    public const string SeriesWithoutCourse = "SeriesWithoutCourse";
+    public const string StartDateWithoutContouringDate = "StartDateWithoutContouringDate";
+
+    public static string DisplayName(string code) => code switch
+    {
+        SeriesStartingAboveOne => "Série číslovaná od C2 výš bez C1 u pacienta",
+        SeriesWithoutCourse => "Série zatím bez kurzu",
+        StartDateWithoutContouringDate => "Datum zahájení bez data zakreslení",
+        _ => code,
+    };
 }
