@@ -1,0 +1,148 @@
+using System.Net;
+using System.Net.Http.Json;
+using RtCareFlow.App.Auth;
+using RtCareFlow.App.Events;
+using RtCareFlow.App.Features.Patients;
+using RtCareFlow.App.Features.SeriesFeature;
+
+namespace RtCareFlow.Tests;
+
+[Collection("api")]
+public class ApiAuthTests(ApiFactory app)
+{
+    [Fact]
+    public async Task Login_returns_me_with_permissions_and_bad_password_is_401()
+    {
+        var client = app.CreateClient();
+        var me = await ApiFactory.Read<MeDto>(await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("fyzik", ApiFactory.Password)));
+        Assert.Equal("MedicalPhysicist", me.RoleName);
+        Assert.Contains(Permissions.ArchiveManage, me.Permissions);
+        Assert.DoesNotContain(Permissions.UsersManage, me.Permissions);
+
+        var bad = await app.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("fyzik", "wrong"));
+        Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);
+    }
+
+    [Fact]
+    public async Task Me_requires_login_and_logout_clears_cookie()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.CreateClient().GetAsync("/api/auth/me")).StatusCode);
+        var client = await app.LoginAsync("lekar");
+        Assert.Equal("Physician", (await ApiFactory.Read<MeDto>(await client.GetAsync("/api/auth/me"))).RoleName);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Preferences_are_saved_and_validated()
+    {
+        var client = await app.NoPermissionClientAsync(); // only needs a login
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync("/api/auth/me/preferences", new UpdatePreferencesRequest("kanban"))).StatusCode);
+        Assert.Equal("kanban", (await ApiFactory.Read<MeDto>(await client.GetAsync("/api/auth/me"))).PreferredView);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/auth/me/preferences", new UpdatePreferencesRequest("matrix"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Users_endpoints_need_users_manage()
+    {
+        var fyzik = await app.LoginAsync("fyzik");
+        Assert.Equal(HttpStatusCode.Forbidden, (await fyzik.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await fyzik.PostAsJsonAsync("/api/users", new CreateUserRequest("A", "B", 1, null, null, null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await fyzik.PutAsJsonAsync($"/api/users/{app.Ids.Fyzik}", new UpdateUserRequest("A", "B", 1, null, null, true, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.CreateClient().GetAsync("/api/users")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_creates_and_updates_users_with_events()
+    {
+        var admin = await app.LoginAsync("admin");
+        var roles = await ApiFactory.Read<List<RoleDto>>(await admin.GetAsync("/api/roles"));
+        var physicianRole = roles.Single(r => r.Name == "Physician").Id;
+        var physicistRole = roles.Single(r => r.Name == "MedicalPhysicist").Id;
+
+        var userName = "novy" + Guid.NewGuid().ToString("N")[..6];
+        var created = await ApiFactory.Read<UserDto>(await admin.PostAsJsonAsync("/api/users",
+            new CreateUserRequest("Jan", "Novák", physicianRole, userName, "Heslo123", "jan@example.test", "DR123")), HttpStatusCode.Created);
+        Assert.True(created.CanLogin);
+        Assert.Equal("Novák Jan", created.DisplayName);
+        await app.LoginAsync(userName, "Heslo123");
+
+        var dup = await admin.PostAsJsonAsync("/api/users", new CreateUserRequest("X", "Y", physicianRole, userName, "Heslo123", null, null));
+        Assert.Equal(HttpStatusCode.Conflict, dup.StatusCode);
+
+        var noLogin = await ApiFactory.Read<UserDto>(await admin.PostAsJsonAsync("/api/users",
+            new CreateUserRequest("Karel", "Bez Loginu", physicistRole, null, null, null, null)), HttpStatusCode.Created);
+        Assert.False(noLogin.CanLogin);
+
+        var updated = await ApiFactory.Read<UserDto>(await admin.PutAsJsonAsync($"/api/users/{created.Id}",
+            new UpdateUserRequest("Jan", "Novák", physicistRole, null, "DR124", false, null)));
+        Assert.Equal("MedicalPhysicist", updated.RoleName);
+        Assert.False(updated.IsActive);
+        var inactiveLogin = await app.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest(userName, "Heslo123"));
+        Assert.Equal(HttpStatusCode.Unauthorized, inactiveLogin.StatusCode);
+
+        var users = await ApiFactory.Read<List<UserDto>>(await admin.GetAsync("/api/users"));
+        Assert.Contains(users, u => u.Id == noLogin.Id);
+
+        var events = await app.EventsAsync(q => q.Where(e => e.EntityType == "User" && e.EntityId == created.Id));
+        Assert.Equal([EventTypes.UserCreated, EventTypes.UserUpdated], events.Select(e => e.Type));
+        Assert.DoesNotContain("Heslo123", string.Join("", events.Select(e => e.Payload)));
+        Assert.All(events, e => Assert.Equal("Admin Demo", e.Actor));
+    }
+
+    [Fact]
+    public async Task Roles_endpoints_need_roles_manage()
+    {
+        var lekar = await app.LoginAsync("lekar");
+        Assert.Equal(HttpStatusCode.Forbidden, (await lekar.GetAsync("/api/roles")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lekar.GetAsync("/api/permissions")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lekar.PostAsJsonAsync("/api/roles", new SaveRoleRequest("X", "X", null, []))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lekar.PutAsJsonAsync("/api/roles/1", new SaveRoleRequest("X", "X", null, []))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Role_permission_change_applies_without_relogin()
+    {
+        var admin = await app.LoginAsync("admin");
+        var perms = await ApiFactory.Read<List<PermissionDto>>(await admin.GetAsync("/api/permissions"));
+        Assert.Equal(Permissions.All.Count, perms.Count);
+
+        var code = "Viewer" + Guid.NewGuid().ToString("N")[..6];
+        var role = await ApiFactory.Read<RoleDto>(await admin.PostAsJsonAsync("/api/roles",
+            new SaveRoleRequest(code, "Jen čtení", null, [Permissions.SeriesRead])), HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/roles", new SaveRoleRequest(code, "Dup", null, []))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/roles", new SaveRoleRequest(code + "x", "Bad", null, ["nope.read"]))).StatusCode);
+
+        var userName = "view" + Guid.NewGuid().ToString("N")[..6];
+        await ApiFactory.Read<UserDto>(await admin.PostAsJsonAsync("/api/users",
+            new CreateUserRequest("Věra", "Čtenářová", role.Id, userName, ApiFactory.Password, null, null)), HttpStatusCode.Created);
+        var viewer = await app.LoginAsync(userName);
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/series")).StatusCode);
+        var newPatient = new CreatePatientRequest(ApiFactory.NewBirthNumber(), "Role", "Test");
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync("/api/patients", newPatient)).StatusCode);
+
+        var updated = await ApiFactory.Read<RoleDto>(await admin.PutAsJsonAsync($"/api/roles/{role.Id}",
+            new SaveRoleRequest(code, "Čtení a úpravy", null, [Permissions.SeriesRead, Permissions.SeriesEdit])));
+        Assert.Equal(1, updated.UserCount);
+        Assert.Equal(HttpStatusCode.Created, (await viewer.PostAsJsonAsync("/api/patients", newPatient)).StatusCode);
+
+        var events = await app.EventsAsync(q => q.Where(e => e.EntityType == "Role" && e.EntityId == role.Id));
+        Assert.Equal([EventTypes.RoleCreated, EventTypes.RoleUpdated], events.Select(e => e.Type));
+        Assert.Contains("series.edit", events[1].Payload);
+
+        var system = (await ApiFactory.Read<List<RoleDto>>(await admin.GetAsync("/api/roles"))).Single(r => r.Name == "Physician");
+        var rename = await admin.PutAsJsonAsync($"/api/roles/{system.Id}", new SaveRoleRequest("Doctor", system.DisplayName, null, system.Permissions));
+        Assert.Equal(HttpStatusCode.Conflict, rename.StatusCode);
+    }
+
+    [Fact]
+    public async Task Actor_name_on_events_is_the_display_name()
+    {
+        var fyzik = await app.LoginAsync("fyzik");
+        var s = await app.CreateSeriesAsync(fyzik, withCourse: false);
+        var events = await app.EventsAsync(q => q.Where(e => e.SeriesId == s.Id));
+        Assert.All(events, e => Assert.Equal("Fyzik Demo", e.Actor));
+        Assert.All(events, e => Assert.Equal(app.Ids.Fyzik, e.UserId));
+        _ = await ApiFactory.Read<SeriesDetailDto>(await fyzik.GetAsync($"/api/series/{s.Id}"));
+    }
+}
