@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
-    "test:fresh": "./run-fresh.sh"
+    "test:fresh": "./run-fresh.sh",
+    "ux": "playwright test ux --workers=1"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1"
