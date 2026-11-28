@@ -141,12 +141,18 @@ async function follow(link: HTMLAnchorElement, signal: AbortSignal) {
   navigatedTo = window.location.pathname + window.location.search
 }
 
-/** Set while a step runs for the person (the × on a field the agent filled): no cursor, no card, no guard. */
+/**
+ * Set while a step runs for the person (the × on a field the agent filled): no cursor, no card. It only puts a value
+ * back, so it never rides on an earlier approval either (write gate).
+ */
 let forPerson = false
 
 export const uiAgent = createAgent({
   allow: async (step, { signal }) => {
-    if (forPerson) return true
+    if (forPerson) {
+      revokeGrant()
+      return true
+    }
     // Guide mode: the agent doesn't touch the page at all, not even a menu link or the bridge's own search.
     if (!hooks || hooks.paused?.()) return false
     // Refused quietly: no cursor, no activity line, no card. The step then fails as "not found" (see uiTools).
