@@ -1,0 +1,135 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import type { Scenario } from './scenarios'
+
+export type Shot = { file: string; kind: 'start' | 'step' | 'step-cursor' | 'approval' | 'question' | 'end-page' | 'end-conversation' | 'mention' | 'end-trace'; caption: string; t: number; path: string }
+
+export type Result = {
+  scenario: Scenario
+  startedAt: string
+  backendStartMs: number
+  turns: { user: string; startT: number; ms: number; answer: string; marked: string; mentions: string[]; error: string; summary: string; timedOut: boolean; stopped: boolean }[]
+  activities: { t: number; text: string; path: string }[]
+  approvals: { t: number; title: string; detail: string; decision: 'approve' | 'reject'; path: string }[]
+  shots: Shot[]
+  modelCalls: { t: number; ms: number; status: number | string }[]
+  mutations: { t: number; method: string; path: string; body: string }[]
+  consoleErrors: { t: number; text: string; url?: string }[]
+  /** Before the assistant bar opened (login, first load); not part of the hard check. */
+  setupConsoleErrors: { t: number; text: string; url?: string }[]
+  checks: { name: string; pass: boolean; detail: string }[]
+  changed: number[]
+  historyAfter: Record<number, { occurredAt: string; actor: string; type: string; summary: string }[]>
+  finalPath: string
+  conversation: string
+  steps: string[][]
+  unusedFollowUps?: string[]
+  totalMs?: number
+}
+
+const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`
+const cell = (v: string) => v.replace(/\|/g, '\\|').replace(/\n+/g, ' ')
+const passed = (r: Result) => r.checks.length > 0 && r.checks.every((c) => c.pass)
+
+export function writeScenarioReport(dir: string, r: Result) {
+  const sc = r.scenario
+  const L: string[] = []
+  L.push(`# ${sc.id}: ${sc.title}`, '')
+  L.push(`**Hard checks: ${passed(r) ? 'PASS ✅' : 'FAIL ❌'}** · total ${s(r.totalMs ?? 0)} over ${r.turns.length} turn(s) · ${r.modelCalls.length} model calls · ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} activity-line changes · ${r.approvals.length} approval card(s)`, '')
+  L.push(`Logged in as \`lekar\` (K-anonym Aleš, lékař), fresh database, viewport 1280×800. Started ${r.startedAt}.`, '')
+  L.push('## Scenario', '')
+  L.push(`- **Prompt:** „${sc.prompt}“`)
+  if (sc.followUps?.length) L.push(`- **Scripted follow-ups** (sent only when the assistant ends a turn with a question): ${sc.followUps.map((f) => `„${f}“`).join(', ')}`)
+  if (r.unusedFollowUps?.length) L.push(`- **Follow-ups not sent** (the assistant did not ask): ${r.unusedFollowUps.map((f) => `„${f}“`).join(', ')}`)
+  L.push(`- **Approval policy:** ${sc.approval === 'approve' ? 'click „Potvrdit“ on every card' : 'click „Zrušit“ on every card'}`)
+  if (sc.stopAfterActivities) L.push(`- **Stop:** click „Zastavit“ after activity change #${sc.stopAfterActivities}`)
+  L.push(`- **For the judge:** ${sc.judgeNotes}`, '')
+
+  L.push('## Hard checks', '', '| Check | Result | Detail |', '| --- | --- | --- |')
+  for (const c of r.checks) L.push(`| ${cell(c.name)} | ${c.pass ? '✅ pass' : '❌ fail'} | ${cell(c.detail)} |`)
+  L.push('')
+
+  L.push('## Transcript', '')
+  r.turns.forEach((t, i) => {
+    L.push(`### Turn ${i + 1} (${s(t.ms)}${t.stopped ? ', stopped by the harness' : ''}${t.timedOut ? ', TIMED OUT' : ''})`, '')
+    L.push(`**Person:** ${t.user}`, '')
+    if (r.steps[i]?.length) L.push('**Agent steps (trace):**', '', ...r.steps[i].map((x) => `- ${x}`), '')
+    L.push(`**Assistant:** ${t.marked || t.answer || '_(no text)_'}`)
+    if (t.mentions.length) L.push('', `_Underlined (hover shows it on the page), written as [[…]] above:_ ${t.mentions.map((m) => `„${m}“`).join(', ')}`)
+    if (t.error) L.push('', `**Error line in the bar:** ${t.error}`)
+    if (t.summary) L.push('', `_Trace summary in the bar:_ ${t.summary}`)
+    L.push('')
+  })
+
+  L.push('## Screenshots', '')
+  r.shots.forEach((sh) => {
+    L.push(`### ${sh.file} · ${s(sh.t)} · \`${sh.path}\``, '', sh.caption, '', `![${cell(sh.caption)}](${sh.file})`, '')
+  })
+
+  L.push('## Activity log', '', '| t | URL | Activity line |', '| --- | --- | --- |')
+  for (const a of r.activities) L.push(`| ${s(a.t)} | \`${a.path}\` | ${cell(a.text)} |`)
+  if (!r.activities.length) L.push('| – | – | (none) |')
+  L.push('')
+
+  L.push('## Approval cards', '')
+  if (!r.approvals.length) L.push('None.', '')
+  else {
+    L.push('| t | URL | Title | Detail | Harness clicked |', '| --- | --- | --- | --- | --- |')
+    for (const a of r.approvals) L.push(`| ${s(a.t)} | \`${a.path}\` | ${cell(a.title)} | ${cell(a.detail)} | ${a.decision === 'approve' ? 'Potvrdit' : 'Zrušit'} |`)
+    L.push('')
+  }
+
+  L.push('## Timings', '', `- Backend fresh start (drop DB, migrate, seed, import): ${s(r.backendStartMs)}`)
+  r.turns.forEach((t, i) => L.push(`- Turn ${i + 1}: sent at ${s(t.startT)}, done after ${s(t.ms)}`))
+  L.push('', '| # | Model call started | Duration | HTTP |', '| --- | --- | --- | --- |')
+  r.modelCalls.sort((a, b) => a.t - b.t).forEach((c, i) => L.push(`| ${i + 1} | ${s(c.t)} | ${s(c.ms)} | ${c.status} |`))
+  L.push('')
+
+  L.push('## Backend result', '')
+  L.push(`Series changed compared with the fresh database: ${r.changed.length ? r.changed.join(', ') : 'none'}.`, '')
+  L.push('Writes the browser sent (non-GET /api, excluding /api/ai and /api/auth):', '')
+  if (!r.mutations.length) L.push('- none')
+  for (const m of r.mutations) L.push(`- ${s(m.t)} \`${m.method} ${m.path}\` ${m.body ? `\`${m.body}\`` : ''}`)
+  L.push('')
+  for (const [id, h] of Object.entries(r.historyAfter)) {
+    L.push(`GET /api/series/${id}/history:`, '', '| When | Actor | Type | Summary |', '| --- | --- | --- | --- |')
+    for (const e of h) L.push(`| ${e.occurredAt} | ${cell(e.actor)} | ${e.type} | ${cell(e.summary)} |`)
+    L.push('')
+  }
+
+  L.push('## Browser console errors', '')
+  if (!r.consoleErrors.length) L.push('None.')
+  for (const e of r.consoleErrors) L.push(`- ${s(e.t)}: \`${cell(e.text)}\` (${e.url ?? ''})`)
+  if (r.setupConsoleErrors?.length) {
+    L.push('', 'Before the assistant opened (login and first load; not counted in the hard check):', '')
+    for (const e of r.setupConsoleErrors) L.push(`- \`${cell(e.text)}\` (${e.url ?? ''})`)
+  }
+  L.push('', '## Final page', '', `URL: \`${r.finalPath}\``, '', '## Conversation as shown in the bar (innerText)', '', '```text', r.conversation, '```', '')
+  writeFileSync(path.join(dir, 'index.md'), L.join('\n'))
+}
+
+export function writeSummary(root: string) {
+  if (!existsSync(root)) return
+  const results = readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(path.join(root, d.name, 'result.json')))
+    .map((d) => JSON.parse(readFileSync(path.join(root, d.name, 'result.json'), 'utf8')) as Result)
+    .sort((a, b) => a.scenario.id.localeCompare(b.scenario.id))
+  const L: string[] = []
+  L.push('# AI assistant evaluation', '')
+  L.push(`Run ${path.basename(root)}. Each scenario: fresh database, logged in as \`lekar\`, viewport 1280×800, the real Gemini model through /api/ai. Hard checks are objective only; quality is for the judge (open each scenario's index.md).`, '')
+  L.push('| Scenario | Hard checks | Total time | Model calls | Activity steps | Approval cards | Changed series | Last answer |', '| --- | --- | --- | --- | --- | --- | --- | --- |')
+  for (const r of results) {
+    if (!r.checks.length) {
+      L.push(`| [${r.scenario.id}](${r.scenario.id}/index.md) | ⚠️ did not finish | – | – | – | – | – | – |`)
+      continue
+    }
+    const failed = r.checks.filter((c) => !c.pass)
+    const last = r.turns[r.turns.length - 1]
+    const answer = (last?.answer || last?.error || '').slice(0, 140)
+    L.push(
+      `| [${r.scenario.id}](${r.scenario.id}/index.md) | ${failed.length ? `❌ ${r.checks.length - failed.length}/${r.checks.length} (${failed.map((f) => cell(f.name)).join('; ')})` : `✅ ${r.checks.length}/${r.checks.length}`} | ${s(r.totalMs ?? 0)} | ${r.modelCalls.length} | ${r.activities.filter((a) => !a.text.startsWith('[harness]')).length} | ${r.approvals.map((a) => (a.decision === 'approve' ? 'Potvrdit' : 'Zrušit')).join(', ') || '–'} | ${r.changed.join(', ') || '–'} | ${cell(answer)} |`,
+    )
+  }
+  L.push('', '"Model calls" counts requests to /api/ai/google (one per model step). "Activity steps" counts changes of the bar\'s activity line seen by the harness (polled every ~120 ms, so very quick steps can be missed; the full list is in each transcript).', '')
+  writeFileSync(path.join(root, 'summary.md'), L.join('\n'))
+}
