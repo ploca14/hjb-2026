@@ -25,7 +25,7 @@ export default defineConfig({
     port: Number(process.env.VITE_PORT ?? 5173),
     strictPort: true,
     proxy: {
-      '/api': apiTarget,
+      '/api': { target: apiTarget, ws: true }, // ws: the AI dictation relay (/api/ai/google/live)
       '/openapi': apiTarget,
       '/health': apiTarget,
     },
