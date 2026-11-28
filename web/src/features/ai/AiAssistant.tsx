@@ -804,6 +804,7 @@ export default function AiAssistant() {
     history.current = []
     refused.current = null
     takenOver.current = null
+    correction.current = null
     approvedCards.current = []
     lastLabel.current.clear()
     ownerNamed.clear()
