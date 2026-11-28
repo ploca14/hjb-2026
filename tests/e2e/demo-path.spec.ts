@@ -108,6 +108,7 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
 
   // 3. Assign Data download to yourself and complete it, handing Contouring to the physician.
   await pick(page, assignee(page, 'Stažení dat'), fyzik.displayName)
+  const handoverAt = Date.now() - 5_000 // small allowance for clock skew between this machine and Mailpit
   await complete(page, 'Stažení dat', 'Data jsou stažená', lekar.displayName)
   await expectCurrentStep(page, 'Konturace')
 
@@ -120,13 +121,19 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   expect(log.some((m) => m.channel === 'AriaBatchFile' && m.status === 'Sent')).toBeTruthy()
   expect(log.some((m) => m.channel === 'Email' && m.status === 'Sent')).toBeTruthy()
 
-  // The physician's hand-over e-mail is in Mailpit (no birth number in it).
+  // The physician's hand-over e-mail for this series is in Mailpit (no birth number in it). Mailpit may be shared
+  // with other stacks, so match this series' code, the physician as recipient and a time after the hand-over.
+  const seriesCode = ((await (await page.request.get(`/api/series/${seriesId}`)).json()) as { code: string }).code
+  const subject = `předání – Konturace, série ${seriesCode}`
   await expect
     .poll(async () => {
-      const r = await request.get(`${MAILPIT}/api/v1/search?query=${encodeURIComponent('Konturace')}`)
-      return ((await r.json()).messages ?? []).length
+      const r = await request.get(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`subject:"${subject}"`)}`)
+      const messages = ((await r.json()).messages ?? []) as { Subject: string; Created: string; To: { Name: string }[] }[]
+      return messages.some(
+        (m) => m.Subject.includes(subject) && Date.parse(m.Created) >= handoverAt && m.To.some((t) => t.Name === lekar.displayName),
+      )
     }, { timeout: 30_000 })
-    .toBeGreaterThan(0)
+    .toBe(true)
 
   // The fake ARIA console shows UpdateDoctorAssignedToPatientRequest for this patient.
   await expect

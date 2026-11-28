@@ -23,6 +23,9 @@ builder.Services.AddHealthChecks();
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
 
+// First handler: a request the client aborted is logged at Debug and answered 499, never a logged 500.
+builder.Services.AddExceptionHandler<RtCareFlow.App.ClientAbortedExceptionHandler>();
+
 builder.Services.AddData(builder.Configuration);           // lane A (incl. legacy import)
 builder.Services.AddAuth(builder.Configuration);           // lane B
 builder.Services.AddFeatures();                            // lane B
