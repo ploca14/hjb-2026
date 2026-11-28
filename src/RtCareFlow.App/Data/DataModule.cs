@@ -1,0 +1,120 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using RtCareFlow.App.Auth;
+using RtCareFlow.App.Domain;
+using RtCareFlow.App.Events;
+using RtCareFlow.App.Legacy;
+
+namespace RtCareFlow.App.Data;
+
+/// <summary>Lane A: database, domain services, event log, startup migration + seed.</summary>
+public static class DataModule
+{
+    public static IServiceCollection AddData(this IServiceCollection services, IConfiguration config)
+    {
+        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(
+            config.GetConnectionString("Default"),
+            sql => sql.CommandTimeout(120)));
+
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IAppClock, AppClock>();
+        services.AddSingleton<IWorkingCalendar, CzechWorkingCalendar>();
+        services.AddScoped<IEventLog, EventLog>();
+        services.AddScoped<IWorkflowService, WorkflowService>();
+        services.AddLegacy();
+        return services;
+    }
+
+    /// <summary>Applies migrations, seeds reference data and demo users, then runs the legacy import.</summary>
+    public static async Task InitializeDatabaseAsync(this WebApplication app)
+    {
+        if (BuildContext.IsOpenApiGeneration) return;
+        if (app.Configuration.GetValue("Database:SkipInitialization", false)) return;
+
+        var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseInit");
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        // SQL Server in Docker takes a while to accept connections, especially under emulation.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await db.Database.MigrateAsync();
+                break;
+            }
+            catch (Exception ex) when (attempt < 30)
+            {
+                log.LogWarning("Database not ready (attempt {Attempt}): {Message}", attempt, ex.Message);
+                await Task.Delay(TimeSpan.FromSeconds(3));
+            }
+        }
+
+        await SeedReferenceDataAsync(db);
+        await SeedDemoUsersAsync(scope.ServiceProvider, db, app.Configuration);
+        await scope.ServiceProvider.GetRequiredService<ILegacyImporter>().ImportIfEmptyAsync();
+        log.LogInformation("Database ready");
+    }
+
+    private static async Task SeedReferenceDataAsync(AppDbContext db)
+    {
+        foreach (var def in WorkflowSteps.Definitions)
+        {
+            var existing = await db.StepDefinitions.FindAsync(def.Step);
+            if (existing is null)
+            {
+                db.StepDefinitions.Add(new WorkflowStepDefinition
+                {
+                    Step = def.Step, Order = def.Order, DisplayName = def.DisplayName, ShortCode = def.ShortCode,
+                    ResponsibleRole = def.ResponsibleRole, Scope = def.Scope, IsReportedToAria = def.IsReportedToAria,
+                    DeadlineRule = def.DeadlineRule,
+                });
+            }
+        }
+
+        foreach (var seed in Permissions.SeedRoles)
+        {
+            if (await db.Roles.AnyAsync(r => r.Name == seed.Name)) continue;
+            db.Roles.Add(new Role
+            {
+                Name = seed.Name, DisplayName = seed.DisplayName, IsSystem = true,
+                Permissions = seed.Permissions.Select(p => new RolePermission { Permission = p }).ToList(),
+            });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Demo logins (contract: docs/CONTRACTS.md § Seed users). Lane A maps them to legacy people.</summary>
+    public static readonly (string UserName, string FirstName, string LastName, string Role)[] DemoUsers =
+    [
+        ("fyzik", "Demo", "Fyzik", RoleCodes.MedicalPhysicist),
+        ("lekar", "Demo", "Lékař", RoleCodes.Physician),
+        ("admin", "Demo", "Admin", RoleCodes.Admin),
+    ];
+
+    private static async Task SeedDemoUsersAsync(IServiceProvider sp, AppDbContext db, IConfiguration config)
+    {
+        var users = sp.GetRequiredService<UserManager<User>>();
+        var password = config["Seed:DemoPassword"] ?? "Demo123!";
+        foreach (var (userName, first, last, roleName) in DemoUsers)
+        {
+            if (await users.FindByNameAsync(userName) is not null) continue;
+            var role = await db.Roles.SingleAsync(r => r.Name == roleName);
+            var user = new User
+            {
+                UserName = userName, Email = $"{userName}@rtcareflow.local", EmailConfirmed = true,
+                FirstName = first, LastName = last, RoleId = role.Id, CreatedAt = DateTime.UtcNow,
+            };
+            var result = await users.CreateAsync(user, password);
+            if (!result.Succeeded)
+                throw new InvalidOperationException("Seeding demo user failed: " + string.Join("; ", result.Errors.Select(e => e.Description)));
+        }
+    }
+}
+
+public static class BuildContext
+{
+    /// <summary>True while `dotnet build` runs the app to generate openapi.json (no DB, no background jobs).</summary>
+    public static bool IsOpenApiGeneration =>
+        System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
+}
