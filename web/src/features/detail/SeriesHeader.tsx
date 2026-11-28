@@ -9,7 +9,7 @@ import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { ageOn, birthFacts, birthNumberDigits, formatBirthNumber } from '../intake-manual/birthNumber'
 import { useArchiveSeries, useLookups, type SeriesDetail, type SeriesListItem } from '../series/queries'
-import { menuContent, menuItem, usePatientSeries } from './shared'
+import { menuContent, menuItem, seriesToday, usePatientSeries } from './shared'
 import { STEP_LABELS } from '../series/steps'
 
 function useStepName() {
@@ -74,8 +74,10 @@ const years = (n: number) => (n === 1 ? 'rok' : n >= 2 && n <= 4 ? 'roky' : 'let
 /** One quiet line: RČ · věk · pohlaví · lokality. */
 export function SeriesSubtitle({ s }: { s: SeriesDetail }) {
   const digits = birthNumberDigits(s.patient.birthNumber)
-  const { birthDate, sex } = birthFacts(s.patient.birthNumber)
-  const age = birthDate ? ageOn(birthDate) : null
+  const [y, m, d] = seriesToday(s).split('-').map(Number)
+  const today = new Date(y!, m! - 1, d!)
+  const { birthDate, sex } = birthFacts(s.patient.birthNumber, today)
+  const age = birthDate ? ageOn(birthDate, today) : null
   const sites = [...new Set(s.courses.filter((c) => c.isActive && c.siteName).map((c) => c.siteName!))]
   const parts = [
     age !== null && `${age} ${years(age)}`,
@@ -90,7 +92,7 @@ export function SeriesSubtitle({ s }: { s: SeriesDetail }) {
   )
 }
 
-/** The rare series actions (archive) behind ⋯. Dates are edited on the Přehled tab, next to them. */
+/** The rare series actions (archive) behind ⋯. Dates are edited under the step strip, next to them. */
 export function SeriesActions({ s }: { s: SeriesDetail }) {
   const has = useHasPermission()
   const archive = useArchiveSeries()
