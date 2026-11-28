@@ -58,6 +58,18 @@ public sealed class StepService(
 
         var now = clock.UtcNow;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var assignments = new List<(EventRecord Event, StepAssignmentNotice Notice)>();
+
+        // ARIA learns who did Staženo / Lékař / Plánuje only from assignments. Whoever completes such a step without
+        // being its assignee (an unassigned step, a kanban drag, a colleague's step) takes it over first, when their
+        // role can hold it; an override user of another role (admin) leaves the assignee as it is.
+        if (def.IsReportedToAria && actor.UserId is { } me && state.AssigneeUserId != me)
+        {
+            var self = await db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == me && u.IsActive, ct);
+            if (self is not null && self.Role.Name == def.ResponsibleRole)
+                assignments.Add(Assign(s, state, self, "Převzato při dokončení kroku"));
+        }
+
         state.Status = StepStatus.Done;
         state.CompletedAt = now;
         state.CompletedByUserId = actor.UserId;
@@ -101,7 +113,6 @@ public sealed class StepService(
             },
             reason: SeriesService.Blank(req.Reason));
 
-        var assignments = new List<(EventRecord Event, StepAssignmentNotice Notice)>();
         if (nextAssignee is not null)
         {
             foreach (var next in nextStates.Where(x => x.AssigneeUserId != nextAssignee.Id))
