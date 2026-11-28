@@ -16,6 +16,7 @@ export const menu: MenuItem[] = [
   { to: '/my/patients', label: 'Moji pacienti', permission: P.stepComplete, group: 'Moje práce' },
   // Tabulka and Kanban are views of this one page (?v=), not menu items.
   { to: '/', label: 'Přehled sérií', permission: P.seriesRead, group: 'Série' },
+  { to: '/archive', label: 'Archiv pacientů', permission: P.seriesRead, group: 'Série' },
   { to: '/import', label: 'Import', permission: P.intakeRead, group: 'Série' },
   { to: '/dashboard', label: 'Provoz LU1–LU5', permission: P.dashboardRead, group: 'Provoz' },
   { to: '/statistics', label: 'Statistiky', permission: P.seriesRead, group: 'Provoz' },
