@@ -2,7 +2,7 @@ import { Check } from 'lucide-react'
 import type { DataTableColumn } from '../../components/table/DataTable'
 import { Pill } from '../../components/ui/Pill'
 import { StepStrip } from '../../components/ui/StepStrip'
-import { formatDate, formatDateShort, relativeDays } from '../../ui/format'
+import { formatBirthNumber, formatDate, formatDateShort, relativeDays } from '../../ui/format'
 import type { SeriesListItem } from '../series/queries'
 import { Person, SkeletonPerson, SkeletonSteps } from './cells'
 
@@ -40,11 +40,12 @@ export const SERIES_COLUMNS: SeriesColumn[] = [
   {
     id: 'birthNumber',
     header: 'RČ',
-    width: 100,
+    width: 108,
     locked: true,
     defaultVisible: true,
     sortValue: (s) => s.birthNumber,
-    cell: (s) => <span className="tabular-nums">{s.birthNumber}</span>,
+    text: (s) => formatBirthNumber(s.birthNumber),
+    cell: (s) => <span className="tabular-nums">{formatBirthNumber(s.birthNumber)}</span>,
   },
   {
     id: 'lastName',
@@ -177,4 +178,4 @@ export const SERIES_COLUMNS: SeriesColumn[] = [
 ]
 
 export const seriesRowId = (s: SeriesListItem) => s.id
-export const seriesRowLabel = (s: SeriesListItem) => `${s.lastName} ${s.firstName} · ${s.birthNumber} · ${s.legacyCode ?? s.code}`
+export const seriesRowLabel = (s: SeriesListItem) => `${s.lastName} ${s.firstName} · ${formatBirthNumber(s.birthNumber)} · ${s.legacyCode ?? s.code}`

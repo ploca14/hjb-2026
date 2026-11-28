@@ -7,6 +7,7 @@ import { Field, FieldDescription, FieldLabel } from '../../components/ui/Field'
 import { Select } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
 import { errorText } from '../../ui/errors'
+import { formatBirthNumber } from '../../ui/format'
 import { ErrorBox } from '../../ui/States'
 import { useCompleteStep, useLookups, useSeriesDetail } from '../series/queries'
 import { completeRefusal } from '../series/steps'
@@ -60,7 +61,7 @@ function CompleteForm({ task, onDone }: { task: Task; onDone: () => void }) {
     <form onSubmit={(e) => e.preventDefault()} className="flex flex-col">
       <DialogTitle>Hotovo: {name}</DialogTitle>
       <DialogDescription>
-        {s.lastName} {s.firstName} · {s.birthNumber} · série {s.code}
+        {s.lastName} {s.firstName} · {formatBirthNumber(s.birthNumber)} · série {s.code}
       </DialogDescription>
 
       <div className="mt-5 flex flex-col gap-4">

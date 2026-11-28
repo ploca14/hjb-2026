@@ -16,7 +16,7 @@ import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Pill, type PillTone } from '../../components/ui/Pill'
 import { toast } from '../../components/ui/toast'
 import { TruncatedText } from '../../components/ui/Tooltip'
-import { formatDate, formatDateTime } from '../../ui/format'
+import { formatBirthNumber, formatDate, formatDateTime } from '../../ui/format'
 import { Checkbox, ChipButtons, type ChipButton, EmptyState, ErrorNotice, TableSkeleton } from '../admin/pageKit'
 import { toastError } from '../admin/toastError'
 import { CsvBatchesCard } from './UploadCsv'
@@ -120,13 +120,13 @@ export function ImportPage() {
       id: 'patient',
       header: 'Pacient',
       sortValue: (r) => `${r.lastName} ${r.firstName}`,
-      text: (r) => `${r.lastName} ${r.firstName}, ${r.birthNumber}`,
+      text: (r) => `${r.lastName} ${r.firstName}, ${formatBirthNumber(r.birthNumber)}`,
       cell: (r) => (
         <div className="flex flex-col leading-tight">
           <span className="font-semibold">
             {r.lastName} {r.firstName}
           </span>
-          <span className="text-caption text-muted tabular-nums">{r.birthNumber}</span>
+          <span className="text-caption text-muted tabular-nums">{formatBirthNumber(r.birthNumber)}</span>
         </div>
       ),
     },
