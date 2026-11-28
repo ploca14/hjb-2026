@@ -24,10 +24,22 @@ type Row = Item & Partial<Pick<Technique, 'planningDays' | 'requiresVerification
 
 const MAX_PLANNING_DAYS = 30
 
-const kinds: Record<Kind, { tab: string; add: string; edit: string; namePlaceholder: string; notePlaceholder: string; externalPlaceholder: string }> = {
-  sites: { tab: 'Lokality', add: 'Nová lokalita', edit: 'Upravit lokalitu', namePlaceholder: 'např. prsa', notePlaceholder: 'nepovinné', externalPlaceholder: 'např. BREAST' },
-  techniques: { tab: 'Techniky', add: 'Nová technika', edit: 'Upravit techniku', namePlaceholder: 'např. VMAT', notePlaceholder: 'např. Volumetric modulated arc therapy', externalPlaceholder: 'např. VMAT' },
-  machines: { tab: 'Přístroje', add: 'Nový přístroj', edit: 'Upravit přístroj', namePlaceholder: 'např. LU6', notePlaceholder: 'např. TrueBeam', externalPlaceholder: 'např. TrueBeam_LU6' },
+type KindText = { tab: string; add: string; edit: string; namePlaceholder: string; notePlaceholder: string; externalPlaceholder: string; externalHint: string }
+/** Sites and techniques have no external system yet (the MOÚ pack has none), so their External ID is optional and usually empty. */
+const OPTIONAL_EXTERNAL = 'ID v jiném systému. Nepovinné, zatím ho nic nepoužívá.'
+
+const kinds: Record<Kind, KindText> = {
+  sites: { tab: 'Lokality', add: 'Nová lokalita', edit: 'Upravit lokalitu', namePlaceholder: 'např. prsa', notePlaceholder: 'nepovinné', externalPlaceholder: 'např. BREAST', externalHint: OPTIONAL_EXTERNAL },
+  techniques: { tab: 'Techniky', add: 'Nová technika', edit: 'Upravit techniku', namePlaceholder: 'např. VMAT', notePlaceholder: 'např. Volumetric modulated arc therapy', externalPlaceholder: 'např. VMAT', externalHint: OPTIONAL_EXTERNAL },
+  machines: {
+    tab: 'Přístroje',
+    add: 'Nový přístroj',
+    edit: 'Upravit přístroj',
+    namePlaceholder: 'např. LU6',
+    notePlaceholder: 'např. TrueBeam',
+    externalPlaceholder: 'např. TrueBeam_LU6',
+    externalHint: 'ID přístroje v ARIA (např. TrueBeam_LU1). Podle něj LU dashboard přiřadí termíny z ARIA k přístroji.',
+  },
 }
 
 const muted = <span className="text-muted">–</span>
@@ -48,14 +60,15 @@ const noteColumn: DataTableColumn<Row> = {
   cellTitle: (r) => r.note ?? undefined,
   cell: (r) => (r.note ? <span className="block max-w-[28rem] truncate whitespace-nowrap">{r.note}</span> : muted),
 }
-const externalColumn: DataTableColumn<Row> = {
+/** An empty External ID is the same quiet dash as an empty note: for sites and techniques it is the normal case. */
+const externalColumn = (kind: Kind): DataTableColumn<Row> => ({
   id: 'externalId',
   header: 'External ID',
-  headerHint: 'Identifikátor položky v ARIA nebo jiném externím systému. Podle něj se záznamy párují při výměně dat.',
+  headerHint: kinds[kind].externalHint,
   sortValue: (r) => r.externalId,
-  text: (r) => r.externalId ?? 'není',
+  text: (r) => r.externalId ?? '',
   cell: (r) => (r.externalId ? <span className="font-mono text-caption">{r.externalId}</span> : muted),
-}
+})
 const planningColumn: DataTableColumn<Row> = {
   id: 'planningDays',
   header: 'Dny plánování',
@@ -99,8 +112,8 @@ const activeColumn: DataTableColumn<Row> = {
 
 const columnsFor = (kind: Kind): DataTableColumn<Row>[] =>
   kind === 'techniques'
-    ? [nameColumn, noteColumn, externalColumn, planningColumn, verificationColumn, coursesColumn, activeColumn]
-    : [nameColumn, noteColumn, externalColumn, coursesColumn, activeColumn]
+    ? [nameColumn, noteColumn, externalColumn(kind), planningColumn, verificationColumn, coursesColumn, activeColumn]
+    : [nameColumn, noteColumn, externalColumn(kind), coursesColumn, activeColumn]
 
 const queryKey = (kind: Kind) => ['admin-lookups', kind] as const
 
@@ -240,7 +253,7 @@ function LookupForm({ kind, row, onDone }: { kind: Kind; row: Row | null; onDone
         <Field>
           <FieldLabel>External ID</FieldLabel>
           <TextInput maxLength={50} value={f.externalId} onValueChange={set('externalId')} placeholder={k.externalPlaceholder} className="font-mono" />
-          <FieldDescription>ID v ARIA nebo jiném externím systému.</FieldDescription>
+          <FieldDescription>{k.externalHint}</FieldDescription>
         </Field>
         <Field className="sm:col-span-2">
           <FieldLabel>Poznámka</FieldLabel>
