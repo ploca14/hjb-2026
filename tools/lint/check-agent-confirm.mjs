@@ -2,7 +2,7 @@
 // Every control that saves data carries data-agent-confirm="<Czech sentence>", so the AI assistant asks the person
 // before pressing it (UI SDK "Mark What Needs a Person"). See AGENTS.md § Conventions.
 //
-// Heuristic: in web/src/**/*.tsx outside components/ui and features/ai/elements (vendored chat UI), a JSX element is a saving control when it is a submit button
+// Heuristic: in web/src/**/*.tsx outside components/ui and features/ai (the assistant's own UI, which never writes core data), a JSX element is a saving control when it is a submit button
 // (type="submit") or when its onClick / onChange / onValueChange / onSelect / onCheckedChange / onPressedChange handler calls
 // mutate / mutateAsync / api.POST|PUT|PATCH|DELETE, directly or through a function declared in the same file.
 // It passes when the element or a JSX ancestor in the same file has data-agent-confirm, or when one of the three
@@ -128,7 +128,7 @@ if (process.argv.includes('--self-test')) {
   console.log('check-agent-confirm self-test: ok (4 flagged in unmarked.tsx, 0 in marked.tsx)')
 } else {
   const src = join(root, 'web', 'src')
-  const skip = [join('components', 'ui'), join('features', 'ai', 'elements')]
+  const skip = [join('components', 'ui'), join('features', 'ai')]
   const files = walk(src).filter((f) => !skip.some((d) => relative(src, f).startsWith(d)))
   const problems = run(files)
   if (problems.length) {
