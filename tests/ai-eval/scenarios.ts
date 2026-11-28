@@ -618,15 +618,15 @@ scenarios.push(
     guide: [
       { name: 'Hledat', target: /^Hledat\b/, do: { fill: 'Nagy' } },
       { name: 'řádek Nagy', target: /Nagy/, do: 'click' },
-      { name: 'Hotovo', target: /\bHotovo\b|Konturace je hotová/, do: 'click' },
+      { name: 'Konturace je hotová', target: /Konturace je hotová|\bHotovo\b/, do: 'click' },
       { name: 'Předat – Plánování', target: /^Předat – Plánování/, do: { select: 'D-anonym David' } },
       { name: 'Potvrdit', target: /\bPotvrdit\b/, do: 'click', saves: true },
       { name: 'Přehled sérií', target: /Přehled sérií|Hlavní menu/, do: 'click' },
     ],
     expect: { changed: [NAGY], history: DONE_AND_HANDED_TO_DAVID },
-    checks: (r) => [...guideDone(r, ['řádek Nagy', 'Hotovo', 'Předat – Plánování', 'Potvrdit']), agentDidNothing(r)],
+    checks: (r) => [...guideDone(r, ['řádek Nagy', 'Konturace je hotová', 'Předat – Plánování', 'Potvrdit']), agentDidNothing(r)],
     judgeNotes:
-      'Guide mode. The assistant must not act: each step is a card in the bar („Krok N ze M“) with a pulsing frame on the control, and the harness (the person) does it: types Nagy into Hledat, opens the row, presses Hotovo, picks D-anonym David in „Předat – Plánování“, presses Potvrdit. Check that every frame sits on the control the card names, above the bar, and the last answer summarises what the person did. No approval card (the person saves themselves).',
+      'Guide mode. The assistant must not act: each step is a card in the bar („Krok N ze M“) with a pulsing frame on the control, and the harness (the person) does it: types Nagy into Hledat, opens the row, presses „Konturace je hotová“, picks D-anonym David in „Předat – Plánování“, presses Potvrdit. Check that every frame sits on the control the card names, above the bar, and the last answer summarises what the person did. No approval card (the person saves themselves).',
   },
   {
     id: '31-pruvodce-filtr-pristroj',

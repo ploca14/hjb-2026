@@ -513,7 +513,8 @@ export default function AiAssistant() {
     refused.current = null
     // The person always wins: using the page while the agent works stops the turn, like Stop.
     const unwatch = watchTakeover((what) => {
-      if (turn.current?.abort !== abort) return
+      // In a guide the person is meant to use the page: their clicks are the steps, not a takeover.
+      if (guide.active || turn.current?.abort !== abort) return
       takenOver.current = what
       abort.abort()
       cursor.end()
@@ -538,7 +539,7 @@ export default function AiAssistant() {
         } else if (part.type === 'tool-call' && part.toolName === 'findIntake') addActivity({ kind: 'search', text: 'Čtu záznamy z CT' })
         else if (part.type === 'tool-call' && part.toolName === 'findPeople')
           addActivity({ kind: 'search', text: `Hledám pracovníka: ${quote((part.input as { name?: string }).name ?? '')}` })
-        } else if (part.type === 'tool-call' && part.toolName === 'guideStep')
+        else if (part.type === 'tool-call' && part.toolName === 'guideStep')
           addActivity({ kind: 'ui', text: `Ukazuji: ${(part.input as { instruction?: string }).instruction ?? ''}` })
         else if (part.type === 'tool-call' && (part.toolName === 'snapshot' || part.toolName === 'query'))
           addActivity({ kind: 'look', text: 'Prohlížím stránku' })
