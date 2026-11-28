@@ -40,6 +40,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public Lookups Ids { get; private set; } = null!;
 
     private readonly string _keysPath = Path.Combine(Path.GetTempPath(), "rtcf-test-keys-" + Guid.NewGuid().ToString("N"));
+    /// <summary>Import → ARIA uploads land here, never in the checkout's ./data.</summary>
+    public string ActivityFolder { get; } = Path.Combine(Path.GetTempPath(), "rtcf-test-aria-" + Guid.NewGuid().ToString("N"));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -47,6 +49,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Default", ConnectionString);
         builder.UseSetting("App:Today", Today.ToString("yyyy-MM-dd"));
         builder.UseSetting("Auth:KeysPath", _keysPath);
+        builder.UseSetting("Dashboard:UploadFolder", ActivityFolder);
         builder.ConfigureTestServices(s =>
         {
             s.AddScoped<ILegacyImporter, NoLegacyImport>();
@@ -67,6 +70,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         try { Directory.Delete(_keysPath, true); } catch (IOException) { }
+        try { if (Directory.Exists(ActivityFolder)) Directory.Delete(ActivityFolder, true); } catch (IOException) { }
     }
 
     public record Lookups(

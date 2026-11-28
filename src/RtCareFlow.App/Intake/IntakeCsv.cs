@@ -64,6 +64,8 @@ public static class IntakeCsv
         if (!headerColumns.SequenceEqual(Columns, StringComparer.OrdinalIgnoreCase))
         {
             var present = headerColumns.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (present.Contains("AppointmentDateTime") && present.Contains("MachineId"))
+                return IntakeCsvFile.Failed("Tohle je export termínů z ARIA (PatientActivity), ne dávka z CT simulátoru. Nahrajte ho na záložce ARIA.");
             var missing = Columns.Where(c => !present.Contains(c)).ToList();
             return IntakeCsvFile.Failed(missing.Count > 0
                 ? $"V hlavičce chybí {(missing.Count == 1 ? "sloupec" : "sloupce")} {string.Join(", ", missing)}. {HeaderHint}"

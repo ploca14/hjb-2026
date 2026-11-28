@@ -100,4 +100,42 @@ public class DashboardTests
         Assert.Equal(new DateOnly(2026, 11, 13), MachineDashboardCalculator.DefaultDate(rows, new DateOnly(2026, 11, 13)));
         Assert.Equal(new DateOnly(2026, 11, 12), MachineDashboardCalculator.DefaultDate(rows, new DateOnly(2026, 9, 14)));
     }
+
+    [Fact]
+    public void Export_columns_are_found_by_name_and_by_their_aria_twin()
+    {
+        // The real ARIA report: the activity column comes as "ActivityNameENU1", columns in another order, ';' and Czech dates.
+        string[] csv =
+        [
+            "﻿MachineId;DimPatientID;ActivityNameENU1;AppointmentStatus;AppointmentStatus1;AppointmentDateTime;ActivityStartDateTime;ActivityEndDateTime",
+            "TrueBeam_LU1;1;2_Daily Treatment;Completed;Completed;10.11.2026 7:00;10.11.2026 7:02;10.11.2026 7:12",
+            "TrueBeam_LU1;2;\"10_SBRT\";Open;Open;10.11.2026 8:00;;",
+            "TrueBeam_LU1;3;2_Daily Treatment;Open;Open;zítra;;",
+            ";4;2_Daily Treatment;Open;Open;10.11.2026 9:00;;",
+        ];
+        var file = PatientActivityCsv.Parse(csv);
+
+        Assert.Null(file.Error);
+        Assert.Equal(2, file.Skipped); // no readable date, no machine
+        Assert.Equal(["2_Daily Treatment", "10_SBRT"], file.Rows.Select(r => r.Activity));
+        Assert.Equal(new DateTime(2026, 11, 10, 7, 2, 0), file.Rows[0].Start);
+        var cell = MachineDashboardCalculator.Compute(file.Rows, new DateOnly(2026, 11, 10), Known)
+            .Cells.Single(c => c.Machine == "LU1" && c.Day == new DateOnly(2026, 11, 10));
+        Assert.Equal((2, 1, 1), (cell.TreatedPatients, cell.Stereotactic, cell.CompletedPatients));
+    }
+
+    [Fact]
+    public void A_file_that_is_not_an_aria_export_is_refused_with_the_reason()
+    {
+        var ct = PatientActivityCsv.Parse(["PatientId;LastName;FirstName;CourseId;CtSimDate", "8611156316;Nová;Jana;C1.1;17.09.2026"]);
+        Assert.Contains("CT simulátoru", ct.Error);
+
+        var missing = PatientActivityCsv.Parse(["AppointmentDateTime,DimPatientID,MachineId", "11/10/2026 7:00:00 AM,1,TrueBeam_LU1"]);
+        Assert.StartsWith("V hlavičce chybí sloupce ActivityNameENU, AppointmentStatus.", missing.Error);
+
+        var noRows = PatientActivityCsv.Parse([Csv[0], "x,,,2_Daily Treatment,1,A,Open,Open,TrueBeam_LU1,1"]);
+        Assert.StartsWith("Žádný řádek nemá čitelné datum termínu", noRows.Error);
+
+        Assert.Equal("Soubor je prázdný.", PatientActivityCsv.Parse(["", " "]).Error);
+    }
 }

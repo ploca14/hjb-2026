@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using RtCareFlow.App.Auth;
 using RtCareFlow.App.Features.Shared;
 
@@ -13,8 +14,10 @@ public static class DashboardModule
         {
             o.PatientActivityPath = Integrations.LanePaths.Resolve(o.PatientActivityPath);
             if (o.ActivityLookupPath is not null) o.ActivityLookupPath = Integrations.LanePaths.Resolve(o.ActivityLookupPath);
+            o.UploadFolder = Integrations.LanePaths.Resolve(o.UploadFolder);
         });
         services.AddSingleton<MachineDashboardService>();
+        services.AddScoped<PatientActivityImporter>();
         return services;
     }
 
@@ -24,7 +27,51 @@ public static class DashboardModule
                 Results.Ok(await svc.GetAsync(date, ct)))
             .WithTags("Dashboard").RequirePermission(Permissions.DashboardRead)
             .Produces<MachineDashboardDto>().WithStandardErrors();
+
+        // Import → ARIA: the appointment export the dashboard reads. Same permissions as Import z CT: intake.read to see
+        // it, intake.confirm to replace the data (a write that read-only roles must not do).
+        var activity = app.MapGroup("/api/dashboard/patient-activity").WithTags("Dashboard");
+        activity.MapGet("/", async (PatientActivityImporter importer, CancellationToken ct) => Results.Ok(await importer.SourceAsync(ct)))
+            .RequirePermission(Permissions.IntakeRead).Produces<PatientActivitySourceDto>().WithStandardErrors();
+        // No antiforgery token: the auth cookie is SameSite=Lax, so a cross-site form post arrives without a session.
+        activity.MapPost("/", UploadAsync)
+            .RequirePermission(Permissions.IntakeConfirm)
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(PatientActivityCsv.MaxUploadBytes + 64 * 1024))
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces<PatientActivityImportDto>()
+            .WithStandardErrors();
+        activity.MapDelete("/", async (PatientActivityImporter importer, CancellationToken ct) =>
+                await importer.ResetAsync(ct) is { } reset
+                    ? Results.Ok(reset)
+                    : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Provoz už počítá z dat ze zadání."))
+            .RequirePermission(Permissions.IntakeConfirm)
+            .Produces<PatientActivityImportDto>().WithStandardErrors().ProducesProblem(StatusCodes.Status409Conflict);
         return app;
+    }
+
+    private static IResult UploadProblem(string message) => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: message);
+
+    private static async Task<IResult> UploadAsync(IFormFile? file, PatientActivityImporter importer, CancellationToken ct)
+    {
+        if (file is null) return UploadProblem("Vyberte soubor CSV.");
+        var fileName = Path.GetFileName(file.FileName).Trim();
+        if (!fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) return UploadProblem("Nahrát jde jen soubor s příponou .csv.");
+        if (fileName.Length > 260) fileName = fileName[^260..];
+        if (file.Length > PatientActivityCsv.MaxUploadBytes) return UploadProblem($"Soubor je větší než {PatientActivityCsv.MaxUploadLabel}.");
+        if (file.Length == 0) return UploadProblem("Soubor je prázdný.");
+
+        byte[] bytes;
+        await using (var stream = file.OpenReadStream())
+        {
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, ct);
+            bytes = buffer.ToArray();
+        }
+        var parsed = await PatientActivityCsv.ReadAsync(new MemoryStream(bytes), ct);
+        // A file that can't be read (encoding, header, no readable rows) is refused whole; the current data stays.
+        if (parsed.Error is not null) return UploadProblem(parsed.Error);
+        return Results.Ok(await importer.UploadAsync(parsed, bytes, fileName, ct));
     }
 }
 

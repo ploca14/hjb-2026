@@ -113,8 +113,12 @@ recipients are `User.Email` (fallback `{userName}@rtcareflow.local`), so set rea
 | --- | --- | --- |
 | `Dashboard__PatientActivityPath` | `07-rt-careflow/6. pacienti LU/PatientActivity.csv` | ARIA appointment export |
 | `Dashboard__ActivityLookupPath` | `ActivityNameENU.csv` next to it | Activity code list |
+| `Dashboard__UploadFolder` | `./data/aria-activity` | Export uploaded in **Import → ARIA**; used instead of `PatientActivityPath` while it exists, replaced files go to `archive/` (last 10) |
 
-The file is re-read when it changes, so a nightly export can simply overwrite it.
+The file is re-read when it changes, so a nightly export can simply overwrite it (the uploaded one if there is one,
+else `PatientActivityPath`). Columns are found by name (`AppointmentDateTime`, `ActivityNameENU`, `DimPatientID`,
+`AppointmentStatus`, `MachineId`, optional `ActivityStartDateTime`/`ActivityEndDateTime`; ARIA's `…1` twins such as
+`ActivityNameENU1` work too), separator `,` or `;`. "Vrátit data ze zadání" on the ARIA tab removes the upload.
 
 ## Folders and backups
 
@@ -123,6 +127,7 @@ The file is re-read when it changes, so a nightly export can simply overwrite it
 | SQL Server database `RtCareFlow` (volume `db-data`) | everything: patients, series, event log, intake history, outbox | **yes**, daily |
 | `/data/intake/processed`, `/data/intake/failed` | received CSV batches (failed ones wait for retry) | yes (audit), rotate after N days |
 | `/data/aria-out` | batch files for ARIA (ARIA's import should move/delete them) | no |
+| `/data/aria-activity` | uploaded ARIA appointment export + `archive/` | yes |
 | `/pack` | read-only challenge pack | no |
 
 Database backup (from the host, compose):
