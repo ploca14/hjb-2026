@@ -1,6 +1,6 @@
 import { generateText } from 'ai'
 import { api } from '../../../app/api'
-import { assistantModel, assistantProviderOptions } from '../model'
+import { assistantModel, assistantProviderOptions, MODELS } from '../model'
 import { normalizeDictation, setKnownPeople } from './dictation-text'
 import { describeAiError } from '../errors'
 
@@ -10,7 +10,7 @@ import { describeAiError } from '../errors'
 // Fallback: if the live socket fails, the same PCM is kept, and on stop the whole recording is transcribed once
 // through the generateContent proxy. The button always works as long as the AI gateway is up.
 
-const LIVE_MODEL = 'models/gemini-3.5-transcribe-live'
+const LIVE_MODEL = MODELS.live
 const SAMPLE_RATE = 16_000
 const CHUNK_SAMPLES = 1_600 // 100 ms per realtimeInput message
 const SETUP_TIMEOUT_MS = 5_000
