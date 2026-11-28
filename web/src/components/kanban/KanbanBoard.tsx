@@ -476,14 +476,21 @@ export function KanbanBoard<T>({
                     'after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-lg after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-[outline-color] after:duration-200 after:ease-(--ease-out)',
                     'data-drop-allowed:not-data-drop-target:bg-brand-bg/50 data-drop-allowed:not-data-drop-target:after:outline-dashed data-drop-allowed:not-data-drop-target:after:outline-brand/50',
                     'data-drop-target:bg-brand-bg data-drop-target:after:outline-brand',
+                    // The head is square so it stays square once it sticks mid-column (rounded, cards showed through its
+                    // corners). At rest these canvas-coloured inverse corners, fixed to the column's top, round it off.
+                    'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-30 before:h-(--radius-lg)',
+                    'before:bg-[radial-gradient(circle_at_100%_100%,transparent_calc(var(--radius-lg)-0.5px),var(--color-canvas)_var(--radius-lg)),radial-gradient(circle_at_0_100%,transparent_calc(var(--radius-lg)-0.5px),var(--color-canvas)_var(--radius-lg))]',
+                    'before:bg-size-[var(--radius-lg)_var(--radius-lg)] before:bg-position-[left_top,right_top] before:bg-no-repeat',
                   )}
                 >
                   {(state) => (
                     <>
-                      {/* Stuck below the column's top, the head draws the target outline's top edge itself. */}
+                      {/* Stuck below the column's top, the head draws the target outline's top edge itself. It reaches only
+                          4 px towards the first card (pb-1 -mb-1 + the column gap), so a hovered card lifting by 1 px and
+                          its shadow aren't cut by it. */}
                       <div
                         data-kanban-head
-                        className="relative z-10 -mx-1.5 -mt-1.5 -mb-2 rounded-t-lg bg-inherit px-1.5 pt-1.5 pb-2 transition-shadow duration-200 ease-(--ease-out) in-data-drop-target:shadow-[inset_0_2px_0_var(--color-brand)]"
+                        className="relative z-10 -mx-1.5 -mt-1.5 -mb-1 bg-inherit px-1.5 pt-1.5 pb-1 transition-shadow duration-200 ease-(--ease-out) in-data-drop-target:shadow-[inset_0_2px_0_var(--color-brand)]"
                       >
                         {renderColumnHeader?.(column, { items: columnItems, state })}
                         <DropHint state={state} allowed={allowedHint?.(column, movingFrom) ?? 'Pusťte kartu sem'} />
