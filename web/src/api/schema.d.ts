@@ -384,6 +384,157 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard/machines/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Expected machine minutes, utilisation and new patients per machine and working day (export bookings + estimate). */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    days?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineForecastDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboard/machines/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Machines by group, ranked by expected load over a new course's days; the least loaded per group is recommended. */
+        get: {
+            parameters: {
+                query?: {
+                    startDate?: string;
+                    ctSimulationDate?: string;
+                    techniqueId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineSuggestionDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fhir/r4/metadata": {
         parameters: {
             query?: never;
@@ -4847,6 +4998,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ActivityMinutesDto: {
+            activity: string;
+            /** Format: double */
+            minutes: number;
+            /** Format: int32 */
+            samples: number;
+            /** @description History (median of completed sessions) | Config. */
+            source: string;
+        };
         ArchiveSeriesRequest: {
             isArchived: boolean;
             reason: null | string;
@@ -4865,6 +5025,19 @@ export interface components {
             /** Format: int32 */
             assigneeUserId: null | number;
             reason: null | string;
+        };
+        /** @description The estimate tested on the export's last days (held out): mean absolute error in patients per machine and day. */
+        BacktestDto: {
+            /** Format: date */
+            cutoff: null | string;
+            /** Format: int32 */
+            days: number;
+            /** Format: double */
+            pooledError: null | number;
+            /** Format: double */
+            segmentedError: null | number;
+            /** Format: double */
+            meanActual: number;
         };
         /** @description NextAssigneeUserId → also assigns the step that opens next (hand-over; triggers e-mail + ARIA). */
         CompleteStepRequest: {
@@ -4997,6 +5170,29 @@ export interface components {
             field: string;
             old: null | string;
             new: null | string;
+        };
+        ForecastAssumptionsDto: {
+            /** @description Segmented (exit rate per patient category) or Pooled (one rate): the one with the smaller backtest error. */
+            method: string;
+            /**
+             * Format: double
+             * @description Share of all patients finishing their course on a working day.
+             */
+            pooledExitRate: number;
+            segments: components["schemas"]["PatientSegmentDto"][];
+            backtest: components["schemas"]["BacktestDto"];
+            activityMinutes: components["schemas"]["ActivityMinutesDto"][];
+            /** Format: double */
+            changeoverMinutes: number;
+            /** @description History (measured gap between patients) | Config | Fallback. */
+            changeoverSource: string;
+            /** @description Activities counted as a new patient. */
+            newPatientActivities: string[];
+            /**
+             * Format: int32
+             * @description Courses from our workflow counted as upcoming starts.
+             */
+            pipelineCourses: number;
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -5224,6 +5420,207 @@ export interface components {
              */
             lastEnd: null | string;
         };
+        MachineForecastCellDto: {
+            machine: string;
+            /** Format: date */
+            day: string;
+            /**
+             * Format: int32
+             * @description Patients booked in the export that day (only when IsEstimate = false).
+             */
+            booked: number;
+            /**
+             * Format: double
+             * @description Expected export patients still on treatment after the machine's horizon.
+             */
+            continuing: number;
+            /**
+             * Format: double
+             * @description Expected patients from our courses that start after the horizon.
+             */
+            pipeline: number;
+            /**
+             * Format: double
+             * @description All expected patients.
+             */
+            patients: number;
+            /**
+             * Format: double
+             * @description Expected machine minutes: sessions by activity type + changeover.
+             */
+            minutes: number;
+            /** Format: double */
+            shiftMinutes: number;
+            /**
+             * Format: double
+             * @description Minutes ÷ ShiftMinutes (1 = the shift is full).
+             */
+            utilisation: number;
+            /**
+             * Format: double
+             * @description New patients (activities flagged as new patient) that day.
+             */
+            newPatients: number;
+            /** Format: int32 */
+            newPatientLimit: number;
+            /** @description NewPatients above the soft limit: possible, but a hard day. */
+            isChallenging: boolean;
+            isEstimate: boolean;
+            /** @description False for a machine without export data or shift: show "no data", not 0 %. */
+            hasData: boolean;
+        };
+        /** @description Expected machine load per machine and working day. */
+        MachineForecastDto: {
+            /**
+             * Format: date
+             * @description The forecast's "today": the app's today, never before the export was taken.
+             */
+            asOf: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            days: string[];
+            machines: components["schemas"]["MachineSetupDto"][];
+            groups: components["schemas"]["MachineGroupDto"][];
+            /**
+             * Format: date
+             * @description The earliest machine horizon in the export; days after a machine's horizon are estimates.
+             */
+            bookedUntil: null | string;
+            cells: components["schemas"]["MachineForecastCellDto"][];
+            assumptions: components["schemas"]["ForecastAssumptionsDto"];
+        };
+        MachineGroupDto: {
+            name: string;
+            /**
+             * Format: int32
+             * @description The group's position (groups with data first): the page's group colour, the same in the suggestion.
+             */
+            index: number;
+            machines: string[];
+            loads: components["schemas"]["MachineLoadDto"][];
+            /**
+             * Format: double
+             * @description Most-loaded minus least-loaded average utilisation inside the group (0 with fewer than two machines with data).
+             */
+            spread: number;
+            mostLoaded: null | string;
+            leastLoaded: null | string;
+            /** @description Spread ≤ Threshold. */
+            isBalanced: boolean;
+            /** Format: double */
+            threshold: number;
+        };
+        MachineLoadDto: {
+            machine: string;
+            /** Format: double */
+            averageUtilisation: number;
+            /** Format: double */
+            averagePatients: number;
+            /**
+             * Format: int32
+             * @description Days in the period above the new-patient limit.
+             */
+            challengingDays: number;
+        };
+        MachineSetupDto: {
+            machine: string;
+            /** @description Equivalent machines share a group; balance and recommendations stay inside it. */
+            group: string;
+            /** Format: time */
+            shiftStart: null | string;
+            /** Format: time */
+            shiftEnd: null | string;
+            /** @description Config (fixed shift) | History (median working window in the export) | None. */
+            shiftSource: string;
+            /** Format: double */
+            shiftMinutes: number;
+            /** Format: int32 */
+            newPatientLimit: number;
+            /** @description The export has activities for the machine. */
+            hasData: boolean;
+            /**
+             * Format: double
+             * @description Measured gap between two patients on this machine (how tightly it is scheduled).
+             */
+            changeoverMinutes: number;
+            /**
+             * Format: int32
+             * @description The group's position (groups with data first): the page's group colour.
+             */
+            groupIndex: number;
+            /** @description The export's machine id feeding this machine ("TrueBeam_LU3"); null without data. */
+            exportMachineId?: null | string;
+            /**
+             * @description ExternalId (Machines.ExternalId = the export id) | Name (no ExternalId set; Name = the id without its prefix) | None.
+             * @default None
+             */
+            matchedBy: string;
+        };
+        MachineSuggestionDto: {
+            /**
+             * Format: date
+             * @description The forecast's "today".
+             */
+            asOf: string;
+            /** Format: date */
+            startDate: string;
+            /** @description Given | FromCtSimulation (CT date + median lead) | Default (AsOf + lead) | AsOf (a past date moved to AsOf). */
+            startDateSource: string;
+            /** @description Patient category from the technique (SBRT → Stereotactic…), which sets the course length and minutes. */
+            category: string;
+            /**
+             * Format: int32
+             * @description Working days the course is assumed to take.
+             */
+            courseDays: number;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Active machines by group, least loaded first. */
+            items: components["schemas"]["MachineSuggestionItemDto"][];
+        };
+        MachineSuggestionItemDto: {
+            /**
+             * Format: int32
+             * @description Machines.Id, the value of Course.MachineId.
+             */
+            machineId: number;
+            name: string;
+            group: string;
+            /**
+             * Format: int32
+             * @description Same number as MachineGroupDto.Index (the group colour); null for a machine the forecast doesn't know.
+             */
+            groupIndex: null | number;
+            /**
+             * Format: double
+             * @description Average expected utilisation (minutes ÷ shift) over the course's days, the new patient included; null without data.
+             */
+            averageUtilisation: null | number;
+            /** Format: double */
+            peakUtilisation: null | number;
+            /** Format: double */
+            averagePatients: null | number;
+            /**
+             * Format: double
+             * @description New patients on the start day, this one included.
+             */
+            newPatientsOnStart: null | number;
+            /** Format: int32 */
+            newPatientLimit: number;
+            /** @description NewPatientsOnStart above the soft limit. */
+            isChallengingStart: boolean;
+            /**
+             * Format: date
+             * @description First working day from the start where one more new patient stays within the limit.
+             */
+            earliestCalmStart: null | string;
+            /** @description The least loaded machine of its group (groups with at least two machines with data). */
+            isRecommended: boolean;
+        };
         MarkReadResultDto: {
             /** Format: int32 */
             updated: number;
@@ -5270,6 +5667,11 @@ export interface components {
             /** Format: int32 */
             rowsWritten: number;
         };
+        /**
+         * @description How a user wants hand-overs and missed deadlines delivered.
+         * @enum {unknown}
+         */
+        NotificationChannel: "Both" | "InApp" | "Email";
         NotificationDto: {
             /** Format: int64 */
             id: number;
@@ -5287,11 +5689,6 @@ export interface components {
             /** Format: date-time */
             readAt: null | string;
         };
-        /**
-         * @description How a user wants hand-overs and missed deadlines delivered.
-         * @enum {unknown}
-         */
-        NotificationChannel: "Both" | "InApp" | "Email";
         NotificationListDto: {
             /**
              * Format: int32
@@ -5401,6 +5798,21 @@ export interface components {
             firstName: string;
             /** Format: int32 */
             seriesCount: number;
+        };
+        PatientSegmentDto: {
+            /** @description Standard | Stereotactic | Paediatric | NonStandard | Tbi (from the patient's activities). */
+            category: string;
+            /** Format: double */
+            exitRate: number;
+            /**
+             * Format: int32
+             * @description 1 ÷ ExitRate: expected working days on the machine.
+             */
+            courseDays: number;
+            /** Format: int32 */
+            patients: number;
+            /** Format: int32 */
+            exits: number;
         };
         PatientSummaryDto: {
             /** Format: int32 */

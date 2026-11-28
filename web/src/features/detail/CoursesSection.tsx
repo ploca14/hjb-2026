@@ -11,6 +11,7 @@ import { Select } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
+import { machineOptions, suggestionNote, useMachineSuggestion } from '../dashboard/forecast'
 import { useAddCourse, useLookups, type SeriesDetail } from '../series/queries'
 import { Badge } from './Badge'
 import { ContoursLink } from './contours/ContoursLink'
@@ -164,6 +165,7 @@ function AddCourseForm({ s, onDone }: { s: SeriesDetail; onDone: () => void }) {
     techniqueId: null,
     machineId: null,
   })
+  const machineLoad = useMachineSuggestion({ startDate: s.startDate, ctSimulationDate: s.ctSimulationDate, techniqueId: ids.techniqueId })
   const num = (v: string | null) => (v ? Number(v) : null)
   const options = (items: { id: number; name: string; isActive: boolean }[] | undefined) =>
     (items ?? []).filter((i) => i.isActive).map((i) => ({ value: String(i.id), label: i.name }))
@@ -197,7 +199,8 @@ function AddCourseForm({ s, onDone }: { s: SeriesDetail; onDone: () => void }) {
       </Field>
       {pick('siteId', 'Lokalita', options(lookups?.sites))}
       {pick('techniqueId', 'Technika', options(lookups?.techniques))}
-      {pick('machineId', 'Přístroj', options(lookups?.machines))}
+      {pick('machineId', 'Přístroj', machineOptions(lookups?.machines, machineLoad.data))}
+      {machineLoad.data && <p className="m-0 basis-full text-small text-muted">{suggestionNote(machineLoad.data, ids.machineId)}</p>}
       <div className="ml-auto flex gap-2">
         <Button type="button" variant="ghost" onClick={onDone}>
           Zrušit

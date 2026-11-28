@@ -16,6 +16,15 @@ export type SelectOption<T extends string = string> = {
   disabled?: boolean
   /** Muted text at the end of the item in the list (a count, a unit); the trigger shows only the label. */
   detail?: string
+  /**
+   * A colour dot before the label, in the list and in the trigger (a CSS colour, e.g. `var(--color-info)`), for a
+   * category the option belongs to. Decorative: the label, detail or field description must name the category too.
+   */
+  swatch?: string
+}
+
+function Swatch({ color }: { color: string }) {
+  return <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: color }} />
 }
 
 export type SelectProps<T extends string> = {
@@ -56,6 +65,7 @@ export function Select<T extends string>({
   className,
   'data-agent-confirm': agentConfirm,
 }: SelectProps<T>) {
+  const selectedSwatch = value != null ? options.find((o) => o.value === value)?.swatch : undefined
   return (
     <UiSelect
       items={options.map(({ value: v, label: l, disabled: d }) => ({ value: v, label: l, disabled: d }))}
@@ -84,6 +94,7 @@ export function Select<T extends string>({
             {prefix}
           </span>
         ) : null}
+        {selectedSwatch ? <Swatch color={selectedSwatch} /> : null}
         {/* Every label sits in the same grid cell, so the trigger is as wide as the longest option and never resizes on a change. */}
         <span className="grid min-w-0 flex-1 text-left">
           <SelectValue className="col-start-1 row-start-1 truncate data-placeholder:text-muted" />
@@ -118,7 +129,14 @@ export function Select<T extends string>({
             disabled={o.disabled}
             className="flex h-8 cursor-pointer items-center gap-3 rounded-sm pr-2 pl-2.5 text-body whitespace-nowrap outline-none data-disabled:cursor-not-allowed data-disabled:opacity-45 data-highlighted:bg-subtle data-selected:font-medium"
           >
-            {o.label}
+            {o.swatch ? (
+              <span className="inline-flex items-center gap-2">
+                <Swatch color={o.swatch} />
+                {o.label}
+              </span>
+            ) : (
+              o.label
+            )}
             {o.detail ? (
               <>
                 {/* The check gets a fixed slot, so the details line up whether or not the item is chosen. */}

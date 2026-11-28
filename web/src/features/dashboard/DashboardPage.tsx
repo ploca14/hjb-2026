@@ -31,6 +31,7 @@ import {
   type WindowDay,
 } from './data'
 import { DayControl, type DaySource } from './DayControl'
+import { ForecastCard } from './ForecastCard'
 import { MachineBars } from './MachineBars'
 import { MachineTable, TableKey } from './MachineTable'
 
@@ -121,6 +122,7 @@ export function DashboardPage() {
             <ProgressCard range={range} day={shownDay} stale={stale} />
           </>
         )}
+        {!loading && <ForecastCard />}
       </div>
     </>
   )

@@ -111,9 +111,12 @@ recipients are `User.Email` (fallback `{userName}@rtcareflow.local`), so set rea
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `Dashboard__PatientActivityPath` | `07-rt-careflow/6. pacienti LU/PatientActivity.csv` | ARIA appointment export |
+| `Dashboard__PatientActivityPath` | `07-rt-careflow/6. pacienti LU/PatientActivity.csv` (compose: `PATIENT_ACTIVITY_CSV`) | ARIA appointment export. Demo with days over the new-patient cap: `node tools/demo/busy-new-patients.mjs` writes `data/demo/PatientActivity.csv` (pack + 24 synthetic "DEMO" patients); compose: `PATIENT_ACTIVITY_CSV=/data/demo/PatientActivity.csv` |
 | `Dashboard__ActivityLookupPath` | `ActivityNameENU.csv` next to it | Activity code list |
 | `Dashboard__UploadFolder` | `./data/aria-activity` | Export uploaded in **Import → ARIA**; used instead of `PatientActivityPath` while it exists, replaced files go to `archive/` (last 10) |
+| `Dashboard__Forecast__NewPatientLimit` | `5` (compose: `NEW_PATIENTS_PER_DAY` in `.env`) | Soft cap: new patients one machine handles per day; above it the forecast warns ("náročný den") |
+| `Dashboard__Forecast__MachineNewPatientLimit__<machine>` | – | The cap for one machine, e.g. `…__LU4=3` |
+| `Dashboard__Forecast__NewPatientActivities__<n>` | `1_New Start` | Activities that count as a new patient (`__0`, `__1`, …) |
 
 The file is re-read when it changes, so a nightly export can simply overwrite it (the uploaded one if there is one,
 else `PatientActivityPath`). Columns are found by name (`AppointmentDateTime`, `ActivityNameENU`, `DimPatientID`,

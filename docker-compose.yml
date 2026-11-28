@@ -51,8 +51,11 @@ services:
       Smtp__From: rtcareflow@mou.local
       Email__LinkBaseUrl: ${PUBLIC_URL:-http://localhost:8080}
       # LU dashboard (lane D)
-      Dashboard__PatientActivityPath: /pack/6. pacienti LU/PatientActivity.csv
+      # Demo with too many new patients: `node tools/demo/busy-new-patients.mjs`, then PATIENT_ACTIVITY_CSV=/data/demo/PatientActivity.csv (an upload in Import → ARIA still wins)
+      Dashboard__PatientActivityPath: ${PATIENT_ACTIVITY_CSV:-/pack/6. pacienti LU/PatientActivity.csv}
       Dashboard__UploadFolder: /data/aria-activity
+      # Load forecast: new patients one machine handles per day (soft cap; above it the day is flagged as hard).
+      Dashboard__Forecast__NewPatientLimit: ${NEW_PATIENTS_PER_DAY:-5}
       # AI assistant (demo-only): Gemini key from the host env or a git-ignored .env. Empty = assistant answers 503, the rest works.
       Ai__ApiKey: ${AI_API_KEY:-}
     ports:
