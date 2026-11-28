@@ -60,12 +60,32 @@ export function useViewportSticky({ subject: subjectRef, heads: getHeads, travel
     }
 
     setup()
-    const resize = new ResizeObserver(setup)
+    // A resize (a row or card added, the window resized, a column grown) only rebuilds when what the animation is made
+    // of changed: which heads, how far below the top they stick, how far they travel. At most once a frame.
+    let frame = 0
+    const resize = new ResizeObserver(() => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        const nextHeads = getHeads(subject)
+        const nextTop = stickyTop(subject)
+        const nextTravel = nextHeads.length ? Math.max(0, Math.round(getTravel(subject, nextHeads))) : 0
+        const sameHeads = nextHeads.length === heads.length && nextHeads.every((head, i) => head === heads[i])
+        if (sameHeads && nextTop === top && nextTravel === travel) {
+          // Without a view timeline the heads sit where the last scroll put them; the subject may have moved since.
+          if (!ViewTimelineImpl && travel) place()
+          return
+        }
+        for (const head of nextHeads) if (!heads.includes(head)) resize.observe(head)
+        setup()
+      })
+    })
     resize.observe(subject)
     for (const head of heads) resize.observe(head)
     const onScroll = ViewTimelineImpl ? undefined : place
     if (onScroll) window.addEventListener('scroll', onScroll, { passive: true })
     return () => {
+      cancelAnimationFrame(frame)
       resize.disconnect()
       if (onScroll) window.removeEventListener('scroll', onScroll)
       reset()

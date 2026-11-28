@@ -17,6 +17,8 @@ import { errorText } from '../../ui/errors'
 import { formatDate, formatDateTime, roleLabel } from '../../ui/format'
 import { useAssignStep, useCompleteStep, useLookups, type SeriesDetail } from '../series/queries'
 import { completeRefusal } from '../series/steps'
+import { Card, CardHeader } from './Card'
+import { sectionId } from './DetailTree'
 
 type Step = Schemas['StepDto']
 
@@ -30,7 +32,11 @@ function useCandidates() {
   return (role: string | null) => lookups?.users.filter((u) => u.roleName === role) ?? []
 }
 
-const grid = 'lg:grid lg:grid-cols-[1.75rem_minmax(0,1fr)_8.5rem_7rem_13rem_7.5rem] lg:items-center lg:gap-x-4'
+// Narrow card: step and status on the first line, due date, assignee and action on the second. Wide card: one row.
+const grid = cn(
+  "grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 [grid-template-areas:'chip_name_status'_'._meta_action']",
+  "@[50rem]:grid-cols-[1.75rem_minmax(0,1fr)_7.5rem_5.5rem_11rem_6rem] @[50rem]:[grid-template-areas:'chip_name_status_due_who_action']",
+)
 
 export function StepTimeline({
   s,
@@ -42,22 +48,17 @@ export function StepTimeline({
   onCompletingChange: (stepId: number | null) => void
 }) {
   return (
-    <section aria-labelledby="steps-title" className="rounded-lg border border-line bg-surface shadow-card">
-      <header className="flex items-baseline justify-between gap-4 px-5 pt-4 pb-2">
-        <h2 id="steps-title" className="m-0 text-h3 font-semibold">
-          Kroky
-        </h2>
-        <span className="text-small text-muted">
-          {s.steps.filter((x) => x.status === 'Done').length} z {s.steps.filter((x) => x.status !== 'NotApplicable').length} hotovo
-        </span>
-      </header>
-      <div aria-hidden className={cn('hidden px-5 pb-1 text-label font-semibold text-muted uppercase lg:grid', grid)}>
-        <span />
-        <span>Krok</span>
-        <span>Stav</span>
-        <span>Termín</span>
-        <span>Řešitel</span>
-        <span />
+    <Card id={sectionId.steps} aria-labelledby="steps-title" className="@container scroll-mt-6">
+      <CardHeader
+        id="steps-title"
+        title={`Průběh série ${s.code}`}
+        meta={`${s.steps.filter((x) => x.status === 'Done').length} z ${s.steps.filter((x) => x.status !== 'NotApplicable').length} hotovo`}
+      />
+      <div aria-hidden className={cn('hidden px-5 pb-1 text-label font-semibold text-muted uppercase @[50rem]:grid', grid)}>
+        <span className="[grid-area:name]">Krok</span>
+        <span className="[grid-area:status]">Stav</span>
+        <span className="[grid-area:due]">Termín</span>
+        <span className="[grid-area:who]">Řešitel</span>
       </div>
       <ol className="relative m-0 list-none p-0 pb-2">
         {s.steps.map((st) => (
@@ -70,7 +71,7 @@ export function StepTimeline({
           />
         ))}
       </ol>
-    </section>
+    </Card>
   )
 }
 
@@ -131,21 +132,23 @@ function StepRow({
       data-state={state}
       className={cn(
         'relative scroll-mt-24 px-5 transition-colors duration-300 ease-(--ease-out) motion-reduce:transition-none',
-        'before:absolute before:top-0 before:bottom-0 before:left-[33px] before:w-px before:bg-line first:before:top-7 last:before:bottom-auto last:before:h-7 max-lg:before:hidden',
-        (state === 'current' || state === 'late') && 'bg-canvas/60',
+        'before:absolute before:top-0 before:bottom-0 before:left-[33px] before:w-px before:bg-line first:before:top-7 last:before:bottom-auto last:before:h-7',
+        (state === 'current' || state === 'late') && 'bg-canvas/70 after:absolute after:inset-y-1.5 after:left-0 after:w-[3px] after:rounded-r-full',
+        state === 'current' && 'after:bg-brand',
+        state === 'late' && 'after:bg-warn',
       )}
     >
-      <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5', grid)}>
+      <div className={cn('grid gap-y-1.5 py-2.5', grid)}>
         <span
           aria-hidden
           className={cn(
-            'relative z-10 inline-flex size-7 items-center justify-center rounded-sm text-small tabular-nums transition-colors duration-300 ease-(--ease-out) motion-reduce:transition-none',
+            'relative z-10 inline-flex [grid-area:chip] size-7 items-center justify-center rounded-sm text-small tabular-nums transition-colors duration-300 ease-(--ease-out) motion-reduce:transition-none',
             chipLook[state],
           )}
         >
           {state === 'done' ? <Check size={15} strokeWidth={2.5} /> : st.shortCode}
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 [grid-area:name]">
           <div className={cn('flex min-w-0 items-center gap-1 text-body font-semibold', state === 'na' && 'font-medium text-muted')}>
             <span className="truncate">
               <span className="sr-only">{st.shortCode} · </span>
@@ -159,43 +162,45 @@ function StepRow({
           </div>
           <div className="truncate text-caption text-muted">{sub.join(' · ')}</div>
         </div>
-        <div>
+        <div className="justify-self-end [grid-area:status] @[50rem]:justify-self-start">
           <StatusPill state={state} />
         </div>
-        <div className={cn('text-small tabular-nums', state === 'late' ? 'font-semibold text-warn' : 'text-ink-2')}>
-          {st.dueDate ? (
-            <>
-              <span className="sr-only">Termín </span>
-              {formatDate(st.dueDate)}
-            </>
-          ) : (
-            <span className="text-muted">–</span>
-          )}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 [grid-area:meta] @[50rem]:contents">
+          <div className={cn('text-small tabular-nums @[50rem]:[grid-area:due]', state === 'late' ? 'font-semibold text-warn' : 'text-ink-2')}>
+            {st.dueDate ? (
+              <>
+                <span className="sr-only">Termín </span>
+                {formatDate(st.dueDate)}
+              </>
+            ) : (
+              <span className="text-muted">–</span>
+            )}
+          </div>
+          <div className="min-w-0 @[50rem]:[grid-area:who]">
+            {st.responsibleRole && editable ? (
+              <Select
+                label={`Řešitel – ${label}`}
+                options={options}
+                value={assignee}
+                disabled={!canAssign || assign.isPending}
+                onValueChange={onAssign}
+                className={cn('w-52 @[50rem]:w-full', state !== 'pending' && assignee === NONE && 'border-caution bg-caution-bg')}
+              />
+            ) : (
+              <span className="inline-flex min-w-0 items-center gap-2 text-small">
+                {st.assigneeName || st.completedByName ? (
+                  <>
+                    <Avatar name={st.assigneeName ?? st.completedByName} />
+                    <span className="truncate">{st.assigneeName ?? st.completedByName}</span>
+                  </>
+                ) : (
+                  <span className="text-muted">–</span>
+                )}
+              </span>
+            )}
+          </div>
         </div>
-        <div className="min-w-0">
-          {st.responsibleRole && editable ? (
-            <Select
-              label={`Řešitel – ${label}`}
-              options={options}
-              value={assignee}
-              disabled={!canAssign || assign.isPending}
-              onValueChange={onAssign}
-              className={cn('w-52 lg:w-full', state !== 'pending' && assignee === NONE && 'border-caution bg-caution-bg')}
-            />
-          ) : (
-            <span className="inline-flex min-w-0 items-center gap-2 text-small">
-              {st.assigneeName || st.completedByName ? (
-                <>
-                  <Avatar name={st.assigneeName ?? st.completedByName} />
-                  <span className="truncate">{st.assigneeName ?? st.completedByName}</span>
-                </>
-              ) : (
-                <span className="text-muted">–</span>
-              )}
-            </span>
-          )}
-        </div>
-        <div className="flex justify-end">
+        <div className="flex justify-end [grid-area:action]">
           {st.status === 'Open' && st.responsibleRole && (
             refusal ? (
               <Tooltip
@@ -223,7 +228,7 @@ function StepRow({
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={reduce ? { duration: 0 } : { duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-            className="overflow-hidden lg:pl-11"
+            className="overflow-hidden pl-10"
           >
             <CompleteForm s={s} st={st} onDone={() => onOpenChange(false)} />
           </motion.div>

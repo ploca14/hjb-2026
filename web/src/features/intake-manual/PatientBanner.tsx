@@ -1,3 +1,4 @@
+import { User } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ageOn, birthFacts, birthNumberDigits } from './birthNumber'
 
@@ -30,8 +31,13 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** Who the series is for, once the form knows: surname first in capitals, RČ, age and sex read from the RČ. */
-export function PatientBanner({ patient }: { patient: BannerPatient }) {
+const dateFormat = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' })
+
+/**
+ * Who the series is for, once the form knows: surname first in capitals, RČ, birth date, age and sex read from the RČ.
+ * `badge` sits on the right, e.g. „Nový pacient“ or „Existující · 2 série“.
+ */
+export function PatientBanner({ patient, badge }: { patient: BannerPatient; badge?: ReactNode }) {
   const last = patient.lastName.trim()
   const first = patient.firstName.trim()
   const hasNumber = /^\d{9,10}$/.test(birthNumberDigits(patient.birthNumber))
@@ -42,22 +48,29 @@ export function PatientBanner({ patient }: { patient: BannerPatient }) {
     <div
       role="group"
       aria-label="Pacient"
-      className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-b border-line bg-subtle px-6 py-3 transition-[opacity,translate] duration-200 ease-out starting:-translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
+      className="flex items-center gap-3 border-b border-line bg-subtle px-6 py-3 transition-[opacity,translate] duration-200 ease-out starting:-translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
     >
-      <p className="m-0 min-w-0 text-h3 font-semibold text-ink">
-        {last || first ? (
-          <>
-            {last ? <span className="tracking-[0.02em]">{last.toLocaleUpperCase('cs-CZ')}</span> : missing} {first || missing}
-          </>
-        ) : (
-          missing
-        )}
-      </p>
-      <dl className="m-0 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-small">
-        <Fact label="RČ">{hasNumber ? <BirthNumberGroups value={patient.birthNumber} /> : missing}</Fact>
-        <Fact label="Věk">{age != null ? `${age} ${years(age)}` : missing}</Fact>
-        <Fact label="Pohlaví">{sex ? (sex === 'female' ? 'žena' : 'muž') : missing}</Fact>
-      </dl>
+      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-ink ring-1 ring-line">
+        <User size={18} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="m-0 min-w-0 truncate text-h3 font-semibold text-ink">
+          {last || first ? (
+            <>
+              {last ? <span className="tracking-[0.02em]">{last.toLocaleUpperCase('cs-CZ')}</span> : missing} {first ? <span className="font-normal">{first}</span> : missing}
+            </>
+          ) : (
+            missing
+          )}
+        </p>
+        <dl className="m-0 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-small">
+          <Fact label="RČ">{hasNumber ? <BirthNumberGroups value={patient.birthNumber} /> : missing}</Fact>
+          <Fact label={sex === 'female' ? 'Narozena' : sex === 'male' ? 'Narozen' : 'Narozen(a)'}>{birthDate ? dateFormat.format(birthDate) : missing}</Fact>
+          <Fact label="Věk">{age != null ? `${age} ${years(age)}` : missing}</Fact>
+          <Fact label="Pohlaví">{sex ? (sex === 'female' ? 'žena' : 'muž') : missing}</Fact>
+        </dl>
+      </div>
+      {badge}
     </div>
   )
 }
