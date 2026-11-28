@@ -68,12 +68,19 @@ services:
       - "8080"
     volumes:
       - ./07-rt-careflow:/pack:ro
-    # The console has no login of its own: HTTP basic auth on the Coolify routers (fabled-aria.onlymilan.fans).
+    # The console has no login of its own, so it gets its own Traefik router with HTTP basic auth
+    # (no Coolify domain for this service; the Cloudflare tunnel sends *.onlymilan.fans to the "http" entrypoint).
     # The app calls fake-aria:8080 inside the network, which bypasses the proxy.
     labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=kjclhahpg52degcsgybdhtoj"
       - "traefik.http.middlewares.fake-aria-auth.basicauth.users=demo:$$2y$$05$$02rMTJ/N4y4l1saYSuDS0eFq.8yWpkCuWtFV4oto0gNlQUachAnIK"
-      - "traefik.http.routers.http-0-kjclhahpg52degcsgybdhtoj-fake-aria.middlewares=fake-aria-auth"
-      - "traefik.http.routers.https-0-kjclhahpg52degcsgybdhtoj-fake-aria.middlewares=gzip,fake-aria-auth"
+      - "traefik.http.routers.fabled-aria.rule=Host(`fabled-aria.onlymilan.fans`)"
+      - "traefik.http.routers.fabled-aria.entrypoints=http"
+      - "traefik.http.routers.fabled-aria.priority=1000"
+      - "traefik.http.routers.fabled-aria.middlewares=fake-aria-auth"
+      - "traefik.http.routers.fabled-aria.service=fabled-aria"
+      - "traefik.http.services.fabled-aria.loadbalancer.server.port=8080"
 
   mailpit:
     image: axllent/mailpit:v1.27
