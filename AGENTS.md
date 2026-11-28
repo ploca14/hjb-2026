@@ -62,6 +62,10 @@ Don't edit another lane's folder; ask its owner (or the orchestrator) instead.
 - **An event for every change:** state changes go through a service, append via `IEventLog` and save in the same
   `SaveChangesAsync`/transaction. The log is append-only.
 - **Series/courses/steps change only through `IWorkflowService`** (numbering, R&V date, statuses, due dates).
+- **Every control is a UI SDK component.** No plain `<button>`, `<input>`, `<textarea>`, `<select>`, `<a>` or router
+  `<Link>` outside `web/src/components/` (oxlint `react/forbid-elements` fails the build). Use the kit: `Button`,
+  `IconButton`, `ButtonLink` (a router link), `Select`, the UI SDK fields; `Tooltip interactive` for a button trigger.
+  That is what lets screen readers and the agent bridge find every control by name.
 - **Frontend uses the generated client** (`src/app/api.ts` over `src/api/schema.d.ts`); never hand-write fetch calls
   or DTO copies. Colours only from the MOÚ tokens in `web/src/index.css`; warnings use `warn`/`warn-bg`, never the
   brand orange.

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { Link } from '@tanstack/react-router'
-import { Button } from '../components/ui/Button'
+
+import { ButtonLink } from '../components/ui/ButtonLink'
 import { useHasPermission } from './auth'
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
@@ -28,9 +28,7 @@ export function NotFoundPage() {
   return (
     <Notice title="Stránka nenalezena">
       <p className="m-0 mb-4 text-muted">Odkaz je neplatný nebo stránka už neexistuje.</p>
-      <Button variant="secondary" render={<Link to="/" />}>
-        Zpět na přehled sérií
-      </Button>
+      <ButtonLink to="/">Zpět na přehled sérií</ButtonLink>
     </Notice>
   )
 }

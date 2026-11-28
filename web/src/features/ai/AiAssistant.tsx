@@ -5,6 +5,7 @@ import { ChevronDown, Eye, MousePointerClick, Search, Sparkles, Square, Undo2, X
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, IconButton } from '../../components/ui/Button'
+import { Button as UiButton } from '@ui-sdk/react/button'
 import { cn } from '../../lib/cn'
 import { connectStepHooks, itemLabel, needsPerson, takeObservedChanges, uiHistory, uiTools } from './agent'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
@@ -36,7 +37,7 @@ Jak na to:
 - Pole „Řešitel – <krok>“ ukládá hned, i to schvaluje uživatel.
 - Rozpracovaný formulář ti nebrání přejít jinam: když uživatel chce něco jiného, klidně odejdi, formulář se zavře bez uložení.
 - Počty ber z čísla na dlaždici nebo ve „Filtr sérií“, případně z total ve findSeries, nikdy z počtu řádků v tabulce (ta má stránky).
-- Když v odpovědi mluvíš o něčem, co je na stránce vidět (krok, pole, řádek, dlaždice), označ to odkazem [text](ref:c52) s ref z posledního snapshotu nebo act. Uživatel pak na stránce uvidí, o čem mluvíš. Odkazuj jen na ref, které na stránce opravdu jsou; nejvýš 3 v odpovědi.
+- Když v odpovědi mluvíš o něčem, co je na stránce vidět (krok, pole, řádek, dlaždice), označ to odkazem [text](ref:c52) s ref z posledního snapshotu nebo act. Uživatel pak na stránce uvidí, o čem mluvíš. Text odkazu musí popisovat přesně ten prvek, na který ref ukazuje: u pole „Řešitel – Plánování“ je to jméno řešitele („fyzik David D.“), ne název kroku; u tlačítka jeho text. Odkazuj jen na ref, které na stránce opravdu jsou; nejvýš 3 v odpovědi.
 - Rodná čísla nevypisuj; pacienty rozlišuj jménem, sérií a stavem.
 - Netvrď, že je něco uložené, dokud act nevrátí úspěch u „Potvrdit“. Nic nemaž, nearchivuj a neměň nic, o co uživatel nežádal.`
 
@@ -120,7 +121,7 @@ function withMentions(text: string) {
     parts.push(clean.slice(last, m.index))
     const [, label, ref] = m
     parts.push(
-      <button
+      <UiButton
         key={`${m.index}-${ref}`}
         type="button"
         onMouseEnter={() => mention.show(ref)}
@@ -131,7 +132,7 @@ function withMentions(text: string) {
         className="cursor-pointer rounded-sm border-0 bg-transparent p-0 text-inherit underline decoration-info decoration-2 underline-offset-[3px] outline-none hover:bg-info/10 focus-visible:outline-2 focus-visible:outline-info"
       >
         {label}
-      </button>,
+      </UiButton>,
     )
     last = m.index + m[0].length
   }
@@ -285,7 +286,7 @@ export default function AiAssistant() {
       <>
         <AgentCursor />
         <div data-agent-hidden className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
-          <button
+          <UiButton
             type="button"
             onClick={() => {
               setOpen(true)
@@ -295,7 +296,7 @@ export default function AiAssistant() {
           >
             <Sparkles size={16} aria-hidden className="text-ink" />
             Zeptejte se asistenta nebo řekněte, co je hotové…
-          </button>
+          </UiButton>
         </div>
       </>
     )

@@ -45,9 +45,11 @@ export type TooltipProps = Omit<ComponentProps<typeof UiTooltipTrigger>, 'conten
     content: ReactNode
     /**
      * The trigger element. A `<span>` by default, so a hint on a pill, badge or cell adds no tab stop and no nested
-     * button; pass `<button />` (or another control) when the trigger is itself interactive.
+     * button. Set `interactive` when the trigger is itself a control (a button), or pass another `render`.
      */
     render?: ReactElement
+    /** The trigger is a button: focusable, pressable, named by its text or `aria-label`. */
+    interactive?: boolean
     side?: ContentProps['side']
     align?: ContentProps['align']
     contentClassName?: string
@@ -57,7 +59,8 @@ export type TooltipProps = Omit<ComponentProps<typeof UiTooltipTrigger>, 'conten
  * Kit tooltip: wraps `children` in a trigger and shows `content` on hover and keyboard focus. On a plain span or div
  * trigger it is lazy (see `useHoverWake`): the UI SDK tooltip mounts on the first hover, so long lists stay light.
  */
-export function Tooltip(props: TooltipProps) {
+export function Tooltip({ interactive, ...given }: TooltipProps) {
+  const props: TooltipProps = interactive && !given.render ? { ...given, render: <button type="button" /> } : given
   const { render = <span />, toggleable, children, ...rest } = props
   const lazy = !toggleable && isInertTrigger(render, rest)
   const { awake, wake, onPointerEnter } = useHoverWake(!lazy)

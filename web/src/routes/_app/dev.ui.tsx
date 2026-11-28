@@ -261,10 +261,10 @@ function UiShowcase() {
 
       <Section title="Tooltip · InfoHint">
         <Row>
-          <Tooltip render={<button type="button" />} className={buttonClass({ variant: 'secondary', size: 'sm' })} content="Uloží změny série">
+          <Tooltip interactive className={buttonClass({ variant: 'secondary', size: 'sm' })} content="Uloží změny série">
             Uložit
           </Tooltip>
-          <Tooltip render={<button type="button" />} aria-label="Obnovit" className={buttonClass({ variant: 'ghost', size: 'sm' })} content="Obnovit seznam">
+          <Tooltip interactive aria-label="Obnovit" className={buttonClass({ variant: 'ghost', size: 'sm' })} content="Obnovit seznam">
             <RefreshCw aria-hidden size={16} />
           </Tooltip>
           <Pill tone="warn" hint="Termín kroku už minul a krok není hotový.">
