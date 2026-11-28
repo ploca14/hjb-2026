@@ -70,7 +70,8 @@ Don't edit another lane's folder; ask its owner (or the orchestrator) instead.
   or DTO copies. Colours only from the MOÚ tokens in `web/src/index.css`; warnings use `warn`/`warn-bg`, never the
   brand orange.
 - **Every control that saves gets `data-agent-confirm`** with a short Czech sentence, built from app state, saying
-  what it does: `<Button type="submit" data-agent-confirm={`Uloží termíny série ${s.code}.`}>`. In a confirm dialog
+  what it does: `<Button type="submit" data-agent-confirm="Uloží nové datum zahájení.">` (a template string with the
+  series code or person is better). In a confirm dialog
   mark the confirming button, not the trigger; a select that saves on change takes it as a prop (`ui/Select`). Why: the
   AI assistant shows that sentence on its approval card and never saves without the person (safe by default).
   `npm run lint` (`tools/lint/check-agent-confirm.mjs`) flags unmarked submit buttons and handlers that mutate; a
