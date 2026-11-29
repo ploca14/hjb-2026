@@ -4,6 +4,11 @@
     "title": "RT-CareFlow API",
     "version": "v1"
   },
+  "servers": [
+    {
+      "url": "http://localhost:18080/"
+    }
+  ],
   "paths": {
     "/api/permissions": {
       "get": {
