@@ -1,13 +1,14 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Activity, Info } from 'lucide-react'
-import { Button } from '../../components/ui/Button'
 import { useEffect, useRef, type RefObject } from 'react'
 import { ChartCard } from '../../components/charts/ChartCard'
 import { ChartLegend } from '../../components/charts/ChartTooltip'
 import { PageHeader } from '../../components/shell/PageHeader'
+import { Button } from '../../components/ui/Button'
 import { InfoHint } from '../../components/ui/InfoHint'
 import { RollingNumber } from '../../components/ui/RollingNumber'
+import { appToday } from '../../lib/appToday'
 import { cn } from '../../lib/cn'
 import { useLookups } from '../series/queries'
 import { BlockSkeleton, EmptyState, ErrorNotice } from '../admin/pageKit'
@@ -18,9 +19,8 @@ import {
   dayLong,
   dayShort,
   completedOf,
-  dayTotal,
   defaultDay,
-  workToday,
+  dayTotal,
   indicatorsOf,
   metricLong,
   metricTab,
@@ -49,7 +49,7 @@ const OWN_ARROWS =
 /**
  * Provoz LU1–LU5, laid out like the assignment's Dashboard.docx: the day control in the header, then one card whose
  * five indicator tabs switch the table „Provoz ozařovacích přístrojů“ under them, then „Průběh ozařování“ for the
- * day. The page opens on today (a weekend shows the Friday before); ← and → step one working day anywhere on the
+ * day. The page opens on the browser's calendar date. ← and → step one working day anywhere on the
  * page outside a field or a tab list. Day and tab live in the URL (`?den=`, `?ukazatel=`).
  */
 export function DashboardPage() {
@@ -57,12 +57,13 @@ export function DashboardPage() {
   const navigate = useNavigate({ from: '/dashboard' })
   const source = useRef<DaySource>('pointer')
   const setSearch = (patch: { den?: string; ukazatel?: string }) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
-  const { range, shownDay, anchor, error, loading, stale } = useMachineRange(search.den)
+  const today = appToday()
+  const { range, shownDay, anchor, error, loading, stale } = useMachineRange(search.den, today)
   const indicators = range ? indicatorsOf(range.metrics) : []
   const metric = indicators.find((m) => m.code === search.ukazatel) ?? indicators[0]
   const latest = range?.latest
+  const lastSelectable = latest && latest > today ? latest : today
   const dataDay = latest ? defaultDay(latest) : undefined
-  const today = workToday()
   const { data: lookups } = useLookups()
   // the model from Správa → Číselníky („TrueBeam“); a retired machine with the same name never wins over the active one
   const models = new Map(
@@ -77,16 +78,16 @@ export function DashboardPage() {
     setSearch({ den: day === dataDay ? undefined : day })
   }
 
-  const keys = useRef({ anchor, latest, setDay })
+  const keys = useRef({ anchor, lastSelectable, setDay })
   useEffect(() => {
-    keys.current = { anchor, latest, setDay }
+    keys.current = { anchor, lastSelectable, setDay }
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
       if (e.target instanceof Element && e.target.closest(OWN_ARROWS)) return
-      const { anchor: at, latest: last, setDay: go } = keys.current
-      if (!at || !last) return
+      const { anchor: at, lastSelectable: last, setDay: go } = keys.current
+      if (!at) return
       const next = stepWorkday(at, e.key === 'ArrowRight' ? 1 : -1)
       if (next > last) return
       e.preventDefault()
@@ -101,7 +102,7 @@ export function DashboardPage() {
       <PageHeader
         title="Provoz LU1–LU5"
         subtitle={latest ? `Data k ${dayFull(latest)} · z ARIA, bez zrušených termínů` : 'Data z ARIA · bez zrušených termínů'}
-        actions={anchor && latest ? <DayControl value={anchor} today={today} latest={latest} onChange={setDay} /> : undefined}
+        actions={latest && anchor ? <DayControl value={anchor} today={today} latest={latest} lastSelectable={lastSelectable} onChange={setDay} /> : undefined}
       />
       <p className="sr-only" aria-live="polite">
         {shownDay ? `Vybraný den ${dayFull(shownDay)}` : ''}
@@ -109,7 +110,7 @@ export function DashboardPage() {
       {/* Stacked up to 1535 px (the whole page fits 1440 × 820); from 2xl the chart stands beside the table. */}
       <div className="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {range && dataDay && dataDay !== today && (anchor === dataDay || anchor === today) && (
-          <DataDayNotice dataDay={dataDay} today={today} onToday={() => setDay(today, 'pointer')} onData={() => setDay(dataDay, 'pointer')} atToday={anchor === today} />
+          <DataDayNotice dataDay={dataDay} today={today} atToday={anchor === today} onToday={() => setDay(today, 'pointer')} onData={() => setDay(dataDay, 'pointer')} />
         )}
         {error && <ErrorNotice error={error} />}
         {loading && <DashboardSkeleton />}

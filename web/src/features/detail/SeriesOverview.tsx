@@ -47,11 +47,9 @@ const issuesLabel = (n: number) => `${n} ${n === 1 ? 'datová chyba' : n < 5 ? '
  */
 export function SeriesOverview({
   s,
-  contoursCourse,
   className,
 }: {
   s: SeriesDetail
-  contoursCourse: Schemas['CourseDto'] | null
   className?: string
 }) {
   const has = useHasPermission()
@@ -100,7 +98,7 @@ export function SeriesOverview({
             className="-my-1 overflow-hidden"
           >
             <div className="my-1 rounded-md border border-line">
-              <StepPanel s={s} steps={stage.steps} contoursCourse={contoursCourse} onCompleted={() => setPicked(null)} withComplete={false} />
+              <StepPanel s={s} steps={stage.steps} onCompleted={() => setPicked(null)} withComplete={false} />
             </div>
           </motion.div>
         )}

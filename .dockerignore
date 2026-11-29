@@ -2,7 +2,11 @@
 **/obj
 **/node_modules
 src/RtCareFlow.App/wwwroot
-07-rt-careflow
+# The MOÚ pack: only the folders the images bake in (legacy scripts, CT intake samples, LU export).
+07-rt-careflow/*
+!07-rt-careflow/2. migrace do mssql
+!07-rt-careflow/5. pacienti z externich systemu
+!07-rt-careflow/6. pacienti LU
 data
 .git
 tests/e2e

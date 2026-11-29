@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { roleLabel } from '../../ui/format'
 import { P } from '../../app/permissions'
-import { dayFull, defaultDay, snapWorkday } from '../dashboard/data'
+import { dashboardDay, dayFull } from '../dashboard/data'
 import { batch, SERIES_FILTERS } from './batch'
 
 const STEP_CS: Record<Schemas['WorkflowStep'], string> = {
@@ -216,17 +216,15 @@ const machineDay = tool({
     'Provoz ozařovacích přístrojů LU1–LU5 za jeden den (stejná čísla jako stránka Provoz LU1–LU5, jen čtení). ' +
     'Pro každý přístroj: pacienti v plánu (patients), z toho odzářeno (completed) a zbývá (remaining), provoz od–do, ' +
     'stereotaxe, děti, nová nastavení, přerušení; a součty za všechny přístroje. ' +
-    'Bez date vrátí den, který stránka Provoz LU1–LU5 ukazuje (vybraný den, jinak dnešek; víkend → pátek).',
+    'Bez date vrátí den, který stránka Provoz LU1–LU5 ukazuje (vybraný den, jinak dnešek).',
   inputSchema: z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Jiný den YYYY-MM-DD. Bez něj den, který stránka ukazuje.'),
     machine: z.string().optional().describe('Jen jeden přístroj, např. „LU2“.'),
   }),
   execute: async ({ date, machine }) => {
-    // The page's day: ?den= on the dashboard, else today (a weekend → Friday) capped at the last day with data.
-    const base = await unwrap(api.GET('/api/dashboard/machines', { params: { query: {} } }))
     const onPage = window.location.pathname.startsWith('/dashboard') ? new URLSearchParams(window.location.search).get('den') : null
-    const day = date ?? (onPage ? snapWorkday(onPage) : defaultDay(base.date))
-    const res = day === base.date ? base : await unwrap(api.GET('/api/dashboard/machines', { params: { query: { date: day } } }))
+    const day = date ?? dashboardDay(onPage)
+    const res = await unwrap(api.GET('/api/dashboard/machines', { params: { query: { date: day } } }))
     const rows = res.cells
       .filter((c) => c.day === day && (!machine || c.machine.toLowerCase() === machine.trim().toLowerCase()))
       .map((c) => {
@@ -249,7 +247,7 @@ const machineDay = tool({
       day,
       dayShown: dayFull(day),
       pageDay: !date,
-      noData: day > base.date || !rows.some((r) => r.active),
+      noData: !rows.some((r) => r.active),
       machines: rows,
       totals: { patients: sum('patients'), completed: sum('completed'), remaining: sum('remaining'), activeMachines: rows.filter((r) => r.active).length },
     }

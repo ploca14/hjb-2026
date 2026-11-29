@@ -69,17 +69,19 @@ export const stepWorkday = (from: string, dir: 1 | -1) => {
   while (isWeekend(d)) d = addDays(d, dir)
   return d
 }
-/** A weekend day becomes the Friday before it; the table and the arrows skip weekends. */
-export const snapWorkday = (iso: string) => (isWeekend(iso) ? stepWorkday(iso, -1) : iso)
-/** The app's today (the server's clock, not the browser's), as an ISO date. */
-export const todayIso = appToday
+/** A picked day: today as it is (the person asked for it, even on a weekend), another weekend day → the Friday before. */
+export function dashboardDay(selected: string | null | undefined, today = appToday()) {
+  if (!selected || selected === today) return today
+  return isWeekend(selected) ? stepWorkday(selected, -1) : selected
+}
 /**
  * The day the page opens on: the day the data has. The server answers with today when ARIA has rows near today and
- * otherwise with the last day it has rows for, so `dataDay` (the response's `date`) is that day (a weekend → the Friday before).
+ * otherwise with the last day it has rows for, so `dataDay` (the response's `date`) is that day. A weekend never
+ * wins: it becomes the Friday before, where the data is.
  */
-export const defaultDay = (dataDay: string) => snapWorkday(dataDay)
-/** The app's today as a working day (a weekend → the Friday before): what „Zkusit dnešek“ and „Dnes“ go to. */
-export const workToday = () => snapWorkday(todayIso())
+export const defaultDay = (dataDay: string) => (isWeekend(dataDay) ? stepWorkday(dataDay, -1) : dataDay)
+/** The app's today (the server's clock, `App:Today`), not the browser's. */
+export const todayIso = appToday
 /** „pá 4. 12. 2026“ */
 export const dayFull = (iso: string) => `${dayShort(iso)} ${iso.slice(0, 4)}`
 const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY_MS)
@@ -145,10 +147,9 @@ const REACH = 4
  * calendar days), so it asks for the two or three grid-aligned windows that cover them: stepping a day mostly hits
  * the cache. Until all of them are back it keeps the last complete range (the page dims it), so nothing jumps.
  */
-export function useMachineRange(selected: string | undefined) {
+export function useMachineRange(selected: string | undefined, today: string) {
   const base = $api.useQuery('get', '/api/dashboard/machines', { params: { query: {} } })
-  const latest = base.data?.date
-  const anchor = latest ? (selected ? snapWorkday(selected) : defaultDay(latest)) : undefined
+  const anchor = selected ? dashboardDay(selected, today) : base.data ? defaultDay(base.data.date) : undefined
   const centres: string[] = []
   if (anchor) {
     const first = Math.floor(daysBetween(GRID_ORIGIN, addDays(anchor, -REACH)) / 5)
@@ -185,12 +186,12 @@ export function useMachineRange(selected: string | undefined) {
   const key = ready ? `${anchor}|${windows.map((w) => w.dataUpdatedAt).join(',')}` : ''
   const [held, setHeld] = useState<{ key: string; anchor: string; range: Range } | undefined>(undefined)
   if (range && anchor && held?.key !== key) setHeld({ key, anchor, range })
-  const shown = range ? { range, anchor: anchor! } : held
+  const shown = range && anchor ? { range, anchor } : held
   return {
     range: shown?.range,
     /** The day the shown range is centred on: the requested day, or the previous one while the new day loads. */
     shownDay: shown?.anchor,
-    /** The requested day (URL, else today), moved off a weekend. */
+    /** The requested day (URL), else the day the data is from; undefined until the first answer. */
     anchor,
     error,
     loading: !shown && !error,

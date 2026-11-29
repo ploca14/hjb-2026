@@ -6,6 +6,8 @@ import { Button } from '../../components/ui/Button'
 import { Pagination } from '../../components/ui/Pagination'
 import { ErrorBox } from '../../ui/States'
 import type { SeriesListItem } from '../series/queries'
+import { ColumnFilterMenu } from './ColumnFilterMenu'
+import { useVisibleSeries } from './columnFilters'
 import { ColumnMenu } from './ColumnMenu'
 import { SERIES_COLUMNS, seriesRowId, seriesRowLabel } from './columns'
 import { SeriesCourses } from './SeriesCourses'
@@ -22,7 +24,9 @@ export function SeriesTable() {
   const visibility = useColumnVisibility(SERIES_COLUMNS)
   const [sort, setSort] = useTableSort()
   const [expanded, setExpanded] = useState<string[]>([])
-  const paged = useSeriesPage(data?.items ?? [], visibility.visible, sort)
+  // Column filters and the quick counts' filter narrow the loaded rows before sorting and paging.
+  const visibleRows = useVisibleSeries(data?.items)
+  const paged = useSeriesPage(visibleRows, visibility.visible, sort)
   const rows = paged.rows
   const top = useRef<HTMLDivElement>(null)
   const allOpen = rows.length > 0 && rows.every((s) => expanded.includes(String(s.id)))
@@ -53,6 +57,7 @@ export function SeriesTable() {
       >
         {allOpen ? 'Sbalit kurzy' : 'Rozbalit kurzy'}
       </Button>
+      <ColumnFilterMenu columns={SERIES_COLUMNS} />
       <ColumnMenu columns={SERIES_COLUMNS} visibility={visibility} />
     </div>
   )
@@ -124,7 +129,7 @@ function EmptyState() {
   return (
     <div className="px-6 py-12 text-center">
       <p className="m-0 text-body font-medium text-ink">Žádné série neodpovídají filtru</p>
-      <p className="m-0 mt-1 text-small text-muted">Zkuste jiný filtr, přístroj nebo hledaný text.</p>
+      <p className="m-0 mt-1 text-small text-muted">Zkuste jiný filtr, přístroj, hledaný text nebo filtr sloupců.</p>
     </div>
   )
 }
