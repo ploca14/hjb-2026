@@ -179,6 +179,30 @@ public class LegacyImportTests(DataTestDatabase database)
     }
 
     [Fact]
+    public async Task Demo_names_replace_the_anonymised_surnames_once_and_keep_app_edits()
+    {
+        if (!database.HasPack) return;
+        await using var scope = database.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var time = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+        // Startup already laid the Czech names over the import.
+        Assert.Equal("Čermák", (await db.Patients.SingleAsync(p => p.BirthNumber == "1301112203")).LastName);
+        Assert.False(await db.Users.AnyAsync(u => u.LastName.EndsWith("-anonym")));
+
+        // A name back at the pack's original is replaced; a name edited in the app is kept.
+        var original = await db.Patients.SingleAsync(p => p.BirthNumber == "1301112203");
+        original.LastName = "Kowalski";
+        var edited = await db.Patients.SingleAsync(p => p.BirthNumber == "7507191094");
+        edited.LastName = "Upraveno v aplikaci";
+        await db.SaveChangesAsync();
+
+        Assert.Equal(1, await DemoNames.ApplyAsync(db, time));
+        Assert.Equal("Čermák", original.LastName);
+        Assert.Equal("Upraveno v aplikaci", edited.LastName);
+        Assert.Equal(0, await DemoNames.ApplyAsync(db, time));
+    }
+
+    [Fact]
     public async Task Import_runs_only_once()
     {
         if (!database.HasPack) return;

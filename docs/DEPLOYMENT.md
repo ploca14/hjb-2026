@@ -34,6 +34,7 @@ containers use absolute paths (compose does).
 | `Seed__DemoPassword` | `Demo123!` | Password of the seed users |
 | `Seed__DemoForecast` | `true` | After the legacy demo import, seed 12 unplanned LU4 courses for the machine-group rebalancing demo. Set to `false` before first startup to skip them. |
 | `Legacy__ScriptsPath` | – | Folder with the pack's T-SQL fill scripts (lane A) |
+| `Legacy__DemoNames` | `true` | Demo only: at startup, replace the pack's anonymised surnames (Kowalski, "K-anonym", …) with Czech ones from `src/RtCareFlow.App/Legacy/DemoNames.json`; the pack files stay untouched, names edited in the app are kept |
 
 ### Login / LDAP (lane B, off by default)
 
