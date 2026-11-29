@@ -1,86 +1,102 @@
 # QA re-walk of the combined UX stack
 
-Question: are the findings of the persona walkthrough (`ux-walkthrough:docs/ux/walkthrough-findings.md`) gone once the UX PRs are combined, and do the PRs break each other?
+Two runs: **Run 2 (final)** on the rebased branches, **Run 1** on the first set (kept short, for history).
+Screenshots: branch `pr-assets`, folder `pr/67/` (`run2-*` for the final run; fz = fyzik, lk = lekar, ad = admin).
 
-Build under test: local branch `qa-integration` (not pushed) = `origin/main` @ `316494f` + the branches below, in the requested order.
-Environment: DB `RtCareFlow_qa` (dropped and re-created before the e2e run and again before the browser walk), app on :5168, fake ARIA on :5145, `App__Today=2026-09-11`, 1366×800, Playwright (Chromium). Personas `fyzik`, `lekar`, `admin`.
+## Run 2 (final)
 
-## 1. Merge order and conflicts
+Build under test: local `qa-integration-2` (not pushed) = `origin/main` @ `316494f` + the nine branches below. Environment: DB `RtCareFlow_qa` dropped before the e2e run and again before the browser walk, app :5168, fake ARIA :5145, `App__Today=2026-09-11`, 1366×800, scripted Playwright (about 15 steps per persona).
 
-| # | Branch (PR) | Result | Conflict | Resolution |
-| --- | --- | --- | --- | --- |
-| 1 | `e2e-ux-task-budgets` (#51) | fast-forward | – | – |
-| 2 | `ux-role-landing` (#56) | **conflict** | `tests/e2e/ux/find-series.spec.ts` (#51 ⟷ #56): both rewrote the header comment of the same test; #51 looks the surname up from the API, #56 adds `page.goto('/')` because fyzik no longer starts on the overview | trivial: kept #51's comment block, kept #56's `goto('/')` |
-| 3 | `ux-my-tasks-urgency` (#54) | clean | – | – |
-| 4 | `epic-a-3-qa-state` (#61 → #62 → #64, incl. #55) | **conflict** | `web/src/features/detail/CoursesSection.tsx`, `NowCard.tsx`, `StepPanel.tsx` (content) and `web/src/features/detail/contours/ContoursDrawer.tsx` (modify/delete). Cause is **`origin/main` itself**: #47 removed the Kontury drawer and added `CourseEditDialog`, while #61–#64 still render `ContoursLink` and edit `ContoursDrawer`. Reproduced with `git merge-tree origin/main origin/vojta/epic-a-3-qa-state`, so it does not depend on the other UX PRs | resolved (judged obvious): took main's deletion of `ContoursDrawer.tsx`, dropped the `ContoursLink` blocks, kept the `DraftChip` lines and the `TechniquePicker` import, dropped the duplicate `ASSUMED_BREAST_SIDE` import (main already defines it locally). **The PR needs a real rebase onto main**, and its Kontury-approve scenario goes with it (see § 4) |
-| 5 | `epic-b-1-data-day` (#59) | **conflict, skipped** | `web/src/features/dashboard/DashboardPage.tsx`, `DayControl.tsx`, `data.ts`. Also against **`origin/main`** (reproduced with `merge-tree`): main's Provoz date pickers (`lastSelectable`, `dashboardDay`, `browserToday`) overlap with #59's `defaultDay`/`workToday`/`appToday` | not trivial, two designs for the same "which day does Provoz open on" logic. Skipped, so nothing about #59 could be verified (§ 3) |
-| 6 | `ux-hierarchy-wayfinding` (#63, incl. #60) | clean | – | – |
-| 7 | `fix-steps-test-assertion` (#65) | clean | – | – |
+### Merge order and conflicts
 
-What this means for the merge order: #51 → #56 only needs the one-comment fix. #61–#64 and #59 do not conflict with each other or with the other UX PRs; both conflict with main and must be rebased onto it, #59 by choosing one day-selection design. #54, #63 and #65 are safe in any order.
+The order from the brief works as is. Only the last branch conflicts.
 
-## 2. Checks on the integration branch (without #59)
+| # | Branch (PR) | Result | Conflict and resolution |
+| --- | --- | --- | --- |
+| 1 | `fix-steps-test-assertion` (#65) | fast-forward | – |
+| 2 | `e2e-ux-task-budgets` (#51) | clean | – |
+| 3 | `ux-role-landing` (#56) | clean | – (run 1 conflicted in `find-series.spec.ts`; gone after the rebase) |
+| 4 | `ux-my-tasks-urgency` (#54) | clean | – |
+| 5 | `epic-a-3-qa-state` (#55 → #61 → #62 → #64) | clean | – (run 1 conflicted with main's Kontury removal; gone after the rebase) |
+| 6 | `ai-completion-panel` (#66) | clean | – |
+| 7 | `epic-b-1-data-day` (#59) | clean | – (run 1 conflicted with main's Provoz date pickers; gone after the rebase) |
+| 8 | `ux-hierarchy-wayfinding` (#60 → #63) | clean | – |
+| 9 | `ux-honest-tiles` (#68) | **2 conflicts** | (a) `tests/e2e/ux/find-series.spec.ts` (#51 ⟷ #68): #68 hard-codes "Holubová", #51 looks the surname up from the API. **#51 wins** (as agreed). (b) `web/src/features/my/MyTasksPage.tsx` (#64 ⟷ #68): imports (#64 `qaStripProps`, #68 `Tooltip`) and the column definitions of "Kroky" / "Další krok". Resolved by keeping both imports, #64's cell content (`qaStripProps`) and #68's widths (128 / 130 px). This resolution causes a visible defect, see "New problems" |
+
+### Checks
 
 ```
 dotnet build   → Build succeeded. 0 Warning(s) 0 Error(s)
 dotnet test    → Passed! Failed: 0, Passed: 187, Skipped: 1, Total: 188
-npm run build  → ✓ built in 502ms (chunk-size warning only)
-npm run lint   → AI boundary guard: 662 files, no violations · check-agent-confirm: ok (116 files) · 5 oxlint warnings, 0 errors
-npm run ux     → 26 passed, 2 failed (App__Today=2026-09-11, fresh DB)
-demo-path.spec → 1 failed as is; passed (19.5 s) with one temporary line `await page.goto('/')` after login (reverted)
+npm run build  → ✓ built in 404ms
+npm run lint   → AI boundary guard: 664 files, no violations · check-agent-confirm: ok (116 files) · 0 errors
+npm run ux     → run A: 31 passed (1.3 m) · run B on the same DB: 31 passed (1.4 m)   (App__Today=2026-09-11)
+demo-path.spec → 1 passed (21.0 s), fake ARIA on :5145, no test change needed
+AI evals (mocked model, fresh DB each):
+  takeover.config.ts          → 4 passed
+  write-gate.config.ts        → 6 passed
+  playwright.mock.config.ts   → 10 passed   (robustness + roles)
 ```
 
-Failures, none of them app crashes:
+Not run: the real-model AI scenarios (`eval.spec.ts`, needs a Gemini key); `dashboard-date.spec.ts` was not run separately.
 
-| Test | Cause | Owner |
-| --- | --- | --- |
-| `demo-path.spec.ts` | line 79 expects the heading "Přehled sérií" right after login; with #56 fyzik lands on "Moje úkoly". The rest of the demo path (intake, hand-overs, ARIA, fail mode, views, admin) passes once the page is `/` | #56 (test needs `goto('/')`, like `find-series`) |
-| `complete-from-contours-and-kanban.spec.ts` › "Schválit kontury…" | waits for the button "Schválit kontury"; the Kontury drawer no longer exists on main (#47) | #64: test and the contours code it covers must go |
-| `complete-qa-other-holder.spec.ts` | `users.find(displayName === 'D-anonym David')` is undefined: in this legacy-import DB the user is "Doležal David". Fixture depends on a seed name | #61/#64; **not checked on its own branch**, so I cannot say whether it is a combination problem |
+### Findings × persona
 
-## 3. Findings × persona
-
-Status: **fixed** · **partly** · **still there** · n/a (does not apply to that persona) · not walked (same code as another persona).
-Images: `pr-assets` branch, `pr/67/<name>.png` (fz = fyzik, lk = lekar, ad = admin).
+Status: **fixed** · **partly** · **still there** · n/a (does not apply) · not walked.
 
 | # | Finding | fyzik | lekar | admin |
 | --- | --- | --- | --- | --- |
-| 1 | "Hotovo" hands over to nobody by default | **partly**: no silent "nobody" any more. The panel makes the hand-over a required choice ("– vyberte –", first option "Nikomu (vyřeším později)"), shows a warn box "Zahájení za 4 dny. … zatím nemá řešitele" and a "Po uložení: … → Adámková Markéta, termín 14. 9." line; the toast names the new assignee. But with no planner on the series and no earlier pick nothing is pre-filled, so it is 3 clicks, and "Dokončit" stays disabled until one is chosen. Pre-fill when a planner exists or for a repeat is covered by e2e only (`hand-over-planned`, `-repeat`, `-hotovo`, all green) | **partly**: same | n/a |
-| 2 | Konturace Hotovo never asks for the Zakreslení date | n/a | **fixed**: "Zakresleno dne" (default today) is in the Hotovo dialog and in the detail's inline panel; after Dokončit the series shows "Zakreslení 11. 9. · dnes" and Plánování has the chosen planner | n/a |
-| 3 | LU lead lands on an empty Provoz | not walked | not walked | **still there**: Provoz opens on "ne 29. 11. 2026" (the browser's real day, not `App__Today`, and a Sunday): all five tiles "Bez provozu", "Ten den žádný přístroj neozařoval.", no label, no jump to the last data day. This is #59's job and #59 conflicts (§ 1) |
-| 4 | Ops lead has no morning landing | n/a | n/a | **still there**: admin lands on `/` ("Přehled sérií", "Moje 0"); nothing in #56 touches admin |
-| 5 | Tile "Čeká na plánujícího 2" opens 47 rows; QA tile not clickable | n/a | n/a | **still there**: tile "2" → `/?f=IncompleteRecords` → "Nalezeno 58 z 96"; "K ověření (QA) 0" has no link (no `BUTTON`/`A` ancestor). Tiles "Nezakresleno včas", "Zahájení do 3 dnů" still match their filters |
-| 6 | List says QA, detail says "QA nevyžaduje" | **fixed**: row chip "technika nezadána" (6 of 8 rows), warn dot on stepper "O"; detail says "QA zatím neurčeno: chybí technika" and the stepper "QA: čeká, QA nelze určit, doplňte techniku"; the word "nevyžaduje" is gone. Picking IMRT in the panel updates the consequence line to "Ověření (QA) → bez řešitele". QA stays visible in the stepper instead of being greyed | **fixed** (same detail view, "QA neurčeno" badge on the course) | n/a |
-| 7 | "Hotovo" cut off at 1366 px | **still there**: button right edge 1383 px at viewport 1366, 1280 and 1100 (the table has a fixed minimum width; the page itself does not scroll). The screenshot shows "Ho…" | **not reproduced**: lekar's table is narrower, button fits (1233–1333) | n/a |
-| 8 | Modal drafts vanish; duplicate "Upravit termíny" | **fixed**: typed 20.09.2026 in "Termíny série", left to Moje úkoly, came back: dialog shows "Rozepsáno před 1 min: vaše zadání je zpátky" with the value, chip "rozepsáno" in the Termíny card; one "Upravit termíny" button | **fixed**: half-filled completion panel (planner chosen) survives leaving to the list ("rozepsáno" chip on the row) and is restored on the detail | not walked |
+| 1 | "Hotovo" hands over to nobody | **partly**: unchanged from run 1. The hand-over is a required choice ("– vyberte –", first option "Nikomu (vyřeším později)"), with a warning, a "Po uložení: …" line and a toast naming the assignee; nothing is pre-filled when the series has no planner. Pre-fill for a planned or repeated hand-over is only proven by e2e (`hand-over-planned`, `-repeat`, `-hotovo`, green twice). `run2-fz-dialog.png` | **partly**: same | n/a |
+| 2 | Zakreslení date not asked at Konturace | n/a | **fixed**: "Zakresleno dne" (default today) in the list dialog and the detail panel; afterwards "Zakreslení 11. 9. · dnes", planner set. `run2-lk-dialog.png`, `run2-lk-after-complete.png` | n/a |
+| 3 | Provoz empty on the demo day | not walked | not walked | **fixed**: opens on "pá 4. 12. 2026" (last day with data), 214 patients and KPI tabs with deltas, banner "Pro dnešek (pá 11. 9.) nejsou data z ARIA. Ukazuji poslední den s daty: pá 4. 12." and a button "Zkusit dnešek" (goes to 11. 9., then offers "Zpět na poslední den s daty"). `run2-ad-dashboard.png`, `run2-ad-dashboard-today.png` |
+| 4 | No morning landing for the ops lead | n/a | n/a | **fixed**: admin lands on `/dashboard` |
+| 5 | Tile counts do not match the list; QA tile dead | n/a | n/a | **fixed**: "Čeká na plánujícího 2" → `/?k=ceka-na-planujiciho` → "Nalezeno 2 z 96"; "K ověření (QA) 0" is now a button → "Nalezeno 0 z 96". `run2-ad-overview.png` |
+| 6 | List says QA, detail says "QA nevyžaduje" | **fixed**: row chip "technika nezadána", warn dot on "O", detail "QA zatím neurčeno: chybí technika", stepper "QA: čeká, QA nelze určit, doplňte techniku" | **fixed** (same detail, "QA neurčeno" badge) | n/a |
+| 7 | "Hotovo" cut off at 1366 px | **fixed**: the action is an icon button at x 1279–1321 (viewport 1366), aria-label "Hotovo Sýkorová C1"; no horizontal scroll. Side effect: no visible label any more. `run2-fz-landing.png` | **fixed** (was never clipped for lekar) | n/a |
+| 8 | Drafts vanish; duplicate "Upravit termíny" | **fixed**: typed date restored in "Termíny série" with "Rozepsáno před 1 min: vaše zadání je zpátky.", one "Upravit termíny" button. `run2-fz-terminy-return.png` | **fixed**: half-filled completion panel survives leaving the page ("rozepsáno" chip on the row, planner restored) | not walked |
+| N1 | Provoz opens on the browser's day, not the app clock | not walked | not walked | **fixed**: day comes from the server data (4. 12.), "Dnes" goes to the app's 11. 9. |
+| N2 | Technique-missing dialog looks like an error | **partly**: wording is softer ("Vyberte techniku kurzu C1.1 … nebo krok dokončete i tak a doplňte ji později"), but there are still two pink warning boxes and a disabled "Dokončit i tak" until a hand-over choice is made. In the seed almost every fyzik row hits this | n/a | n/a |
 
-Console: one 401 at login for every persona, nothing else. No horizontal page scroll at 1366/1280/1100 (`scrollWidth == innerWidth`), so no KPI row overflow.
+Other claims seen in the browser: role landing (fyzik "Moje úkoly", lekar "Moje konturace", admin "Provoz"); R&V-today tile "Do R&V dnes a zítra 1" and the "R&V dnes" chip; back links "← Moje úkoly" / "← Moje konturace" (`?od=ukoly`), browser Back returns to the list. Console: only the 401 at login. No horizontal page scroll at 1366.
 
-### PR-specific claims
+### New problems from the combination
 
-| Claim | Result |
+1. **"technika nezadána" chip is clipped** in the list ("technika nezadán|", visible in `run2-fz-landing.png`): #64's chip is wider than the 130 px "Další krok" column that #68 sets. Appears only when both are merged. Fix in the #68 rebase (widen the column or let the chip wrap or shorten to "bez techniky").
+2. **Two filled magenta KPI tiles** on Moje úkoly ("Po termínu", "Do R&V dnes a zítra") next to the orange-bordered one: no overflow, but they compete. #54, #63 and #68 all touch tiles; no row overflow or duplicate tile found at 1366.
+3. The Hotovo icon button has no visible text now; the AI/aria name is fine, but a physician has only a check-mark and a tooltip to go on.
+4. Finding 1 and N2 remain the main demo friction: the first Hotovo dialog opens with warnings and a disabled button.
+
+### Recommended merge order
+
+Same order as the brief. After each merge, only the listed PRs need action.
+
+| Merge | Then |
 | --- | --- |
-| Role landing | fyzik → "Moje úkoly", lekar → "Moje konturace" ✔. admin → `/` (not covered by the PR, see finding 4) |
-| R&V-today tile | fyzik: tile "Do R&V dnes a zítra 1 · zadat plán do R&V (OVS)" and the chip "R&V dnes" on the row ✔ (`rv-due-today` e2e green) |
-| One-click hand-over, both places | list dialog and the detail's inline panel show the same panel ✔; the one-click case is only proven by e2e (`hand-over-planned`, `complete-planning-handoff`, `complete-contouring-with-date`: green). In the seed no series has a planner, so by hand I only saw the "choose" variant |
-| Completion panel incl. Konturace date | ✔ lekar, both places (see finding 2) |
-| Drafts after interruption | ✔ (finding 8; `draft-survives-interruption`, `dates-draft-stale` green) |
-| QA state consistency | ✔ (finding 6; `qa-unknown-technique`, `qa-technique-save`, `complete-qa-not-required` green) |
-| Provoz opens on a data day with its label | **not verifiable**: #59 not merged (conflict) |
-| Calmer KPI tiles | not attributable to one PR. Observed: Provoz tiles are now flat tab-like cells with "Bez provozu"; Moje úkoly (fyzik) has two filled magenta tiles ("Po termínu 8" and "Do R&V dnes a zítra 1") plus one orange-bordered tile, which is not calm. Přehled sérií (admin) has one filled tile |
-| "← Moje úkoly" back link | ✔ fyzik: "← Moje úkoly" (URL `?od=ukoly`); lekar: "← Moje konturace"; browser Back returns to the list |
+| #65, #51, #56, #54 | nothing to rebase |
+| #55 → #61 → #62 → #64 | nothing, but **#68 must be rebased after this** (`MyTasksPage.tsx`) |
+| #66 | nothing (AI evals pass on the combination) |
+| #59 | nothing |
+| #60 → #63 | nothing |
+| #68 | rebase onto main after #51 and #64: take the dynamic lookup in `find-series.spec.ts`, merge the `MyTasksPage.tsx` imports/columns, and fix the clipped chip |
 
-## 4. New problems from the combination
+### Ready to merge?
 
-1. **demo-path e2e is red** after #56 (fyzik no longer lands on the overview). One-line test fix; it is the "demo must work end to end" test, so it matters before the demo.
-2. **#61–#64 cannot merge as they are**: the Kontury drawer is gone on main (#47); its approve scenario and the `ContoursLink` call sites have to be removed in the rebase.
-3. **Provoz uses the browser clock**: with `App__Today` pinned, Provoz opens on the real day (here a Sunday with no data) while the rest of the app shows 11. 9. Main's date picker commit uses `browserToday`; #59 uses the server day. Whichever wins, they have to agree with the app clock.
-4. The seed has no technique on almost every fyzik row, so nearly every Hotovo dialog opens with the red "technika nezadána" box and a disabled "Dokončit i tak" until a planner is picked. It is correct, but it makes the demo's first interaction look like an error; consider seeding techniques.
-5. Findings 3, 4, 5 and 7 (fyzik) are still open; none of the PRs claims them except #59 (3).
+| PR | Verdict |
+| --- | --- |
+| #65 | **Yes** |
+| #51 | **Yes** |
+| #56 | **Yes** (admin landing is covered by the Provoz landing in this stack) |
+| #54 | **Yes** |
+| #55 / #61 / #62 / #64 | **Yes** (clean on main, 31/31 e2e twice) |
+| #66 | **Yes**, with the caveat that only the mocked evals ran |
+| #59 | **Yes** (clean on main now; Provoz label and "Zkusit dnešek" verified) |
+| #60 / #63 | **Yes** |
+| #68 | **After a rebase**: two conflicts (#51, #64) and the clipped chip |
 
-## 5. Not done
+### Not verified (run 2)
 
-- #59 untested (skipped, conflict). Provoz label/jump and Provoz day logic unverified.
-- Not walked: admin's Moje úkoly, Provoz for fyzik/lekar (same page as admin), Mailpit e-mails, CT intake queue content.
-- Browser steps were scripted Playwright, about 15 per persona, not the full 25.
-- The failing `complete-qa-other-holder` was not run on its own branch.
+Real-model AI scenarios; Mailpit e-mails; CT intake with data; admin's Moje úkoly; Provoz for fyzik/lekar (same page as admin); finding 1's pre-fill by hand (the seed has no planned series).
+
+## Run 1 (history)
+
+First set of branches (before the fixes), `origin/main` @ `316494f`, requested order. Merge: #51 fast-forward; #56 conflicted with #51 in `find-series.spec.ts` (trivial); #54 clean; #61–#64 conflicted with main (Kontury drawer removed by #47) in `CoursesSection`, `NowCard`, `StepPanel`, `ContoursDrawer`; #59 conflicted with main's Provoz date pickers (skipped); #63 and #65 clean. Checks: build and test green, 187 tests, `npm run ux` 26 of 28 passed, `demo-path` red (fyzik landing). Findings then: fixed 2, 6, 8; partly 1; still there 3, 4, 5, 7 (fyzik), plus Provoz on the browser day and the technique-error look. All of these are resolved or softened in run 2 above.
