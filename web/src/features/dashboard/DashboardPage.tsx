@@ -251,7 +251,7 @@ function ProgressCard({ range, day, stale }: { range: Range; day: string; stale:
         </>
       }
       hintLabel="Průběh ozařování"
-      hint="Ozařovaní pacienti podle přístroje za vybraný den: celý pruh je denní plán. Modrá část jsou už odzáření pacienti (dokončené termíny), oranžová pacienti, kteří ten den ještě čekají (otevřené a probíhající termíny). Číslo za pruhem je celkem, osa je počet pacientů."
+      hint="Ozařovaní pacienti podle přístroje za vybraný den: celý pruh je denní plán. Modrá část jsou už odzáření pacienti (dokončené termíny), šedá pacienti, kteří ten den ještě čekají (otevřené a probíhající termíny). Číslo za pruhem je celkem, osa je počet pacientů."
       aside={<ChartLegend items={PROGRESS_LEGEND} className="min-h-[22px]" />}
       stale={stale}
     >

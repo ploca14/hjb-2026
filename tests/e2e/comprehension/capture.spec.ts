@@ -147,6 +147,7 @@ const tasksTargets = (patient: string) => (page: Page): Targets => ({
 })
 const seriesTargets = (page: Page): Targets => ({
   ...nav(page),
+  backLink: page.getByRole('link', { name: /^Zpět na/ }),
   doneBtn: nowCard(page).getByRole('button', { name: /hotov/i }).first(),
   editDates: page.getByRole('button', { name: 'Upravit termíny' }),
   termsStart: near(page, 'Zahájení', 235, 55),

@@ -70,11 +70,11 @@
    },
    "fyzik-tasks.squint": {
     "type": "squint",
-    "intended": "oranžová karta „Zahájení do 3 dnů“",
+    "intended": "výstražná karta po termínu (Po termínu / Nezakresleno včas)",
     "rubric": [
-     "zahajeni do 3 dnu",
-     "oranzov",
-     "re:oranz"
+     "po terminu",
+     "nezakresl",
+     "re:ruzov|cerven|fialov"
     ]
    }
   },
@@ -129,7 +129,8 @@
     "type": "first_click",
     "kind": "navigation",
     "targets": [
-     "navTasks"
+     "navTasks",
+     "backLink"
     ],
     "distractors": [
      "navOverview"
@@ -224,7 +225,9 @@
     "fact": "14 sérií začíná do 3 dnů",
     "required": [
      "re:14.{0,70}(3 dn|tri dn|brzy|zacin|start|zahaj)",
-     "re:(3 dn|tri dn|brzy|zacin|start|zahaj).{0,70}14"
+     "re:(3 dn|tri dn|brzy|zacin|start|zahaj).{0,70}14",
+     "re:(nezakresl|zakresl).{0,80}(2|dve|po terminu)",
+     "re:(2|dve).{0,60}(nezakresl|zakresl)"
     ],
     "optional": [
      [
@@ -287,10 +290,11 @@
    },
    "fyzik-overview.squint": {
     "type": "squint",
-    "intended": "oranžová karta „Zahájení do 3 dnů“",
+    "intended": "výstražná karta po termínu (Po termínu / Nezakresleno včas)",
     "rubric": [
-     "zahajeni do 3 dnu",
-     "oranzov"
+     "po terminu",
+     "nezakresl",
+     "re:ruzov|cerven|fialov"
     ]
    }
   },
@@ -354,10 +358,10 @@
    },
    "fyzik-ops.squint": {
     "type": "squint",
-    "intended": "rámeček kolem vybraného dne v tabulce",
+    "intended": "tabulka počtů pacientů podle přístroje",
     "rubric": [
      "tabulk",
-     "re:vybran\\w+ den|ramecek|oramovan|sloupec"
+     "re:pocet|pocty|cisl|lu ?[1-5]"
     ]
    }
   },
@@ -672,10 +676,11 @@
    },
    "lekar-overview.squint": {
     "type": "squint",
-    "intended": "oranžová karta „Zahájení do 3 dnů“",
+    "intended": "výstražná karta po termínu (Po termínu / Nezakresleno včas)",
     "rubric": [
-     "zahajeni do 3 dnu",
-     "oranzov"
+     "po terminu",
+     "nezakresl",
+     "re:ruzov|cerven|fialov"
     ]
    }
   },
@@ -685,7 +690,9 @@
     "fact": "14 sérií začíná do 3 dnů",
     "required": [
      "re:14.{0,70}(3 dn|tri dn|brzy|zacin|start|zahaj)",
-     "re:(3 dn|tri dn|brzy|zacin|start|zahaj).{0,70}14"
+     "re:(3 dn|tri dn|brzy|zacin|start|zahaj).{0,70}14",
+     "re:(nezakresl|zakresl).{0,80}(2|dve|po terminu)",
+     "re:(2|dve).{0,60}(nezakresl|zakresl)"
     ],
     "optional": [
      [
@@ -747,10 +754,11 @@
    },
    "admin-overview.squint": {
     "type": "squint",
-    "intended": "oranžová karta „Zahájení do 3 dnů“",
+    "intended": "výstražná karta po termínu (Po termínu / Nezakresleno včas)",
     "rubric": [
-     "zahajeni do 3 dnu",
-     "oranzov"
+     "po terminu",
+     "nezakresl",
+     "re:ruzov|cerven|fialov"
     ]
    }
   },
@@ -814,10 +822,10 @@
    },
    "admin-ops.squint": {
     "type": "squint",
-    "intended": "rámeček kolem vybraného dne v tabulce",
+    "intended": "tabulka počtů pacientů podle přístroje",
     "rubric": [
      "tabulk",
-     "re:vybran\\w+ den|ramecek|oramovan|sloupec"
+     "re:pocet|pocty|cisl|lu ?[1-5]"
     ]
    }
   },
