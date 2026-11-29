@@ -5,9 +5,9 @@ import { QUICK_FILTERS, useListFilters, useServerYear } from '../../features/cla
 import { SERIES_COLUMNS } from '../../features/classic/columns'
 import { countQuery, useActiveSeriesTotal } from '../../features/overview/useSeriesCounts'
 import { useLookups, type SeriesFilter } from '../../features/series/queries'
-import { FILTERS, useSeriesFilters, type SeriesFilterPatch } from '../../features/series/useSeriesFilters'
+import { CHIPS, FILTERS, useSeriesFilters, type SeriesFilterPatch } from '../../features/series/useSeriesFilters'
 import { cn } from '../../lib/cn'
-import { Button, IconButton } from '../ui/Button'
+import { IconButton } from '../ui/Button'
 import { FilterChips } from '../ui/FilterChips'
 import { SearchField } from '../ui/SearchField'
 import { Select } from '../ui/Select'
@@ -45,10 +45,10 @@ const FILTER_HINTS: Record<SeriesFilter, string> = {
  */
 function useFilterCounts(machineId: number | undefined, search: string, enabled: boolean) {
   return useQueries({
-    queries: FILTERS.map((f) => countQuery(f.value, machineId, search, enabled)),
+    queries: CHIPS.map((f) => countQuery(f.value, machineId, search, enabled)),
     combine: (results) => {
       const counts: Partial<Record<SeriesFilter, number>> = {}
-      FILTERS.forEach((f, i) => {
+      CHIPS.forEach((f, i) => {
         const n = results[i].data
         if (n != null) counts[f.value] = n
       })
@@ -98,7 +98,6 @@ export function SeriesToolbar({ counts, fetchCounts = true, children, aside, sho
     { value: ALL_MACHINES, label: 'Přístroj: všechny' },
     ...(lookups?.machines ?? []).map((m) => ({ value: String(m.id), label: `Přístroj: ${m.name}` })),
   ]
-  const machineName = lookups?.machines.find((m) => m.id === machineId)?.name ?? (machineId ? `#${machineId}` : null)
   const filterLabel = FILTERS.find((f) => f.value === filter)?.label ?? filter
   const quickLabel = QUICK_FILTERS.find((f) => f.value === quick)?.label(year)
 
@@ -113,9 +112,7 @@ export function SeriesToolbar({ counts, fetchCounts = true, children, aside, sho
   }
 
   const tokens: Token[] = [
-    filter !== 'All' && { key: 'f', label: filterLabel, remove: `Zrušit filtr ${filterLabel}`, patch: { f: undefined } },
-    machineName && { key: 'm', label: machineName, prefix: 'Přístroj', remove: `Zrušit přístroj ${machineName}`, patch: { m: undefined } },
-    search && { key: 'q', label: `„${search}“`, prefix: 'Hledání', remove: 'Zrušit hledání', patch: { q: undefined } },
+    filter !== 'All' && !CHIPS.some((c) => c.value === filter) && { key: 'f', label: filterLabel, remove: `Zrušit filtr ${filterLabel}`, patch: { f: undefined } },
     ...Object.entries(columnFilters).map(([id, text]): Token => {
       const header = SERIES_COLUMNS.find((c) => c.id === id)?.header ?? id
       const rest = { ...columnFilters }
@@ -133,30 +130,25 @@ export function SeriesToolbar({ counts, fetchCounts = true, children, aside, sho
       <div className="flex min-w-0 items-center gap-2">
         <FilterChips
           label="Filtr sérií"
-          options={FILTERS.map((f) => ({ ...f, count: shown[f.value], hint: FILTER_HINTS[f.value] }))}
+          options={CHIPS.map((f) => ({ ...f, count: shown[f.value], hint: FILTER_HINTS[f.value] }))}
           showCounts={fetchCounts || counts != null}
           wrap
           value={chip}
           onValueChange={(v) => {
             setChip(v)
-            afterPaint(() => set({ f: v }))
+            // „Vše“ is the reset: it also drops machine, search and the other filters.
+            if (v === 'All') {
+              clearTimeout(timer.current)
+              setText('')
+              setMachine(ALL_MACHINES)
+              afterPaint(() => set({ f: undefined, m: undefined, q: undefined, sl: undefined, k: undefined }))
+            } else afterPaint(() => set({ f: v }))
           }}
           className="max-w-full"
         />
         {children ? <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div> : null}
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-        <Select
-          label="Přístroj"
-          options={machines}
-          value={machine}
-          onValueChange={(v) => {
-            const next = v ?? ALL_MACHINES
-            setMachine(next)
-            afterPaint(() => set({ m: next === ALL_MACHINES ? undefined : next }))
-          }}
-          className={cn('w-44', machineId && 'border-ink font-medium')}
-        />
         <SearchField
           label="Hledat"
           placeholder="Hledat RČ nebo jméno…"
@@ -168,26 +160,26 @@ export function SeriesToolbar({ counts, fetchCounts = true, children, aside, sho
           }}
           className={cn('w-60 max-sm:w-full', search && 'border-ink')}
         />
-        <div role="group" aria-label="Aktivní filtry" className="flex min-w-0 flex-wrap items-center gap-1.5 sm:ml-2">
-          {tokens.length > 0 && <span className="text-small text-muted">Aktivní filtry:</span>}
-          {tokens.map((t) => (
-            <ActiveToken key={t.key} token={t} onRemove={() => clear(t.patch)} />
-          ))}
-          {/* Always here, so the quick action has one place; disabled while nothing is applied. */}
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={X}
-            disabled={tokens.length === 0}
-            onClick={() => clear({ f: undefined, m: undefined, q: undefined, sl: undefined, k: undefined })}
-            className={cn('h-7 gap-1 px-2', tokens.length > 0 && 'text-warn hover:bg-warn-bg hover:text-warn')}
-          >
-            Zrušit filtry
-          </Button>
-        </div>
-        {/* Always rendered with ml-auto, so the view switch keeps the right edge while the count is still loading. */}
+        <Select
+          label="Přístroj"
+          options={machines}
+          value={machine}
+          onValueChange={(v) => {
+            const next = v ?? ALL_MACHINES
+            setMachine(next)
+            afterPaint(() => set({ m: next === ALL_MACHINES ? undefined : next }))
+          }}
+          className={cn('w-44', machineId && 'border-ink font-medium')}
+        />
+        {tokens.length > 0 && (
+          <div role="group" aria-label="Aktivní filtry" className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {tokens.map((t) => (
+              <ActiveToken key={t.key} token={t} onRemove={() => clear(t.patch)} />
+            ))}
+          </div>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-4">
-          <ResultCount filter={filter} result={result} active={active} filtered={tokens.length > 0} />
+          {tokens.length > 0 || machineId || search ? <ResultCount filter={filter} result={result} active={active} filtered /> : null}
           {aside}
         </div>
       </div>
