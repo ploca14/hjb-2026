@@ -107,10 +107,12 @@ body,
   height: 100%;
 }
 
-/* Reserve the scrollbar's width even when a page doesn't scroll (the kanban fits the viewport, the table doesn't),
-   so switching views or pages never moves the content sideways. */
+/* The page's own scrollbar is hidden (it still scrolls by wheel, touchpad, keys and touch). Classic scrollbars
+   (Windows) take a strip of the window that nothing on the page can paint: the assistant's halo has to run to the very
+   edge of the screen, and with no gutter at all, switching between a page that scrolls (the table) and one that
+   doesn't (the kanban) never moves the content sideways either. Scroll areas inside the page keep their scrollbars. */
 html {
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
 }
 
 body {
