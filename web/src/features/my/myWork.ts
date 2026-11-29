@@ -89,9 +89,6 @@ export const currentStepOf = (s: SeriesListItem) => s.steps.find((x) => x.step =
 
 /** The R&V date is already the previous working day before the start (server side), so Friday covers Monday starts. */
 export const rvDueSoon = (t: Task) => t.rvIn != null && t.rvIn <= 1
-/** Zakreslení (contouring date) missing: the old app highlighted these. */
-export const noContouringDate = (t: Task) => !t.series.contouringDate
-
 export const isPhysician = (me: Me | null | undefined) => me?.roleName === 'Physician'
 
 /** Step names from the lookups, falling back to the contract's labels. */
