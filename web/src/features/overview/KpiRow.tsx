@@ -28,7 +28,7 @@ export function KpiRow({ kpis: given, active: activeProp, onFilter: onFilterProp
 
   const tiles: Tile[] = [
     {
-      title: 'Nezakresleno včas',
+      title: 'Po termínu',
       value: kpis.contouringOverdue,
       hint: 'Konturace po termínu',
       definition: 'Série, kde konturace není hotová a datum zakreslení už minulo. Klepnutím na dlaždici seznam vyfiltrujete.',

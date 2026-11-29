@@ -36,7 +36,7 @@ export type NavCount = { value: number; label: string; tone?: 'warn' | 'neutral'
 
 const countHints: Record<string, string> = {
   'nezakresleno včas':
-    'Série, kde konturace není hotová a datum zakreslení už minulo. Na Přehledu sérií je najdete pod filtrem „Nezakresleno včas“.',
+    'Série, kde konturace není hotová a datum zakreslení už minulo. Na Přehledu sérií je najdete pod filtrem „Po termínu“.',
 }
 export type NavCounts = Partial<Record<MenuItem['to'], NavCount>>
 

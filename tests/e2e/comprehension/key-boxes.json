@@ -615,7 +615,7 @@
      "width": 150,
      "height": 32
     },
-    "label": "Nezakresleno včas22"
+    "label": "Po termínu22"
    },
    "statUnfilled": {
     "box": {
@@ -624,7 +624,7 @@
      "width": 250,
      "height": 120
     },
-    "label": "Nezakresleno včas"
+    "label": "Po termínu"
    },
    "lessThan3Chip": {
     "box": {

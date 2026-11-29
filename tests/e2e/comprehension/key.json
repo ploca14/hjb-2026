@@ -70,7 +70,7 @@
    },
    "fyzik-tasks.squint": {
     "type": "squint",
-    "intended": "výstražná karta po termínu (Po termínu / Nezakresleno včas)",
+    "intended": "výstražná karta po termínu (Po termínu)",
     "rubric": [
      "po terminu",
      "nezakresl",
@@ -290,7 +290,7 @@
    },
    "fyzik-overview.squint": {
     "type": "squint",
-    "intended": "výstražná karta po termínu (Po termínu / Nezakresleno včas)",
+    "intended": "výstražná karta po termínu (Po termínu)",
     "rubric": [
      "po terminu",
      "nezakresl",
@@ -676,7 +676,7 @@
    },
    "lekar-overview.squint": {
     "type": "squint",
-    "intended": "výstražná karta po termínu (Po termínu / Nezakresleno včas)",
+    "intended": "výstražná karta po termínu (Po termínu)",
     "rubric": [
      "po terminu",
      "nezakresl",
@@ -754,7 +754,7 @@
    },
    "admin-overview.squint": {
     "type": "squint",
-    "intended": "výstražná karta po termínu (Po termínu / Nezakresleno včas)",
+    "intended": "výstražná karta po termínu (Po termínu)",
     "rubric": [
      "po terminu",
      "nezakresl",
