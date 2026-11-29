@@ -8,7 +8,7 @@ export function setAppToday(iso: string | null | undefined) {
   if (iso) current = iso.slice(0, 10)
 }
 
-const browserToday = () => {
+export const browserToday = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
