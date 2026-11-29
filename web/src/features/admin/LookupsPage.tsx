@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { ListTree, Plus, Save, Users } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { api, unwrap, type Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
@@ -14,8 +13,8 @@ import { Field, FieldDescription, FieldLabel, NumberField, TextInput } from '../
 import { FilterChips } from '../../components/ui/FilterChips'
 import { Pill } from '../../components/ui/Pill'
 import { SearchField } from '../../components/ui/SearchField'
+import { SwitchRow } from '../../components/ui/SwitchRow'
 import { toast } from '../../components/ui/toast'
-import { cn } from '../../lib/cn'
 import { useUrlText } from '../../lib/useUrlState'
 import { EmptyState, ErrorNotice, TableSkeleton } from './pageKit'
 import { UserForm, type FixedRole } from './UsersPage'
@@ -438,36 +437,3 @@ function LookupForm({ kind, row, onDone }: { kind: LookupKind; row: Row | null; 
 
 /** „u 1 kurzu“, „u 3 kurzů“ (genitive). */
 const courses = (n: number) => (n === 1 ? '1 kurzu' : `${n} kurzů`)
-
-function SwitchRow({
-  checked,
-  onCheckedChange,
-  label,
-  hint,
-  besideField,
-  className,
-}: {
-  checked: boolean
-  onCheckedChange: (value: boolean) => void
-  label: string
-  hint: ReactNode
-  /** Next to a labelled field: drops to the field's input row. */
-  besideField?: boolean
-  className?: string
-}) {
-  return (
-    <label className={cn('flex cursor-pointer items-start gap-3 self-start text-body', besideField && 'sm:pt-[26px]', className)}>
-      <Switch
-        checked={checked}
-        onCheckedChange={onCheckedChange}
-        className="relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full bg-line-strong p-0.5 transition-colors duration-150 ease-out outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink data-checked:bg-ink motion-reduce:transition-none"
-      >
-        <SwitchThumb className="block size-5 rounded-full bg-surface shadow-card transition-[translate] duration-150 ease-out data-checked:translate-x-4 motion-reduce:transition-none" />
-      </Switch>
-      <span className="flex flex-col gap-0.5">
-        <span className="font-medium text-ink">{label}</span>
-        <span className="text-caption text-muted">{hint}</span>
-      </span>
-    </label>
-  )
-}
