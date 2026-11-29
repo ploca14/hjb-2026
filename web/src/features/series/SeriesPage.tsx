@@ -17,6 +17,7 @@ import { menuContent, menuItem } from '../detail/shared'
 import { useSeriesCsvExport, useSeriesTableQuery } from '../classic/useSeriesTable'
 import { SeriesKanban } from '../kanban/SeriesKanban'
 import { NewSeriesButton, NewSeriesDialog } from '../intake-manual/NewSeriesDialog'
+import { PastePatientsButton } from '../intake-manual/PastePatientsDialog'
 import { KpiRow } from '../overview/KpiRow'
 import { useActiveSeriesTotal } from '../overview/useSeriesCounts'
 import { activeSeries, formatLongDate } from '../../ui/format'
@@ -105,6 +106,7 @@ export function SeriesPage() {
             <Button variant="secondary" icon={Download} onClick={exportCsv.run}>
               Export CSV
             </Button>
+            <PastePatientsButton />
             <NewSeriesButton />
           </>
         }

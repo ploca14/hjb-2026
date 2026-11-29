@@ -1,11 +1,11 @@
 import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle'
-import { MapPinOff, Plus } from 'lucide-react'
+import { MapPinOff, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { BodyMap, siteRegions, type BodyRegion } from '../../components/clinical/BodyMap'
-import { Button } from '../../components/ui/Button'
+import { Button, IconButton } from '../../components/ui/Button'
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Select } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
@@ -14,6 +14,7 @@ import { errorText } from '../../ui/errors'
 import { machineOptions, suggestionNote, useMachineSuggestion } from '../dashboard/forecast'
 import { useAddCourse, useLookups, type SeriesDetail } from '../series/queries'
 import { Badge } from './Badge'
+import { CourseEditDialog } from './CourseEditDialog'
 import { MachinePicker } from './MachinePicker'
 
 type Course = Schemas['CourseDto']
@@ -115,6 +116,7 @@ function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; map
   // With the picker in its own column the caption keeps only the technique; read-only users see the machine there.
   const gear = [c.techniqueName, canMove ? null : c.machineName].filter(Boolean).join(' · ')
   const gearEmpty = canMove ? 'technika nezadána' : 'technika a přístroj nezadány'
+  const [editing, setEditing] = useState(false)
   return (
     <div id={`course-${c.id}`} className={cn(row, !c.isActive && 'text-muted')} onClick={onSelect}>
       <Toggle
@@ -152,6 +154,13 @@ function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; map
             <Badge tone="missing">Neověřeno</Badge>
           )}
         </span>
+        {canMove && (
+          // The row selects its course on click; editing is its own control.
+          <span onClick={(e) => e.stopPropagation()} className="contents">
+            <IconButton aria-label={`Upravit kurz ${c.code}`} icon={Pencil} size="sm" onClick={() => setEditing(true)} />
+            <CourseEditDialog c={c} seriesCode={s.code} open={editing} onOpenChange={setEditing} />
+          </span>
+        )}
       </div>
     </div>
   )
