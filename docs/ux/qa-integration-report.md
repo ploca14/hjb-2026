@@ -41,7 +41,7 @@ Failures, none of them app crashes:
 ## 3. Findings × persona
 
 Status: **fixed** · **partly** · **still there** · n/a (does not apply to that persona) · not walked (same code as another persona).
-Images: `pr-assets/pr/PRNUM/<name>.png`.
+Images: `pr-assets` branch, `pr/67/<name>.png` (fz = fyzik, lk = lekar, ad = admin).
 
 | # | Finding | fyzik | lekar | admin |
 | --- | --- | --- | --- | --- |
