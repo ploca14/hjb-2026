@@ -15,6 +15,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 {
     doc.Info.Version = "v1";
+    // Relative server: behind the TLS proxy the app sees http://, and Scalar's "Send" would hit a blocked http URL.
+    doc.Servers = [new() { Url = "/" }];
     RtCareFlow.App.CzechApiDocs.Apply(doc);   // Czech texts for /api/docs (the hospital's IT reads it)
     return Task.CompletedTask;
 }));
