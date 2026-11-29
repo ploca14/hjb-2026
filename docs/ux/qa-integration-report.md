@@ -49,7 +49,7 @@ Status: **fixed** · **partly** · **still there** · n/a (does not apply) · no
 | 1 | "Hotovo" hands over to nobody | **partly**: unchanged from run 1. The hand-over is a required choice ("– vyberte –", first option "Nikomu (vyřeším později)"), with a warning, a "Po uložení: …" line and a toast naming the assignee; nothing is pre-filled when the series has no planner. Pre-fill for a planned or repeated hand-over is only proven by e2e (`hand-over-planned`, `-repeat`, `-hotovo`, green twice). `run2-fz-dialog.png` | **partly**: same | n/a |
 | 2 | Zakreslení date not asked at Konturace | n/a | **fixed**: "Zakresleno dne" (default today) in the list dialog and the detail panel; afterwards "Zakreslení 11. 9. · dnes", planner set. `run2-lk-dialog.png`, `run2-lk-after-complete.png` | n/a |
 | 3 | Provoz empty on the demo day | not walked | not walked | **fixed**: opens on "pá 4. 12. 2026" (last day with data), 214 patients and KPI tabs with deltas, banner "Pro dnešek (pá 11. 9.) nejsou data z ARIA. Ukazuji poslední den s daty: pá 4. 12." and a button "Zkusit dnešek" (goes to 11. 9., then offers "Zpět na poslední den s daty"). `run2-ad-dashboard.png`, `run2-ad-dashboard-today.png` |
-| 4 | No morning landing for the ops lead | n/a | n/a | **fixed**: admin lands on `/dashboard` |
+| 4 | No morning landing for the ops lead | n/a | n/a | **changed after review**: admin lands on Přehled sérií (`/`), by owner decision (PR #56 head 394eb0f); Provoz is one click away in the menu |
 | 5 | Tile counts do not match the list; QA tile dead | n/a | n/a | **fixed**: "Čeká na plánujícího 2" → `/?k=ceka-na-planujiciho` → "Nalezeno 2 z 96"; "K ověření (QA) 0" is now a button → "Nalezeno 0 z 96". `run2-ad-overview.png` |
 | 6 | List says QA, detail says "QA nevyžaduje" | **fixed**: row chip "technika nezadána", warn dot on "O", detail "QA zatím neurčeno: chybí technika", stepper "QA: čeká, QA nelze určit, doplňte techniku" | **fixed** (same detail, "QA neurčeno" badge) | n/a |
 | 7 | "Hotovo" cut off at 1366 px | **fixed**: the action is an icon button at x 1279–1321 (viewport 1366), aria-label "Hotovo Sýkorová C1"; no horizontal scroll. Side effect: no visible label any more. `run2-fz-landing.png` | **fixed** (was never clipped for lekar) | n/a |
@@ -57,7 +57,7 @@ Status: **fixed** · **partly** · **still there** · n/a (does not apply) · no
 | N1 | Provoz opens on the browser's day, not the app clock | not walked | not walked | **fixed**: day comes from the server data (4. 12.), "Dnes" goes to the app's 11. 9. |
 | N2 | Technique-missing dialog looks like an error | **partly**: wording is softer ("Vyberte techniku kurzu C1.1 … nebo krok dokončete i tak a doplňte ji později"), but there are still two pink warning boxes and a disabled "Dokončit i tak" until a hand-over choice is made. In the seed almost every fyzik row hits this | n/a | n/a |
 
-Other claims seen in the browser: role landing (fyzik "Moje úkoly", lekar "Moje konturace", admin "Provoz"); R&V-today tile "Do R&V dnes a zítra 1" and the "R&V dnes" chip; back links "← Moje úkoly" / "← Moje konturace" (`?od=ukoly`), browser Back returns to the list. Console: only the 401 at login. No horizontal page scroll at 1366.
+Other claims seen in the browser: role landing (fyzik "Moje úkoly", lekar "Moje konturace", admin "Přehled sérií"); R&V-today tile "Do R&V dnes a zítra 1" and the "R&V dnes" chip; back links "← Moje úkoly" / "← Moje konturace" (`?od=ukoly`), browser Back returns to the list. Console: only the 401 at login. No horizontal page scroll at 1366.
 
 ### New problems from the combination
 
@@ -85,7 +85,7 @@ Same order as the brief. After each merge, only the listed PRs need action.
 | --- | --- |
 | #65 | **Yes** |
 | #51 | **Yes** |
-| #56 | **Yes** (admin landing is covered by the Provoz landing in this stack) |
+| #56 | **Yes** (admin lands on Přehled sérií by owner decision, head 394eb0f; fyzik and lekar land on Moje úkoly) |
 | #54 | **Yes** |
 | #55 / #61 / #62 / #64 | **Yes** (clean on main, 31/31 e2e twice) |
 | #66 | **Yes**, with the caveat that only the mocked evals ran |
