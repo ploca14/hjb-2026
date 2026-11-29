@@ -1,1 +1,4 @@
 ux/report.json
+comprehension/debug/
+comprehension/answers/*
+!comprehension/answers/_examples/

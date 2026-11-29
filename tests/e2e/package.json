@@ -5,7 +5,9 @@
   "scripts": {
     "test": "playwright test",
     "test:fresh": "./run-fresh.sh",
-    "ux": "playwright test ux --workers=1"
+    "ux": "playwright test ux --workers=1",
+    "comprehension:capture": "playwright test -c comprehension/playwright.config.ts",
+    "comprehension:score": "node comprehension/score.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1"
