@@ -35,6 +35,7 @@ import { intakeConfirmText, intakeGuard, isIntakeConfirm } from './intake'
 import { GUIDE_RULES, GuideCard, GuidePointer, guide, guideGuard, guideTools, useGuiding } from './guide'
 import { batch, planBatch } from './batch'
 import { Bot } from './Bot'
+import { dismissNotice, useAssistantNotice, type AssistantNotice } from './notice'
 import './elements/shimmer.css'
 
 type Activity = { id: string; kind: 'ui' | 'look' | 'search'; text: string; status: TraceStatus }
@@ -563,6 +564,11 @@ export default function AiAssistant() {
   /** Bumped by „Nová konverzace“, so a turn that was still finishing doesn't write into the new conversation. */
   const epoch = useRef(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const notice = useAssistantNotice()
+  // Opening the assistant answers the note; it doesn't come back when the bar closes.
+  useEffect(() => {
+    if (open) dismissNotice()
+  }, [open])
   const voice = useVoiceInput(input, setInput)
   // Hold ⌥/Alt: dictate until the key goes up. Double-tap: hands-free until a tap (long pauses allowed).
   // Either way the bar opens and the text waits in the field for Enter.
@@ -944,6 +950,9 @@ export default function AiAssistant() {
         <AgentCursor />
       <FilledFields />
         <div ref={aboveModals} data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-5 z-40 flex justify-center px-4')}>
+          {notice ? (
+            <NoticePill key={notice.id} notice={notice} />
+          ) : (
           <UiButton
             data-ai-bar
             type="button"
@@ -956,6 +965,7 @@ export default function AiAssistant() {
             <Bot calm size={26} />
             Zeptejte se asistenta nebo řekněte, co je hotové…
           </UiButton>
+          )}
         </div>
       </>
     )
@@ -1136,5 +1146,49 @@ export default function AiAssistant() {
         </VoiceBeam>
       </section>
     </>
+  )
+}
+
+/**
+ * The closed pill reporting back („„Pacienti dnes“ je na nástěnce · Vrátit“): the same pill, same place, so nothing
+ * stacks over it. It goes back to the placeholder after 6 s, but not while the pointer or focus is on it.
+ */
+function NoticePill({ notice }: { notice: AssistantNotice }) {
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    if (held) return
+    const t = window.setTimeout(() => dismissNotice(notice.id), 6000)
+    return () => window.clearTimeout(t)
+  }, [held, notice.id])
+  const { action } = notice
+  return (
+    <div
+      data-ai-bar
+      role="status"
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+      className={cn(
+        'pointer-events-auto inline-flex h-11 max-w-full items-center gap-2.5 rounded-full border border-line bg-surface pl-2.5 text-body text-ink shadow-pop in-data-widget-builder:invisible',
+        action ? 'pr-1' : 'pr-5',
+      )}
+    >
+      <Bot instant size={26} />
+      <span className="min-w-0 animate-[ai-notice-in_220ms_var(--ease-out)] truncate motion-reduce:animate-none">{notice.text}</span>
+      {action && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="animate-[ai-notice-in_220ms_var(--ease-out)] rounded-full motion-reduce:animate-none"
+          onClick={() => {
+            dismissNotice(notice.id)
+            action.run()
+          }}
+        >
+          {action.label}
+        </Button>
+      )}
+    </div>
   )
 }
