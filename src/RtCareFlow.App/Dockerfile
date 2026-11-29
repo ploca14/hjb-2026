@@ -24,4 +24,9 @@ RUN dotnet publish src/RtCareFlow.App/RtCareFlow.App.csproj -c Release -o /out/a
 FROM base AS final
 COPY --from=build /out/app ./
 COPY --from=web /out/wwwroot ./wwwroot
+# Seed data in the image, so a host without the repo checkout (Coolify) still imports the pack. Compose mounts
+# ./07-rt-careflow over /pack locally, which wins.
+COPY ["07-rt-careflow/2. migrace do mssql", "/pack/2. migrace do mssql"]
+COPY ["07-rt-careflow/6. pacienti LU", "/pack/6. pacienti LU"]
+COPY demo-data/ /demo-data/
 ENTRYPOINT ["dotnet", "RtCareFlow.App.dll"]
