@@ -2,7 +2,7 @@ import { Toggle } from '@ui-sdk/react/toggle'
 import { cn } from '../../lib/cn'
 import { RollingNumber } from './RollingNumber'
 
-export type KpiTone = 'default' | 'warn' | 'brand'
+export type KpiTone = 'default' | 'warn'
 
 export type KpiTileProps = {
   title: string
@@ -18,8 +18,6 @@ const tones: Record<KpiTone, string> = {
   default: 'border border-line bg-surface text-ink hover:border-line-strong data-pressed:border-ink data-pressed:ring-1 data-pressed:ring-ink',
   // The one tile that needs action: a solid warn fill, the heaviest thing in the row (see warnIsStrong).
   warn: 'border border-warn bg-warn text-on-strong data-pressed:ring-2 data-pressed:ring-ink data-pressed:ring-offset-2 data-pressed:ring-offset-canvas',
-  // A quiet accent for "starts soon": normal tile, a brand stripe on the left. Orange never alarms.
-  brand: 'border border-line border-l-4 border-l-brand bg-surface text-ink hover:border-line-strong hover:border-l-brand data-pressed:border-ink data-pressed:border-l-brand data-pressed:ring-1 data-pressed:ring-ink',
 }
 
 /** Warn is a call to act: with nothing overdue (0, or still loading) the tile calms down to a normal one. */

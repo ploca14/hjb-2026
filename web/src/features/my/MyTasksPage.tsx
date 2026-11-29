@@ -204,7 +204,7 @@ export function MyTasksPage() {
         <KpiTile tone="warn" title="Po termínu" value={count('late') ?? '–'} hint={physician ? 'kontura měla být hotová' : 'krok měl být hotový'} {...kpi('late')} />
         <KpiTile title="Termín dnes" value={count('today') ?? '–'} hint="dokončit dnes" {...kpi('today')} />
         <KpiTile title="Do 7 dní" value={count('week') ?? '–'} hint="termín v příštím týdnu" {...kpi('week')} />
-        <KpiTile tone="brand" title="Zahájení do 3 dnů" value={count('startSoon') ?? '–'} hint="pacient brzy začíná léčbu" {...kpi('startSoon')} />
+        <KpiTile title="Zahájení do 3 dnů" value={count('startSoon') ?? '–'} hint="pacient brzy začíná léčbu" {...kpi('startSoon')} />
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">

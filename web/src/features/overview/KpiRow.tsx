@@ -41,7 +41,6 @@ export function KpiRow({ kpis: given, active: activeProp, onFilter: onFilterProp
       hint: 'Start dnes až za 3 dny',
       definition: 'Série, u kterých ozařování začíná dnes až za 3 dny. Klepnutím zapnete filtr „Méně než 3 dny“.',
       filter: 'StartingWithin3Days',
-      tone: 'brand',
     },
     {
       title: 'Čeká na plánujícího',

@@ -144,7 +144,6 @@ function UiShowcase() {
       <Section title="KpiTile">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <KpiTile
-            tone="brand"
             title="Začíná do 3 dnů"
             value={7}
             hint="série s blížícím se startem"
