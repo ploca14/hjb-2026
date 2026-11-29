@@ -226,7 +226,7 @@ export function niceScale(max: number, count = 3) {
  * (CVD ΔE 24, both ≥ 3:1). Orange is not a warning here, it is the open part of the day's plan.
  */
 export const DONE = 'var(--color-info)'
-export const REST = 'var(--color-brand)'
+export const REST = 'var(--color-line-strong)'
 
 export const PROGRESS_LEGEND: LegendEntry[] = [
   { kind: 'square', color: DONE, label: 'Odzářeno pacientů' },

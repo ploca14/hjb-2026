@@ -167,8 +167,8 @@ export function ArchivePage() {
           }}
           manualSorting
           openOnClick
-          onOpenRow={(r) => void navigate({ to: '/series/$id', params: { id: String(r.s.id) } })}
-          rowHref={(r) => `/series/${r.s.id}`}
+          onOpenRow={(r) => void navigate({ to: '/series/$id', params: { id: String(r.s.id) }, search: { od: 'archiv' } })}
+          rowHref={(r) => `/series/${r.s.id}?od=archiv`}
           renderExpanded={summary ? undefined : (r) => <SeriesCourses s={r.s} />}
           expandLabel={(_r, open) => (open ? 'Skrýt kurzy' : 'Zobrazit kurzy')}
           expanded={expanded}

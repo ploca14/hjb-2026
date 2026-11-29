@@ -122,7 +122,7 @@ export function DetailTree({
   const act = (v: string) => {
     const n = byValue.get(v)
     if (!n) return
-    if (n.seriesId) void navigate({ to: '/series/$id', params: { id: String(n.seriesId) } })
+    if (n.seriesId) void navigate({ to: '/series/$id', params: { id: String(n.seriesId) }, search: (p: { od?: string }) => ({ od: p.od }) as never })
     else if (n.courseId) onCourse(n.courseId)
     else if (n.value === treeValue.series(s.id)) onSeries()
   }

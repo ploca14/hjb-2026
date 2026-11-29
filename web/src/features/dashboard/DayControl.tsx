@@ -1,7 +1,7 @@
 import { Popover, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { Button, IconButton, focusRing } from '../../components/ui/Button'
+import { Button, focusRing } from '../../components/ui/Button'
 import { CalendarPopoverContent, MonthCalendar } from '../../components/ui/DatePicker'
 import { cn } from '../../lib/cn'
 import { dayFull, isWeekend, stepWorkday } from './data'
@@ -13,7 +13,7 @@ export type DaySource = 'pointer' | 'key'
 const inner = 'h-8 rounded-[6px]'
 
 /**
- * [Dnes] [‹ │ 📅 pá 27. 11. 2026 │ ›]: two 40 px controls with the same border and radius. The arrows step one
+ * [Dnes] [‹ Předchozí den │ 📅 pá 27. 11. 2026 │ Další den ›]: two 40 px controls with the same border and radius. The arrows step one
  * working day (weekends are skipped), the date opens a month calendar, „Dnes“ goes back to today. The date part
  * has a fixed width, so the arrows never move when the weekday or the number of digits changes.
  */
@@ -38,13 +38,10 @@ export function DayControl({
         Dnes
       </Button>
       <div data-day-control="" role="group" aria-label="Vybraný den" className="flex h-10 shrink-0 items-center rounded-md border border-line-strong bg-surface p-[3px] text-ink">
-        <IconButton
-          size="sm"
-          icon={ChevronLeft}
-          aria-label="Předchozí pracovní den"
-          className={cn(inner, 'w-8')}
-          onClick={() => onChange(stepWorkday(value, -1), 'pointer')}
-        />
+        <Button variant="ghost" size="sm" className={cn(inner, 'pr-3 pl-2')} onClick={() => onChange(stepWorkday(value, -1), 'pointer')}>
+          <ChevronLeft aria-hidden size={16} />
+          Předchozí den
+        </Button>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger
             aria-label={`Vybraný den ${dayFull(value)}, otevřít kalendář`}
@@ -79,14 +76,10 @@ export function DayControl({
             <p className="m-0 mt-2 border-t border-line pt-2 text-caption text-muted">Šipky přeskakují víkendy. Data z ARIA jsou do {dayFull(latest)}.</p>
           </CalendarPopoverContent>
         </Popover>
-        <IconButton
-          size="sm"
-          icon={ChevronRight}
-          aria-label="Další pracovní den"
-          className={cn(inner, 'w-8')}
-          disabled={next > lastSelectable}
-          onClick={() => onChange(next, 'pointer')}
-        />
+        <Button variant="ghost" size="sm" className={cn(inner, 'pr-2 pl-3')} disabled={next > lastSelectable} onClick={() => onChange(next, 'pointer')}>
+          Další den
+          <ChevronRight aria-hidden size={16} />
+        </Button>
       </div>
     </div>
   )
