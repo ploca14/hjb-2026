@@ -24,7 +24,7 @@ export function QuickCounts({ items }: { items: SeriesListItem[] | undefined }) 
   return (
     <div role="group" aria-label="Počty v seznamu" className="-mt-2 mb-4 flex flex-wrap items-center gap-2">
       <span className="text-small text-muted">V seznamu:</span>
-      {QUICK_FILTERS.map((f) => {
+      {QUICK_FILTERS.filter((f) => f.pill !== false).map((f) => {
         const label = f.label(year)
         const n = counts?.[f.value]
         return (

@@ -9,7 +9,7 @@ import { SERIES_COLUMNS, type SeriesColumn } from './columns'
  * „Filtr sloupců“ (?sl=, column id → text) and the counts under the KPIs used as a filter (?k=). Both views use them.
  */
 
-export type QuickFilter = 'bez-zakresleni' | 'bez-planujiciho' | 'letos'
+export type QuickFilter = 'bez-zakresleni' | 'bez-planujiciho' | 'letos' | 'ceka-na-planujiciho' | 'k-overeni'
 export type ColumnFilters = Record<string, string>
 
 /** Lower case without diacritics, so „novakova“ finds „Nováková“ and „RICHTER“ finds „Richter“. */
@@ -25,7 +25,14 @@ export function columnText(c: SeriesColumn, row: SeriesListItem) {
 /** The year a series belongs to: its CT simulation, or its start when it has no CT date. */
 const seriesYear = (s: SeriesListItem) => (s.ctSimulationDate ?? s.startDate)?.slice(0, 4) ?? null
 
-export const QUICK_FILTERS: { value: QuickFilter; label: (year: string) => string; hint: string; test: (s: SeriesListItem, year: string) => boolean }[] = [
+export const QUICK_FILTERS: {
+  value: QuickFilter
+  label: (year: string) => string
+  hint: string
+  test: (s: SeriesListItem, year: string) => boolean
+  /** False: only a KPI tile on Přehled opens it (same test as the API's KPI), no pill under the tiles. */
+  pill?: boolean
+}[] = [
   {
     value: 'bez-zakresleni',
     label: () => 'Bez data zakreslení',
@@ -43,6 +50,21 @@ export const QUICK_FILTERS: { value: QuickFilter; label: (year: string) => strin
     label: (year) => `V roce ${year}`,
     hint: 'Série s CT simulací (bez ní se zahájením) v letošním roce podle data serveru.',
     test: (s, year) => seriesYear(s) === year,
+  },
+  // The two KPI tiles that have no API filter (CR-3): the same rule as SeriesQueries.KpisAsync, on the rows the page has.
+  {
+    value: 'ceka-na-planujiciho',
+    label: () => 'Čeká na plánujícího',
+    hint: 'Datum zakreslení je zadané, ale plánování nemá přiřazeného fyzika.',
+    test: (s) => s.highlights.missingPlanner,
+    pill: false,
+  },
+  {
+    value: 'k-overeni',
+    label: () => 'K ověření (QA)',
+    hint: 'Aspoň jeden kurz čeká na ověření plánu fyzikem.',
+    test: (s) => s.steps.some((x) => x.step === 'Verification' && x.status === 'Open'),
+    pill: false,
   },
 ]
 
