@@ -290,21 +290,46 @@ function StepRow({
   )
 }
 
+const lastHandoverKey = (userId: number | undefined, step: string) => `rt.lastHandover.${userId ?? 0}.${step}`
+const readLastHandover = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
 export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st: Step; onCancel: () => void; onDone: () => void }) {
+  const { data: me } = useMe()
   const candidates = useCandidates()
   const complete = useCompleteStep()
-  const [nextAssignee, setNextAssignee] = useState<string>(NONE)
+  const [picked, setPicked] = useState<string | null>(null)
   const label = stepLabel(st)
   const next = nextStep(s, st)
-  const options = next
-    ? [{ value: NONE, label: 'Bez předání' }, ...candidates(next.responsibleRole).map((u) => ({ value: String(u.id), label: u.displayName }))]
-    : []
+  const people = next ? candidates(next.responsibleRole) : []
+  const options = next ? [{ value: NONE, label: 'Bez předání' }, ...people.map((u) => ({ value: String(u.id), label: u.displayName }))] : []
+  // Pre-filled so confirming is one click: whoever is already planned for the next step, else the person I last
+  // handed this step to, else the only candidate. The person still sees the name and can change it.
+  const memoKey = next ? lastHandoverKey(me?.id, next.step) : ''
+  const remembered = memoKey ? readLastHandover(memoKey) : null
+  const planned = next?.assigneeUserId != null && people.some((u) => u.id === next.assigneeUserId) ? String(next.assigneeUserId) : null
+  const suggested =
+    planned ?? (remembered && people.some((u) => String(u.id) === remembered) ? remembered : people.length === 1 ? String(people[0].id) : NONE)
+  const nextAssignee = picked ?? suggested
 
   const handoverTo = options.find((o) => o.value === nextAssignee && o.value !== NONE)?.label
   const confirm = () =>
     complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: nextAssignee === NONE ? null : Number(nextAssignee) }).then(
       () => {
         const who = options.find((o) => o.value === nextAssignee && o.value !== NONE)?.label
+        if (memoKey) {
+          try {
+            if (nextAssignee === NONE) localStorage.removeItem(memoKey)
+            else localStorage.setItem(memoKey, nextAssignee)
+          } catch {
+            /* private mode: no memory, the default just falls back */
+          }
+        }
         toast({ title: `${label}: hotovo`, description: who && next ? `${next.displayName} předáno: ${who}` : undefined, tone: 'ok' })
         onDone()
       },
@@ -320,7 +345,7 @@ export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st:
       {next && (
         <span className="flex items-center gap-2">
           <span className="text-muted">Předat krok {next.displayName}:</span>
-          <Select label={`Předat – ${next.displayName}`} options={options} value={nextAssignee} onValueChange={(v) => setNextAssignee(v ?? NONE)} className="w-48" />
+          <Select label={`Předat – ${next.displayName}`} options={options} value={nextAssignee} onValueChange={(v) => setPicked(v ?? NONE)} className="w-48" />
         </span>
       )}
       <span className="ml-auto flex gap-2">
@@ -332,7 +357,7 @@ export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st:
           size="sm"
           onClick={confirm}
           pendingAnnouncement="Dokončuji krok"
-          data-agent-confirm={`Dokončí krok ${label}${next ? (handoverTo ? ` a předá krok ${next.displayName}: ${handoverTo}` : ` a otevře krok ${next.displayName} bez předání`) : ''}.`}
+          data-agent-confirm={`Dokončí krok ${label} u ${s.patient.lastName} ${s.patient.firstName} (série ${s.code})${next ? (handoverTo ? ` a předá krok ${next.displayName}: ${handoverTo}` : ` a otevře krok ${next.displayName} bez předání`) : ''}.`}
         >
           Potvrdit
         </Button>

@@ -4,8 +4,11 @@ import { API_KEY, assignee, loginSetup, nowCard, pickSetup, shot } from './helpe
 
 // Hand-over: from Moje úkoly, open my series, finish „Stažení dat“ and hand Contouring to `lekar`.
 // Setup (free, untracked): CT intake → confirm in Import → assign the step to me.
-// MEASURED (fresh DB): 5 clicks (row, done, assignee combobox, option, Potvrdit), 0 keys, 1 screen, 1 mutation, KLM 8.7 s.
-// Budget = measured + 20 %: clicks 6, screens 2, KLM 10.4 s.
+// BEFORE (assignee picked by hand): 5 clicks (row, done, assignee combobox, option, Potvrdit), KLM 8.70 s.
+// AFTER (next assignee pre-filled: the person already planned for the next step, else the one I last handed this
+// step to, else the only candidate; setup plans `lekar` for Konturace):
+//   3 clicks (row, done, Potvrdit), 0 keys, 1 screen, 1 mutation, KLM 4.95 s (fresh DB).
+// Budget = measured + 20 %: clicks 4, screens 2, KLM 5.94 s.
 const birthNumber = '9' + String(Date.now()).slice(-9)
 const shown = `${birthNumber.slice(0, 6)}/${birthNumber.slice(6)}`
 const lastName = 'Uxtestová'
@@ -14,7 +17,7 @@ test('UX task: finish a step and hand it to lekar', async ({ page, request, brow
   const lekarCtx = await browser.newContext({ baseURL: test.info().project.use.baseURL })
   await lekarCtx.request.post('/api/auth/login', { data: { userName: 'lekar', password: 'Demo123!' } })
   const lekar = ((await (await lekarCtx.request.get('/api/auth/me')).json()) as { displayName: string }).displayName
-  await lekarCtx.close()
+  const lekarCtx2 = lekarCtx
 
   await loginSetup(page, 'fyzik')
   const fyzik = ((await (await page.request.get('/api/auth/me')).json()) as { displayName: string }).displayName
@@ -35,8 +38,15 @@ test('UX task: finish a step and hand it to lekar', async ({ page, request, brow
   await page.getByRole('row').filter({ hasText: shown }).getByRole('link', { name: 'otevřít sérii →' }).click()
   await expect(page).toHaveURL(/\/series\/\d+/)
   await pickSetup(page, assignee(page, 'Stažení dat'), fyzik)
+  // The next step already has its planned person (Řešitel set ahead); finishing then hands over to exactly them.
+  const lekarId = ((await (await lekarCtx2.request.get('/api/auth/me')).json()) as { id: number }).id
+  const seriesId = page.url().match(/\/series\/(\d+)/)![1]
+  const detail = (await (await page.request.get(`/api/series/${seriesId}`)).json()) as { steps: { id: number; displayName: string; status: string }[] }
+  const contouring = detail.steps.find((x) => x.displayName === 'Konturace')!
+  expect((await page.request.post(`/api/steps/${contouring.id}/assign`, { data: { assigneeUserId: lekarId, reason: null } })).ok()).toBe(true)
   await page.getByRole('link', { name: /^Moje úkoly/ }).click()
   await expect(page.getByRole('heading', { name: 'Moje úkoly' })).toBeVisible()
+  await lekarCtx.close()
   const row = page.getByRole('row').filter({ hasText: shown })
   await expect(row).toBeVisible()
 
@@ -46,10 +56,11 @@ test('UX task: finish a step and hand it to lekar', async ({ page, request, brow
   await expect(page).toHaveURL(/\/series\/\d+/)
   await t.click(nowCard(page).getByRole('button', { name: 'Data jsou stažená' }))
   const form = page.locator('form', { hasText: 'Dokončit „Stažení dat“' })
-  await t.pick(form.getByRole('combobox'), lekar)
+  // The next assignee is pre-filled with the planned person; the person sees the name and could change it.
+  await expect(form.getByRole('combobox')).toHaveText(new RegExp(`^${lekar}`))
   await t.click(form.getByRole('button', { name: 'Potvrdit' }))
   await expect(form).toBeHidden()
   await expect(nowCard(page).getByRole('heading', { level: 2 })).toHaveText('Konturace')
   await shot(page, 'hand-over')
-  budget(t.finish(), { maxClicks: 6, maxScreens: 2, maxKlmSeconds: 10.4 })
+  budget(t.finish(), { maxClicks: 4, maxScreens: 2, maxKlmSeconds: 5.94 })
 })
