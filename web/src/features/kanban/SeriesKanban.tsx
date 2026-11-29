@@ -15,6 +15,7 @@ import { useSeriesFilters } from '../series/useSeriesFilters'
 import { reopenSteps, useLookups, useSeriesList, type SeriesListItem, type WorkflowStep } from '../series/queries'
 import { ReopenStepDialog } from '../series/ReopenStepDialog'
 import { completeRefusal, reopenRefusal, STEP_LABELS } from '../series/steps'
+import { useVisibleSeries } from '../classic/columnFilters'
 
 const DONE = 'Done'
 const FALLBACK_STEPS: WorkflowStep[] = ['DataDownload', 'Contouring', 'Planning', 'Verification', 'RecordAndVerify', 'Start']
@@ -182,7 +183,9 @@ export function SeriesKanban() {
     return [...steps, { id: DONE, label: 'Zahájeno', code: '✓', role: null }]
   }, [lookups])
 
-  const items = useMemo(() => [...(data?.items ?? [])].sort(byDue), [data])
+  // The table's column filters and quick counts filter the board too, so both views show the same series.
+  const visible = useVisibleSeries(data?.items)
+  const items = useMemo(() => [...visible].sort(byDue), [visible])
   const byCard = useMemo(() => new Map(items.map((s) => [getId(s), s])), [items])
   const labelOf = (id: string) => columns.find((c) => c.id === id)?.label ?? id
   const indexOf = (id: string) => columns.findIndex((c) => c.id === id)

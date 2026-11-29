@@ -57,16 +57,15 @@ export function needsPerson(s: AgentAction): boolean {
   const label = s.label ?? ''
   switch (s.action) {
     case 'press': {
-      // A popover only opens (e.g. „Vrátit k úpravě“ shows the reason form; its „Vrátit“ is what needs the person).
+      // A popover only opens; a save inside it is what needs the person.
       if (s.component === 'tooltip' || s.component === 'tabs' || s.component === 'popover') return false
       const t = text(s)
       // Opening, closing, cancelling and moving around; never saving. The done button („Konturace je hotová“) only
-      // opens the completion form. „Přidat kurz“ and „Kontury kurzu …“ only open a form or the contours drawer;
-      // „Uložit kurz“, „Schválit kontury“ and „Vrátit“ save and stay with the person.
+      // opens the completion form. „Přidat kurz“ only opens a form; „Uložit kurz“ saves and stays with the person.
       // „Upravit termíny“ only opens the dates dialog; its „Uložit data“ stays with the person. „Celá historie“ opens the
-      // history tab, „Otevřít kontury“ the contours drawer. The dashboard's day controls only move the shown day.
+      // history tab. The dashboard's day controls only move the shown day.
       if (DONE_BUTTON.test(t)) return false
-      if (/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Kontury kurzu\b|Kontury C\d|Otevřít kontury$|Zavřít kontury$|Upravit termíny$|Celá historie$|Dnes$|Předchozí pracovní den$|Další pracovní den$|Vybrat (po|út|st|čt|pá) \d)/.test(t)) return false
+      if (/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Upravit termíny$|Celá historie$|Dnes$|Předchozí pracovní den$|Další pracovní den$|Vybrat (po|út|st|čt|pá) \d)/.test(t)) return false
       // The „Nová série“ wizard: opening it and walking its steps saves nothing; only „Založit sérii“ does.
       return !/^(Nová série$|Další$|Přeskočit$|Upravit: |Použít tohoto pacienta$|Přidat další kurz$|Zahodit$|Pokračovat v úpravách$)/.test(t)
     }

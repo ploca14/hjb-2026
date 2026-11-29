@@ -95,13 +95,30 @@ export function SeriesSubtitle({ s }: { s: SeriesDetail }) {
   )
 }
 
+/** Access refuses to archive a series without these, with exactly this message (AC-WF-08). */
+const ARCHIVE_MISSING_PEOPLE = 'Pacienta nelze archivovat, není vyplněný lékař nebo plánující fyzik!'
+
+/**
+ * Access's „lékař“ and „plánující fyzik“ are the series' Konturace and Plánování assignees (the list's Lékař and
+ * Plánuje columns, and what ARIA hears).
+ */
+function missingArchivePeople(s: Pick<SeriesDetail, 'steps'>): boolean {
+  const assigned = (step: 'Contouring' | 'Planning') => s.steps.some((x) => x.step === step && x.courseId === null && x.assigneeUserId !== null)
+  return !assigned('Contouring') || !assigned('Planning')
+}
+
 /** The rare series actions (archive) behind ⋯. Dates are edited under the step strip, next to them. */
 export function SeriesActions({ s }: { s: SeriesDetail }) {
   const has = useHasPermission()
   const archive = useArchiveSeries()
 
-  const setArchived = (isArchived: boolean, undo: boolean): Promise<unknown> =>
-    archive.mutateAsync({ id: s.id, isArchived }).then(
+  const setArchived = (isArchived: boolean, undo: boolean): Promise<unknown> => {
+    // Only archiving is checked; a series already in the archive can always come back.
+    if (isArchived && missingArchivePeople(s)) {
+      toast({ title: 'Archivace se nezdařila', description: ARCHIVE_MISSING_PEOPLE, tone: 'warn' })
+      return Promise.resolve()
+    }
+    return archive.mutateAsync({ id: s.id, isArchived }).then(
       (d) =>
         toast({
           title: d.isArchived ? 'Série archivována' : 'Série vrácena z archivu',
@@ -112,6 +129,7 @@ export function SeriesActions({ s }: { s: SeriesDetail }) {
         }),
       (e) => toast({ title: 'Archivace se nezdařila', description: errorText(e), tone: 'warn' }),
     )
+  }
 
   return (
     <>

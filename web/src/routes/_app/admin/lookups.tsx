@@ -4,9 +4,9 @@ import { RequirePermission } from '../../../app/HomePage'
 import { P } from '../../../app/permissions'
 import { LookupsPage } from '../../../features/admin/LookupsPage'
 
-/** Správa → Číselníky; ?tab= picks Lokality (default), Techniky or Přístroje. */
+/** Správa → Číselníky; ?tab= picks Lokality (default), Techniky, Přístroje, Lékaři or Fyzici. */
 const searchSchema = z.object({
-  tab: z.enum(['sites', 'techniques', 'machines']).optional().catch(undefined),
+  tab: z.enum(['sites', 'techniques', 'machines', 'physicians', 'physicists']).optional().catch(undefined),
   q: z.string().optional().catch(undefined),
 })
 

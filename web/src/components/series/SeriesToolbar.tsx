@@ -1,6 +1,8 @@
 import { useQueries } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { QUICK_FILTERS, useListFilters, useServerYear } from '../../features/classic/columnFilters'
+import { SERIES_COLUMNS } from '../../features/classic/columns'
 import { countQuery, useActiveSeriesTotal } from '../../features/overview/useSeriesCounts'
 import { useLookups, type SeriesFilter } from '../../features/series/queries'
 import { FILTERS, useSeriesFilters, type SeriesFilterPatch } from '../../features/series/useSeriesFilters'
@@ -31,7 +33,7 @@ const FILTER_HINTS: Record<SeriesFilter, string> = {
   StartingWithin3Days: 'Zahájení ozařování dnes až za 3 dny.',
   ReadyForPlanning: 'Konturace je hotová, plánování ještě ne.',
   IncompleteRecords:
-    'Chybí datum zakreslení, nebo je zadané a plánování nemá přiřazeného fyzika, nebo série nemá žádný kurz.',
+    'Neúplné záznamy pacientů: chybí datum zakreslení, nebo je zadané a plánování nemá přiřazeného fyzika, nebo série nemá žádný kurz.',
   ContouringOverdue: 'Konturace měla být hotová (datum zakreslení už minulo) a hotová není.',
   Archived: 'Archivované série. Ostatní filtry je nezobrazují.',
 }
@@ -69,6 +71,8 @@ export type SeriesToolbarProps = {
   children?: ReactNode
   /** At the right end of the machine/search row, after the result count, right above the list (the view switch). */
   aside?: ReactNode
+  /** Rows left after the client-side filters (column filters, quick counts); replaces the active chip's total in the result count. */
+  shown?: number
 }
 
 /**
@@ -76,8 +80,10 @@ export type SeriesToolbarProps = {
  * is applied („Aktivní filtry: … ✕ · Zrušit vše“) and how many series match („Nalezeno 14 z 85“), right above the
  * list. Anything applied is outlined in black. State lives in the URL (f, m, q).
  */
-export function SeriesToolbar({ counts, fetchCounts = true, children, aside }: SeriesToolbarProps) {
+export function SeriesToolbar({ counts, fetchCounts = true, children, aside, shown: shownRows }: SeriesToolbarProps) {
   const { filter, machineId, search, set } = useSeriesFilters()
+  const { columnFilters, quick } = useListFilters()
+  const year = useServerYear()
   const fetched = useFilterCounts(machineId, search, fetchCounts)
   const active = useActiveSeriesTotal()
   const shown = { ...fetched, ...counts }
@@ -94,6 +100,7 @@ export function SeriesToolbar({ counts, fetchCounts = true, children, aside }: S
   ]
   const machineName = lookups?.machines.find((m) => m.id === machineId)?.name ?? (machineId ? `#${machineId}` : null)
   const filterLabel = FILTERS.find((f) => f.value === filter)?.label ?? filter
+  const quickLabel = QUICK_FILTERS.find((f) => f.value === quick)?.label(year)
 
   const clear = (patch: SeriesFilterPatch) => {
     if ('q' in patch) {
@@ -109,9 +116,17 @@ export function SeriesToolbar({ counts, fetchCounts = true, children, aside }: S
     filter !== 'All' && { key: 'f', label: filterLabel, remove: `Zrušit filtr ${filterLabel}`, patch: { f: undefined } },
     machineName && { key: 'm', label: machineName, prefix: 'Přístroj', remove: `Zrušit přístroj ${machineName}`, patch: { m: undefined } },
     search && { key: 'q', label: `„${search}“`, prefix: 'Hledání', remove: 'Zrušit hledání', patch: { q: undefined } },
+    ...Object.entries(columnFilters).map(([id, text]): Token => {
+      const header = SERIES_COLUMNS.find((c) => c.id === id)?.header ?? id
+      const rest = { ...columnFilters }
+      delete rest[id]
+      return { key: `sl-${id}`, label: `„${text}“`, prefix: header, remove: `Zrušit filtr sloupce ${header}`, patch: { sl: rest } }
+    }),
+    quickLabel && { key: 'k', label: quickLabel, remove: `Zrušit filtr ${quickLabel}`, patch: { k: undefined } },
   ].filter((t) => !!t)
 
-  const result = shown[filter]
+  const clientFiltered = Object.keys(columnFilters).length > 0 || !!quick
+  const result = clientFiltered ? shownRows : shown[filter]
 
   return (
     <div className="mb-3 flex flex-col gap-3">
@@ -153,23 +168,23 @@ export function SeriesToolbar({ counts, fetchCounts = true, children, aside }: S
           }}
           className={cn('w-60 max-sm:w-full', search && 'border-ink')}
         />
-        {tokens.length > 0 && (
-          <div role="group" aria-label="Aktivní filtry" className="flex min-w-0 flex-wrap items-center gap-1.5 sm:ml-2">
-            <span className="text-small text-muted">Aktivní filtry:</span>
-            {tokens.map((t) => (
-              <ActiveToken key={t.key} token={t} onRemove={() => clear(t.patch)} />
-            ))}
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={X}
-              onClick={() => clear({ f: undefined, m: undefined, q: undefined })}
-              className="h-7 gap-1 px-2 text-warn hover:bg-warn-bg hover:text-warn"
-            >
-              Zrušit vše
-            </Button>
-          </div>
-        )}
+        <div role="group" aria-label="Aktivní filtry" className="flex min-w-0 flex-wrap items-center gap-1.5 sm:ml-2">
+          {tokens.length > 0 && <span className="text-small text-muted">Aktivní filtry:</span>}
+          {tokens.map((t) => (
+            <ActiveToken key={t.key} token={t} onRemove={() => clear(t.patch)} />
+          ))}
+          {/* Always here, so the quick action has one place; disabled while nothing is applied. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={X}
+            disabled={tokens.length === 0}
+            onClick={() => clear({ f: undefined, m: undefined, q: undefined, sl: undefined, k: undefined })}
+            className={cn('h-7 gap-1 px-2', tokens.length > 0 && 'text-warn hover:bg-warn-bg hover:text-warn')}
+          >
+            Zrušit filtry
+          </Button>
+        </div>
         {/* Always rendered with ml-auto, so the view switch keeps the right edge while the count is still loading. */}
         <div className="ml-auto flex shrink-0 items-center gap-4">
           <ResultCount filter={filter} result={result} active={active} filtered={tokens.length > 0} />

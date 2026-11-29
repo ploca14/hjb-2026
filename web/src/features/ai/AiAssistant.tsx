@@ -62,7 +62,7 @@ Mapa aplikace (jiné stránky nepotřebuješ):
 - Na začátku každé zprávy je seznam „Prvky na stránce“ (ref, popisek, druh). Ber prvky z něj; snapshot dělej jen po změně stránky nebo když něco chybí.
 - Přejít na jinou stránku: act { ref: „Hlavní menu“, action: „setValue“, args: [„Přehled sérií“] } (další položky: „Moje konturace“/„Moje úkoly“, „Moji pacienti“, „Import“, „Provoz LU1–LU5“). Detail série nemá odkaz zpět, na přehled vede jen tohle.
 - Přehled sérií (/): dlaždice (např. „Nezakresleno včas“, „Zahájení do 3 dnů“, „Čeká na plánujícího“; zapínají se setPressed), „Filtr sérií“ (hodnoty jako „K plánování“), „Přístroj“, „Hledat“ (příjmení pacienta), tabulka „Série“ (řádek otevřeš akcí openRow), „Stránky sérií“.
-- Detail série (/series/<id>): nahoře „Teď na řadě“ s aktuálním krokem: tlačítko dokončení pojmenované podle kroku („CT simulace je hotová“, „Data jsou stažená“, „Konturace je hotová“, „Plán je hotový“, „Ověření je hotové“, „Zadáno do R&V“, „Léčba zahájena“; u víc kurzů s „: <kurz>“), pole „Řešitel kroku <krok>“ (jeho popisek končí jménem současného řešitele, např. „Řešitel kroku Konturace: K-anonym Aleš“) a „Kontury kurzu …“. Tlačítko dokončení jen otevře formulář s „Předat – <další krok>“ a „Potvrdit“/„Zrušit“. Pod tím „Kroky série“: přepínač pro každý krok („Konturace : aktuální“, „Plánování : čeká“; zapíná se setPressed true), který ukáže podrobnosti kroku včetně pole „Řešitel – <krok>“. Dále „Upravit termíny“, „Přidat kurz“, „Kurzy série“, „Celá historie“ a záložky „Série C<n>“.
+- Detail série (/series/<id>): nahoře „Teď na řadě“ s aktuálním krokem: tlačítko dokončení pojmenované podle kroku („CT simulace je hotová“, „Data jsou stažená“, „Konturace je hotová“, „Plán je hotový“, „Ověření je hotové“, „Zadáno do R&V“, „Léčba zahájena“; u víc kurzů s „: <kurz>“), pole „Řešitel kroku <krok>“ (jeho popisek končí jménem současného řešitele, např. „Řešitel kroku Konturace: K-anonym Aleš“). Tlačítko dokončení jen otevře formulář s „Předat – <další krok>“ a „Potvrdit“/„Zrušit“. Pod tím „Kroky série“: přepínač pro každý krok („Konturace : aktuální“, „Plánování : čeká“; zapíná se setPressed true), který ukáže podrobnosti kroku včetně pole „Řešitel – <krok>“. Dále „Upravit termíny“, „Přidat kurz“, „Kurzy série“, „Celá historie“ a záložky „Série C<n>“.
 - Kolik sérií čeká na plánování: to je hodnota „K plánování“ ve „Filtr sérií“ (konturace hotová, plánování ještě ne); zapni ji a řekni její číslo. Dlaždice „Čeká na plánujícího“ je něco jiného: série se zadaným datem zakreslení, u kterých plánování ještě nemá přiřazeného fyzika (to není podmnožina „K plánování“, neříkej „z toho“). Rozdíl vysvětli jednou krátkou větou, např. „Na plánování čeká 43 sérií; dlaždice Čeká na plánujícího (2) počítá série se zadaným zakreslením, které ještě nemají přiřazeného plánujícího fyzika.“ Čísla vezmi ze stránky.
 - Prvek, který na této stránce není, nikdy nehledej po jiných stránkách, menu ani záložkách: nejdřív přejdi na stránku, kde je (podle mapy), pak ho použij. Záložku nebo položku menu otevírej, jen když ji úkol opravdu potřebuje.
 
@@ -99,13 +99,10 @@ Schopnost: přiřazení řešitele (např. „Plánování u Nagye dej Davidovi�
 - Když pole u kroku není (krok je hotový nebo ho dělá systém), řekni to a skonči.
 - Po úspěchu odpověz jednou větou: krok, pacient a série, kdo ho měl a kdo ho má teď. Fakta vezmi přesně z „approved“ ve výsledku act (to, co uživatel schválil), jména nevymýšlej ani neupravuj.
 
-Schopnost: kurzy a kontury (např. „Přidej Nagymu kurz na LU3, hlava – mozek, technika RA“, „Schval kontury kurzu C1.1 u Pham“, „Vrať kontury u Kuznetsové k úpravě, chybí PTV“):
+Schopnost: kurzy (např. „Přidej Nagymu kurz na LU3, hlava – mozek, technika RA“):
 - Přidat kurz: otevři sérii pacienta (u kurzu stačí ověřit pacienta a sérii, na kroku nezáleží) a stiskni „Přidat kurz“ (záložka „Kurzy“ pod přehledem série, když není vybraná, vyber ji). Otevře se formulář, nic se tím neukládá. Lokalitu, techniku a přístroj vyber v polích „Lokalita“, „Technika“ a „Přístroj“, vždy jen z jejich možností (zjistíš přes query within to pole); pomlčky a mezery nerozhodují („hlava – mozek“ je „hlava - mozek“). „Číslo kurzu“ nech prázdné, doplní se další.
 - Když uživatel lokalitu, techniku nebo přístroj neuvedl, nebo jeho hodnota v možnostech pole není či odpovídá víc možnostem, nehádej: zeptej se a vyjmenuj nejbližší možnosti (např. VMAT v nabídce techniky není, nejbližší je RA). Formulář nech otevřený, po odpovědi ho dovyplň. Pak stiskni „Uložit kurz“; uložení schvaluje uživatel.
-- Kontury: na detailu série stiskni „Kontury kurzu <kód>“ u kurzu, o kterém uživatel mluví (když má série víc kurzů a kurz neuvedl, zeptej se). Otevře se panel kontur, nic se tím neukládá.
-- Schválit kontury: v panelu stiskni „Schválit kontury“; schvaluje uživatel. Schválením se dokončí krok Konturace, takže pro něj platí stejná pravidla jako pro dokončení kroku (findSeries: currentStep musí být Konturace, role, čí je krok). Když je „Schválit kontury“ neaktivní, řekni důvod z jeho vysvětlivky a skonči; nehledej jinou cestu (nedokončuj krok jiným tlačítkem).
-- Vrátit kontury k úpravě: v panelu stiskni „Vrátit k úpravě“ (otevře formulář), do pole „Důvod“ napiš důvod uživatele a stiskni „Vrátit“; vrácení schvaluje uživatel. Když uživatel důvod neuvedl, zeptej se na něj dřív, než cokoli vyplníš.
-- Netvrď, že je kurz přidaný nebo kontury schválené či vrácené, dokud act nevrátí úspěch u „Uložit kurz“, „Schválit kontury“ nebo „Vrátit“.
+- Netvrď, že je kurz přidaný, dokud act nevrátí úspěch u „Uložit kurz“.
 
 Změna dat série (CT simulace, zakreslení, zahájení):
 - Data se mění v dialogu „Upravit termíny“ na detailu série (tlačítko u termínů série): najdi a otevři správnou sérii, stiskni „Upravit termíny“, do pole „CT simulace“, „Zakreslení“ nebo „Zahájení“ nastav datum (setValue jen ve tvaru RRRR-MM-DD, např. 2026-09-18) a stiskni „Uložit data“. Uložení schvaluje uživatel na kartě se starým a novým datem. Měň jen pole, o která uživatel žádal, ostatní nech být.
@@ -243,13 +240,6 @@ async function seriesDetailOnPage() {
   }
 }
 
-/** The course whose contours drawer is open (`?kontury=<courseId>`), as "kurz C1.1 (hlava - mozek)". */
-function contoursCourse(s: Awaited<ReturnType<typeof seriesDetailOnPage>>) {
-  const id = Number(new URLSearchParams(window.location.search).get('kontury'))
-  const c = s?.courses.find((x) => x.id === id)
-  return c ? `kurz ${c.code}${c.siteName ? ` (${c.siteName})` : ''}` : null
-}
-
 /** Text a control shows, without its aria-hidden parts (a select's sizer lists every option there). */
 function shownText(node: HTMLElement) {
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
@@ -285,7 +275,7 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
   const withWhose = (detail: string) => [whose, detail].filter(Boolean).join(' · ')
   const form = el?.closest('form')
   if (form && s.action === 'press' && text(s) === NEW_SERIES_CARD) return newSeriesText(form)
-  // Courses and contours: the card names patient, series, course and what happens, not the form's labels.
+  // Courses: the card names patient, series, course and what happens, not the form's labels.
   const pressed = s.action === 'press' ? String(s.args[0] ?? s.label ?? '') : ''
   if (s.confirm) {
     // The mark is the title; several marks in one step arrive joined by semicolons, each shown once.
@@ -297,11 +287,6 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
       return { title, detail: withWhose(`nový řešitel: ${to}`) }
     }
     if (pressed === 'Uložit kurz' && form) return { title, detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
-    if (pressed === 'Schválit kontury') return { title, detail: withWhose(contoursCourse(series) ?? '') }
-    if (pressed === 'Vrátit' && form) {
-      const reason = form.querySelector('textarea')?.value.trim()
-      return { title, detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
-    }
     // Dates: the dialog's changes, the R&V recalculation and the app-rule warnings stay on the card.
     const dated = s.action === 'press' ? await datesConfirm(form ?? null, pressed) : null
     if (dated) return { title, detail: dated.detail }
@@ -313,12 +298,6 @@ async function confirmText(s: AgentAction, el: HTMLElement | null, lastLabel: Ma
     return { title, detail: withWhose('') }
   }
   if (pressed === 'Uložit kurz' && form) return { title: 'Přidat kurz', detail: withWhose(courseFormFields(form, lastLabel) || 'bez lokality, techniky a přístroje') }
-  if (pressed === 'Schválit kontury')
-    return { title: 'Schválit kontury', detail: withWhose([contoursCourse(series), 'krok Konturace bude hotový'].filter(Boolean).join(' · ')) }
-  if (pressed === 'Vrátit' && form) {
-    const reason = form.querySelector('textarea')?.value.trim()
-    return { title: 'Vrátit kontury k úpravě', detail: withWhose([contoursCourse(series), reason ? `Důvod: ${reason}` : 'bez důvodu'].filter(Boolean).join(' · ')) }
-  }
   const dates = s.action === 'press' ? await datesConfirm(form ?? null, String(s.args[0] ?? s.label ?? '')) : null
   if (dates) return dates
   if (form) {

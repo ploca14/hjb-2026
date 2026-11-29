@@ -1,7 +1,12 @@
+using System.Data;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
+using RtCareFlow.App.Features.SeriesFeature;
 
 namespace RtCareFlow.App.Dashboard;
 
@@ -58,6 +63,50 @@ public sealed class MachineForecastService(
         };
     }
 
+    public async Task<MachineRebalanceDto?> PreviewRebalanceAsync(string group, DateOnly? from, int? days, CancellationToken ct)
+    {
+        var (model, _) = await ModelAsync(ct);
+        if (!model.Machines.Any(m => m.Group == group)) return null;
+        var asOf = model.AsOf(clock.Today);
+        var window = MachineForecastCalculator.WorkingDays(calendar, from is { } date && date > asOf ? date : asOf,
+            Math.Clamp(days ?? 15, 1, 40));
+        var courses = await PipelineCoursesAsync(asOf, ct);
+        var singleCoursePatients = courses.GroupBy(c => c.PatientId).Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet();
+        var pipeline = GroupPipeline(courses);
+        var candidates = pipeline.Select((c, index) => (Course: c, Index: index))
+            .Where(x => x.Course.CanMove && x.Course.Load.Start > asOf && singleCoursePatients.Contains(x.Course.PatientId))
+            .OrderBy(x => x.Course.CourseId)
+            .Select(x => new RebalanceCandidate(x.Index, x.Course.CourseId, x.Course.SeriesId, x.Course.Code)).ToList();
+        var activeMachines = await db.Machines.AsNoTracking().Where(m => m.IsActive).ToListAsync(ct);
+        var machineIds = activeMachines.GroupBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single().Id, StringComparer.OrdinalIgnoreCase);
+        var preview = MachineRebalance.Preview(model, calendar, group, window, pipeline.Select(c => c.Load).ToList(), candidates, machineIds, ct);
+        return preview with { Revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(preview))) };
+    }
+
+    public async Task<ApplyMachineRebalanceDto> ApplyRebalanceAsync(ApplyMachineRebalanceRequest req, SeriesService series, CancellationToken ct)
+    {
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var preview = await PreviewRebalanceAsync(req.Group, req.From, req.Days, ct);
+            if (preview is null || preview.Moves.Count == 0 || preview.Revision != req.Revision) throw StalePreview();
+
+            foreach (var move in preview.Moves)
+                await series.ApplyMachineMoveAsync(move.SeriesId, move.CourseId, move.FromMachineId, move.ToMachineId,
+                    "Vyrovnání vytížení přístrojů", ct);
+
+            await tx.CommitAsync(ct);
+            return new ApplyMachineRebalanceDto(preview.Moves.Count);
+        }
+        catch (Exception error) when (error.GetBaseException() is SqlException { Number: 1205 })
+        {
+            throw StalePreview();
+        }
+    }
+
+    private static DomainException StalePreview() => new("StaleRebalancePreview", "Návrh se změnil. Zkontrolujte nový návrh a potvrďte ho znovu.");
+
     public async Task<MachineSuggestionDto> SuggestAsync(DateOnly? startDate, DateOnly? ctSimulationDate, int? techniqueId, CancellationToken ct)
     {
         var (model, _) = await ModelAsync(ct);
@@ -88,7 +137,15 @@ public sealed class MachineForecastService(
     /// once a day). Start = StartDate, else the working day after the R&amp;V date, else CT simulation + typical lead.
     /// Category from the course's technique (SBRT → stereotactic…).
     /// </summary>
-    private async Task<List<PipelineStart>> PipelineAsync(DateOnly today, CancellationToken ct)
+    private async Task<List<PipelineStart>> PipelineAsync(DateOnly today, CancellationToken ct) =>
+        GroupPipeline(await PipelineCoursesAsync(today, ct)).Select(r => r.Load).ToList();
+
+    private static List<PipelineCourse> GroupPipeline(List<PipelineCourse> courses) => courses
+        .GroupBy(r => (r.PatientId, r.Load.Machine)).Select(g => g.MinBy(r => r.Load.Start)!).ToList();
+
+    private sealed record PipelineCourse(int CourseId, int SeriesId, int PatientId, string Code, PipelineStart Load, bool CanMove);
+
+    private async Task<List<PipelineCourse>> PipelineCoursesAsync(DateOnly today, CancellationToken ct)
     {
         var rows = await db.Courses.AsNoTracking()
             .Where(c => c.IsActive && c.MachineId != null && !c.Series.IsDeleted && !c.Series.IsArchived)
@@ -97,18 +154,23 @@ public sealed class MachineForecastService(
             {
                 c.Series.PatientId, Machine = c.Machine!.Name, Technique = c.Technique != null ? c.Technique.Name : null,
                 c.Series.StartDate, c.Series.RecordAndVerifyDate, c.Series.CtSimulationDate,
+                CourseId = c.Id, c.SeriesId, SeriesNumber = c.Series.Number, CourseNumber = c.Number,
+                CanMove = c.Machine.IsActive && !c.IsPlanned && !c.IsVerified && !c.HasOpenDataIssue
+                    && !c.Series.HasOpenDataIssue && !c.Series.Steps.Any(s => s.Status == StepStatus.Done
+                        && (s.Step == WorkflowStep.Planning || s.Step == WorkflowStep.Verification || s.Step == WorkflowStep.RecordAndVerify)),
             })
             .ToListAsync(ct);
         if (rows.Count == 0) return [];
         var lead = rows.Any(r => r.StartDate is null && r.RecordAndVerifyDate is null) ? await LeadDaysAsync(ct) : Options.DefaultLeadDays;
         return rows
-            .Select(r => (r.PatientId, r.Machine, Category: Options.CategoryOfTechnique(r.Technique), Start: r.StartDate
+            .Select(r => (Course: r, Start: r.StartDate
                 ?? (r.RecordAndVerifyDate is { } rv ? calendar.AddWorkingDays(rv, 1) : (DateOnly?)null)
                 ?? (r.CtSimulationDate is { } ctd ? calendar.AddWorkingDays(ctd, lead) : (DateOnly?)null)))
             .Where(r => r.Start is { } s && s >= today)
-            .GroupBy(r => (r.PatientId, r.Machine))
-            .Select(g => g.MinBy(r => r.Start)!)
-            .Select(r => new PipelineStart(r.Machine, r.Start!.Value, r.Category))
+            .Select(r => new PipelineCourse(r.Course.CourseId, r.Course.SeriesId, r.Course.PatientId,
+                $"C{r.Course.SeriesNumber}.{r.Course.CourseNumber}",
+                new PipelineStart(r.Course.Machine, r.Start!.Value, Options.CategoryOfTechnique(r.Course.Technique)),
+                r.Course.CanMove && r.Course.StartDate is not null))
             .ToList();
     }
 

@@ -61,6 +61,8 @@ public sealed partial class LegacyImporter(
             var source = await ReadLegacyAsync(ct);
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var report = await TransformAsync(run, source, ct);
+            // Demo names go in with the import, so a fresh database has no rename events (see DemoNames).
+            if (config.GetValue("Legacy:DemoNames", true)) await DemoNames.ApplyAsync(db, time, recordChanges: false, ct);
             run.FinishedAt = time.GetUtcNow().UtcDateTime;
             run.Succeeded = true;
             report = report with { FinishedAt = run.FinishedAt, Succeeded = true };

@@ -1,11 +1,11 @@
 import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle'
-import { MapPinOff, Plus } from 'lucide-react'
+import { MapPinOff, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { BodyMap, siteRegions, type BodyRegion } from '../../components/clinical/BodyMap'
-import { Button } from '../../components/ui/Button'
+import { Button, IconButton } from '../../components/ui/Button'
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Select } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
@@ -14,13 +14,15 @@ import { errorText } from '../../ui/errors'
 import { machineOptions, suggestionNote, useMachineSuggestion } from '../dashboard/forecast'
 import { useAddCourse, useLookups, type SeriesDetail } from '../series/queries'
 import { Badge } from './Badge'
-import { ContoursLink } from './contours/ContoursLink'
+import { CourseEditDialog } from './CourseEditDialog'
 import { MachinePicker } from './MachinePicker'
-import { ASSUMED_BREAST_SIDE } from './contours/fixture'
 
 type Course = Schemas['CourseDto']
 
-/** Where a course is on the body map; a breast is drawn on the left, as the contours are. */
+/** The data has no breast side, so a breast course is drawn on the left and the map says so. */
+const ASSUMED_BREAST_SIDE: BodyRegion = 'prs-l'
+
+/** Where a course is on the body map. */
 export function courseRegion(c: Course): BodyRegion | null {
   const regions = c.siteName ? siteRegions(c.siteName) : []
   return regions.includes(ASSUMED_BREAST_SIDE) ? ASSUMED_BREAST_SIDE : (regions[0] ?? null)
@@ -34,8 +36,8 @@ const row = cn(
 )
 
 /**
- * The Kurzy tab: courses as compact rows beside a small body map. The chosen course (row, map or the patient tree) is
- * the one the contours open for. No dose columns: the API has no dose or fractions yet, and a column of „Nezadáno“
+ * The Kurzy tab: courses as compact rows beside a small body map; the chosen course (row, map or the patient tree) is
+ * highlighted on both. No dose columns: the API has no dose or fractions yet, and a column of „Nezadáno“
  * says nothing.
  */
 export function CoursesSection({ s, selected, onSelect }: { s: SeriesDetail; selected: number | null; onSelect: (courseId: number) => void }) {
@@ -114,6 +116,7 @@ function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; map
   // With the picker in its own column the caption keeps only the technique; read-only users see the machine there.
   const gear = [c.techniqueName, canMove ? null : c.machineName].filter(Boolean).join(' · ')
   const gearEmpty = canMove ? 'technika nezadána' : 'technika a přístroj nezadány'
+  const [editing, setEditing] = useState(false)
   return (
     <div id={`course-${c.id}`} className={cn(row, !c.isActive && 'text-muted')} onClick={onSelect}>
       <Toggle
@@ -151,15 +154,22 @@ function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; map
             <Badge tone="missing">Neověřeno</Badge>
           )}
         </span>
-        <span className="ml-auto flex justify-end">
-          <ContoursLink courseId={c.id} code={c.code} onOpen={onSelect} className="ml-0" />
-        </span>
+        {canMove && (
+          // The row selects its course on click; editing is its own control.
+          <span onClick={(e) => e.stopPropagation()} className="contents">
+            <IconButton aria-label={`Upravit kurz ${c.code}`} icon={Pencil} size="sm" onClick={() => setEditing(true)} />
+            <CourseEditDialog c={c} seriesCode={s.code} open={editing} onOpenChange={setEditing} />
+          </span>
+        )}
       </div>
     </div>
   )
 }
 
-function AddCourseForm({ s, onDone }: { s: SeriesDetail; onDone: () => void }) {
+/** What the form needs of a series; the detail and a list row (Přehled sérií, „Rozbalit kurzy“) both have it. */
+export type CourseTarget = Pick<SeriesDetail, 'id' | 'number' | 'code' | 'startDate' | 'ctSimulationDate'>
+
+export function AddCourseForm({ s, onDone }: { s: CourseTarget; onDone: () => void }) {
   const { data: lookups } = useLookups()
   const add = useAddCourse()
   const [number, setNumber] = useState('')
