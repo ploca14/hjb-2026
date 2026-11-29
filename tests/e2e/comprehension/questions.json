@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "note": "Czech question texts for the persona. Source of the tasks: docs/ux/day-in-life.md (branch vojta/radiotherapy-day-in-life), top 5 tasks. Rubric entries are keyword groups: 'a|b' = either keyword counts (case- and diacritics-insensitive); a rubric item is hit when any alternative occurs in the answer text. pass = share of rubric items needed (default 0.5). first_click targets name boxes in cards/<id>/targets.json.",
+  "personas": {
+    "fyzik": {
+      "role": "radiologický fyzik (plánujete ozařování, zadáváte plány do R&V)",
+      "time": "pondělí, 7:45, začátek směny, první pohled do aplikace",
+      "hurry": "spěcháte: za 15 minut máte poradu a před ní chcete mít jasno, co hoří"
+    },
+    "lekar": {
+      "role": "lékař – onkolog (konturujete cílové objemy, předáváte sérii plánujícímu fyzikovi)",
+      "time": "úterý, 9:10, mezi dvěma ambulancemi",
+      "hurry": "máte jen pár minut mezi pacienty; aplikaci otevíráte rychle a na jedno kliknutí"
+    },
+    "admin": {
+      "role": "správce / vedoucí provozu (dohlížíte na sérii, přístroje LU1–LU5 a import dat)",
+      "time": "středa, 10:30, běžný pracovní den",
+      "hurry": "nespěcháte, ale chcete rychle zkontrolovat, že nic neuvízlo"
+    }
+  },
+  "questionTexts": {
+    "five_second": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+    "squint": "Co vás upoutá jako první? Popište to jednou větou."
+  },
+  "cards": [
+    {
+      "id": "fyzik-tasks", "persona": "fyzik", "screen": "Moje úkoly",
+      "questions": [
+        { "id": "fyzik-tasks.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["moje ukoly|ukoly|kroky|prirazen", "po terminu|zpozdeni|zpozden|pozde|8", "zahajeni do 3 dnu|zahajeni|brzy zacina|3 dny", "plan|planěn"], "pass": 0.5 },
+        { "id": "fyzik-tasks.fc-done", "type": "first_click", "text": "Máte hotové plánování u pacientky Sýkorová Zuzana. Kam kliknete jako první?", "targets": ["rowDone", "rowPatient"] },
+        { "id": "fyzik-tasks.fc-overdue", "type": "first_click", "text": "Chcete vidět jen kroky, které jsou po termínu. Kam kliknete jako první?", "targets": ["overdueChip"] },
+        { "id": "fyzik-tasks.fc-handover", "type": "first_click", "text": "Končíte směnu a potřebujete své rozdělané úkoly předat kolegovi. Kam kliknete jako první?", "targets": ["handover"] },
+        { "id": "fyzik-tasks.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["oranzov|zahajeni do 3 dnu|barevn|ctverec|karta", "po terminu|8|ruzov"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "fyzik-series", "persona": "fyzik", "screen": "Detail série – aktuální krok",
+      "questions": [
+        { "id": "fyzik-series.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["sykorova|zuzana|pacient", "planovani", "po terminu|2 dny|zpozd|termin", "plan je hotovy|hotov|predat|resitel"], "pass": 0.5 },
+        { "id": "fyzik-series.fc-done", "type": "first_click", "text": "Plánování je hotové a chcete to zapsat. Kam kliknete jako první?", "targets": ["doneBtn"] },
+        { "id": "fyzik-series.fc-dates", "type": "first_click", "text": "Pacientka chce posunout datum zahájení léčby. Kam kliknete jako první?", "targets": ["editDates"] },
+        { "id": "fyzik-series.fc-history", "type": "first_click", "text": "Chcete zjistit, kdo a kdy u této série naposledy něco změnil. Kam kliknete jako první?", "targets": ["historyTab"] },
+        { "id": "fyzik-series.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["planovani|teď na rade|ted na rade", "velk|nadpis|cerny|tucn"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "fyzik-done", "persona": "fyzik", "screen": "Hotovo – dokončení kroku (dialog)",
+      "questions": [
+        { "id": "fyzik-done.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["dokoncit|potvrdit|hotov", "planovani", "predat|overeni|qa|kolega|dalsi krok"], "pass": 0.5 },
+        { "id": "fyzik-done.fc-assignee", "type": "first_click", "text": "Ověření (QA) má dál řešit kolega. Kam kliknete jako první, abyste ho vybrali?", "targets": ["nextAssignee"] },
+        { "id": "fyzik-done.fc-confirm", "type": "first_click", "text": "Vše je vyplněné a chcete plánování uložit jako hotové. Kam kliknete?", "targets": ["confirm"] },
+        { "id": "fyzik-done.fc-cancel", "type": "first_click", "text": "Kliknuli jste omylem a plánování ještě hotové není. Kam kliknete?", "targets": ["cancel"] },
+        { "id": "fyzik-done.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["potvrdit|cerne tlacitko|tlacitko", "dokoncit|planovani|formular|lista"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "fyzik-overview", "persona": "fyzik", "screen": "Přehled sérií",
+      "questions": [
+        { "id": "fyzik-overview.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["prehled|serie|seznam|tabulk", "zahajeni do 3 dnu|14|oranzov|brzy", "nezakresleno|opozden|po terminu|pozde", "plan|kroky"], "pass": 0.5 },
+        { "id": "fyzik-overview.fc-3days", "type": "first_click", "text": "Chcete rychle vidět jen série, které začínají léčbu do 3 dnů. Kam kliknete jako první?", "targets": ["lessThan3Chip", "lessThan3Card"] },
+        { "id": "fyzik-overview.fc-search", "type": "first_click", "text": "Máte rodné číslo pacienta a chcete jeho sérii najít. Kam kliknete jako první?", "targets": ["search"] },
+        { "id": "fyzik-overview.fc-new", "type": "first_click", "text": "Pacient přišel bez CT z fronty a chcete založit sérii ručně. Kam kliknete jako první?", "targets": ["newSeries", "newSeriesNav"] },
+        { "id": "fyzik-overview.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["zahajeni do 3 dnu|14|oranzov", "karta|ctverec|cislo|cisl"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "fyzik-ops", "persona": "fyzik", "screen": "Provoz LU1–LU5",
+      "questions": [
+        { "id": "fyzik-ops.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["provoz|pristroj|lu1|ozarovac", "pacient|pocet|ozarovan", "den|datum|termin|tyden", "tabulk|graf|vytiz"], "pass": 0.5 },
+        { "id": "fyzik-ops.fc-next", "type": "first_click", "text": "Chcete se podívat, jak bude vypadat následující pracovní den. Kam kliknete jako první?", "targets": ["nextDay", "dayHeader"] },
+        { "id": "fyzik-ops.fc-today", "type": "first_click", "text": "Posunuli jste se o pár dní zpět a chcete se vrátit na dnešek. Kam kliknete jako první?", "targets": ["today"] },
+        { "id": "fyzik-ops.fc-newstart", "type": "first_click", "text": "Zajímá vás jen počet nových nastavení (nových startů) na přístrojích. Kam kliknete jako první?", "targets": ["tabNewStarts"] },
+        { "id": "fyzik-ops.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["tabulk|cisla|cisl|pocty|pacient", "lu|pristroj|vybrany den|ramecek|oramovan"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "fyzik-import", "persona": "fyzik", "screen": "Import",
+      "questions": [
+        { "id": "fyzik-import.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["import|ct|simulac|pacient", "kontrol|potvrd|ke kontrole|cekaj", "davk|csv|aria|nahr"], "pass": 0.5 },
+        { "id": "fyzik-import.fc-select", "type": "first_click", "text": "Právě dorazil nový pacient z CT. Kam kliknete jako první, abyste ho začali potvrzovat?", "targets": ["rowCheckbox"] },
+        { "id": "fyzik-import.fc-confirmed", "type": "first_click", "text": "Chcete vidět záznamy, které už někdo potvrdil. Kam kliknete jako první?", "targets": ["confirmedChip"] },
+        { "id": "fyzik-import.fc-aria", "type": "first_click", "text": "Chcete se podívat na data přicházející z ARIA, ne z CT. Kam kliknete jako první?", "targets": ["ariaTab"] },
+        { "id": "fyzik-import.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["import|nadpis|ke kontrole|tabulk|tlacitko", "pacient|zaznam|rada|radek"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "lekar-tasks", "persona": "lekar", "screen": "Moje konturace",
+      "questions": [
+        { "id": "lekar-tasks.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["konturac|kroky|ukoly|moje", "zahajeni do 3 dnu|1|oranzov|brzy", "bez data zakresleni|chybi datum|zakresl", "pacient|seznam|tabulk"], "pass": 0.5 },
+        { "id": "lekar-tasks.fc-done", "type": "first_click", "text": "Máte hotovou konturu u pacientky Blažková Jana a potřebujete ji předat plánujícímu fyzikovi. Kam kliknete jako první?", "targets": ["rowDone", "rowPatient"] },
+        { "id": "lekar-tasks.fc-search", "type": "first_click", "text": "Hledáte konkrétního pacienta podle rodného čísla. Kam kliknete jako první?", "targets": ["search"] },
+        { "id": "lekar-tasks.fc-handover", "type": "first_click", "text": "Jdete na dovolenou a potřebujete předat své konturace kolegovi. Kam kliknete jako první?", "targets": ["handover"] },
+        { "id": "lekar-tasks.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["oranzov|zahajeni do 3 dnu|barevn|karta|ctverec", "1|pacient|brzy"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "lekar-series", "persona": "lekar", "screen": "Detail série – aktuální krok",
+      "questions": [
+        { "id": "lekar-series.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["blazkova|jana|pacient|serie", "konturace", "zakresl|datum|termin|chybi", "hotov|predat|resitel"], "pass": 0.5 },
+        { "id": "lekar-series.fc-done", "type": "first_click", "text": "Konturace je hotová a chcete ji předat dál. Kam kliknete jako první?", "targets": ["doneBtn"] },
+        { "id": "lekar-series.fc-dates", "type": "first_click", "text": "Chcete doplnit datum zakreslení. Kam kliknete jako první?", "targets": ["editDates"] },
+        { "id": "lekar-series.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["konturace|teď na rade|ted na rade", "velk|nadpis|cerny|tucn|jmeno"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "lekar-done", "persona": "lekar", "screen": "Hotovo – předání plánujícímu (dialog)",
+      "questions": [
+        { "id": "lekar-done.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["dokoncit|potvrdit|hotov", "konturac", "predat|planovani|fyzik|dalsi krok|kolega"], "pass": 0.5 },
+        { "id": "lekar-done.fc-assignee", "type": "first_click", "text": "Plánovat má jiný fyzik, kterého si vyberete z nabídky. Kam kliknete jako první?", "targets": ["nextAssignee"] },
+        { "id": "lekar-done.fc-confirm", "type": "first_click", "text": "Fyzik je vybraný a chcete konturaci uložit jako hotovou. Kam kliknete?", "targets": ["confirm"] },
+        { "id": "lekar-done.fc-cancel", "type": "first_click", "text": "Kliknuli jste omylem a konturace ještě hotová není. Kam kliknete?", "targets": ["cancel"] }
+      ]
+    },
+    {
+      "id": "lekar-overview", "persona": "lekar", "screen": "Přehled sérií",
+      "questions": [
+        { "id": "lekar-overview.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["prehled|serie|seznam|tabulk", "nezakresleno|2|zakresl", "zahajeni do 3 dnu|14|oranzov", "konturac|pacient|kroky"], "pass": 0.5 },
+        { "id": "lekar-overview.fc-unfilled", "type": "first_click", "text": "Chcete vidět všechny série, kde konturace měla být hotová a není. Kam kliknete jako první?", "targets": ["unfilledChip"] },
+        { "id": "lekar-overview.fc-mine", "type": "first_click", "text": "Chcete vidět jen své série. Kam kliknete jako první?", "targets": ["mineChip"] },
+        { "id": "lekar-overview.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["zahajeni do 3 dnu|14|oranzov", "karta|ctverec|cislo|cisl"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "admin-overview", "persona": "admin", "screen": "Přehled sérií",
+      "questions": [
+        { "id": "admin-overview.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["prehled|serie|seznam|tabulk", "nezakresleno|zahajeni do 3 dnu|14|oranzov", "plan|konturac|kroky|pacient"], "pass": 0.5 },
+        { "id": "admin-overview.fc-export", "type": "first_click", "text": "Ředitel chce seznam aktivních sérií v tabulce pro e-mail. Kam kliknete jako první?", "targets": ["exportCsv"] },
+        { "id": "admin-overview.fc-kanban", "type": "first_click", "text": "Chcete vidět série jako sloupce podle kroků místo tabulky. Kam kliknete jako první?", "targets": ["kanban"] },
+        { "id": "admin-overview.fc-paste", "type": "first_click", "text": "Máte seznam pacientů zkopírovaný z e-mailu a chcete je do aplikace vložit najednou. Kam kliknete jako první?", "targets": ["pasteBtn"] },
+        { "id": "admin-overview.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["zahajeni do 3 dnu|14|oranzov", "karta|ctverec|cislo|cisl"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "admin-ops", "persona": "admin", "screen": "Provoz LU1–LU5",
+      "questions": [
+        { "id": "admin-ops.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["provoz|pristroj|lu1|ozarovac", "pacient|pocet|ozarovan", "den|datum|termin|tyden", "tabulk|graf|vytiz"], "pass": 0.5 },
+        { "id": "admin-ops.fc-today", "type": "first_click", "text": "Chcete se vrátit na dnešní den. Kam kliknete jako první?", "targets": ["today"] },
+        { "id": "admin-ops.fc-prev", "type": "first_click", "text": "Chcete se podívat, jak vypadal předchozí pracovní den. Kam kliknete jako první?", "targets": ["prevDay"] },
+        { "id": "admin-ops.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["tabulk|cisla|cisl|pocty|pacient", "lu|pristroj|vybrany den|ramecek|oramovan"], "pass": 0.5 }
+      ]
+    },
+    {
+      "id": "admin-import", "persona": "admin", "screen": "Import",
+      "questions": [
+        { "id": "admin-import.five", "type": "five_second", "text": "K čemu slouží tato obrazovka? Co je teď nejnaléhavější?",
+          "rubric": ["import|ct|simulac|pacient", "kontrol|potvrd|ke kontrole|cekaj", "davk|csv|aria|nahr"], "pass": 0.5 },
+        { "id": "admin-import.fc-aria", "type": "first_click", "text": "Chcete zkontrolovat, jestli se správně načítají data z ARIA. Kam kliknete jako první?", "targets": ["ariaTab"] },
+        { "id": "admin-import.fc-csv", "type": "first_click", "text": "Máte soubor CSV s pacienty z CT a chcete ho nahrát ručně. Kam kliknete jako první?", "targets": ["csvUpload"] },
+        { "id": "admin-import.squint", "type": "squint", "text": "Co vás upoutá jako první? Popište to jednou větou.",
+          "rubric": ["import|nadpis|ke kontrole|tabulk|tlacitko", "pacient|zaznam|rada|radek"], "pass": 0.5 }
+      ]
+    }
+  ]
+}

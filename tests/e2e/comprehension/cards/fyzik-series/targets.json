@@ -1,0 +1,27 @@
+{
+  "card": "fyzik-series",
+  "viewport": {
+    "width": 1366,
+    "height": 800
+  },
+  "targets": {
+    "doneBtn": {
+      "x": 1162,
+      "y": 267,
+      "width": 147,
+      "height": 40
+    },
+    "editDates": {
+      "x": 428,
+      "y": 195,
+      "width": 115,
+      "height": 32
+    },
+    "historyTab": {
+      "x": 681,
+      "y": 499,
+      "width": 102,
+      "height": 48
+    }
+  }
+}

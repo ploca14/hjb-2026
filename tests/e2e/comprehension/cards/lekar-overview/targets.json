@@ -1,0 +1,21 @@
+{
+  "card": "lekar-overview",
+  "viewport": {
+    "width": 1366,
+    "height": 800
+  },
+  "targets": {
+    "unfilledChip": {
+      "x": 938,
+      "y": 336,
+      "width": 150,
+      "height": 32
+    },
+    "mineChip": {
+      "x": 375,
+      "y": 336,
+      "width": 70,
+      "height": 32
+    }
+  }
+}

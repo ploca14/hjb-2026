@@ -1,0 +1,33 @@
+{
+  "card": "fyzik-ops",
+  "viewport": {
+    "width": 1366,
+    "height": 800
+  },
+  "targets": {
+    "nextDay": {
+      "x": 1298,
+      "y": 32,
+      "width": 32,
+      "height": 32
+    },
+    "dayHeader": {
+      "x": 1139,
+      "y": 212,
+      "width": 170,
+      "height": 24
+    },
+    "today": {
+      "x": 1032,
+      "y": 28,
+      "width": 66,
+      "height": 40
+    },
+    "tabNewStarts": {
+      "x": 504,
+      "y": 109,
+      "width": 207,
+      "height": 56
+    }
+  }
+}

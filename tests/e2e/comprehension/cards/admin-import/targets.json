@@ -1,0 +1,21 @@
+{
+  "card": "admin-import",
+  "viewport": {
+    "width": 1366,
+    "height": 800
+  },
+  "targets": {
+    "ariaTab": {
+      "x": 429,
+      "y": 108,
+      "width": 56,
+      "height": 44
+    },
+    "csvUpload": {
+      "x": 1180,
+      "y": 443,
+      "width": 133,
+      "height": 40
+    }
+  }
+}

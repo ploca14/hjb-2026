@@ -56,35 +56,44 @@ const goto = (path: string, heading: string) => async (page: Page) => {
   await page.waitForTimeout(1500)
 }
 
+/** Provoz opens on the real date (a weekend has no data), so step back one working day to show a day with numbers. */
+async function opsPage(page: Page) {
+  await goto('Provoz', 'Provoz LU1–LU5')(page)
+  await page.getByRole('button', { name: 'Předchozí pracovní den' }).click()
+  await page.waitForTimeout(1500)
+}
+
 const overviewTargets = (page: Page): Targets => ({
   lessThan3Chip: chip(page, /^Méně než 3 dny\s*\d+$/),
   lessThan3Card: page.locator('button, [role=button]').filter({ hasText: /^Zahájení do 3 dnů/ }).first(),
   unfilledChip: chip(page, /^Nezakresleno včas\s*\d+$/),
   mineChip: chip(page, /^Moje\s*\d+$/),
-  search: page.getByRole('textbox', { name: /Hledat RČ/ }),
-  newSeries: page.getByRole('button', { name: 'Nová série' }),
+  search: page.getByPlaceholder(/^Hledat RČ/),
+  newSeries: page.getByRole('main').getByRole('link', { name: 'Nová série' }).or(page.getByRole('main').getByRole('button', { name: 'Nová série' })),
   newSeriesNav: page.getByRole('link', { name: 'Nová série' }),
+  pasteBtn: page.getByRole('button', { name: 'Vložit pacienty' }),
   exportCsv: page.getByRole('button', { name: 'Export CSV' }),
   kanban: page.getByRole('radio', { name: 'Kanban' }).or(page.getByRole('button', { name: 'Kanban' })),
 })
 const opsTargets = (page: Page): Targets => ({
   today: page.getByRole('button', { name: 'Dnes' }),
-  nextDay: page.getByRole('button', { name: /další|následující|dále|next/i }).first(),
-  date14: page.getByRole('button', { name: /14\. 9\./ }).first(),
+  nextDay: page.getByRole('button', { name: 'Další pracovní den' }),
+  prevDay: page.getByRole('button', { name: 'Předchozí pracovní den' }),
+  dayHeader: page.getByRole('button', { name: /^Vybrat / }).nth(3),
   tabNewStarts: page.getByRole('tab', { name: /Nová nastavení/ }),
 })
 const importTargets = (page: Page): Targets => ({
-  rowCheckbox: page.getByRole('checkbox', { name: /^Vybrat / }).first(),
+  rowCheckbox: page.getByRole('checkbox', { name: /^Vybrat (?!vše)/ }).first(),
   confirmedChip: chip(page, /^Potvrzené$/),
   ariaTab: page.getByRole('tab', { name: 'ARIA' }),
-  csvBatches: page.getByRole('heading', { name: /Dávky CSV/ }),
+  csvUpload: page.getByRole('button', { name: 'Nahrát CSV' }),
 })
 const tasksTargets = (patient: string) => (page: Page): Targets => ({
   rowDone: firstRow(page).getByRole('button', { name: 'Hotovo' }),
   rowPatient: firstRow(page).getByText(patient, { exact: false }).first(),
   overdueChip: chip(page, /^Po termínu\s*\d+$/),
   handover: page.getByRole('button', { name: 'Předat kolegovi' }),
-  search: page.getByRole('textbox', { name: /Hledat pacienta/ }),
+  search: page.getByPlaceholder(/^Hledat pacienta/),
 })
 const seriesTargets = (page: Page): Targets => ({
   doneBtn: nowCard(page).getByRole('button', { name: /hotov/i }).first(),
@@ -99,18 +108,18 @@ const doneTargets = (page: Page): Targets => ({
 })
 
 const CARDS: Card[] = [
-  { id: 'fyzik-tasks', persona: 'fyzik', open: (p) => tasksPage(p, /^Moje úkoly/, 'Moje úkoly'), targets: tasksTargets('Stan Zuzana') },
-  { id: 'fyzik-series', persona: 'fyzik', open: (p) => seriesPage(p, /^Moje úkoly/, 'Moje úkoly', 'Stan Zuzana'), targets: seriesTargets },
-  { id: 'fyzik-done', persona: 'fyzik', open: (p) => doneDialog(p, /^Moje úkoly/, 'Moje úkoly', 'Stan Zuzana'), targets: doneTargets },
+  { id: 'fyzik-tasks', persona: 'fyzik', open: (p) => tasksPage(p, /^Moje úkoly/, 'Moje úkoly'), targets: tasksTargets('Sýkorová Zuzana') },
+  { id: 'fyzik-series', persona: 'fyzik', open: (p) => seriesPage(p, /^Moje úkoly/, 'Moje úkoly', 'Sýkorová Zuzana'), targets: seriesTargets },
+  { id: 'fyzik-done', persona: 'fyzik', open: (p) => doneDialog(p, /^Moje úkoly/, 'Moje úkoly', 'Sýkorová Zuzana'), targets: doneTargets },
   { id: 'fyzik-overview', persona: 'fyzik', open: goto('Přehled sérií', 'Přehled sérií'), targets: overviewTargets },
-  { id: 'fyzik-ops', persona: 'fyzik', open: goto('Provoz', 'Provoz LU1–LU5'), targets: opsTargets },
+  { id: 'fyzik-ops', persona: 'fyzik', open: opsPage, targets: opsTargets },
   { id: 'fyzik-import', persona: 'fyzik', open: goto('Import', 'Import'), targets: importTargets },
-  { id: 'lekar-tasks', persona: 'lekar', open: (p) => tasksPage(p, /^Moje konturace/, 'Moje konturace'), targets: tasksTargets('Kuznetsov Jana') },
-  { id: 'lekar-series', persona: 'lekar', open: (p) => seriesPage(p, /^Moje konturace/, 'Moje konturace', 'Kuznetsov Jana'), targets: seriesTargets },
-  { id: 'lekar-done', persona: 'lekar', open: (p) => doneDialog(p, /^Moje konturace/, 'Moje konturace', 'Kuznetsov Jana'), targets: doneTargets },
+  { id: 'lekar-tasks', persona: 'lekar', open: (p) => tasksPage(p, /^Moje konturace/, 'Moje konturace'), targets: tasksTargets('Blažková Jana') },
+  { id: 'lekar-series', persona: 'lekar', open: (p) => seriesPage(p, /^Moje konturace/, 'Moje konturace', 'Blažková Jana'), targets: seriesTargets },
+  { id: 'lekar-done', persona: 'lekar', open: (p) => doneDialog(p, /^Moje konturace/, 'Moje konturace', 'Blažková Jana'), targets: doneTargets },
   { id: 'lekar-overview', persona: 'lekar', open: goto('Přehled sérií', 'Přehled sérií'), targets: overviewTargets },
   { id: 'admin-overview', persona: 'admin', open: goto('Přehled sérií', 'Přehled sérií'), targets: overviewTargets },
-  { id: 'admin-ops', persona: 'admin', open: goto('Provoz', 'Provoz LU1–LU5'), targets: opsTargets },
+  { id: 'admin-ops', persona: 'admin', open: opsPage, targets: opsTargets },
   { id: 'admin-import', persona: 'admin', open: goto('Import', 'Import'), targets: importTargets },
 ]
 
@@ -157,7 +166,7 @@ const BOXES_JS = (boxes: { k: string; x: number; y: number; width: number; heigh
 }
 
 async function boxOf(l: Locator, key: string) {
-  const b = await l.first().boundingBox()
+  const b = await l.first().boundingBox({ timeout: 5000 })
   if (!b) throw new Error(`target "${key}" has no box`)
   // clamp to the visible viewport: the screenshot is only the viewport
   const x = Math.max(0, b.x)

@@ -1,0 +1,39 @@
+{
+  "card": "fyzik-overview",
+  "viewport": {
+    "width": 1366,
+    "height": 800
+  },
+  "targets": {
+    "lessThan3Chip": {
+      "x": 452,
+      "y": 336,
+      "width": 140,
+      "height": 32
+    },
+    "lessThan3Card": {
+      "x": 559,
+      "y": 160,
+      "width": 251,
+      "height": 120
+    },
+    "search": {
+      "x": 509,
+      "y": 381,
+      "width": 178,
+      "height": 34
+    },
+    "newSeries": {
+      "x": 963,
+      "y": 100,
+      "width": 125,
+      "height": 40
+    },
+    "newSeriesNav": {
+      "x": 963,
+      "y": 100,
+      "width": 125,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "card": "admin-ops",
+  "viewport": {
+    "width": 1366,
+    "height": 800
+  },
+  "targets": {
+    "today": {
+      "x": 1032,
+      "y": 28,
+      "width": 66,
+      "height": 40
+    },
+    "prevDay": {
+      "x": 1110,
+      "y": 32,
+      "width": 32,
+      "height": 32
+    }
+  }
+}
