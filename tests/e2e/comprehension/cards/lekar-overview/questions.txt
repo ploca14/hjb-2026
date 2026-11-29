@@ -1,0 +1,9 @@
+Persona: lékař – onkolog (konturujete cílové objemy, předáváte sérii plánujícímu fyzikovi). úterý, 9:10, mezi dvěma ambulancemi. máte jen pár minut mezi pacienty; aplikaci otevíráte rychle a na jedno kliknutí.
+Card: lekar-overview (Přehled sérií)
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+lekar-overview.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+lekar-overview.fc-overdue-draw [first_click]: Která obkreslení měla být dávno hotová?
+lekar-overview.fc-own [first_click]: Zajímají vás jen ty léčby, o které se osobně staráte.
+lekar-overview.fc-nav-queue [first_click]: Chcete se rychle dostat k seznamu svých rozdělaných obkreslení.
+lekar-overview.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

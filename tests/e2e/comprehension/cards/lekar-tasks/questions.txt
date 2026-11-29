@@ -1,0 +1,10 @@
+Persona: lékař – onkolog (konturujete cílové objemy, předáváte sérii plánujícímu fyzikovi). úterý, 9:10, mezi dvěma ambulancemi. máte jen pár minut mezi pacienty; aplikaci otevíráte rychle a na jedno kliknutí.
+Card: lekar-tasks (Moje konturace)
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+lekar-tasks.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+lekar-tasks.fc-contoured [first_click]: První ženě v seznamu jste obkreslili cílový objem a teď je řada na fyzikovi.
+lekar-tasks.fc-rc [first_click]: Z hlavy si pamatujete jen rodné číslo a chcete tu osobu najít.
+lekar-tasks.fc-leave [first_click]: Zítra odjíždíte na kongres a práci má převzít někdo jiný z oddělení.
+lekar-tasks.fc-nav-all [first_click]: Chcete se podívat na všechny léčby, ne jen na ty vaše.
+lekar-tasks.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

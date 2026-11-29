@@ -1,0 +1,10 @@
+Persona: radiologický fyzik (plánujete ozařování, zadáváte plány do R&V). pondělí, 7:45, začátek směny, první pohled do aplikace. spěcháte: za 15 minut máte poradu a před ní chcete mít jasno, co hoří.
+Card: fyzik-series (Detail série – aktuální krok)
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+fyzik-series.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+fyzik-series.fc-plan-done [first_click]: Plán pro tuto pacientku jste dokončili a chcete to potvrdit.
+fyzik-series.fc-later [first_click]: Pacientka volala, že přijde o týden později.
+fyzik-series.fc-who-moved [first_click]: Lékařka se ptá, kdy jste jí předal pacientku. Kde to zjistíte?
+fyzik-series.fc-nav-list [first_click]: Chcete se vrátit k přehledu všeho, co na vás čeká.
+fyzik-series.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

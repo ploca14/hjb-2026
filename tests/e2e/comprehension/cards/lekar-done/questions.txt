@@ -1,0 +1,10 @@
+Persona: lékař – onkolog (konturujete cílové objemy, předáváte sérii plánujícímu fyzikovi). úterý, 9:10, mezi dvěma ambulancemi. máte jen pár minut mezi pacienty; aplikaci otevíráte rychle a na jedno kliknutí.
+Card: lekar-done (Hotovo – předání plánujícímu (dialog))
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+lekar-done.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+lekar-done.fc-physicist [first_click]: Přípravu ozařovacího plánu má udělat jiný fyzik, kterého vyberete ze seznamu.
+lekar-done.fc-save [first_click]: Všechno je vyplněné a chcete to definitivně uložit.
+lekar-done.fc-undo [first_click]: Kliknuli jste omylem, nic ještě hotové není.
+lekar-done.fc-nav-all [first_click]: Chcete raději porovnat s ostatními rozběhnutými léčbami.
+lekar-done.exp-default [expectation]: Co se stane s krokem Plánování, když výběr na pozici (1016, 354) necháte beze změny a kliknete na Potvrdit?

@@ -1,0 +1,883 @@
+{
+ "version": 2,
+ "note": "Answer key. Never shown to subjects. Alternatives: plain text = substring (whole word when <=3 chars), \"re:\" = regex on diacritics-stripped lowercase text. required = any alternative; optional = groups of alternatives; first_click targets/distractors name boxes in key-boxes.json.",
+ "cards": {
+  "fyzik-tasks": {
+   "fyzik-tasks.five": {
+    "type": "five_second",
+    "fact": "8 kroků je po termínu",
+    "required": [
+     "re:(8|osm)\\D{0,25}(krok|ukol)?\\D{0,25}(po terminu|zpozd|opozd|meskaj)",
+     "re:(po terminu|zpozd|opozd|meskaj)\\D{0,30}(8|osm)"
+    ],
+    "optional": [
+     [
+      "zahajeni do 3 dnu",
+      "za 3 dny",
+      "brzy zacina",
+      "1 pacient"
+     ],
+     [
+      "predat kolegovi",
+      "hotovo"
+     ]
+    ]
+   },
+   "fyzik-tasks.fc-yesterday": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "overdueChip",
+     "statOverdue"
+    ],
+    "distractors": [
+     "statToday"
+    ]
+   },
+   "fyzik-tasks.fc-lastname": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "rowDone",
+     "rowPatient"
+    ],
+    "distractors": []
+   },
+   "fyzik-tasks.fc-shift": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "handover"
+    ],
+    "distractors": []
+   },
+   "fyzik-tasks.fc-nav-ct": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navImport"
+    ],
+    "distractors": [
+     "navPatients"
+    ]
+   },
+   "fyzik-tasks.exp-row": {
+    "type": "expectation",
+    "happens": "otevře se okno „Hotovo: Plánování“ s předáním dalšího kroku; nic se neuloží, dokud nepotvrdíte",
+    "required": [
+     "re:(okno|dialog|formular|nabidk|potvrd|zepta|predat|vyber)"
+    ]
+   },
+   "fyzik-tasks.squint": {
+    "type": "squint",
+    "intended": "oranžová karta „Zahájení do 3 dnů“",
+    "rubric": [
+     "zahajeni do 3 dnu",
+     "oranzov",
+     "re:oranz"
+    ]
+   }
+  },
+  "fyzik-series": {
+   "fyzik-series.five": {
+    "type": "five_second",
+    "fact": "Plánování je na řadě a je 2 dny po termínu",
+    "required": [
+     "re:planovani.{0,90}(po terminu|2 dny|dva dny|zpozd|opozd|meskaj)",
+     "re:(po terminu|2 dny|dva dny|zpozd|opozd|meskaj).{0,90}planovani"
+    ],
+    "optional": [
+     [
+      "sykorova"
+     ],
+     [
+      "plan je hotovy",
+      "resitel",
+      "predat"
+     ]
+    ]
+   },
+   "fyzik-series.fc-plan-done": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "doneBtn"
+    ],
+    "distractors": [
+     "assigneeTop"
+    ]
+   },
+   "fyzik-series.fc-later": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "editDates"
+    ],
+    "distractors": [
+     "termsStart"
+    ]
+   },
+   "fyzik-series.fc-who-moved": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "historyTab"
+    ],
+    "distractors": []
+   },
+   "fyzik-series.fc-nav-list": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navTasks"
+    ],
+    "distractors": [
+     "navOverview"
+    ]
+   },
+   "fyzik-series.squint": {
+    "type": "squint",
+    "intended": "velký nadpis „Plánování“",
+    "rubric": [
+     "planovani",
+     "re:ted na rade"
+    ]
+   }
+  },
+  "fyzik-done": {
+   "fyzik-done.five": {
+    "type": "five_second",
+    "fact": "dokončujete Plánování a můžete předat Ověření (QA)",
+    "required": [
+     "re:planovani.{0,100}(dokonc|hotov|potvrd|predat)",
+     "re:(dokonc|hotov|potvrd|predat).{0,100}planovani"
+    ],
+    "optional": [
+     [
+      "overeni",
+      "qa",
+      "dalsi krok"
+     ],
+     [
+      "zrusit"
+     ]
+    ]
+   },
+   "fyzik-done.fc-colleague": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "nextAssignee"
+    ],
+    "distractors": [
+     "assigneeTop"
+    ]
+   },
+   "fyzik-done.fc-save": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "confirm"
+    ],
+    "distractors": [
+     "doneBtn"
+    ]
+   },
+   "fyzik-done.fc-undo": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "cancel"
+    ],
+    "distractors": []
+   },
+   "fyzik-done.fc-nav-ct": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navImport"
+    ],
+    "distractors": [
+     "navTasks"
+    ]
+   },
+   "fyzik-done.exp-default": {
+    "type": "expectation",
+    "happens": "Ověření (QA) zůstane bez řešitele a nikomu nepřijde e-mail",
+    "required": [
+     "re:(bez resitel|nikomu|nepriraz|nikdo|zadn\\w+ resitel|zustane|nepredan)"
+    ]
+   },
+   "fyzik-done.squint": {
+    "type": "squint",
+    "intended": "černé tlačítko „Potvrdit“",
+    "rubric": [
+     "potvrdit",
+     "re:cern\\w* tlacitk",
+     "dokoncit"
+    ]
+   }
+  },
+  "fyzik-overview": {
+   "fyzik-overview.five": {
+    "type": "five_second",
+    "fact": "14 sérií začíná do 3 dnů",
+    "required": [
+     "re:14.{0,70}(3 dn|tri dn|brzy|zacin|start|zahaj)",
+     "re:(3 dn|tri dn|brzy|zacin|start|zahaj).{0,70}14"
+    ],
+    "optional": [
+     [
+      "nezakresleno",
+      "konturac"
+     ],
+     [
+      "ceka na planujiciho",
+      "k overeni"
+     ]
+    ]
+   },
+   "fyzik-overview.fc-soon": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "lessThan3Chip",
+     "lessThan3Card"
+    ],
+    "distractors": [
+     "kPlanChip"
+    ]
+   },
+   "fyzik-overview.fc-rc": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "search"
+    ],
+    "distractors": [
+     "machineSelect"
+    ]
+   },
+   "fyzik-overview.fc-from-scratch": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "newSeries"
+    ],
+    "distractors": [
+     "pasteBtn"
+    ]
+   },
+   "fyzik-overview.fc-nav-machines": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navOps"
+    ],
+    "distractors": [
+     "navStats"
+    ]
+   },
+   "fyzik-overview.exp-paste": {
+    "type": "expectation",
+    "happens": "otevře se okno pro vložení pacientů ze schránky (řádek = jeden pacient)",
+    "required": [
+     "re:(okno|dialog|formular|vlozi|schran|pole|seznam)"
+    ]
+   },
+   "fyzik-overview.squint": {
+    "type": "squint",
+    "intended": "oranžová karta „Zahájení do 3 dnů“",
+    "rubric": [
+     "zahajeni do 3 dnu",
+     "oranzov"
+    ]
+   }
+  },
+  "fyzik-ops": {
+   "fyzik-ops.five": {
+    "type": "five_second",
+    "fact": "počet ozařovaných pacientů na přístrojích LU1–LU5 pro vybraný den",
+    "required": [
+     "re:(pristroj|lu ?[1-5]|ozarovac|ozarovan)"
+    ],
+    "optional": [
+     [
+      "re:pocet|kolik"
+     ],
+     [
+      "den|datum"
+     ],
+     [
+      "graf|vytiz|tabulk"
+     ]
+    ]
+   },
+   "fyzik-ops.fc-tomorrow": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "nextDay",
+     "dayHeader"
+    ],
+    "distractors": [
+     "datePicker"
+    ]
+   },
+   "fyzik-ops.fc-new-only": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "tabNewStarts"
+    ],
+    "distractors": [
+     "tabKids"
+    ]
+   },
+   "fyzik-ops.fc-present": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "today"
+    ],
+    "distractors": []
+   },
+   "fyzik-ops.fc-nav-list": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navOverview"
+    ],
+    "distractors": [
+     "navStats"
+    ]
+   },
+   "fyzik-ops.squint": {
+    "type": "squint",
+    "intended": "rámeček kolem vybraného dne v tabulce",
+    "rubric": [
+     "tabulk",
+     "re:vybran\\w+ den|ramecek|oramovan|sloupec"
+    ]
+   }
+  },
+  "fyzik-import": {
+   "fyzik-import.five": {
+    "type": "five_second",
+    "fact": "1 záznam z CT čeká na kontrolu a potvrzení",
+    "required": [
+     "re:(ct|simulac).{0,80}(kontrol|potvrz|cek)",
+     "re:(kontrol|potvrz|cek).{0,80}(ct|simulac)"
+    ],
+    "optional": [
+     [
+      "davk",
+      "csv"
+     ],
+     [
+      "aria"
+     ]
+    ]
+   },
+   "fyzik-import.fc-first-step": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "rowCheckbox"
+    ],
+    "distractors": [
+     "confirmSel"
+    ]
+   },
+   "fyzik-import.fc-handled": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "confirmedChip"
+    ],
+    "distractors": []
+   },
+   "fyzik-import.fc-table-file": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "csvUpload"
+    ],
+    "distractors": []
+   },
+   "fyzik-import.fc-nav-all": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navOverview"
+    ],
+    "distractors": [
+     "navOps"
+    ]
+   },
+   "fyzik-import.exp-csv": {
+    "type": "expectation",
+    "happens": "otevře se výběr souboru z počítače",
+    "required": [
+     "re:(vyber|soubor|dialog|okno|nahraj|prohlizec)"
+    ]
+   },
+   "fyzik-import.squint": {
+    "type": "squint",
+    "intended": "černé „Ke kontrole“ / záznam k potvrzení",
+    "rubric": [
+     "re:ke kontrole|cern\\w* (filtr|tlacitk)|nahrat csv",
+     "ct simulac"
+    ]
+   }
+  },
+  "lekar-tasks": {
+   "lekar-tasks.five": {
+    "type": "five_second",
+    "fact": "1 pacient začíná léčbu do 3 dnů",
+    "required": [
+     "re:(zahajeni|zacin|start|brzy).{0,80}(3 dn|tri dn|dnech)",
+     "re:(3 dn|tri dn).{0,60}(zahaj|zacin|start)",
+     "oranzov"
+    ],
+    "optional": [
+     [
+      "bez data zakresleni",
+      "chybi datum",
+      "zakresl"
+     ],
+     [
+      "konturac"
+     ]
+    ]
+   },
+   "lekar-tasks.fc-contoured": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "rowDone",
+     "rowPatient"
+    ],
+    "distractors": []
+   },
+   "lekar-tasks.fc-rc": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "search"
+    ],
+    "distractors": [
+     "navPatients"
+    ]
+   },
+   "lekar-tasks.fc-leave": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "handover"
+    ],
+    "distractors": []
+   },
+   "lekar-tasks.fc-nav-all": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navOverview"
+    ],
+    "distractors": [
+     "navPatients"
+    ]
+   },
+   "lekar-tasks.squint": {
+    "type": "squint",
+    "intended": "oranžová karta „Zahájení do 3 dnů“",
+    "rubric": [
+     "zahajeni do 3 dnu",
+     "oranzov"
+    ]
+   }
+  },
+  "lekar-series": {
+   "lekar-series.five": {
+    "type": "five_second",
+    "fact": "na řadě je Konturace",
+    "required": [
+     "re:konturac.{0,90}(rad|ted|aktual|prave|chybi|termin|zakresl)",
+     "re:(rad|ted|aktual|prave).{0,60}konturac"
+    ],
+    "optional": [
+     [
+      "blazkova"
+     ],
+     [
+      "predat",
+      "resitel",
+      "hotov"
+     ]
+    ]
+   },
+   "lekar-series.fc-contour-done": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "doneBtn"
+    ],
+    "distractors": [
+     "assigneeTop"
+    ]
+   },
+   "lekar-series.fc-drawn-date": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "editDates"
+    ],
+    "distractors": [
+     "termsStart"
+    ]
+   },
+   "lekar-series.fc-nav-queue": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navTasks"
+    ],
+    "distractors": [
+     "navOverview"
+    ]
+   },
+   "lekar-series.squint": {
+    "type": "squint",
+    "intended": "velký nadpis „Konturace“",
+    "rubric": [
+     "konturace",
+     "re:ted na rade"
+    ]
+   }
+  },
+  "lekar-done": {
+   "lekar-done.five": {
+    "type": "five_second",
+    "fact": "dokončujete Konturaci a můžete předat Plánování",
+    "required": [
+     "re:konturac.{0,100}(dokonc|hotov|potvrd|predat)",
+     "re:(dokonc|hotov|potvrd|predat).{0,100}konturac"
+    ],
+    "optional": [
+     [
+      "planovani",
+      "fyzik",
+      "dalsi krok"
+     ],
+     [
+      "zrusit"
+     ]
+    ]
+   },
+   "lekar-done.fc-physicist": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "nextAssignee"
+    ],
+    "distractors": [
+     "assigneeTop"
+    ]
+   },
+   "lekar-done.fc-save": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "confirm"
+    ],
+    "distractors": [
+     "doneBtn"
+    ]
+   },
+   "lekar-done.fc-undo": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "cancel"
+    ],
+    "distractors": []
+   },
+   "lekar-done.fc-nav-all": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navOverview"
+    ],
+    "distractors": [
+     "navTasks"
+    ]
+   },
+   "lekar-done.exp-default": {
+    "type": "expectation",
+    "happens": "Plánování zůstane bez řešitele a nikomu nepřijde e-mail",
+    "required": [
+     "re:(bez resitel|nikomu|nepriraz|nikdo|zadn\\w+ resitel|zustane|nepredan)"
+    ]
+   }
+  },
+  "lekar-overview": {
+   "lekar-overview.five": {
+    "type": "five_second",
+    "fact": "2 konturace po termínu (nezakresleno včas)",
+    "required": [
+     "re:(nezakresl|zakresl).{0,80}(2|dve|po terminu)",
+     "re:(2|dve).{0,60}(nezakresl|zakresl)",
+     "re:14.{0,70}(3 dn|tri dn|brzy|zacin|start|zahaj)"
+    ],
+    "optional": [
+     [
+      "konturac"
+     ],
+     [
+      "zahajeni do 3 dnu",
+      "14"
+     ]
+    ]
+   },
+   "lekar-overview.fc-overdue-draw": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "unfilledChip",
+     "statUnfilled"
+    ],
+    "distractors": [
+     "lessThan3Chip"
+    ]
+   },
+   "lekar-overview.fc-own": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "mineChip"
+    ],
+    "distractors": [
+     "navPatients"
+    ]
+   },
+   "lekar-overview.fc-nav-queue": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navTasks"
+    ],
+    "distractors": [
+     "navPatients"
+    ]
+   },
+   "lekar-overview.squint": {
+    "type": "squint",
+    "intended": "oranžová karta „Zahájení do 3 dnů“",
+    "rubric": [
+     "zahajeni do 3 dnu",
+     "oranzov"
+    ]
+   }
+  },
+  "admin-overview": {
+   "admin-overview.five": {
+    "type": "five_second",
+    "fact": "14 sérií začíná do 3 dnů",
+    "required": [
+     "re:14.{0,70}(3 dn|tri dn|brzy|zacin|start|zahaj)",
+     "re:(3 dn|tri dn|brzy|zacin|start|zahaj).{0,70}14"
+    ],
+    "optional": [
+     [
+      "nezakresleno"
+     ],
+     [
+      "konturac",
+      "plan",
+      "kroky"
+     ]
+    ]
+   },
+   "admin-overview.fc-mail-table": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "exportCsv"
+    ],
+    "distractors": [
+     "statMenu"
+    ]
+   },
+   "admin-overview.fc-columns": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "kanban"
+    ],
+    "distractors": [
+     "columnsBtn"
+    ]
+   },
+   "admin-overview.fc-bulk": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "pasteBtn"
+    ],
+    "distractors": [
+     "newSeries"
+    ]
+   },
+   "admin-overview.fc-nav-mail": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navOutbox"
+    ],
+    "distractors": [
+     "navStats"
+    ]
+   },
+   "admin-overview.exp-paste": {
+    "type": "expectation",
+    "happens": "otevře se okno pro vložení pacientů ze schránky (řádek = jeden pacient)",
+    "required": [
+     "re:(okno|dialog|formular|vlozi|schran|pole|seznam)"
+    ]
+   },
+   "admin-overview.squint": {
+    "type": "squint",
+    "intended": "oranžová karta „Zahájení do 3 dnů“",
+    "rubric": [
+     "zahajeni do 3 dnu",
+     "oranzov"
+    ]
+   }
+  },
+  "admin-ops": {
+   "admin-ops.five": {
+    "type": "five_second",
+    "fact": "počet ozařovaných pacientů na přístrojích LU1–LU5 pro vybraný den",
+    "required": [
+     "re:(pristroj|lu ?[1-5]|ozarovac|ozarovan)"
+    ],
+    "optional": [
+     [
+      "re:pocet|kolik"
+     ],
+     [
+      "den|datum"
+     ],
+     [
+      "graf|vytiz|tabulk"
+     ]
+    ]
+   },
+   "admin-ops.fc-yesterday": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "prevDay"
+    ],
+    "distractors": [
+     "nextDay"
+    ]
+   },
+   "admin-ops.fc-present": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "today"
+    ],
+    "distractors": []
+   },
+   "admin-ops.fc-nav-access": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navUsers",
+     "navRoles"
+    ],
+    "distractors": [
+     "navOutbox"
+    ]
+   },
+   "admin-ops.fc-only-new": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "tabNewStarts"
+    ],
+    "distractors": [
+     "tabKids"
+    ]
+   },
+   "admin-ops.squint": {
+    "type": "squint",
+    "intended": "rámeček kolem vybraného dne v tabulce",
+    "rubric": [
+     "tabulk",
+     "re:vybran\\w+ den|ramecek|oramovan|sloupec"
+    ]
+   }
+  },
+  "admin-import": {
+   "admin-import.five": {
+    "type": "five_second",
+    "fact": "import dat: CT simulace ke kontrole, dávky CSV, ARIA",
+    "required": [
+     "re:(ct|simulac).{0,80}(kontrol|potvrz|cek)",
+     "re:(kontrol|potvrz|cek).{0,80}(ct|simulac)",
+     "re:(import|davk).{0,60}(csv|aria)"
+    ],
+    "optional": [
+     [
+      "aria"
+     ],
+     [
+      "davk",
+      "csv"
+     ]
+    ]
+   },
+   "admin-import.fc-machines": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "ariaTab"
+    ],
+    "distractors": [
+     "ctTab"
+    ]
+   },
+   "admin-import.fc-file": {
+    "type": "first_click",
+    "kind": "direct",
+    "targets": [
+     "csvUpload"
+    ],
+    "distractors": [
+     "confirmSel"
+    ]
+   },
+   "admin-import.fc-nav-delay": {
+    "type": "first_click",
+    "kind": "navigation",
+    "targets": [
+     "navOutbox"
+    ],
+    "distractors": [
+     "navOverview"
+    ]
+   },
+   "admin-import.squint": {
+    "type": "squint",
+    "intended": "černé „Ke kontrole“ / záznam k potvrzení",
+    "rubric": [
+     "re:ke kontrole|cern\\w* (filtr|tlacitk)|nahrat csv",
+     "ct simulac"
+    ]
+   }
+  }
+ }
+}

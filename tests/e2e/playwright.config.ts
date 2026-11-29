@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test'
 // Runs against a running stack (`docker compose up --build`). `./run-fresh.sh` resets the database first.
 export default defineConfig({
   testDir: '.',
+  testIgnore: 'comprehension/**', // own config: comprehension/playwright.config.ts
   timeout: 180_000,
   expect: { timeout: 20_000 },
   workers: 1,
