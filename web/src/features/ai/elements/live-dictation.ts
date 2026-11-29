@@ -1,22 +1,16 @@
-import { generateText } from 'ai'
 import { api } from '../../../app/api'
-import { assistantModel, assistantProviderOptions, MODELS } from '../model'
 import { normalizeDictation, setKnownPeople } from './dictation-text'
-import { describeAiError } from '../errors'
+import { CHUNK_SAMPLES, SAMPLE_RATE, SILENCE_LEVEL, type Engine, type EngineHost, type Vocabulary } from './dictation-engine'
+import { startGeminiEngine } from './gemini-dictation'
+import { speechApiUsable, startSpeechEngine } from './speech-api-dictation'
 
-// Live dictation for any browser (Chrome, Edge, Safari, Firefox): the mic goes through an AudioWorklet to 16 kHz
-// PCM16, streams over our WebSocket relay (/api/ai/google/live, the key stays on the server) to the Gemini Live
-// transcription model, and every interim transcript is shown as it arrives.
-// Fallback: if the live socket fails, the same PCM is kept, and on stop the whole recording is transcribed once
-// through the generateContent proxy. The button always works as long as the AI gateway is up.
+// Live dictation in every browser. The session here owns the mic: an AudioWorklet records 16 kHz PCM16 the whole
+// time (level meter, silence-stop, and the audio a fallback needs). The words come from one of two engines:
+// - speech-api-dictation.ts: the browser's Web Speech API (Chrome, Edge, Safari), live and free;
+// - gemini-dictation.ts: Gemini Live over our /api/ai relay, or one transcription of the recording on stop.
+// If the Speech API fails mid-way, Gemini carries on without losing what was said.
 
-const LIVE_MODEL = MODELS.live
-const SAMPLE_RATE = 16_000
-const CHUNK_SAMPLES = 1_600 // 100 ms per realtimeInput message
-const SETUP_TIMEOUT_MS = 5_000
-const FINAL_WAIT_MS = 2_500 // after stop: how long to wait for the last final transcript
 const MAX_SECONDS = 120
-const SILENCE_LEVEL = 0.012
 const SILENCE_STOP_MS = 2_500
 
 export type DictationPhase = 'starting' | 'live' | 'recording' | 'finishing'
@@ -37,8 +31,8 @@ export type Dictation = { stop: () => void; cancel: () => void }
 
 // ---- Vocabulary (step and staff names) ----
 
-type Vocabulary = { steps: string[]; people: string[] }
 let vocabulary: Promise<Vocabulary> | null = null
+let loadedVocabulary: Vocabulary | null = null
 
 /** Step and staff display names, loaded once per page. Never blocks dictation for long. */
 export function loadVocabulary(): Promise<Vocabulary> {
@@ -47,7 +41,8 @@ export function loadVocabulary(): Promise<Vocabulary> {
     .then(({ data }) => {
       const people = [...new Set(data?.users.map((u) => u.displayName).filter((n) => /^\p{Lu}-anonym /u.test(n)) ?? [])]
       setKnownPeople(people)
-      return { steps: data?.steps.map((s) => s.displayName) ?? [], people }
+      loadedVocabulary = { steps: data?.steps.map((s) => s.displayName) ?? [], people }
+      return loadedVocabulary
     })
     .catch(() => {
       vocabulary = null
@@ -58,19 +53,6 @@ export function loadVocabulary(): Promise<Vocabulary> {
 
 function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([p, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))])
-}
-
-function instruction(v: Vocabulary): string {
-  const steps = v.steps.length ? v.steps.map((s) => s.toLocaleLowerCase('cs')) : ['konturace', 'plánování', 'ověření', 'zadání do R&V', 'zahájení']
-  return [
-    'Přepisuj doslova, co člověk česky diktuje do aplikace pro plánování radioterapie. Nic neodpovídej a nic nepřidávej.',
-    `Odborné výrazy (piš malými písmeny, jak se ve větě skloňují): ${steps.join(', ')}.`,
-    v.people.length
-      ? `Jména pracovníků (použij jen pro správný pravopis, když jméno opravdu zazní; samotné křestní jméno nech, jak je): ${v.people.join(', ')}.`
-      : '',
-  ]
-    .filter(Boolean)
-    .join('\n')
 }
 
 // ---- Audio capture: AudioWorklet → 16 kHz PCM16 chunks + level ----
@@ -143,75 +125,27 @@ export function dictationSupported(): boolean {
   )
 }
 
-function toBase64(bytes: Uint8Array): string {
-  let s = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(s)
-}
-
-function wav(chunks: Int16Array[]): Uint8Array {
-  const samples = chunks.reduce((n, c) => n + c.length, 0)
-  const out = new Uint8Array(44 + samples * 2)
-  const v = new DataView(out.buffer)
-  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
-  str(0, 'RIFF')
-  v.setUint32(4, 36 + samples * 2, true)
-  str(8, 'WAVEfmt ')
-  v.setUint32(16, 16, true)
-  v.setUint16(20, 1, true) // PCM
-  v.setUint16(22, 1, true) // mono
-  v.setUint32(24, SAMPLE_RATE, true)
-  v.setUint32(28, SAMPLE_RATE * 2, true)
-  v.setUint16(32, 2, true)
-  v.setUint16(34, 16, true)
-  str(36, 'data')
-  v.setUint32(40, samples * 2, true)
-  let o = 44
-  for (const c of chunks) {
-    out.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), o)
-    o += c.byteLength
-  }
-  return out
-}
-
-async function transcribeRecording(chunks: Int16Array[], v: Vocabulary): Promise<string> {
-  const { text } = await generateText({
-    model: assistantModel,
-    providerOptions: assistantProviderOptions,
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: `${instruction(v)}\nVrať jen přepis nahrávky, bez uvozovek a komentářů. Když je nahrávka tichá, vrať prázdný text.` },
-          { type: 'file', data: wav(chunks), mediaType: 'audio/wav' },
-        ],
-      },
-    ],
-  })
-  return text
-}
-
 // ---- Session ----
 
 /** Starts dictation. Call from a click handler (Safari needs the gesture for the AudioContext). */
 export function startDictation(h: DictationHandlers): Dictation {
   const audio = new AudioContext()
   const pcm: Int16Array[] = []
-  const finals: string[] = []
-  let interim = ''
-  let mode: 'live' | 'fallback' | 'pending' = 'pending'
+  let committed: string[] = [] // finals kept from an engine that gave up
+  let engineText = ''
+  let engine: Engine | null = null
+  let generation = 0
   let stopping = false
   let ended = false
   let stream: MediaStream | null = null
-  let socket: WebSocket | null = null
-  let setupTimer: ReturnType<typeof setTimeout> | undefined
-  let finalTimer: ReturnType<typeof setTimeout> | undefined
   let heardAt = 0
   let spoke = false
   const startedAt = performance.now()
   const vocab = withTimeout(loadVocabulary(), 800, { steps: [], people: [] })
+  let micReady: (ok: boolean) => void = () => {}
+  const mic = new Promise<boolean>((resolve) => (micReady = resolve))
 
-  const text = () => normalizeDictation([...finals, interim].join(' '))
+  const text = () => normalizeDictation([...committed, engineText].join(' '))
   const emit = () => {
     if (!ended) h.onText(text())
   }
@@ -223,20 +157,11 @@ export function startDictation(h: DictationHandlers): Dictation {
     h.onLevel(0)
   }
 
-  function closeSocket() {
-    clearTimeout(setupTimer)
-    if (!socket) return
-    const s = socket
-    socket = null
-    s.onopen = s.onmessage = s.onerror = s.onclose = null
-    if (s.readyState === WebSocket.OPEN || s.readyState === WebSocket.CONNECTING) s.close(1000)
-  }
-
   function end() {
     if (ended) return
-    clearTimeout(finalTimer)
+    engine?.close()
+    engine = null
     releaseMic()
-    closeSocket()
     ended = true
     h.onEnd()
   }
@@ -247,131 +172,52 @@ export function startDictation(h: DictationHandlers): Dictation {
     end()
   }
 
-  /** The live socket is gone: keep recording, transcribe everything on stop. */
-  function fallBack() {
-    if (mode === 'fallback' || ended) return
-    mode = 'fallback'
-    closeSocket()
-    if (stopping) void finishFallback()
-    else h.onPhase('recording')
-  }
-
-  async function finishFallback() {
-    h.onPhase('finishing')
-    if (pcm.length === 0) return end()
-    try {
-      const t = await transcribeRecording(pcm, await vocab)
-      finals.splice(0, finals.length, t.trim())
-      interim = ''
-      emit()
-      end()
-    } catch (e) {
-      const kind = describeAiError(e).kind
-      fail(
-        kind === 'credit'
-          ? 'Přepis se nepovedl: asistentovi došel kredit u poskytovatele AI. Napište text.'
-          : kind === 'quota'
-            ? 'Přepis se nepovedl: vyčerpaný limit požadavků u poskytovatele AI. Napište text.'
-            : 'Přepis se nepovedl. Zkuste to znovu nebo napište text.',
-      )
-    }
-  }
-
-  function send(chunk: Int16Array) {
-    if (mode !== 'live' || socket?.readyState !== WebSocket.OPEN) return
-    socket.send(JSON.stringify({ realtimeInput: { audio: { data: toBase64(new Uint8Array(chunk.buffer)), mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } } }))
-  }
-
-  function openSocket() {
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ai/google/live`
-    try {
-      socket = new WebSocket(url)
-    } catch {
-      return fallBack()
-    }
-    const s = socket
-    setupTimer = setTimeout(fallBack, SETUP_TIMEOUT_MS)
-    s.onopen = async () => {
-      const v = await vocab
-      if (socket !== s) return
-      s.send(
-        JSON.stringify({
-          setup: {
-            model: LIVE_MODEL,
-            generationConfig: { responseModalities: ['TEXT'] },
-            inputAudioTranscription: { languageCodes: ['cs-CZ'] },
-            systemInstruction: { parts: [{ text: instruction(v) }] },
-          },
-        }),
-      )
-    }
-    s.onmessage = (e) => {
-      let m: {
-        setupComplete?: unknown
-        serverContent?: { interimInputTranscription?: { text?: string }; inputTranscription?: { text?: string } }
-      }
-      try {
-        m = JSON.parse(String(e.data))
-      } catch {
-        return
-      }
-      if (m.setupComplete !== undefined) {
-        clearTimeout(setupTimer)
-        mode = 'live'
-        if (!stopping) h.onPhase('live')
-        pcm.forEach(send) // what was said while connecting
-        if (stopping) finishLive()
-        return
-      }
-      const sc = m.serverContent
-      if (sc?.interimInputTranscription?.text !== undefined) {
-        interim = sc.interimInputTranscription.text
+  /** Callbacks for one engine; they go quiet once that engine is replaced or the session ends. */
+  function hostFor(): EngineHost {
+    const gen = ++generation
+    const current = () => gen === generation && !ended
+    return {
+      pcm,
+      vocab,
+      text: (t) => {
+        if (!current()) return
+        engineText = t
         emit()
-      } else if (sc?.inputTranscription?.text !== undefined) {
-        const t = sc.inputTranscription.text.trim()
-        if (t) finals.push(t)
-        interim = ''
+      },
+      phase: (p) => {
+        if (current() && !stopping) h.onPhase(p)
+      },
+      done: () => {
+        if (current()) end()
+      },
+      fail: (m) => {
+        if (current()) fail(m)
+      },
+      handOff: ({ kept, from, live }) => {
+        if (!current()) return
+        generation++ // the old engine goes quiet
+        engine?.close()
+        engine = null
+        committed = [...committed, ...kept]
+        engineText = ''
         emit()
-        if (stopping) end() // the last segment is in
-      }
+        // A mic the person denied is a mic error (capture reports it), not a reason to try Gemini.
+        void mic.then((ok) => {
+          if (!ok || ended || engine) return
+          engine = startGeminiEngine(hostFor(), { from, live })
+          if (stopping) engine.stop()
+        })
+      },
     }
-    s.onerror = () => {} // onclose follows
-    s.onclose = () => {
-      if (socket !== s) return
-      socket = null
-      if (stopping && mode === 'live') {
-        // Closed after stop: keep whatever was transcribed.
-        if (interim) finals.push(interim)
-        interim = ''
-        emit()
-        end()
-      } else fallBack()
-    }
-  }
-
-  function finishLive() {
-    h.onPhase('finishing')
-    socket?.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }))
-    if (!interim) {
-      // Nothing pending: a short grace period for a late segment, then done.
-      finalTimer = setTimeout(() => end(), 600)
-      return
-    }
-    finalTimer = setTimeout(() => {
-      if (interim) finals.push(interim)
-      interim = ''
-      emit()
-      end()
-    }, FINAL_WAIT_MS)
   }
 
   function stop() {
     if (stopping || ended) return
     stopping = true
     releaseMic()
-    if (mode === 'live') finishLive()
-    else if (mode === 'fallback') void finishFallback()
-    else h.onPhase('finishing') // still connecting: setupComplete or the fallback finishes it
+    h.onPhase('finishing')
+    if (engine) engine.stop()
+    else void mic.then(() => !engine && end()) // stopped before any engine started (and none will)
   }
 
   async function capture() {
@@ -381,6 +227,7 @@ export function startDictation(h: DictationHandlers): Dictation {
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       })
     } catch (e) {
+      micReady(false)
       return fail(micError(e))
     }
     if (ended) return releaseMic()
@@ -396,9 +243,9 @@ export function startDictation(h: DictationHandlers): Dictation {
       node.port.onmessage = (e: MessageEvent<{ pcm: ArrayBuffer; level: number }>) => {
         if (stopping || ended) return
         const chunk = new Int16Array(e.data.pcm)
-        pcm.push(chunk)
-        send(chunk)
         const level = e.data.level
+        pcm.push(chunk)
+        engine?.push(chunk, level)
         h.onLevel(Math.min(1, level * 6))
         const now = performance.now()
         if (level > SILENCE_LEVEL) {
@@ -408,13 +255,26 @@ export function startDictation(h: DictationHandlers): Dictation {
         if (now - startedAt > MAX_SECONDS * 1000) stop()
       }
       await audio.resume()
+      micReady(true)
     } catch {
+      micReady(false)
       fail('Mikrofon se nepodařilo spustit.')
     }
   }
 
   h.onPhase('starting')
-  openSocket() // connect while the mic permission prompt is open
+  // Engine choice. The Web Speech API goes first where the browser has it: live, fast, and no AI quota.
+  // Privacy (accepted by the project lead): the Speech API sends the audio from the browser straight to the
+  // browser maker's speech service (Chrome: Google; Edge: Microsoft; Safari: Apple), outside our /api/ai gateway.
+  // Without it (Firefox), after a hard failure earlier on this page, or when it fails now, Gemini through /api/ai
+  // transcribes. The Speech API starts once the mic is on, on the same track; Gemini connects while the permission
+  // prompt is open.
+  if (speechApiUsable())
+    void mic.then((ok) => {
+      if (ok && !ended && !engine) engine = startSpeechEngine(hostFor(), loadedVocabulary, stream?.getAudioTracks()[0] ?? null)
+      if (stopping) engine?.stop()
+    })
+  else engine = startGeminiEngine(hostFor(), { from: 0, live: true })
   void capture()
 
   return {
