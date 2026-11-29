@@ -68,7 +68,7 @@ const goto = (path: string, heading: string) => async (page: Page) => {
 /** Provoz opens on the real date (a weekend has no data), so step back one working day to show a day with numbers. */
 async function opsPage(page: Page) {
   await goto('Provoz', 'Provoz LU1–LU5')(page)
-  await page.getByRole('button', { name: 'Předchozí pracovní den' }).click()
+  await page.getByRole('button', { name: 'Předchozí den' }).click()
   await page.waitForTimeout(1500)
 }
 
@@ -104,8 +104,8 @@ const overviewTargets = (page: Page): Targets => ({
   lessThan3Chip: chip(page, /^Méně než 3 dny\s*\d+$/),
   lessThan3Card: page.locator('button, [role=button]').filter({ hasText: /^Zahájení do 3 dnů/ }).first(),
   kPlanChip: chip(page, /^K plánování\s*\d+$/),
-  unfilledChip: chip(page, /^Nezakresleno včas\s*\d+$/),
-  statUnfilled: statCard(page, 'Nezakresleno včas', 30),
+  unfilledChip: chip(page, /^Po termínu\s*\d+$/),
+  statUnfilled: statCard(page, 'Po termínu', 30),
   mineChip: chip(page, /^Moje\s*\d+$/),
   search: page.getByPlaceholder(/^Hledat RČ/),
   machineSelect: page.getByRole('combobox', { name: /Přístroj/ }).or(page.getByText('Přístroj: všechny')),
@@ -119,8 +119,8 @@ const overviewTargets = (page: Page): Targets => ({
 const opsTargets = (page: Page): Targets => ({
   ...nav(page),
   today: page.getByRole('button', { name: 'Dnes' }),
-  nextDay: page.getByRole('button', { name: 'Další pracovní den' }),
-  prevDay: page.getByRole('button', { name: 'Předchozí pracovní den' }),
+  nextDay: page.getByRole('button', { name: 'Další den' }),
+  prevDay: page.getByRole('button', { name: 'Předchozí den' }),
   datePicker: page.getByRole('button', { name: /^Vybraný den/ }),
   dayHeader: page.getByRole('button', { name: /^Vybrat / }).nth(3),
   tabNewStarts: page.getByRole('tab', { name: /Nová nastavení/ }),
@@ -147,6 +147,7 @@ const tasksTargets = (patient: string) => (page: Page): Targets => ({
 })
 const seriesTargets = (page: Page): Targets => ({
   ...nav(page),
+  backLink: page.getByRole('link', { name: /^Zpět na/ }),
   doneBtn: nowCard(page).getByRole('button', { name: /hotov/i }).first(),
   editDates: page.getByRole('button', { name: 'Upravit termíny' }),
   termsStart: near(page, 'Zahájení', 235, 55),

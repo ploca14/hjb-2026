@@ -1,5 +1,5 @@
 import { InfoHint } from '../../components/ui/InfoHint'
-import { KpiTile, type KpiTone } from '../../components/ui/KpiTile'
+import { KpiTile, warnIsStrong, type KpiTone } from '../../components/ui/KpiTile'
 import type { Schemas } from '../../app/api'
 import type { SeriesFilter } from '../series/queries'
 import { useSeriesFilters } from '../series/useSeriesFilters'
@@ -28,7 +28,7 @@ export function KpiRow({ kpis: given, active: activeProp, onFilter: onFilterProp
 
   const tiles: Tile[] = [
     {
-      title: 'Nezakresleno včas',
+      title: 'Po termínu',
       value: kpis.contouringOverdue,
       hint: 'Konturace po termínu',
       definition: 'Série, kde konturace není hotová a datum zakreslení už minulo. Klepnutím na dlaždici seznam vyfiltrujete.',
@@ -41,7 +41,6 @@ export function KpiRow({ kpis: given, active: activeProp, onFilter: onFilterProp
       hint: 'Start dnes až za 3 dny',
       definition: 'Série, u kterých ozařování začíná dnes až za 3 dny. Klepnutím zapnete filtr „Méně než 3 dny“.',
       filter: 'StartingWithin3Days',
-      tone: 'brand',
     },
     {
       title: 'Čeká na plánujícího',
@@ -86,10 +85,10 @@ export function KpiRow({ kpis: given, active: activeProp, onFilter: onFilterProp
 
 function KpiHint({ tile, className }: { tile: Tile; className?: string }) {
   return (
-    <InfoHint label={tile.title} tone={tile.tone === 'brand' ? 'onStrong' : 'default'} align="end" className={className}>
+    <InfoHint label={tile.title} tone={warnIsStrong(tile.tone, tile.value) ? 'onStrong' : 'default'} align="end" className={className}>
       <span className="flex flex-col gap-1.5">
         <span>{tile.definition}</span>
-        <span className="text-on-strong/75">Počítá všechny aktivní série bez ohledu na zvolený filtr, přístroj a hledání.</span>
+        <span className="opacity-75">Počítá všechny aktivní série bez ohledu na zvolený filtr, přístroj a hledání.</span>
       </span>
     </InfoHint>
   )

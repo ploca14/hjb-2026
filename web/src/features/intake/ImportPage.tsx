@@ -225,7 +225,7 @@ function CtImport() {
             </span>
           )}
           {r.seriesId && (
-            <ButtonLink variant="text" className="text-caption" to="/series/$id" params={{ id: String(r.seriesId) }}>
+            <ButtonLink variant="text" className="text-caption" to="/series/$id" params={{ id: String(r.seriesId) }} search={{ od: 'import' }}>
               otevřít sérii →
             </ButtonLink>
           )}
@@ -297,7 +297,7 @@ function CtImport() {
               getRowId={(r) => r.id}
               rowLabel={(r) => `${r.lastName} ${r.firstName} ${r.birthNumber} ${r.courseCode}`}
               openOnClick={false}
-              onOpenRow={(r) => r.seriesId && navigate({ to: '/series/$id', params: { id: String(r.seriesId) } })}
+              onOpenRow={(r) => r.seriesId && navigate({ to: '/series/$id', params: { id: String(r.seriesId) }, search: { od: 'import' } })}
               rowClassName={(r) => (selected.includes(String(r.id)) ? 'bg-lane/60' : undefined)}
               empty={
                 <EmptyState

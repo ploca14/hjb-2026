@@ -20,8 +20,10 @@ import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
 import { Suggestion, Suggestions } from './elements/suggestion'
+import { useSuggestions } from './suggestions'
 import { Trace, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
 import { VoiceBeam } from './elements/voice-beam'
+import { ScreenBeam } from './elements/screen-beam'
 import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
 import { useClickOutsideToClose, useEscapeToClose } from './escape'
@@ -62,7 +64,7 @@ Odpovídej česky, krátce (1–2 věty), prostý text bez Markdownu.
 Mapa aplikace (jiné stránky nepotřebuješ):
 - Na začátku každé zprávy je seznam „Prvky na stránce“ (ref, popisek, druh). Ber prvky z něj; snapshot dělej jen po změně stránky nebo když něco chybí.
 - Přejít na jinou stránku: act { ref: „Hlavní menu“, action: „setValue“, args: [„Přehled sérií“] } (další položky: „Moje konturace“/„Moje úkoly“, „Moji pacienti“, „Import“, „Provoz LU1–LU5“). Detail série nemá odkaz zpět, na přehled vede jen tohle.
-- Přehled sérií (/): dlaždice (např. „Nezakresleno včas“, „Zahájení do 3 dnů“, „Čeká na plánujícího“; zapínají se setPressed), „Filtr sérií“ (hodnoty jako „K plánování“), „Přístroj“, „Hledat“ (příjmení pacienta), tabulka „Série“ (řádek otevřeš akcí openRow), „Stránky sérií“.
+- Přehled sérií (/): dlaždice (např. „Po termínu“, „Zahájení do 3 dnů“, „Čeká na plánujícího“; zapínají se setPressed), „Filtr sérií“ (hodnoty jako „K plánování“), „Přístroj“, „Hledat“ (příjmení pacienta), tabulka „Série“ (řádek otevřeš akcí openRow), „Stránky sérií“.
 - Detail série (/series/<id>): nahoře „Teď na řadě“ s aktuálním krokem: tlačítko dokončení pojmenované podle kroku („CT simulace je hotová“, „Data jsou stažená“, „Konturace je hotová“, „Plán je hotový“, „Ověření je hotové“, „Zadáno do R&V“, „Léčba zahájena“; u víc kurzů s „: <kurz>“), pole „Řešitel kroku <krok>“ (jeho popisek končí jménem současného řešitele, např. „Řešitel kroku Konturace: K-anonym Aleš“). Tlačítko dokončení jen otevře panel „Dokončit <krok>“ (u Moje úkoly a kanbanu v dialogu) s polem „Předat krok <další krok>“ (u Konturace „Dál plánuje“), tlačítkem „Dokončit“ a „Zrušit“. Pod tím „Kroky série“: přepínač pro každý krok („Konturace : aktuální“, „Plánování : čeká“; zapíná se setPressed true), který ukáže podrobnosti kroku včetně pole „Řešitel – <krok>“. Dále „Upravit termíny“, „Přidat kurz“, „Kurzy série“, „Celá historie“ a záložky „Série C<n>“.
 - Kolik sérií čeká na plánování: to je hodnota „K plánování“ ve „Filtr sérií“ (konturace hotová, plánování ještě ne); zapni ji a řekni její číslo. Dlaždice „Čeká na plánujícího“ je něco jiného: série se zadaným datem zakreslení, u kterých plánování ještě nemá přiřazeného fyzika (to není podmnožina „K plánování“, neříkej „z toho“). Rozdíl vysvětli jednou krátkou větou, např. „Na plánování čeká 43 sérií; dlaždice Čeká na plánujícího (2) počítá série se zadaným zakreslením, které ještě nemají přiřazeného plánujícího fyzika.“ Čísla vezmi ze stránky.
 - Prvek, který na této stránce není, nikdy nehledej po jiných stránkách, menu ani záložkách: nejdřív přejdi na stránku, kde je (podle mapy), pak ho použij. Záložku nebo položku menu otevírej, jen když ji úkol opravdu potřebuje.
@@ -172,7 +174,6 @@ Teď už nepoužívej žádné nástroje. Jednou až dvěma větami česky řekn
 /** No byte from the model for this long (outside tool runs) and the turn ends with „neodpověděl včas“. */
 const MODEL_IDLE_MS = 45_000
 
-const SUGGESTIONS = ['Co dnes hoří?', 'Nagy má hotovou konturaci, plánovat bude fyzik D.', 'Které série čekají na plánování?']
 
 const quote = (v: unknown) => `„${String(v)}“`
 const looksLikeId = (v: unknown) => typeof v === 'string' && /^\d+$/.test(v)
@@ -605,6 +606,7 @@ export default function AiAssistant() {
     if (pttMode) inputRef.current?.focus()
   }, [pttMode, open])
   const guiding = useGuiding()
+  const suggestions = useSuggestions(open && turns.length === 0)
 
   const patch = (id: string, fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t) => (t.id === id ? fn(t) : t)))
   const addActivity = (a: Omit<Activity, 'id' | 'status'>) => {
@@ -981,6 +983,7 @@ export default function AiAssistant() {
       <AgentCursor />
       <FilledFields />
       <GuidePointer />
+      <ScreenBeam active={busy} />
       <section
         ref={aboveModals}
         data-agent-hidden
@@ -1109,10 +1112,10 @@ export default function AiAssistant() {
               </div>
             )}
 
-            {turns.length === 0 && (
+            {turns.length === 0 && suggestions.length > 0 && (
               <div className="shrink-0 px-3 pt-3">
                 <Suggestions>
-                  {SUGGESTIONS.map((s) => (
+                  {suggestions.map((s) => (
                     <Suggestion key={s} suggestion={s} onPick={(q) => void ask(q)} />
                   ))}
                 </Suggestions>

@@ -80,7 +80,7 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   const fyzik = await me(page.request)
   await page.getByRole('link', { name: 'Přehled sérií' }).first().click()
   await expect(page.getByRole('heading', { name: 'Přehled sérií' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^\d+ Nezakresleno včas$/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^\d+ Po termínu$/ })).toBeVisible()
   await expect(page.getByText(/\b[1-9]\d+ aktivních sérií\b/).first()).toBeVisible()
 
   // 2. The CT system sends a simulation; it waits in Import; confirming creates the series.

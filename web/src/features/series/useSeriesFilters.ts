@@ -9,7 +9,7 @@ export const FILTERS: { value: SeriesFilter; label: string }[] = [
   { value: 'StartingWithin3Days', label: 'Méně než 3 dny' },
   { value: 'ReadyForPlanning', label: 'K plánování' },
   { value: 'IncompleteRecords', label: 'Neúplné záznamy pacientů' },
-  { value: 'ContouringOverdue', label: 'Nezakresleno včas' },
+  { value: 'ContouringOverdue', label: 'Po termínu' },
   { value: 'Archived', label: 'Archiv' },
 ]
 

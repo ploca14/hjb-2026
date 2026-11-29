@@ -23,7 +23,7 @@ import { HandoverDialog } from './HandoverDialog'
 import { DUE_GROUPS, isPhysician, useMyTasks, useStepNames, type DueGroup, type Task } from './myWork'
 
 type Filter = 'all' | DueGroup | 'startSoon' | 'noNext'
-const FILTERS: readonly Filter[] = ['all', ...DUE_GROUPS.map((g) => g.id), 'startSoon', 'noNext']
+const FILTERS: readonly Filter[] = ['all', 'late', 'today', 'undated', 'startSoon', 'noNext']
 
 const startsSoon = (t: Task) => t.series.daysToStart != null && t.series.daysToStart >= 0 && t.series.daysToStart <= 3
 
@@ -172,7 +172,7 @@ export function MyTasksPage() {
       cell: (t) => (
         <KeepRowClosed>
           <Button size="sm" variant="secondary" icon={Check} aria-label={`Hotovo ${t.series.lastName} ${t.series.code}`} onClick={() => setCompleting(t)}>
-            Hotovo
+            Hotovo…
           </Button>
         </KeepRowClosed>
       ),
@@ -209,11 +209,10 @@ export function MyTasksPage() {
         </div>
       )}
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiTile tone="warn" title="Po termínu" value={count('late') ?? '–'} hint={physician ? 'kontura měla být hotová' : 'krok měl být hotový'} {...kpi('late')} />
         <KpiTile title="Termín dnes" value={count('today') ?? '–'} hint="dokončit dnes" {...kpi('today')} />
-        <KpiTile title="Do 7 dní" value={count('week') ?? '–'} hint="termín v příštím týdnu" {...kpi('week')} />
-        <KpiTile tone="brand" title="Zahájení do 3 dnů" value={count('startSoon') ?? '–'} hint="pacient brzy začíná léčbu" {...kpi('startSoon')} />
+        <KpiTile title="Zahájení do 3 dnů" value={count('startSoon') ?? '–'} hint="pacient brzy začíná léčbu" {...kpi('startSoon')} />
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -275,8 +274,8 @@ export function MyTasksPage() {
                   rows={g.rows}
                   getRowId={(t) => t.key}
                   rowLabel={(t) => `${t.series.lastName} ${t.series.firstName} ${t.series.code}`}
-                  onOpenRow={(t) => void navigate({ to: '/series/$id', params: { id: String(t.series.id) } })}
-                  rowHref={(t) => `/series/${t.series.id}`}
+                  onOpenRow={(t) => void navigate({ to: '/series/$id', params: { id: String(t.series.id) }, search: { od: 'ukoly' } })}
+                  rowHref={(t) => `/series/${t.series.id}?od=ukoly`}
                   isRowLate={(t) => t.step.isLate}
                   busy={isFetching && !isLoading}
                   layout="fixed"

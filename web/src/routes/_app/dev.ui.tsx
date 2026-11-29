@@ -131,7 +131,7 @@ function UiShowcase() {
           options={[
             { value: 'all', label: 'Vše', count: 128 },
             { value: 'mine', label: 'Moje', count: 12 },
-            { value: 'late', label: 'Nezakresleno včas', count: 4 },
+            { value: 'late', label: 'Po termínu', count: 4 },
             { value: 'archive', label: 'Archiv', count: 311 },
           ]}
           value={chip}
@@ -144,7 +144,6 @@ function UiShowcase() {
       <Section title="KpiTile">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <KpiTile
-            tone="brand"
             title="Začíná do 3 dnů"
             value={7}
             hint="série s blížícím se startem"
@@ -153,7 +152,7 @@ function UiShowcase() {
           />
           <KpiTile
             tone="warn"
-            title="Nezakresleno včas"
+            title="Po termínu"
             value={4}
             hint="konturace po termínu"
             pressed={kpi === 'late'}
@@ -319,7 +318,7 @@ const LONG_FILTERS = [
   { value: 'soon', label: 'Méně než 3 dny' },
   { value: 'plan', label: 'K plánování' },
   { value: 'incomplete', label: 'Neúplné záznamy' },
-  { value: 'late', label: 'Nezakresleno včas' },
+  { value: 'late', label: 'Po termínu' },
   { value: 'archive', label: 'Archiv' },
 ] as const
 
@@ -397,7 +396,7 @@ function MotionSection() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiTile
           tone="warn"
-          title="Nezakresleno včas"
+          title="Po termínu"
           value={counts?.late ?? 0}
           hint="počet se přetočí po „Změnit počty“"
           pressed={kpi}
