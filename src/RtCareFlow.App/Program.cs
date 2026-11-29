@@ -14,8 +14,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 {
-    doc.Info.Title = "RT-CareFlow API";
     doc.Info.Version = "v1";
+    RtCareFlow.App.CzechApiDocs.Apply(doc);   // Czech texts for /api/docs (the hospital's IT reads it)
     return Task.CompletedTask;
 }));
 builder.Services.AddHealthChecks();
