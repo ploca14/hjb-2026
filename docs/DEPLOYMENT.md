@@ -5,8 +5,8 @@ runs a simulated ARIA (`fake-aria`) and Mailpit (SMTP catcher).
 
 ## Quick start
 
-1. Unzip the MOÚ challenge pack into `./07-rt-careflow/` (not in git; the app reads the legacy scripts and
-   `PatientActivity.csv` from there, fake ARIA seeds its patients and appointments from it).
+1. Use a checkout that includes the MOÚ challenge pack in `./07-rt-careflow/`. The app reads its legacy scripts
+   and `PatientActivity.csv`, and fake ARIA seeds its patients and appointments from it.
 2. `docker compose up --build`
 3. Open http://localhost:8080 and log in as `fyzik`, `lekar` or `admin` (password `Demo123!`).
 
@@ -32,6 +32,7 @@ containers use absolute paths (compose does).
 | `ConnectionStrings__Default` | local SQL Server, db `RtCareFlow` | SQL Server connection string |
 | `App__Today` | (empty = real date) | Fixed "today" for lateness, e.g. `2026-09-14` (the pack data is from September 2026) |
 | `Seed__DemoPassword` | `Demo123!` | Password of the seed users |
+| `Seed__DemoForecast` | `true` | After the legacy demo import, seed 12 unplanned LU4 courses for the machine-group rebalancing demo. Set to `false` before first startup to skip them. |
 | `Legacy__ScriptsPath` | – | Folder with the pack's T-SQL fill scripts (lane A) |
 
 ### Login / LDAP (lane B, off by default)
