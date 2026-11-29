@@ -147,21 +147,27 @@ function Body({
   const [restored, setRestored] = useState(() => drafts.read())
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
   const [pickedRaw, setPicked] = useState<string | null>(restored?.fields.picked ?? null)
-  const [dateRaw, setDate] = useState<string | null>(restored ? restored.fields.date || null : defaultDate)
+  const [dateRaw, setDate] = useState<string | null>(restored && 'date' in restored.fields ? restored.fields.date || null : defaultDate)
+  // The date goes into the draft only once the person edited it, so a stale default never comes back as „their“ value.
+  const [dateTouched, setDateTouched] = useState(!!restored && 'date' in restored.fields)
   const date = contouring ? dateRaw : defaultDate
   // A draft's person who can no longer take the step (deactivated, role changed) is dropped, the field is empty again.
   const picked = pickedRaw === null || pickedRaw === NONE || people.length === 0 || people.some((u) => String(u.id) === pickedRaw) ? pickedRaw : null
   const edit = (next: { date?: string | null; picked?: string | null }) => {
     const d = next.date !== undefined ? next.date : dateRaw
     const p = next.picked !== undefined ? next.picked : picked
-    if (next.date !== undefined) setDate(d)
+    if (next.date !== undefined) {
+      setDate(d)
+      setDateTouched(true)
+    }
     if (next.picked !== undefined) setPicked(p)
-    drafts.write({ date: d ?? '', picked: p })
+    drafts.write({ ...(dateTouched || next.date !== undefined ? { date: d ?? '' } : {}), picked: p })
   }
   const discardDraft = () => {
     drafts.clear()
     setRestored(null)
     setDate(defaultDate)
+    setDateTouched(false)
     setPicked(null)
   }
   const cancel = () => {
@@ -369,6 +375,7 @@ function Body({
         </Notice>
         <Actions
           {...props}
+          onCancel={cancel}
           cancelLabel="Zavřít"
           primary={{ label: 'Zkusit znovu uložit datum', onClick: () => retryDate(phase.date, phase.who), disabled: saving, agent: `Znovu uloží datum zakreslení ${formatDateShort(phase.date)} u série ${s.code}.` }}
         />
@@ -397,6 +404,7 @@ function Body({
         </p>
         <Actions
           {...props}
+          onCancel={cancel}
           cancelLabel="Zavřít"
           primary={differs ? { label: 'Přepsat datum', onClick: overwriteDate, disabled: saving, agent: `Přepíše datum zakreslení série ${s.code} na ${formatDateShort(date)} (teď ${formatDateShort(fresh.contouringDate)}).` } : null}
           extra={
@@ -419,7 +427,10 @@ function Body({
       {restored && (
         <Notice tone="info">
           <span className="flex flex-1 items-center justify-between gap-3">
-            <span>Rozepsáno {draftAge(restored.savedAt)}: vaše zadání je zpátky.</span>
+            <span>
+              Rozepsáno {draftAge(restored.savedAt)}: vaše zadání je zpátky.
+              {pickedRaw !== null && picked === null && ' Vybraná osoba už tento krok převzít nemůže, vyberte znovu.'}
+            </span>
             <Button type="button" variant="ghost" size="sm" onClick={discardDraft}>
               Zahodit
             </Button>
