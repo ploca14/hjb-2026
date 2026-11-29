@@ -1,26 +1,16 @@
-import { Avatar } from '../../components/ui/Avatar'
 import { STRIP_CODES } from '../../components/ui/StepStrip'
+import { surname } from '../../ui/format'
 
-/** Avatar and name, cut with an ellipsis (the cell's title has the full name). */
+/** The surname only, as the Access main screen listed staff (no avatar, so it fits); the cell's title has the full name. */
 export function Person({ name }: { name: string | null }) {
   if (!name) return null
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <Avatar name={name} />
-      <span className="truncate">{name}</span>
-    </span>
-  )
+  return <span className="block truncate">{surname(name)}</span>
 }
 
 const pulse = 'animate-pulse bg-subtle motion-reduce:animate-none'
 
 export function SkeletonPerson() {
-  return (
-    <span aria-hidden className="flex items-center gap-1.5">
-      <span className={`size-6 shrink-0 rounded-full ${pulse}`} />
-      <span className={`block h-3 w-16 rounded-sm ${pulse}`} />
-    </span>
-  )
+  return <span aria-hidden className={`block h-3 w-14 rounded-sm ${pulse}`} />
 }
 
 export function SkeletonSteps() {

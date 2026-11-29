@@ -23,7 +23,31 @@ public class LegacyImportTests(DataTestDatabase database)
         Assert.Equal(96, await db.Courses.CountAsync(c => c.LegacyId != null));
         Assert.Equal(41, await db.Users.CountAsync(u => u.LegacyKey!.StartsWith("Lekar:")));
         Assert.Equal(29, await db.Users.CountAsync(u => u.LegacyKey!.StartsWith("Fyzik:")));
-        Assert.Equal(116 * 6 + 96, await db.StepStates.CountAsync());
+        Assert.Equal(116 * 6 + 96, await db.StepStates.CountAsync(s => s.Series.LegacyId != null));
+    }
+
+    [Fact]
+    public async Task Seeds_twelve_unplanned_LU4_courses_for_the_forecast_demo()
+    {
+        if (!database.HasPack) return;
+        await using var scope = database.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var courses = await db.Courses.Where(c => c.Series.Patient.BirthNumber.StartsWith("99999912"))
+            .Include(c => c.Machine).Include(c => c.Technique).Include(c => c.Series)
+            .ToListAsync();
+
+        Assert.Equal(12, courses.Select(c => c.Series.PatientId).Distinct().Count());
+        Assert.Equal(12, courses.Count);
+        Assert.All(courses, course =>
+        {
+            Assert.Equal("LU4", course.Machine!.Name);
+            Assert.Equal("IMRT", course.Technique!.Name);
+            Assert.Equal(new DateOnly(2026, 12, 7), course.Series.StartDate);
+            Assert.True(course.IsActive);
+            Assert.False(course.IsPlanned);
+            Assert.False(course.IsVerified);
+        });
     }
 
     [Fact]
@@ -142,7 +166,7 @@ public class LegacyImportTests(DataTestDatabase database)
         if (!database.HasPack) return;
         await using var scope = database.Scope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var active = db.StepStates.Where(s => !s.Series.IsArchived && !s.Series.IsDeleted);
+        var active = db.StepStates.Where(s => s.Series.LegacyId != null && !s.Series.IsArchived && !s.Series.IsDeleted);
 
         // Every pack series has "Staženo" filled → data download done.
         Assert.False(await active.AnyAsync(s => s.Step == WorkflowStep.DataDownload && s.Status != StepStatus.Done));
@@ -151,7 +175,7 @@ public class LegacyImportTests(DataTestDatabase database)
             .GroupBy(s => s.SeriesId).Select(g => g.Count()).ToListAsync();
         Assert.All(openPerSeries, n => Assert.Equal(1, n));
         // Every series has a R&V date when it has a start date.
-        Assert.False(await db.Series.AnyAsync(s => s.StartDate != null && s.RecordAndVerifyDate == null));
+        Assert.False(await db.Series.AnyAsync(s => s.LegacyId != null && s.StartDate != null && s.RecordAndVerifyDate == null));
     }
 
     [Fact]

@@ -18,7 +18,6 @@ import { formatDate, formatDateTime, roleLabel } from '../../ui/format'
 import { useAssignStep, useCompleteStep, useReopenStep, type SeriesDetail } from '../series/queries'
 import { ReopenStepDialog } from '../series/ReopenStepDialog'
 import { completeRefusal, isReopenable, reopenRefusal } from '../series/steps'
-import { ContoursLink } from './contours/ContoursLink'
 import { useCandidates } from './shared'
 
 type Step = Schemas['StepDto']
@@ -35,14 +34,11 @@ const nextStep = (s: SeriesDetail, st: Step) => s.steps.find((x) => x.order > st
 export function StepPanel({
   s,
   steps,
-  contoursCourse,
   onCompleted,
   withComplete = true,
 }: {
   s: SeriesDetail
   steps: Step[]
-  /** The course whose contours the Konturace step opens. */
-  contoursCourse: Schemas['CourseDto'] | null
   onCompleted: () => void
   /** False where „Teď na řadě“ already offers Hotovo for the open step, so the page has one place to complete it. */
   withComplete?: boolean
@@ -58,8 +54,6 @@ export function StepPanel({
           open={completing === st.id}
           onOpenChange={(open) => setCompleting(open ? st.id : null)}
           onCompleted={onCompleted}
-          contoursCourse={st.step === 'Contouring' ? contoursCourse : null}
-          multiple={s.courses.length > 1}
           withComplete={withComplete}
         />
       ))}
@@ -93,8 +87,6 @@ function StepRow({
   open,
   onOpenChange,
   onCompleted,
-  contoursCourse,
-  multiple,
   withComplete,
 }: {
   s: SeriesDetail
@@ -102,8 +94,6 @@ function StepRow({
   open: boolean
   onOpenChange: (open: boolean) => void
   onCompleted: () => void
-  contoursCourse: Schemas['CourseDto'] | null
-  multiple: boolean
   withComplete: boolean
 }) {
   const { data: me } = useMe()
@@ -226,18 +216,9 @@ function StepRow({
           )}
         </dl>
 
-        {(contoursCourse || canComplete || canReopen) && (
+        {(canComplete || canReopen) && (
           // self-end: the buttons sit on the line of the Termín and Řešitel fields, not between label and field.
           <div className="ml-auto flex items-center gap-2 self-end">
-            {contoursCourse && (
-              <ContoursLink
-                courseId={contoursCourse.id}
-                code={contoursCourse.code}
-                label={multiple ? `Kontury ${contoursCourse.code}` : undefined}
-                size="md"
-                className="ml-0"
-              />
-            )}
             {canComplete &&
               (refusal ? (
                 <Tooltip

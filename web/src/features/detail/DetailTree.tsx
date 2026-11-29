@@ -95,7 +95,7 @@ function Items({ nodes }: { nodes: Node[] }) {
 
 /**
  * Patient → their series (archived ones muted) → the courses of this series. Another series opens it; a course opens
- * the Kurzy tab on that course. `value` is owned by the page, so the Kurzy tab and the contours follow it.
+ * the Kurzy tab on that course. `value` is owned by the page, so the Kurzy tab follows it.
  */
 export function DetailTree({
   s,

@@ -670,6 +670,167 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard/machines/rebalance-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview moves of upcoming unplanned courses within one machine group. */
+        get: {
+            parameters: {
+                query: {
+                    group: string;
+                    from?: string;
+                    days?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineRebalanceDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboard/machines/rebalance-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply an reviewed machine-group rebalance in one transaction. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ApplyMachineRebalanceRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApplyMachineRebalanceDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fhir/r4/metadata": {
         parameters: {
             query?: never;
@@ -5142,6 +5303,18 @@ export interface components {
             /** @description History (median of completed sessions) | Config. */
             source: string;
         };
+        ApplyMachineRebalanceDto: {
+            /** Format: int32 */
+            applied: number;
+        };
+        ApplyMachineRebalanceRequest: {
+            group: string;
+            /** Format: date */
+            from: null | string;
+            /** Format: int32 */
+            days: null | number;
+            revision: string;
+        };
         ArchiveSeriesRequest: {
             isArchived: boolean;
             reason: null | string;
@@ -5658,6 +5831,40 @@ export interface components {
              * @description Days in the period above the new-patient limit.
              */
             challengingDays: number;
+        };
+        MachineRebalanceDto: {
+            group: string;
+            days: string[];
+            /** Format: int32 */
+            eligibleCourses: number;
+            moves: components["schemas"]["MachineRebalanceMoveDto"][];
+            loads: components["schemas"]["MachineRebalanceLoadDto"][];
+            /** @default  */
+            revision: string;
+        };
+        MachineRebalanceLoadDto: {
+            machine: string;
+            /** Format: double */
+            beforePeak: number;
+            /** Format: double */
+            afterPeak: number;
+            before: number[];
+            after: number[];
+        };
+        MachineRebalanceMoveDto: {
+            /** Format: int32 */
+            courseId: number;
+            /** Format: int32 */
+            seriesId: number;
+            courseCode: string;
+            from: string;
+            to: string;
+            /** Format: date */
+            startDate: string;
+            /** Format: int32 */
+            fromMachineId: number;
+            /** Format: int32 */
+            toMachineId: number;
         };
         MachineSetupDto: {
             machine: string;
