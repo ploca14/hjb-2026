@@ -169,7 +169,6 @@ function Body({
   const warnings = [
     unowned && next && `${soon !== null && s.daysToStart != null ? `Zahájení ${startWhen(s.daysToStart)}. ` : ''}${next.displayName} zatím nemá řešitele.`,
     rvSoon && `Zadání do R&V (OVS) ${s.recordAndVerifyDate === today ? 'je dnes' : 'je zítra'}.`,
-    outlook.unknown.length > 0 && planning && `Kurz ${outlook.unknown.map((c) => c.code).join(', ')} nemá techniku. Bez ní není jasné, zda je QA potřeba.`,
     tight && `Plánování potřebuje ${czWorkDays(tight.needed)}, do R&V (OVS) zbývá ${tight.left === 0 ? '0 dní' : czWorkDays(tight.left)}.`,
   ].filter((w): w is string => typeof w === 'string')
 
@@ -443,7 +442,7 @@ function Body({
             size="md"
             className="w-full"
           />
-          {techRaw[c.id] == null && <FieldDescription>Podle techniky se určí, zda je potřeba QA.</FieldDescription>}
+          {techRaw[c.id] == null && <FieldDescription>Vyberte techniku kurzu {c.code}: podle ní se pozná, zda je potřeba QA.</FieldDescription>}
         </Field>
       ))}
 
@@ -473,6 +472,15 @@ function Body({
         <Notice tone="info">
           <span>
             {upcoming?.displayName ?? 'Další krok'} se otevře, až bude hotové i {label} u kurzu {heldBy}. Teď se předání nenabízí.
+          </span>
+        </Notice>
+      )}
+
+      {planning && outlook.unknown.length > 0 && (
+        // A normal question (most kurzy have no technique yet), not an alarm; it turns into a warning only when time is short.
+        <Notice tone={startsSoonDays(s) !== null ? 'warn' : 'info'} icon={startsSoonDays(s) !== null}>
+          <span>
+            Kurz {outlook.unknown.map((c) => c.code).join(', ')} zatím nemá techniku, takže není jasné, zda je QA potřeba. Vyberte ji výše, nebo krok dokončete i tak a doplňte ji později.
           </span>
         </Notice>
       )}
