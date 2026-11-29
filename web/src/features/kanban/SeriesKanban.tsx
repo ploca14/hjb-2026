@@ -13,6 +13,7 @@ import { ErrorBox } from '../../ui/States'
 import { errorText } from '../../ui/errors'
 import { useSeriesFilters } from '../series/useSeriesFilters'
 import { reopenSteps, useLookups, useSeriesList, type SeriesListItem, type WorkflowStep } from '../series/queries'
+import { CompletionDialog } from '../series/completion/CompletionDialog'
 import { ReopenStepDialog } from '../series/ReopenStepDialog'
 import { completeRefusal, reopenRefusal, STEP_LABELS } from '../series/steps'
 import { useVisibleSeries } from '../classic/columnFilters'
@@ -23,8 +24,9 @@ const SHORT_CODES: Record<string, string> = { DataDownload: 'S', Contouring: 'K'
 
 type Column = KanbanColumnDef & { code: string; role: string | null }
 type ListResponse = Schemas['SeriesListResponse']
-type MoveVars = { series: SeriesListItem; from: string; to: string; stepLabel: string }
 type ReopenVars = { series: SeriesListItem; step: WorkflowStep; stepLabel: string; reason: string }
+/** A card dropped one column forward waits for the completion panel: finishing resolves the move, closing refuses it. */
+type CompleteRequest = { series: SeriesListItem; step: WorkflowStep; settle: (ok: boolean) => void }
 /** A card dropped one column back waits for the dialog: confirm resolves the move, cancel refuses it (the card goes back). */
 type ReopenRequest = { series: SeriesListItem; step: WorkflowStep; stepLabel: string; settle: (ok: boolean, error?: unknown) => void }
 
@@ -36,21 +38,6 @@ const getLabel = (s: SeriesListItem) => `${s.lastName} ${s.firstName} ${s.code}`
 const dueOf = (s: SeriesListItem) => s.steps.find((x) => x.step === s.currentStep)?.dueDate ?? s.startDate ?? '9999-12-31'
 const isLate = (s: SeriesListItem) => s.highlights.hasOverdueStep || !!s.steps.find((x) => x.step === s.currentStep)?.isLate
 const byDue = (a: SeriesListItem, b: SeriesListItem) => dueOf(a).localeCompare(dueOf(b)) || a.lastName.localeCompare(b.lastName, 'cs')
-
-/** What the list will say once the server has completed the step: the card shows it right away. */
-function advanced(s: SeriesListItem, from: string, to: string): SeriesListItem {
-  const next = to === DONE ? null : (to as WorkflowStep)
-  const nextStep = s.steps.find((x) => x.step === next)
-  return {
-    ...s,
-    currentStep: next,
-    currentAssigneeUserId: nextStep?.assigneeUserId ?? null,
-    currentAssigneeName: nextStep?.assigneeName ?? null,
-    steps: s.steps.map((x) =>
-      x.step === from ? { ...x, status: 'Done', isLate: false } : x.step === next && x.status === 'Pending' ? { ...x, status: 'Open' } : x,
-    ),
-  }
-}
 
 /** The step a card goes back to: the last done one (the strip is in step order; CT simulace is not on it). */
 const reopenTarget = (s: SeriesListItem): WorkflowStep | null => s.steps.filter((x) => x.status === 'Done').at(-1)?.step ?? null
@@ -110,35 +97,6 @@ function useReopenSeries() {
   })
 }
 
-function useMoveSeries() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async ({ series, from, stepLabel }: MoveVars) => {
-      const detail = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: series.id } } }))
-      const open = detail.steps.filter((x) => x.step === from && x.status === 'Open')
-      if (!open.length) throw new Error(`Krok „${stepLabel}“ nemá nic otevřeného k dokončení.`)
-      for (const st of open)
-        await unwrap(api.POST('/api/steps/{id}/complete', { params: { path: { id: st.id } }, body: { nextAssigneeUserId: null, reason: null } }))
-    },
-    onMutate: async ({ series, from, to }) => {
-      await qc.cancelQueries({ queryKey: LIST_KEY })
-      const snapshot = qc.getQueriesData<ListResponse>({ queryKey: LIST_KEY })
-      qc.setQueriesData<ListResponse>({ queryKey: LIST_KEY }, (old) =>
-        old ? { ...old, items: old.items.map((s) => (s.id === series.id ? advanced(s, from, to) : s)) } : old,
-      )
-      return { snapshot }
-    },
-    onError: (error, _vars, context) => {
-      for (const [key, data] of context?.snapshot ?? []) qc.setQueryData(key, data)
-      toast({ tone: 'warn', title: 'Přesun se nepovedl', description: errorText(error) })
-    },
-    onSuccess: (_data, { series, stepLabel }) => {
-      toast({ tone: 'ok', title: `Krok „${stepLabel}“ dokončen`, description: `${series.lastName} ${series.firstName} · ${series.code}` })
-    },
-    onSettled: () => invalidateAfterStepChange(qc),
-  })
-}
-
 function RefetchBar({ show }: { show: boolean }) {
   return (
     <AnimatePresence>
@@ -167,13 +125,14 @@ export function SeriesKanban() {
   const { data, isLoading, isFetching, isPlaceholderData, error } = useSeriesList({ filter, machineId, search, pageSize: 500, sort: 'StartDate' })
   const { data: lookups } = useLookups()
   const { data: me } = useMe()
-  const move = useMoveSeries()
   const reopen = useReopenSeries()
   const navigate = useNavigate()
   const [reopenRequest, setReopenRequest] = useState<ReopenRequest | null>(null)
   const [reopenOpen, setReopenOpen] = useState(false)
   // The request the open dialog answers; cleared once settled, so the close after a confirm can't also refuse the move.
   const pendingReopen = useRef<ReopenRequest | null>(null)
+  const [completeRequest, setCompleteRequest] = useState<CompleteRequest | null>(null)
+  const pendingComplete = useRef<CompleteRequest | null>(null)
 
   const columns = useMemo<Column[]>(() => {
     const defs = (lookups?.steps ?? []).filter((d) => d.step !== 'CtSimulation').sort((a, b) => a.order - b.order)
@@ -231,6 +190,26 @@ export function SeriesKanban() {
     })
   }
 
+  /** A card dropped one column forward asks for what finishing needs (date, next person) in the same panel as everywhere. */
+  function requestComplete(series: SeriesListItem, step: WorkflowStep) {
+    return new Promise<boolean>((resolve, reject) => {
+      const request: CompleteRequest = {
+        series,
+        step,
+        settle: (ok) => {
+          if (pendingComplete.current !== request) return
+          pendingComplete.current = null
+          setCompleteRequest(null)
+          if (ok) resolve(true)
+          else reject(new Error('Dokončení kroku zrušeno.'))
+        },
+      }
+      pendingComplete.current?.settle(false)
+      pendingComplete.current = request
+      setCompleteRequest(request)
+    })
+  }
+
   function onMoveRequest(cardId: string, from: string, to: string) {
     const series = byCard.get(cardId)
     const reason = series ? moveRefusal(cardId, from, to) : 'Série na nástěnce není.'
@@ -241,7 +220,7 @@ export function SeriesKanban() {
     const settled =
       indexOf(to) < indexOf(from)
         ? requestReopen(series, to as WorkflowStep)
-        : move.mutateAsync({ series, from, to, stepLabel: labelOf(from) }).then(() => true)
+        : requestComplete(series, from as WorkflowStep)
     return settled.catch((e: unknown) => {
       throw new Error(errorText(e))
     })
@@ -262,7 +241,7 @@ export function SeriesKanban() {
   return (
     <div className="relative">
       {error && <ErrorBox error={error} />}
-      <RefetchBar show={isFetching && !move.isPending && !reopen.isPending} />
+      <RefetchBar show={isFetching && !reopen.isPending} />
       <KanbanBoard
         aria-label="Kanban sérií"
         columns={columns}
@@ -304,6 +283,11 @@ export function SeriesKanban() {
           )
         }}
         renderCard={(s) => <SeriesCard series={s} />}
+      />
+      <CompletionDialog
+        request={completeRequest && { seriesId: completeRequest.series.id, step: completeRequest.step }}
+        onDone={() => pendingComplete.current?.settle(true)}
+        onCancel={() => pendingComplete.current?.settle(false)}
       />
       <ReopenStepDialog
         open={reopenOpen}

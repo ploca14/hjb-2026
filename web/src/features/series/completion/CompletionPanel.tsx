@@ -1,5 +1,5 @@
 import { Check, TriangleAlert } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, unwrap } from '../../../app/api'
 import { useMe } from '../../../app/auth'
 import { appToday } from '../../../lib/appToday'
@@ -78,7 +78,8 @@ export function CompletionPanel(props: CompletionPanelProps) {
   const [held, setHold] = useState<Step | null>(null)
 
   const s = detail.data
-  const open = s?.steps.filter((x) => x.step === props.step && x.status === 'Open' && (props.scope === 'any' || x.assigneeUserId === me?.id)) ?? []
+  const allOpen = s?.steps.filter((x) => x.step === props.step && x.status === 'Open') ?? []
+  const open = allOpen.filter((x) => props.scope === 'any' || x.assigneeUserId === me?.id)
   const resolved = open.find((x) => x.id === activeId) ?? open[0] ?? null
   const st = held ?? resolved
 
@@ -98,6 +99,7 @@ export function CompletionPanel(props: CompletionPanelProps) {
       s={s}
       st={st}
       remaining={open.filter((x) => x.id !== st.id)}
+      others={allOpen.filter((x) => x.id !== st.id && !open.some((o) => o.id === x.id))}
       onHold={setHold}
       onNext={(id) => setActiveId(id)}
     />
@@ -108,10 +110,18 @@ function Body({
   s,
   st,
   remaining,
+  others,
   onHold,
   onNext,
   ...props
-}: CompletionPanelProps & { s: SeriesDetail; st: Step; remaining: Step[]; onHold: (hold: Step | null) => void; onNext: (stepId: number) => void }) {
+}: CompletionPanelProps & {
+  s: SeriesDetail
+  st: Step
+  /** More open steps of this type that this panel completes next (mine in Moje úkoly, all on the detail). */
+  remaining: Step[]
+  /** Open steps of this type held by somebody else: the next step opens only after them, so no hand-over yet. */
+  others: Step[]
+  onHold: (hold: Step | null) => void; onNext: (stepId: number) => void }) {
   const { data: me } = useMe()
   const { data: lookups } = useLookups()
   const complete = useCompleteStep()
@@ -122,7 +132,9 @@ function Body({
   const contouring = st.step === 'Contouring'
   const label = st.displayName
   const course = st.courseCode ? ` · kurz ${st.courseCode}` : ''
-  const lastOfStage = remaining.length === 0
+  const lastOfStage = remaining.length === 0 && others.length === 0
+  const waiting = remaining.length === 0 && others.length > 0
+  const upcoming = nextStepOf(s, st)
   const next = lastOfStage ? nextStepOf(s, st) : undefined
   const people = next ? (lookups?.users.filter((u) => u.roleName === next.responsibleRole) ?? []) : []
   const { suggested, remember } = useHandoverDefault(next, people)
@@ -131,7 +143,7 @@ function Body({
   const [picked, setPicked] = useState<string | null>(null)
   const [date, setDate] = useState<string | null>(() => (s.contouringDate && s.contouringDate <= today ? s.contouringDate : today))
   // Nobody to choose from: the hand-over is a plain „nikomu“, nothing to decide.
-  const assignee: string | null = !next ? null : (picked ?? suggested ?? (people.length === 0 ? NONE : null))
+  const assignee: string | null = !next ? null : (picked ?? suggested ?? (people.length === 0 && lookups ? NONE : null))
   const target = assignee && assignee !== NONE ? Number(assignee) : null
   const targetName = target ? people.find((u) => u.id === target)?.displayName : undefined
 
@@ -151,7 +163,10 @@ function Body({
 
   const kept = next && targetName ? `${next.displayName.toLocaleLowerCase('cs-CZ')}: ${targetName}` : null
   const nextDue = next ? (next.step === 'Planning' ? planningDue(s, lookups?.techniques, date) : next.dueDate) : null
-  const consequence = next
+  const heldBy = others.map((x) => `${x.courseCode ?? ''}${x.assigneeName ? ` (${x.assigneeName})` : ''}`.trim()).join(', ')
+  const consequence = waiting
+    ? `${upcoming?.displayName ?? 'Další krok'} se otevře po ověření: ${heldBy}`
+    : next
     ? `${next.displayName} → ${targetName ?? 'bez řešitele'}${nextDue ? `, termín ${formatDateShort(nextDue)}` : ''}`
     : remaining.length > 0
       ? `Zbývá ${label}: ${remaining.map((x) => x.courseCode).join(', ')}`
@@ -159,7 +174,7 @@ function Body({
   const facts = [s.startDate && `Zahájení ${formatDateShort(s.startDate)}`, s.recordAndVerifyDate && `OVS ${formatDateShort(s.recordAndVerifyDate)}`].filter(Boolean).join(' · ')
 
   const needsDate = contouring && !!date && date !== s.contouringDate
-  const ready = !refusal && !dateError && (!next || assignee !== null)
+  const ready = !!lookups && !refusal && !dateError && (!next || assignee !== null)
   const primary = assignee === NONE && warnings.length > 0 ? 'Dokončit bez řešitele' : 'Dokončit'
 
   const saveDate = (base: SeriesDetail, value: string) =>
@@ -169,10 +184,18 @@ function Body({
       body: { ctSimulationDate: base.ctSimulationDate, contouringDate: value, startDate: base.startDate, note: base.note, reason: DATE_REASON },
     })
 
-  const finish = (previousDate: string | null, saved: boolean) => {
+  const finish = (after: SeriesDetail, previousDate: string | null, saved: boolean) => {
     remember(assignee ?? NONE)
-    const who = target ? targetName : null
-    const text = next ? (who ? `${next.displayName}: ${who}${nextDue ? `, termín ${formatDateShort(nextDue)}` : ''}` : `${next.displayName} nemá řešitele`) : undefined
+    // What the server did, not what this panel expected: the step that opened and who has it.
+    const opened = after.steps.filter((x) => x.status === 'Open' && x.order > st.order).sort((a, b) => a.order - b.order)[0]
+    const due = opened?.step === 'Planning' ? nextDue : opened?.dueDate
+    const text = opened
+      ? opened.assigneeName
+        ? `${opened.displayName}: ${opened.assigneeName}${due ? `, termín ${formatDateShort(due)}` : ''}`
+        : `${opened.displayName} nemá řešitele`
+      : remaining.length > 0 || others.length > 0
+        ? `Čeká se na další kurzy (${[...remaining, ...others].map((x) => x.courseCode).join(', ')})`
+        : undefined
     const stepId = st.id
     toast({
       title: `${label}${course} ${s.code} hotová`,
@@ -182,8 +205,10 @@ function Body({
       action: {
         label: 'Zpět',
         onAction: async () => {
+          let reopened = false
           try {
             await reopenSteps([stepId], UNDO_REASON)
+            reopened = true
             if (saved) {
               const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } }))
               await unwrap(
@@ -197,7 +222,11 @@ function Body({
             toast({ title: 'Krok vrácen', description: `${label} je znovu otevřený.`, tone: 'ok' })
           } catch (e) {
             changed()
-            toast({ title: 'Krok se nepodařilo vrátit', description: errorText(e), tone: 'warn' })
+            toast(
+              reopened
+                ? { title: 'Krok je znovu otevřený', description: `Datum zakreslení se ale nepodařilo vrátit (${errorText(e)}).`, tone: 'warn' }
+                : { title: 'Krok se nepodařilo vrátit', description: errorText(e), tone: 'warn' },
+            )
           }
         },
       },
@@ -219,7 +248,16 @@ function Body({
         const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } })).catch(() => null)
         if (fresh) {
           changed(fresh)
-          if (fresh.steps.find((x) => x.id === st.id)?.status !== 'Open') return setPhase({ kind: 'conflict', fresh, kept })
+          if (fresh.steps.find((x) => x.id === st.id)?.status !== 'Open') {
+            const done = fresh.steps.find((x) => x.id === st.id)
+            toast({
+              title: 'Krok už není otevřený',
+              description: `${s.code}: ${label} ${done?.completedByName ? `dokončil/a ${done.completedByName}` : 'někdo mezitím změnil'}. Nic z vašeho zadání se neuložilo.`,
+              tone: 'warn',
+              duration: 20_000,
+            })
+            return setPhase({ kind: 'conflict', fresh, kept })
+          }
         }
       }
       onHold(null)
@@ -230,18 +268,46 @@ function Body({
         await saveDate(after, date!)
       } catch (e) {
         remember(assignee ?? NONE)
+        // The panel can be gone by now (the detail moves on to the next step): the failure has to outlive it.
+        raiseDateToast(date!)
         return setPhase({ kind: 'dateFailed', text: errorText(e), date: date!, who: targetName ?? null })
       }
     }
-    finish(s.contouringDate, needsDate)
+    finish(after, s.contouringDate, needsDate)
+  }
+
+  /** Saves just the date on the series as it is now (never the stale copy); the toast and the panel share it. */
+  const saveDateFresh = async (value: string) => {
+    const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } }))
+    await saveDate(fresh, value)
+    toast({ title: 'Datum zakreslení uloženo', description: `${s.code} · ${formatDateShort(value)}`, tone: 'ok' })
+  }
+  const dateToast = useRef<string | null>(null)
+  function raiseDateToast(value: string) {
+    dateToast.current = toast({
+      title: 'Datum zakreslení se neuložilo',
+      description: `${label} je hotová, ale datum ${formatDateShort(value)} se u série ${s.code} neuložilo.`,
+      tone: 'warn',
+      duration: Infinity,
+      action: {
+        label: 'Zkusit znovu uložit datum',
+        onAction: () =>
+          saveDateFresh(value).then(
+            () => {
+              onHold(null)
+              props.onDone()
+            },
+            (e) => toast({ title: 'Datum se stále nepodařilo uložit', description: errorText(e), tone: 'warn' }),
+          ),
+      },
+    })
   }
 
   const retryDate = async (value: string, phaseWho: string | null) => {
     setPhase({ kind: 'saving' })
     try {
-      const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } }))
-      await saveDate(fresh, value)
-      toast({ title: 'Datum zakreslení uloženo', description: `${s.code} · ${formatDateShort(value)}`, tone: 'ok' })
+      await saveDateFresh(value)
+      if (dateToast.current) toast.dismiss(dateToast.current)
       onHold(null)
       props.onDone()
     } catch (e) {
@@ -353,6 +419,14 @@ function Body({
         <Notice tone="info">
           <span>
             Po tomto kurzu zbývá {label}: {remaining.map((x) => x.courseCode).join(', ')}. Další krok se otevře, až budou všechny kurzy hotové.
+          </span>
+        </Notice>
+      )}
+
+      {waiting && (
+        <Notice tone="info">
+          <span>
+            {upcoming?.displayName ?? 'Další krok'} se otevře, až bude hotové i {label} u kurzu {heldBy}. Teď se předání nenabízí.
           </span>
         </Notice>
       )}
