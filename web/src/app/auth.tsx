@@ -31,10 +31,15 @@ export function useAppToday() {
   return me?.today ?? appToday()
 }
 
-/** Where a user lands after login: people who work assigned steps (step.complete) open their work list; whoever also manages users (admin) keeps the series overview. */
-export function landingPath(me: Me): '/' | '/my/tasks' {
+/**
+ * Where a user lands after login, first match wins: staff who work assigned steps (step.complete, not users.manage) open
+ * their work list; whoever sees the dashboard (admin, a future lead role) opens Provoz; everybody else the series overview.
+ */
+export function landingPath(me: Me): '/' | '/my/tasks' | '/dashboard' {
   const has = (p: string) => me.permissions.includes(p)
-  return has(P.stepComplete) && !has(P.usersManage) ? '/my/tasks' : '/'
+  if (has(P.stepComplete) && !has(P.usersManage)) return '/my/tasks'
+  if (has(P.dashboardRead)) return '/dashboard'
+  return '/'
 }
 
 export function useHasPermission() {
