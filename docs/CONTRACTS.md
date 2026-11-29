@@ -321,6 +321,8 @@ and any rejected row marks the batch `Failed`, as in the folder. The file itself
 | `PUT /api/notifications/settings` | `NotificationSettingsDto` | `NotificationSettingsDto`; 400 for an unknown channel | logged in |
 | `POST /api/v1/dashboard/patient-activities` | One `PatientActivityRequest` JSON object (one ARIA `PatientActivity.csv` row: `appointmentDateTime`, `activityStartDateTime`, `activityEndDateTime`, `activityNameENU`, `dimPatientID`, `patientFirstName`, `appointmentStatus`, `appointmentStatus1`, `machineId`, `ctrPrimaryOncologistSer`) | **202 Accepted** `PatientActivityAcceptedDto` (`accepted`); **400** validation problem; **401** invalid key | `X-Api-Key` (`Dashboard:ApiKeys:<system>`) |
 | `GET /api/dashboard/machines?date=` | – | `MachineDashboardDto` (machines LU1–LU5 × days `date ± 2`; default `date` = `Today`) | `dashboard.read` |
+| `GET /api/dashboard/machines/rebalance-preview?group=&from=&days=` | – | `MachineRebalanceDto` (eligible course count, suggested moves, per-machine before/after daily and peak utilisation) / 404 unknown group | `dashboard.read`, `series.read` |
+| `POST /api/dashboard/machines/rebalance-apply` | `ApplyMachineRebalanceRequest` (`group`, optional `from`/`days`, `revision` from the reviewed preview) | `ApplyMachineRebalanceDto` (`applied`) / 409 stale preview | `dashboard.read`, `series.read`, `series.edit` |
 | `GET /api/dashboard/patient-activity` | – | `PatientActivitySourceDto` (origin `Pack`/`Upload`, file, rows, first/last day, last 20 uploads) | `intake.read` |
 | `POST /api/dashboard/patient-activity` | multipart `file` (ARIA export CSV, ≤ 50 MB) | `PatientActivityImportDto`; 400 with a Czech `title` for a file it can't read (data unchanged) | `intake.confirm` |
 | `DELETE /api/dashboard/patient-activity` | – | `PatientActivityImportDto` (back on the pack's file); 409 when nothing was uploaded | `intake.confirm` |
@@ -335,6 +337,13 @@ outside source control. Each accepted row adds a `PatientActivityImported` event
 Dashboard machines: a `PatientActivity.csv` `MachineId` (`TrueBeam_LU1`) is matched to `Machine.ExternalId` (ignoring case;
 an active machine wins a tie) and shown under that machine's `Name`; with no match, the part after the last `_` is the
 name. Columns = the active machines with an `ExternalId` (none → `LU1`–`LU5`) plus any machine found in the data.
+
+The rebalance preview uses 1–40 working days (default 15) from the forecast date or a later `from` date.
+Only active machines in the selected group with forecast data are eligible. The preview considers unplanned courses
+with an explicit upcoming start date, one forecast course per patient, and starts beyond both machines' booking
+horizons. It holds start dates and ARIA bookings fixed. A move may not create or worsen a new-patient overload.
+Confirmation recomputes the preview and applies the matching revision in a serializable transaction. Each reassignment
+uses the same course history and notification rules as the individual machine change.
 
 ### Data issues, migration (lane A)
 

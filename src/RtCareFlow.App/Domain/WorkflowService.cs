@@ -4,7 +4,7 @@ using RtCareFlow.App.Events;
 
 namespace RtCareFlow.App.Domain;
 
-/// <summary>"Today" for the app. Configurable (App:Today) because the demo data is from September 2026.</summary>
+/// <summary>"Today" for the app: the real date, unless App:Today pins one (tests, or a demo on the September 2026 pack data).</summary>
 public interface IAppClock
 {
     DateOnly Today { get; }

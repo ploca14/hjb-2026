@@ -634,6 +634,172 @@
         }
       }
     },
+    "/api/dashboard/machines/rebalance-preview": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Preview moves of upcoming unplanned courses within one machine group.",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineRebalanceDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/machines/rebalance-apply": {
+      "post": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Apply an reviewed machine-group rebalance in one transaction.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyMachineRebalanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyMachineRebalanceDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/fhir/r4/metadata": {
       "get": {
         "tags": [
@@ -5076,6 +5242,49 @@
           }
         }
       },
+      "ApplyMachineRebalanceDto": {
+        "required": [
+          "applied"
+        ],
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ApplyMachineRebalanceRequest": {
+        "required": [
+          "group",
+          "from",
+          "days",
+          "revision"
+        ],
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "from": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "days": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
       "ArchiveSeriesRequest": {
         "required": [
           "isArchived",
@@ -6666,6 +6875,129 @@
           "challengingDays": {
             "type": "integer",
             "description": "Days in the period above the new-patient limit.",
+            "format": "int32"
+          }
+        }
+      },
+      "MachineRebalanceDto": {
+        "required": [
+          "group",
+          "days",
+          "eligibleCourses",
+          "moves",
+          "loads"
+        ],
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "eligibleCourses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineRebalanceMoveDto"
+            }
+          },
+          "loads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineRebalanceLoadDto"
+            }
+          },
+          "revision": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "MachineRebalanceLoadDto": {
+        "required": [
+          "machine",
+          "beforePeak",
+          "afterPeak",
+          "before",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string"
+          },
+          "beforePeak": {
+            "type": "number",
+            "format": "double"
+          },
+          "afterPeak": {
+            "type": "number",
+            "format": "double"
+          },
+          "before": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "after": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        }
+      },
+      "MachineRebalanceMoveDto": {
+        "required": [
+          "courseId",
+          "seriesId",
+          "courseCode",
+          "from",
+          "to",
+          "startDate",
+          "fromMachineId",
+          "toMachineId"
+        ],
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seriesId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "courseCode": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "fromMachineId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toMachineId": {
+            "type": "integer",
             "format": "int32"
           }
         }

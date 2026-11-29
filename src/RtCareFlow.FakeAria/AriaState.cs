@@ -109,6 +109,19 @@ public sealed partial class AriaState
     [GeneratedRegex(@"'(\d{4}-\d{2}-\d{2})'")]
     private static partial Regex DateLiteral();
 
+    /// <summary>Demo only: the same Czech surnames the app lays over the pack's patients (DemoNames.json).</summary>
+    private void ApplyDemoNames()
+    {
+        using var stream = typeof(AriaState).Assembly.GetManifestResourceStream("DemoNames.json");
+        if (stream is null) return;
+        var patients = System.Text.Json.JsonDocument.Parse(stream).RootElement.GetProperty("patients");
+        foreach (var e in patients.EnumerateArray())
+        {
+            if (Patients.TryGetValue(e.GetProperty("birthNumber").GetString()!, out var p) && p.LastName == e.GetProperty("from").GetString())
+                p.LastName = e.GetProperty("to").GetString()!;
+        }
+    }
+
     public void Seed(string packPath, ILogger log)
     {
         var info = new List<string>();
@@ -163,6 +176,8 @@ public sealed partial class AriaState
                     }
                 }
             }
+
+            ApplyDemoNames();
 
             // Machine appointments from the LU export.
             var activity = Path.Combine(packPath, "6. pacienti LU", "PatientActivity.csv");

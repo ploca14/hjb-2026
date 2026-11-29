@@ -8,12 +8,12 @@ export const FILTERS: { value: SeriesFilter; label: string }[] = [
   { value: 'Mine', label: 'Moje' },
   { value: 'StartingWithin3Days', label: 'Méně než 3 dny' },
   { value: 'ReadyForPlanning', label: 'K plánování' },
-  { value: 'IncompleteRecords', label: 'Neúplné záznamy' },
+  { value: 'IncompleteRecords', label: 'Neúplné záznamy pacientů' },
   { value: 'ContouringOverdue', label: 'Nezakresleno včas' },
   { value: 'Archived', label: 'Archiv' },
 ]
 
-export type SeriesFilterPatch = Partial<Record<keyof SeriesSearch, string | number | undefined>>
+export type SeriesFilterPatch = Partial<Record<keyof SeriesSearch, string | number | Record<string, string> | undefined>>
 
 /**
  * Writes filter state to the URL. Reads the current search inside the navigation, so it subscribes to nothing; the
@@ -30,7 +30,8 @@ export function useSetSeriesFilters() {
             const next: Record<string, unknown> = { ...prev }
             if (!('p' in patch)) delete next.p
             for (const [k, v] of Object.entries(patch)) {
-              if (v === undefined || v === '' || (k === 'f' && v === 'All')) delete next[k]
+              const empty = v === undefined || v === '' || (typeof v === 'object' && Object.keys(v).length === 0)
+              if (empty || (k === 'f' && v === 'All')) delete next[k]
               else next[k] = k === 'm' || k === 'p' ? Number(v) : v
             }
             return next

@@ -7,6 +7,7 @@ import { ChartLegend } from '../../components/charts/ChartTooltip'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { InfoHint } from '../../components/ui/InfoHint'
 import { RollingNumber } from '../../components/ui/RollingNumber'
+import { browserToday } from '../../lib/appToday'
 import { cn } from '../../lib/cn'
 import { useLookups } from '../series/queries'
 import { BlockSkeleton, EmptyState, ErrorNotice } from '../admin/pageKit'
@@ -16,7 +17,6 @@ import {
   dayFull,
   dayLong,
   dayTotal,
-  defaultDay,
   indicatorsOf,
   metricLong,
   metricTab,
@@ -45,7 +45,7 @@ const OWN_ARROWS =
 /**
  * Provoz LU1–LU5, laid out like the assignment's Dashboard.docx: the day control in the header, then one card whose
  * five indicator tabs switch the table „Provoz ozařovacích přístrojů“ under them, then „Průběh ozařování“ for the
- * day. The page opens on today (a weekend shows the Friday before); ← and → step one working day anywhere on the
+ * day. The page opens on the browser's calendar date. ← and → step one working day anywhere on the
  * page outside a field or a tab list. Day and tab live in the URL (`?den=`, `?ukazatel=`).
  */
 export function DashboardPage() {
@@ -53,11 +53,12 @@ export function DashboardPage() {
   const navigate = useNavigate({ from: '/dashboard' })
   const source = useRef<DaySource>('pointer')
   const setSearch = (patch: { den?: string; ukazatel?: string }) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
-  const { range, shownDay, anchor, error, loading, stale } = useMachineRange(search.den)
+  const today = browserToday()
+  const { range, shownDay, anchor, error, loading, stale } = useMachineRange(search.den, today)
   const indicators = range ? indicatorsOf(range.metrics) : []
   const metric = indicators.find((m) => m.code === search.ukazatel) ?? indicators[0]
   const latest = range?.latest
-  const today = latest ? defaultDay(latest) : undefined
+  const lastSelectable = latest && latest > today ? latest : today
   const { data: lookups } = useLookups()
   // the model from Správa → Číselníky („TrueBeam“); a retired machine with the same name never wins over the active one
   const models = new Map(
@@ -72,16 +73,15 @@ export function DashboardPage() {
     setSearch({ den: day === today ? undefined : day })
   }
 
-  const keys = useRef({ anchor, latest, setDay })
+  const keys = useRef({ anchor, lastSelectable, setDay })
   useEffect(() => {
-    keys.current = { anchor, latest, setDay }
+    keys.current = { anchor, lastSelectable, setDay }
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
       if (e.target instanceof Element && e.target.closest(OWN_ARROWS)) return
-      const { anchor: at, latest: last, setDay: go } = keys.current
-      if (!at || !last) return
+      const { anchor: at, lastSelectable: last, setDay: go } = keys.current
       const next = stepWorkday(at, e.key === 'ArrowRight' ? 1 : -1)
       if (next > last) return
       e.preventDefault()
@@ -96,7 +96,7 @@ export function DashboardPage() {
       <PageHeader
         title="Provoz LU1–LU5"
         subtitle={latest ? `Data z ARIA do ${dayFull(latest)} · bez zrušených termínů` : 'Data z ARIA · bez zrušených termínů'}
-        actions={anchor && latest && today ? <DayControl value={anchor} today={today} latest={latest} onChange={setDay} /> : undefined}
+        actions={latest ? <DayControl value={anchor} today={today} latest={latest} lastSelectable={lastSelectable} onChange={setDay} /> : undefined}
       />
       <p className="sr-only" aria-live="polite">
         {shownDay ? `Vybraný den ${dayFull(shownDay)}` : ''}

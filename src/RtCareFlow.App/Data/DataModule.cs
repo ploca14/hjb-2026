@@ -26,7 +26,7 @@ public static class DataModule
         return services;
     }
 
-    /// <summary>Applies migrations, seeds reference data and demo users, then runs the legacy import.</summary>
+    /// <summary>Applies migrations, seeds reference data and demo users, then loads the demo dataset.</summary>
     public static async Task InitializeDatabaseAsync(this WebApplication app)
     {
         if (BuildContext.IsOpenApiGeneration) return;
@@ -54,6 +54,18 @@ public static class DataModule
         await SeedReferenceDataAsync(db);
         await SeedDemoUsersAsync(scope.ServiceProvider, db, app.Configuration);
         await scope.ServiceProvider.GetRequiredService<ILegacyImporter>().ImportIfEmptyAsync();
+        if (app.Configuration.GetValue("Legacy:DemoNames", true))
+        {
+            var renamed = await DemoNames.ApplyAsync(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+            if (renamed > 0) log.LogInformation("Demo names: {Count} patients and staff renamed", renamed);
+        }
+        if (app.Configuration.GetValue("Seed:DemoForecast", true))
+        {
+            await DemoForecastSeed.SeedAsync(db,
+                scope.ServiceProvider.GetRequiredService<IWorkflowService>(),
+                scope.ServiceProvider.GetRequiredService<IEventLog>(),
+                scope.ServiceProvider.GetRequiredService<IAppClock>());
+        }
         var filled = await MachineExternalIds.BackfillAsync(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
         if (filled > 0) log.LogInformation("Filled the ARIA id of {Count} machines", filled);
         log.LogInformation("Database ready");

@@ -18,7 +18,7 @@ const google = createGoogleGenerativeAI({
 export const MODELS = {
   /** The assistant bar (chat, UI steps, tools). Was gemini-flash-latest. */
   assistant: 'gemini-3.8-flash',
-  /** Small, quick jobs (tidying a dictated transcript). Was gemini-flash-lite-latest. */
+  /** Small, quick jobs (the dictation clean-up, with page context). Was gemini-flash-lite-latest. */
   fast: 'gemini-3.5-flash-lite',
   /** Live dictation over the WebSocket relay (LiveRelay.cs allows models/gemini-…). Already a concrete name. */
   live: 'models/gemini-3.5-transcribe-live',
