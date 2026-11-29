@@ -103,10 +103,11 @@ export function LoginPage() {
           </Field>
         </div>
 
-        {/* The slot keeps the alert's height (38 px), so a failed login fades the message in without pushing the button down. */}
-        <div role="alert" className="-my-1.5 min-h-[38px]">
+        {/* The live region is always there (so the message is announced) but takes no room until a login fails: the
+            negative margin cancels the form's gap, the message brings its own. */}
+        <div role="alert" className="-mt-5">
           {login.isError && (
-            <div className="flex items-center gap-2 rounded-md bg-warn-bg px-3 py-2.5 text-small text-ink transition-[opacity,translate] duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0">
+            <div className="mt-5 flex items-center gap-2 rounded-md bg-warn-bg px-3 py-2.5 text-small text-ink transition-[opacity,translate] duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0">
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-warn" />
               {loginErrorText(login.error)}
             </div>
@@ -131,7 +132,7 @@ export function LoginPage() {
         <div className="flex flex-col gap-3">
           <p className="m-0 flex items-center gap-3 text-caption text-muted">
             <span aria-hidden className="h-px flex-1 bg-line" />
-            nebo vyzkoušejte jako
+            nebo se přihlaste jako
             <span aria-hidden className="h-px flex-1 bg-line" />
           </p>
           <div className="grid grid-cols-3 gap-2">
