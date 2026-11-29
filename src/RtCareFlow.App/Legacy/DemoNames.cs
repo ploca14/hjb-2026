@@ -11,7 +11,9 @@ namespace RtCareFlow.App.Legacy;
 /// `DemoNames.json` lays common Czech surnames over the migrated patients and staff. The pack stays untouched.
 /// Runs at every startup, after the legacy import, so an already-seeded database picks the names up too. A name is
 /// changed only while it still equals the pack's original, so edits made in the app are kept and a second run does
-/// nothing. Every change gets a PatientUpdated / UserUpdated event. Turn off with `Legacy:DemoNames=false`.
+/// nothing. A fresh database gets the names inside the legacy import itself (<c>recordChanges: false</c>), so the
+/// event log starts clean; an older database gets a PatientUpdated / UserUpdated event per renamed person. Turn off
+/// with `Legacy:DemoNames=false`.
 /// </summary>
 public static class DemoNames
 {
@@ -27,7 +29,7 @@ public static class DemoNames
         return JsonSerializer.Deserialize<Map>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
     }
 
-    public static async Task<int> ApplyAsync(AppDbContext db, TimeProvider time, CancellationToken ct = default)
+    public static async Task<int> ApplyAsync(AppDbContext db, TimeProvider time, bool recordChanges = true, CancellationToken ct = default)
     {
         var map = Load();
         var events = new EventLog(db, new SystemActor(LegacyImporter.Actor), time);
@@ -41,10 +43,11 @@ public static class DemoNames
             var e = patients[p.BirthNumber];
             if (p.LastName != e.From || p.FirstName != e.FirstName) continue;
             p.LastName = e.To;
+            changed++;
+            if (!recordChanges) continue;
             p.UpdatedAt = now;
             events.Append(EventTypes.PatientUpdated, nameof(Patient), p.Id, patientId: p.Id,
                 changes: [new FieldChange("lastName", e.From, e.To)], reason: Reason);
-            changed++;
         }
 
         var staff = map.Staff.ToDictionary(e => e.LegacyKey!);
@@ -54,9 +57,10 @@ public static class DemoNames
             var e = staff[u.LegacyKey!];
             if (u.LastName != e.From || u.FirstName != e.FirstName) continue;
             u.LastName = e.To;
+            changed++;
+            if (!recordChanges) continue;
             u.UpdatedAt = now;
             events.Append(EventTypes.UserUpdated, nameof(User), u.Id, changes: [new FieldChange("lastName", e.From, e.To)], reason: Reason);
-            changed++;
         }
 
         if (changed > 0) await db.SaveChangesAsync(ct);
