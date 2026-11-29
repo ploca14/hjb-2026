@@ -183,7 +183,7 @@ export function useSuggestions(enabled: boolean): string[] {
           items.length > 0 && 'Co mám dnes na stole?',
           role === 'Physician' && kpis && kpis.contouringOverdue > 0 && 'Které konturace jsou po termínu?',
           role !== 'Physician' && kpis && kpis.waitingForPlanner > 0 && 'Které série čekají na plánování?',
-          kpis && kpis.startingWithin3Days > 0 && 'Co začíná ozařování do tří dnů?',
+          kpis && kpis.startingWithin3Days > 0 && 'Kdo začíná ozařování do tří dnů?',
           !!machine?.length && `Ukaž jen série na ${machine[round % machine.length].name}`,
           'Ukaž mi kanban',
           'Co mám v notifikacích?',
