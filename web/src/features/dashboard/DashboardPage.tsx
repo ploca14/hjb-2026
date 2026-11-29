@@ -17,6 +17,7 @@ import {
   dayFull,
   dayLong,
   dayShort,
+  completedOf,
   dayTotal,
   defaultDay,
   workToday,
@@ -272,6 +273,8 @@ function OperationsCard({
 /** „Průběh ozařování“: odzářeno and zbývá per machine for the selected day, whatever tab is chosen. */
 function ProgressCard({ range, day, stale }: { range: Range; day: string; stale: boolean }) {
   const d = range.days.get(day) ?? { day, cells: new Map(), empty: true }
+  // The export holds the schedule too: a day with treatments and none completed is a plan, not „nobody was treated“.
+  const planned = !d.empty && [...d.cells.values()].every((c) => completedOf(c) === 0)
   return (
     <ChartCard
       className="px-5 py-4"
@@ -285,7 +288,17 @@ function ProgressCard({ range, day, stale }: { range: Range; day: string; stale:
       aside={<ChartLegend items={PROGRESS_LEGEND} className="min-h-[22px]" />}
       stale={stale}
     >
-      <MachineBars machines={range.machines} day={d} latest={range.latest} />
+      <div className="flex h-full flex-col">
+        <div className="min-h-0 flex-1">
+          <MachineBars machines={range.machines} day={d} latest={range.latest} />
+        </div>
+        {planned && (
+          <p className="m-0 mt-3 border-t border-line pt-3 text-caption text-muted">
+            Plán dne: ARIA vede všechny termíny {dayShort(day)} jako otevřené, zatím k nim nemá žádné odzáření. Modrá část pruhů se objeví, až
+            ARIA termíny dokončí.
+          </p>
+        )}
+      </div>
     </ChartCard>
   )
 }
