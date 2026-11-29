@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { budget, startTask } from './task-cost'
-import { API_KEY, assignee, loginSetup, nowCard, pickSetup } from './helpers'
+import { API_KEY, assignee, loginSetup, nowCard, pickSetup, shot } from './helpers'
 
 // Hand-over: from Moje úkoly, open my series, finish „Stažení dat“ and hand Contouring to `lekar`.
 // Setup (free, untracked): CT intake → confirm in Import → assign the step to me.
@@ -50,5 +50,6 @@ test('UX task: finish a step and hand it to lekar', async ({ page, request, brow
   await t.click(form.getByRole('button', { name: 'Potvrdit' }))
   await expect(form).toBeHidden()
   await expect(nowCard(page).getByRole('heading', { level: 2 })).toHaveText('Konturace')
+  await shot(page, 'hand-over')
   budget(t.finish(), { maxClicks: 6, maxScreens: 2, maxKlmSeconds: 10.4 })
 })

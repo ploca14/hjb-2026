@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { budget, startTask } from './task-cost'
-import { loginSetup } from './helpers'
+import { loginSetup, shot } from './helpers'
 
 // Find a series by patient surname and open its detail (starts on the Přehled sérií after login).
 // MEASURED (fresh DB): 2 clicks (search field focus + row), 10 keys, 1 screen, KLM 7.35 s.
@@ -15,6 +15,7 @@ test('UX task: find a series by surname and open its detail', async ({ page }) =
   await t.click(row)
   await expect(page).toHaveURL(/\/series\/\d+/)
   await expect(nowCardHeading(page)).toBeVisible()
+  await shot(page, 'find-series')
   budget(t.finish(), { maxClicks: 3, maxScreens: 2, maxKlmSeconds: 8.8 })
 })
 

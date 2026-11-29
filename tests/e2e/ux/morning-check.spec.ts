@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { budget, startTask } from './task-cost'
-import { PASSWORD } from './helpers'
+import { PASSWORD, shot } from './helpers'
 
 // Physicist morning check: log in as `fyzik` and reach the list of my open and overdue steps (Moje úkoly).
 // Measured: see MEASURED below; budget = measured + 20 %.
@@ -16,5 +16,6 @@ test('UX task: physicist morning check', async ({ page }) => {
   await t.click(page.getByRole('link', { name: /^Moje úkoly/ }))
   await expect(page.getByRole('heading', { name: 'Moje úkoly' })).toBeVisible()
   await expect(page.getByText(/otevřených kroků přiřazených vám/)).toBeVisible()
+  await shot(page, 'morning-check')
   budget(t.finish(), { maxClicks: 5, maxScreens: 3, maxKlmSeconds: 14.8 })
 })

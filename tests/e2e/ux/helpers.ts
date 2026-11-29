@@ -25,3 +25,8 @@ export async function pickSetup(page: Page, trigger: Locator, option: string) {
   await page.getByRole('option', { name: option, exact: true }).click()
   await expect(trigger).toContainText(option)
 }
+
+/** Saves the end state of a task as a PNG when UX_SHOTS=<dir> is set (used for PR evidence); otherwise a no-op. */
+export async function shot(page: Page, name: string) {
+  if (process.env.UX_SHOTS) await page.screenshot({ path: `${process.env.UX_SHOTS}/${name}.png` })
+}
