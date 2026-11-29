@@ -1,20 +1,19 @@
 import { generateText } from 'ai'
-import { cleanupModel, cleanupProviderOptions, fastModel, fastProviderOptions } from '../model'
+import { fastModel, fastProviderOptions } from '../model'
 import { loadDirectory, pageContext, type Directory } from './dictation-context'
-import { acceptCleanup } from './dictation-guards'
+import { acceptCleanup, keepSpokenForms } from './dictation-guards'
 import { normalizeDictation } from './dictation-text'
 
 // One quick pass over a finished transcript, like Wispr Flow: fillers, repeats and false starts out, punctuation in.
 // It never adds anything; if it is slow or fails, the transcript stays as it was (minus the plain hesitation sounds).
 // It knows what the person is looking at (dictation-context.ts), so a misheard name becomes the one on the page.
-// gemini-3.8-flash does it; flash-lite runs alongside and answers when flash is not back within TIMEOUT_MS.
+// gemini-3.5-flash-lite with minimal thinking does it (~0.5–0.7 s with the full context); gemini-3.8-flash read names
+// no better here and took 1.6–2.5 s (29. 11.). Not back within TIMEOUT_MS: the transcript stays.
 // Prompt ideas (draft as context, explicit self-correction cue rule, JSON-only answer) and the deterministic filler
 // pass follow T3 Code (github.com/pingdotgg/t3code, MIT): TranscriptionPostProcessing.ts, speech/fillerWords.ts.
 
-/** How long flash gets before the flash-lite answer is used. */
-const TIMEOUT_MS = 2_500
-/** After that, how much longer flash-lite may take before the transcript stays as it was. */
-const FALLBACK_MS = 1_500
+/** How long the model gets after dictation stops; after that the transcript stays as it was. */
+const TIMEOUT_MS = 1_500
 
 /** Hesitation sounds only; words that can be fillers ("no", "jako", "prostě") are left to the model. */
 const HESITATIONS = ['ehm', 'ehh', 'eh', 'em', 'emm', 'hm', 'hmm', 'mhm', 'mmm', 'ééé', 'éé', 'eee', 'uh', 'uhm', 'ahm']
@@ -78,7 +77,7 @@ const within = <T>(p: Promise<T>, ms: number, fallback: T) =>
   Promise.race([p, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))])
 
 /** Which model gave the text the field got: for the timing marks only. */
-export type CleanupSource = 'flash' | 'flash-lite' | 'raw'
+export type CleanupSource = 'flash-lite' | 'raw'
 
 /** The tidied transcript. Without the model (slow, failed, or it added words) only hesitation sounds are removed. */
 export async function cleanUpDictation(raw: string, before = '', signal?: AbortSignal): Promise<string> {
@@ -108,30 +107,21 @@ export async function cleanUpDictationTimed(
       400,
       [{ patients: [], series: [], people: [], steps: [] }, `Stránka: ${window.location.pathname}`] as [Directory, string],
     )
-    const ask = (model: typeof fastModel, providerOptions: typeof fastProviderOptions) =>
-      generateText({
-        model,
-        system: SYSTEM,
-        prompt: prompt(text, before, page, d),
-        temperature: 0,
-        maxOutputTokens: 600,
-        abortSignal: abort.signal,
-        providerOptions,
-      })
-        .then(({ text: out }) => normalizeDictation(parse(out) ?? ''))
-        .then((cleaned) => (acceptCleanup(cleaned, text, page, d.patients) ? cleaned : null))
-        .catch(() => null)
-    // Both start now: flash-lite is ready by the time flash is late, so the fallback costs no extra wait.
-    const flash = ask(cleanupModel, cleanupProviderOptions)
-    const lite = ask(fastModel, fastProviderOptions)
-    const best = await within(flash, TIMEOUT_MS, undefined)
-    if (best) return done(best, 'flash')
-    // flash failed, was rejected or is late: whichever of flash-lite and a late flash comes back first and passes.
-    const passed = (p: Promise<string | null>, source: CleanupSource) =>
-      p.then((r) => (r ? { r, source } : Promise.reject(new Error('no answer'))))
-    const racers = [passed(lite, 'flash-lite'), ...(best === undefined ? [passed(flash, 'flash')] : [])]
-    const next = await within(Promise.any(racers).catch(() => null), FALLBACK_MS, null)
-    if (next) return done(next.r, next.source)
+    const cleaned = generateText({
+      model: fastModel,
+      system: SYSTEM,
+      prompt: prompt(text, before, page, d),
+      temperature: 0,
+      maxOutputTokens: 600,
+      abortSignal: abort.signal,
+      providerOptions: fastProviderOptions,
+    })
+      .then(({ text: out }) => keepSpokenForms(normalizeDictation(parse(out) ?? ''), text, d.steps))
+      .then((out) => (acceptCleanup(out, text, page, d.patients) ? out : null))
+      .catch(() => null)
+    // The context load counts against the same budget: the person waits for both.
+    const out = await within(cleaned, Math.max(0, TIMEOUT_MS - (performance.now() - t0)), null)
+    if (out) return done(out, 'flash-lite')
     return done(text, 'raw')
   } catch {
     return done(text, 'raw')
@@ -143,3 +133,9 @@ export async function cleanUpDictationTimed(
 
 // Dev only: lets a check call the clean-up on typed text without a microphone.
 if (import.meta.env.DEV) (window as unknown as { __dictationCleanup: typeof cleanUpDictationTimed }).__dictationCleanup = cleanUpDictationTimed
+// Dev only: the full request text for a transcript, to measure the prompt size.
+if (import.meta.env.DEV)
+  (window as unknown as { __dictationPrompt: (t: string) => Promise<string> }).__dictationPrompt = async (t) => {
+    const [d, page] = await Promise.all([loadDirectory(), pageContext()])
+    return `${SYSTEM}\n${prompt(t, '', page, d)}`
+  }

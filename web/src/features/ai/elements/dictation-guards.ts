@@ -64,3 +64,21 @@ export function acceptCleanup(cleaned: string, transcript: string, page: string,
   if (staff(cleaned) > staff(transcript)) return false
   return addedPatientName(cleaned, transcript, page, patientNames) === null
 }
+
+/**
+ * flash-lite sometimes swaps a spoken step name for its base form from the known list ("hotovou konturaci" →
+ * "hotovou konturace"). A word of the output that is a known step word, where the transcript has the same word in
+ * another ending, goes back to the spoken form; the capital letter the model gave it stays.
+ */
+export function keepSpokenForms(cleaned: string, transcript: string, steps: string[]): string {
+  const stepWords = new Set(steps.flatMap(words).filter((w) => w.length >= 5))
+  const spoken = transcript.match(/\p{L}+/gu) ?? []
+  return cleaned.replace(/\p{L}+/gu, (word) => {
+    const f = fold(word)
+    if (!stepWords.has(f) || spoken.some((t) => fold(t) === f)) return word
+    const stem = f.slice(0, -2)
+    const said = spoken.find((t) => fold(t).startsWith(stem) && Math.abs(t.length - word.length) <= 2)
+    if (!said) return word
+    return /^\p{Lu}/u.test(word) ? said[0].toLocaleUpperCase('cs') + said.slice(1) : said.toLocaleLowerCase('cs')
+  })
+}

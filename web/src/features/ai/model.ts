@@ -18,7 +18,7 @@ const google = createGoogleGenerativeAI({
 export const MODELS = {
   /** The assistant bar (chat, UI steps, tools). Was gemini-flash-latest. */
   assistant: 'gemini-3.8-flash',
-  /** Small, quick jobs; the fallback when the dictation clean-up on `assistant` is slow. Was gemini-flash-lite-latest. */
+  /** Small, quick jobs (the dictation clean-up, with page context). Was gemini-flash-lite-latest. */
   fast: 'gemini-3.5-flash-lite',
   /** Live dictation over the WebSocket relay (LiveRelay.cs allows models/gemini-…). Already a concrete name. */
   live: 'models/gemini-3.5-transcribe-live',
@@ -32,11 +32,3 @@ export const assistantProviderOptions = { google: { thinkingConfig: { thinkingLe
 /** Small, quick jobs (tidying a dictated transcript): flash-lite answers in ~0.6 s with minimal thinking (28. 11.). */
 export const fastModel = google(MODELS.fast)
 export const fastProviderOptions = { google: { thinkingConfig: { thinkingLevel: 'minimal' } } }
-
-/**
- * The dictation clean-up with page context: the assistant model, because telling a misheard "nadži" from the "Nagy"
- * on the page needs more than flash-lite. Low thinking: gemini-3.8-flash refuses "minimal" with 400 (29. 11.).
- * flash-lite runs alongside as the fallback.
- */
-export const cleanupModel = assistantModel
-export const cleanupProviderOptions = assistantProviderOptions
