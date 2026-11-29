@@ -5,8 +5,8 @@ import { CompletionPanel } from './CompletionPanel'
 export type CompletionRequest = { seriesId: number; step: WorkflowStep; stepId?: number }
 
 /**
- * The completion panel in a dialog, for places that have no panel of their own: dropping a card on the kanban board and
- * „Schválit kontury“. `onDone` runs when the step is completed, `onCancel` when the person closes it instead.
+ * The completion panel in a dialog, for places that have no panel of their own: dropping a card on the kanban board.
+ * `onDone` runs when the step is completed, `onCancel` when the person closes it instead.
  */
 export function CompletionDialog({ request, onDone, onCancel }: { request: CompletionRequest | null; onDone: () => void; onCancel: () => void }) {
   return (

@@ -7,7 +7,10 @@ import { shot } from './helpers'
 test('QA: another person holds the other course → no hand-over offered, none claimed', async ({ browser, request }) => {
   const s = await setupPlanning(browser, request, 'Uxdruhydrzitel', { techniqueId: 2, plannedSteps: [] })
   const page = s.page
-  const david = ((await (await page.request.get('/api/lookups')).json()) as { users: { id: number; displayName: string }[] }).users.find((u) => u.displayName === 'D-anonym David')!
+  // Another physicist from the lookups, whoever the seed has (not a hard-coded name).
+  const colleague = ((await (await page.request.get('/api/lookups')).json()) as { users: { id: number; displayName: string; roleName: string }[] }).users.find(
+    (u) => u.roleName === 'MedicalPhysicist' && u.id !== s.fyzik.id,
+  )!
   const add = await page.request.post(`/api/series/${s.id}/courses`, { data: { number: null, siteId: null, techniqueId: 2, machineId: null, note: null } })
   expect(add.ok(), await add.text()).toBe(true)
   const planning = (await detailOf(page, s.id)).steps.find((x) => x.step === 'Planning')!
@@ -15,12 +18,12 @@ test('QA: another person holds the other course → no hand-over offered, none c
   const qa = (await detailOf(page, s.id)).steps.filter((x) => x.step === 'Verification').sort((a, b) => (a.courseCode ?? '').localeCompare(b.courseCode ?? ''))
   expect(qa).toHaveLength(2)
   await page.request.post(`/api/steps/${qa[0]!.id}/assign`, { data: { assigneeUserId: s.fyzik.id, reason: null } })
-  await page.request.post(`/api/steps/${qa[1]!.id}/assign`, { data: { assigneeUserId: david.id, reason: null } })
+  await page.request.post(`/api/steps/${qa[1]!.id}/assign`, { data: { assigneeUserId: colleague.id, reason: null } })
   await page.goto('/my/tasks')
   await page.getByRole('row').filter({ hasText: s.shown }).getByRole('button', { name: /^Hotovo / }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Dokončit Ověření (QA) · kurz C1.1')
-  await expect(dialog).toContainText('se otevře po ověření: C1.2 (D-anonym David)')
+  await expect(dialog).toContainText(`se otevře po ověření: C1.2 (${colleague.displayName})`)
   await expect(dialog.getByRole('combobox')).toHaveCount(0)
   await shot(page, 'qa-other-holder')
   await dialog.getByRole('button', { name: 'Dokončit', exact: true }).click()
