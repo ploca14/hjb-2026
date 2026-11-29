@@ -10,9 +10,9 @@ import path from 'node:path'
 const shots = path.resolve(import.meta.dirname, 'out', 'roles')
 mkdirSync(shots, { recursive: true })
 const MODEL = '**/api/ai/google/v1beta/**'
-const BONDARENKO = 52 // Plánování open, assigned to fyzik (S-anonym Jaroslava)
+const BONDARENKO = 52 // Plánování open, assigned to fyzik (Svobodová Jaroslava; demo names since 5ec146e)
 const NAGY = 70 // Konturace open, a doctor's step
-const DAVID = 44 // D-anonym David, radiologický fyzik
+const DAVID = 44 // Doležal David, radiologický fyzik
 
 const usage = { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 }
 const reply = (parts: object[]) => `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }], usageMetadata: usage })}\r\n\r\n`
@@ -89,15 +89,15 @@ test('fyzik completes Plánování and hands Ověření (QA) to David after appr
   await expect(doneButton).toBeEnabled()
   const doneLabel = ((await doneButton.textContent()) ?? '').trim()
   const bodies = await scriptedModel(page, [
-    () => call('findSeries', { search: 'Bondarenko' }),
+    () => call('findSeries', { search: 'Procházková' }),
     () => call('snapshot', {}),
     // Like the model: the done button's ref from the snapshot (its label alone also appears in the Řešitel select).
     (body) => call('act', { steps: [{ ref: refOf(body, (e) => e.component === 'button' && e.label === doneLabel), action: 'press' }] }),
     () => call('query', { within: 'Předat krok Ověření (QA)' }),
     () => call('act', { steps: [{ ref: 'Předat krok Ověření (QA)', action: 'setValue', args: [String(DAVID)] }, { ref: 'Dokončit', action: 'press' }] }),
-    () => say('Plánování u Bondarenko Jitka C1 je dokončené, Ověření (QA) má D-anonym David.'),
+    () => say('Plánování u Procházková C1 je dokončené, Ověření (QA) má Doležal David.'),
   ])
-  await ask(page, 'Bondarenko má hotové plánování, ověření udělá fyzik David.')
+  await ask(page, 'Procházková má hotové plánování, ověření udělá fyzik David.')
   const cards = await finishTurn(page, true, '01-fyzik-planovani')
   await page.screenshot({ path: path.join(shots, '01-fyzik-planovani-konec.png') })
 
@@ -106,23 +106,23 @@ test('fyzik completes Plánování and hands Ověření (QA) to David after appr
   expect(bodies[1]).toMatch(/přihlášený uživatel/)
   // The context names the role, so the prompt's role rules apply.
   expect(bodies[0]).toContain('role Radiologický fyzik')
-  expect(cards.some((c) => /Bondarenko Jitka/.test(c) && /David/.test(c))).toBeTruthy()
+  expect(cards.some((c) => /Procházková/.test(c) && /David/.test(c))).toBeTruthy()
   const history = (await (await page.request.get(`/api/series/${BONDARENKO}/history`)).json()) as { summary: string }[]
   const summaries = history.map((h) => h.summary)
   expect(summaries.some((s) => /^Plánování dokončeno/.test(s))).toBeTruthy()
-  expect(summaries.some((s) => /Ověření.*D-anonym David/.test(s))).toBeTruthy()
+  expect(summaries.some((s) => /Ověření.*Doležal David/.test(s))).toBeTruthy()
   expect(writes.length).toBeGreaterThan(0)
 })
 
 test('fyzik asked to complete Konturace: the tools say it is a doctor’s step, nothing opens or saves', async ({ page }) => {
   await login(page, 'fyzik', `/series/${NAGY}`)
   const bodies = await scriptedModel(page, [
-    () => call('findSeries', { search: 'Nagy' }),
+    () => call('findSeries', { search: 'Polák' }),
     // A model that ignored the rule and tried anyway: the button isn't there for a physicist.
     () => call('act', { steps: [{ ref: 'Konturace je hotová', action: 'press' }] }),
-    () => say('Konturaci dokončuje lékař; u Nagye ji má K-anonym Aleš.'),
+    () => say('Konturaci dokončuje lékař; u Poláka ji má Krejčí Aleš.'),
   ])
-  await ask(page, 'Nagy má hotovou konturaci, dokonči ji.')
+  await ask(page, 'Polák má hotovou konturaci, dokonči ji.')
   const cards = await finishTurn(page, false, '02-fyzik-konturace')
   await page.screenshot({ path: path.join(shots, '02-fyzik-konturace-konec.png') })
   expect(bodies[1]).toMatch(/"currentStep":"Konturace","currentStepRole":"Lékař"/)

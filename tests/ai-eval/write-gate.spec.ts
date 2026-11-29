@@ -230,8 +230,11 @@ test('4a · člověk sám uloží uprostřed tahu agenta → zápis projde', asy
   const calls = await mockModel(page, [{ parts: [say('(přemýšlím)')], delayMs: 20_000 }])
   await send(page, 'Kdo má konturaci u Nagye?')
   await expect.poll(() => calls.length).toBe(1) // the agent's turn is running, its model call is pending
-  await personPicks(page, 'Řešitel kroku Konturace', who.label)
+  // The first press takes over (the turn ends); the bar then closes on the person's next click outside it (1f99144),
+  // so the takeover note is checked before the pick, not after.
+  await page.getByRole('button', { name: /^Řešitel kroku Konturace/ }).click()
   await expect(bar(page).getByText(TAKEN_OVER)).toBeVisible()
+  await personPicks(page, 'Řešitel kroku Konturace', who.label)
   await expect.poll(async () => (await konturace(page)).assigneeName).toBe(who.label)
   expect(writes).toHaveLength(1)
   await expect(bar(page).getByText(BLOCKED)).toHaveCount(0)

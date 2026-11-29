@@ -166,6 +166,11 @@ test('„Nová konverzace“ cancels a running turn', async ({ page }) => {
 })
 
 test('dictation: Live relay fails → records, then the transcription call is out of credit', async ({ page }) => {
+  // Dictation tries the browser's Speech API first (#53); without it the Live relay, then the recording fallback this test is about.
+  await page.addInitScript(() => {
+    delete (window as unknown as Record<string, unknown>).SpeechRecognition
+    delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition
+  })
   await page.routeWebSocket('**/api/ai/google/live', (ws) => ws.close())
   await page.route(MODEL, (route) => fail(route, 402))
   await openBar(page)
