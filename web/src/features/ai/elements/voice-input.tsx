@@ -39,6 +39,8 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
   const cleanup = useRef<AbortController | null>(null)
   const session = useRef<Dictation | null>(null)
   const lastWritten = useRef<string | null>(null)
+  /** Every value this dictation wrote: an effect can run after a newer one is out (the Speech API sends many per second). */
+  const written = useRef(new Set<string>())
   const latest = useRef({ value, onChange })
   useEffect(() => {
     latest.current = { value, onChange }
@@ -50,7 +52,7 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
 
   // Someone else changed the text: hand the field back to them.
   useEffect(() => {
-    if (phase === null || lastWritten.current === null || value === lastWritten.current) return
+    if (phase === null || lastWritten.current === null || value === lastWritten.current || written.current.has(value)) return
     const s = session.current
     session.current = null
     s?.cancel()
@@ -84,6 +86,7 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
     const prefix = base ? `${base} ` : ''
     setError(null)
     lastWritten.current = latest.current.value
+    written.current = new Set()
     let s: Dictation | null = null
     let dictated = ''
     s = startDictation({
@@ -92,6 +95,7 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
         dictated = text
         const next = text ? prefix + text : latest.current.value
         lastWritten.current = next
+        if (text) written.current.add(next)
         latest.current.onChange(next)
       },
       onLevel: setLevel,
