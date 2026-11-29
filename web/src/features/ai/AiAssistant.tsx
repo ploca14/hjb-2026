@@ -20,6 +20,7 @@ import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
 import { Suggestion, Suggestions } from './elements/suggestion'
+import { useSuggestions } from './suggestions'
 import { Trace, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
 import { VoiceBeam } from './elements/voice-beam'
 import { ScreenBeam } from './elements/screen-beam'
@@ -167,7 +168,6 @@ Teď už nepoužívej žádné nástroje. Jednou až dvěma větami česky řekn
 /** No byte from the model for this long (outside tool runs) and the turn ends with „neodpověděl včas“. */
 const MODEL_IDLE_MS = 45_000
 
-const SUGGESTIONS = ['Co dnes hoří?', 'Nagy má hotovou konturaci, plánovat bude fyzik D.', 'Které série čekají na plánování?']
 
 const quote = (v: unknown) => `„${String(v)}“`
 const looksLikeId = (v: unknown) => typeof v === 'string' && /^\d+$/.test(v)
@@ -600,6 +600,7 @@ export default function AiAssistant() {
     if (pttMode) inputRef.current?.focus()
   }, [pttMode, open])
   const guiding = useGuiding()
+  const suggestions = useSuggestions(open && turns.length === 0)
 
   const patch = (id: string, fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t) => (t.id === id ? fn(t) : t)))
   const addActivity = (a: Omit<Activity, 'id' | 'status'>) => {
@@ -1105,10 +1106,10 @@ export default function AiAssistant() {
               </div>
             )}
 
-            {turns.length === 0 && (
+            {turns.length === 0 && suggestions.length > 0 && (
               <div className="shrink-0 px-3 pt-3">
                 <Suggestions>
-                  {SUGGESTIONS.map((s) => (
+                  {suggestions.map((s) => (
                     <Suggestion key={s} suggestion={s} onPick={(q) => void ask(q)} />
                   ))}
                 </Suggestions>
