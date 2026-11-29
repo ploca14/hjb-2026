@@ -18,15 +18,15 @@ import { ErrorBox } from '../../ui/States'
 import { Checkbox } from '../admin/pageKit'
 import { CompleteTaskDialog } from './CompleteTaskDialog'
 import { HandoverDialog } from './HandoverDialog'
-import { DUE_GROUPS, isPhysician, useMyTasks, useStepNames, type DueGroup, type Task } from './myWork'
+import { DUE_GROUPS, isPhysician, noContouringDate, rvDueSoon, useMyTasks, useStepNames, type DueGroup, type Task } from './myWork'
 
-type Filter = 'all' | DueGroup | 'startSoon' | 'noNext'
-const FILTERS: readonly Filter[] = ['all', ...DUE_GROUPS.map((g) => g.id), 'startSoon', 'noNext']
+type Filter = 'all' | DueGroup | 'startSoon' | 'noNext' | 'rv' | 'noContour'
+const FILTERS: readonly Filter[] = ['all', ...DUE_GROUPS.map((g) => g.id), 'startSoon', 'noNext', 'rv', 'noContour']
 
 const startsSoon = (t: Task) => t.series.daysToStart != null && t.series.daysToStart >= 0 && t.series.daysToStart <= 3
 
 const matches = (t: Task, f: Filter) =>
-  f === 'all' ? true : f === 'startSoon' ? startsSoon(t) : f === 'noNext' ? !!t.next && !t.next.assigneeUserId : t.group === f
+  f === 'all' ? true : f === 'startSoon' ? startsSoon(t) : f === 'noNext' ? !!t.next && !t.next.assigneeUserId : f === 'rv' ? rvDueSoon(t) : f === 'noContour' ? noContouringDate(t) : t.group === f
 
 const lateText = (n: number) => `po termínu ${n} ${n === 1 ? 'den' : n < 5 ? 'dny' : 'dní'}`
 
@@ -81,6 +81,7 @@ export function MyTasksPage() {
           <span className="truncate text-caption text-muted tabular-nums">
             {formatBirthNumber(t.series.birthNumber)} · série {t.series.code}
           </span>
+          {physician && noContouringDate(t) && <span className="truncate text-caption font-medium text-warn">bez zakreslení</span>}
         </span>
       ),
       text: (t) => `${t.series.lastName} ${t.series.firstName}, ${formatBirthNumber(t.series.birthNumber)}, série ${t.series.code}`,
@@ -131,6 +132,9 @@ export function MyTasksPage() {
         <span className="flex flex-col">
           <span className="font-medium tabular-nums">{t.series.startDate ? formatDateShort(t.series.startDate) : '–'}</span>
           <span className={cn('text-caption', startsSoon(t) ? 'font-medium text-ink' : 'text-muted')}>{relativeDays(t.series.daysToStart)}</span>
+          {rvDueSoon(t) && t.rvIn != null && (
+            <span className="text-caption font-medium text-warn">R&V {t.rvIn < 0 ? 'po termínu' : t.rvIn === 0 ? 'dnes' : 'zítra'}</span>
+          )}
         </span>
       ),
       text: (t) => (t.series.startDate ? `${formatDateShort(t.series.startDate)} (${relativeDays(t.series.daysToStart)})` : ''),
@@ -200,10 +204,15 @@ export function MyTasksPage() {
         </div>
       )}
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiTile tone="warn" title="Po termínu" value={count('late') ?? '–'} hint={physician ? 'kontura měla být hotová' : 'krok měl být hotový'} {...kpi('late')} />
         <KpiTile title="Termín dnes" value={count('today') ?? '–'} hint="dokončit dnes" {...kpi('today')} />
         <KpiTile title="Do 7 dní" value={count('week') ?? '–'} hint="termín v příštím týdnu" {...kpi('week')} />
+        {physician ? (
+          <KpiTile tone="warn" title="Bez zakreslení" value={count('noContour') ?? '–'} hint="série bez data zakreslení" {...kpi('noContour')} />
+        ) : (
+          <KpiTile tone="warn" title="Do R&V dnes a zítra" value={count('rv') ?? '–'} hint="zadat plán do R&V (OVS)" {...kpi('rv')} />
+        )}
         <KpiTile tone="brand" title="Zahájení do 3 dnů" value={count('startSoon') ?? '–'} hint="pacient brzy začíná léčbu" {...kpi('startSoon')} />
       </div>
 

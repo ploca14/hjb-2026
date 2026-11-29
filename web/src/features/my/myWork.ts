@@ -47,6 +47,8 @@ export type Task = {
   /** Days until the due date; negative = late. Null without a due date. */
   dueIn: number | null
   group: DueGroup
+  /** Days until the series' R&V (OVS) date while that step is still to do; negative = past. Null when done or undated. */
+  rvIn: number | null
   /** The step that opens after this one, with its current assignee, if any. */
   next: StepSummary | null
 }
@@ -70,7 +72,9 @@ export function tasksOf(items: SeriesListItem[], meId: number, today: string): T
     for (const step of s.steps) {
       if (step.status !== 'Open' || step.assigneeUserId !== meId) continue
       const dueIn = step.dueDate ? daysBetween(today, step.dueDate) : null
-      tasks.push({ key: `${s.id}:${step.step}`, series: s, step, dueIn, group: groupOf(step, dueIn), next: nextStepOf(s, step.step) })
+      const rv = s.steps.find((x) => x.step === 'RecordAndVerify')
+      const rvIn = s.recordAndVerifyDate && rv && rv.status !== 'Done' && rv.status !== 'NotApplicable' ? daysBetween(today, s.recordAndVerifyDate) : null
+      tasks.push({ key: `${s.id}:${step.step}`, series: s, step, dueIn, group: groupOf(step, dueIn), rvIn, next: nextStepOf(s, step.step) })
     }
   }
   const rank = (t: Task) => DUE_GROUPS.findIndex((g) => g.id === t.group)
@@ -82,6 +86,11 @@ export const patientsOf = (items: SeriesListItem[], meId: number) => items.filte
 
 /** The step the series is at now. */
 export const currentStepOf = (s: SeriesListItem) => s.steps.find((x) => x.step === s.currentStep && x.status === 'Open') ?? null
+
+/** The R&V date is already the previous working day before the start (server side), so Friday covers Monday starts. */
+export const rvDueSoon = (t: Task) => t.rvIn != null && t.rvIn <= 1
+/** Zakreslení (contouring date) missing: the old app highlighted these. */
+export const noContouringDate = (t: Task) => !t.series.contouringDate
 
 export const isPhysician = (me: Me | null | undefined) => me?.roleName === 'Physician'
 
