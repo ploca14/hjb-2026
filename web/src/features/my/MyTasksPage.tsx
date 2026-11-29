@@ -16,6 +16,7 @@ import { useUrlState, useUrlText } from '../../lib/useUrlState'
 import { formatBirthNumber, formatDateShort, formatLongDate, relativeDays, searchText } from '../../ui/format'
 import { ErrorBox } from '../../ui/States'
 import { Checkbox } from '../admin/pageKit'
+import { DraftChip } from '../series/DraftChip'
 import { CompleteTaskDialog } from './CompleteTaskDialog'
 import { HandoverDialog } from './HandoverDialog'
 import { DUE_GROUPS, isPhysician, useMyTasks, useStepNames, type DueGroup, type Task } from './myWork'
@@ -81,6 +82,7 @@ export function MyTasksPage() {
           <span className="truncate text-caption text-muted tabular-nums">
             {formatBirthNumber(t.series.birthNumber)} · série {t.series.code}
           </span>
+          <DraftChip seriesId={t.series.id} stepPrefix={`complete:${t.step.step}`} className="mt-1 self-start py-0.5 text-caption" />
         </span>
       ),
       text: (t) => `${t.series.lastName} ${t.series.firstName}, ${formatBirthNumber(t.series.birthNumber)}, série ${t.series.code}`,

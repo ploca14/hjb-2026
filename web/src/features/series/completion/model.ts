@@ -48,3 +48,6 @@ export const czWorkDays = (n: number) => `${n} ${n === 1 ? 'pracovní den' : n >
 
 /** „Zahájení je dnes / je zítra / za 3 dny“. */
 export const startWhen = (daysToStart: number) => (daysToStart <= 0 ? 'je dnes' : daysToStart === 1 ? 'je zítra' : `za ${czDays(daysToStart)}`)
+
+/** One draft per step (per course for QA), so each step's half-typed panel is found again. */
+export const draftKeyOf = (st: Step) => `complete:${st.step}${st.courseId ? `:${st.courseId}` : ''}`

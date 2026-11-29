@@ -13,6 +13,7 @@ import { Select } from '../../../components/ui/Select'
 import { toast } from '../../../components/ui/toast'
 import { errorText } from '../../../ui/errors'
 import { formatBirthNumber, formatDateShort, formatDateTime } from '../../../ui/format'
+import { draftAge, useDraft } from '../drafts'
 import { NO_HANDOVER, startsSoonDays, useHandoverDefault } from '../handover'
 import {
   reopenSteps,
@@ -27,6 +28,7 @@ import {
 import { completeRefusal } from '../steps'
 import {
   contouringDateError,
+  draftKeyOf,
   czWorkDays,
   nextStepOf,
   planningDue,
@@ -139,9 +141,33 @@ function Body({
   const people = next ? (lookups?.users.filter((u) => u.roleName === next.responsibleRole) ?? []) : []
   const { suggested, remember } = useHandoverDefault(next, people)
 
+  const defaultDate = s.contouringDate && s.contouringDate <= today ? s.contouringDate : today
+  const drafts = useDraft(s.id, draftKeyOf(st))
+  // What this person left half-typed (interrupted, Esc, navigated away): it wins over the pre-filled defaults.
+  const [restored, setRestored] = useState(() => drafts.read())
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
-  const [picked, setPicked] = useState<string | null>(null)
-  const [date, setDate] = useState<string | null>(() => (s.contouringDate && s.contouringDate <= today ? s.contouringDate : today))
+  const [pickedRaw, setPicked] = useState<string | null>(restored?.fields.picked ?? null)
+  const [dateRaw, setDate] = useState<string | null>(restored ? restored.fields.date || null : defaultDate)
+  const date = contouring ? dateRaw : defaultDate
+  // A draft's person who can no longer take the step (deactivated, role changed) is dropped, the field is empty again.
+  const picked = pickedRaw === null || pickedRaw === NONE || people.length === 0 || people.some((u) => String(u.id) === pickedRaw) ? pickedRaw : null
+  const edit = (next: { date?: string | null; picked?: string | null }) => {
+    const d = next.date !== undefined ? next.date : dateRaw
+    const p = next.picked !== undefined ? next.picked : picked
+    if (next.date !== undefined) setDate(d)
+    if (next.picked !== undefined) setPicked(p)
+    drafts.write({ date: d ?? '', picked: p })
+  }
+  const discardDraft = () => {
+    drafts.clear()
+    setRestored(null)
+    setDate(defaultDate)
+    setPicked(null)
+  }
+  const cancel = () => {
+    drafts.clear()
+    props.onCancel()
+  }
   // Nobody to choose from: the hand-over is a plain „nikomu“, nothing to decide.
   const assignee: string | null = !next ? null : (picked ?? suggested ?? (people.length === 0 && lookups ? NONE : null))
   const target = assignee && assignee !== NONE ? Number(assignee) : null
@@ -263,6 +289,8 @@ function Body({
       onHold(null)
       return setPhase({ kind: 'error', text: errorText(e) })
     }
+    drafts.clear() // the step is done: nothing left to resume
+    setRestored(null)
     if (needsDate) {
       try {
         await saveDate(after, date!)
@@ -388,12 +416,23 @@ function Body({
     <Shell {...props} title={title} s={s}>
       {refusal && <p className="m-0 text-body text-warn">{refusal}</p>}
 
+      {restored && (
+        <Notice tone="info">
+          <span className="flex flex-1 items-center justify-between gap-3">
+            <span>Rozepsáno {draftAge(restored.savedAt)}: vaše zadání je zpátky.</span>
+            <Button type="button" variant="ghost" size="sm" onClick={discardDraft}>
+              Zahodit
+            </Button>
+          </span>
+        </Notice>
+      )}
+
       {contouring && (
         <Field invalid={!!dateError}>
           <FieldLabel>Zakresleno dne</FieldLabel>
           <div className="flex items-center gap-3">
             <div className="w-56">
-              <DatePickerField label="Zakresleno dne" value={date} onValueChange={setDate} min={s.ctSimulationDate} month={date ?? today} />
+              <DatePickerField label="Zakresleno dne" value={date} onValueChange={(v) => edit({ date: v })} min={s.ctSimulationDate} month={date ?? today} />
             </div>
             {date === today && <span className="text-small text-muted">dnes</span>}
           </div>
@@ -408,7 +447,7 @@ function Body({
             options={[{ value: NONE, label: 'Nikomu (vyřeším později)' }, ...people.map((u) => ({ value: String(u.id), label: u.displayName }))]}
             value={assignee}
             placeholder="– vyberte –"
-            onValueChange={(v) => setPicked(v ?? NONE)}
+            onValueChange={(v) => edit({ picked: v ?? NONE })}
             size="md"
             className="w-full"
           />
@@ -456,6 +495,7 @@ function Body({
 
       <Actions
         {...props}
+        onCancel={cancel}
         primary={{
           label: phase.kind === 'error' ? 'Zkusit znovu' : primary,
           onClick: submit,
@@ -517,7 +557,9 @@ function Actions({
     <>
       {extra}
       {variant === 'dialog' ? (
-        <DialogClose className={buttonClass({ variant: 'secondary' })}>{cancelLabel}</DialogClose>
+        <DialogClose className={buttonClass({ variant: 'secondary' })} onClick={onCancel}>
+          {cancelLabel}
+        </DialogClose>
       ) : (
         <Button type="button" variant="ghost" onClick={onCancel}>
           {cancelLabel}

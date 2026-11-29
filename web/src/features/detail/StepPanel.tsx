@@ -19,6 +19,8 @@ import { useAssignStep, useReopenStep, type SeriesDetail } from '../series/queri
 import { ReopenStepDialog } from '../series/ReopenStepDialog'
 import { NO_HANDOVER } from '../series/handover'
 import { CompletionPanel } from '../series/completion/CompletionPanel'
+import { draftKeyOf } from '../series/completion/model'
+import { DraftChip } from '../series/DraftChip'
 import { completeRefusal, isReopenable, reopenRefusal } from '../series/steps'
 import { useCandidates } from './shared'
 
@@ -218,6 +220,7 @@ function StepRow({
         {(canComplete || canReopen) && (
           // self-end: the buttons sit on the line of the Termín and Řešitel fields, not between label and field.
           <div className="ml-auto flex items-center gap-2 self-end">
+            {canComplete && !open && <DraftChip seriesId={s.id} stepPrefix={draftKeyOf(st)} />}
             {canComplete &&
               (refusal ? (
                 <Tooltip

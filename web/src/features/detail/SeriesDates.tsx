@@ -6,6 +6,7 @@ import { stepState } from '../../components/detail/stepState'
 import { InfoHint } from '../../components/ui/InfoHint'
 import { cn } from '../../lib/cn'
 import { relativeDays } from '../../ui/format'
+import { DraftChip } from '../series/DraftChip'
 import type { SeriesDetail } from '../series/queries'
 import { DatesDialog } from './DatesDialog'
 import { DAY, formatDay, seriesToday, toDay } from './shared'
@@ -49,7 +50,12 @@ function relation(s: SeriesDetail, f: Fact): { text: string; late: boolean } | n
 export function SeriesDates({ s, layout }: { s: SeriesDetail; layout: 'list' | 'row' }) {
   const has = useHasPermission()
   const today = seriesToday(s)
-  const edit = has(P.seriesEdit) && <DatesDialog s={s} />
+  const edit = has(P.seriesEdit) && (
+    <span className="inline-flex items-center gap-1">
+      <DraftChip seriesId={s.id} stepPrefix="dates" />
+      <DatesDialog s={s} />
+    </span>
+  )
 
   if (layout === 'row')
     return (

@@ -15,6 +15,8 @@ import { Card } from './Card'
 import { AssigneePicker } from './AssigneePicker'
 import { DAY, formatDay, NONE, seriesToday, toDay, useCandidates } from './shared'
 import { CompletionPanel } from '../series/completion/CompletionPanel'
+import { draftKeyOf } from '../series/completion/model'
+import { DraftChip } from '../series/DraftChip'
 
 type Step = Schemas['StepDto']
 
@@ -123,6 +125,7 @@ function NowStep({ s, st, heading }: { s: SeriesDetail; st: Step; heading: strin
         <div className="ml-auto flex min-h-10 flex-wrap items-center justify-end gap-x-4 gap-y-2">
           {refusal && <p className="m-0 text-body text-muted">{refusal}</p>}
           <div className="flex items-center gap-2">
+            {!refusal && !completing && <DraftChip seriesId={s.id} stepPrefix={draftKeyOf(st)} />}
             {!refusal && (
               <Button
                 key="complete"

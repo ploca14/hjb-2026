@@ -6,6 +6,7 @@ import { Field, FieldDescription, FieldLabel, TextArea } from '../../components/
 import { toast } from '../../components/ui/toast'
 import { errorText } from '../../ui/errors'
 import { formatDate } from '../../ui/format'
+import { draftAge, useDraft, type DraftFields } from '../series/drafts'
 import { useUpdateSeries, type SeriesDetail } from '../series/queries'
 
 type Form = { ct: string | null; contouring: string | null; start: string | null; note: string }
@@ -17,12 +18,36 @@ const fromSeries = (s: SeriesDetail): Form => ({
   note: s.note ?? '',
 })
 
+const toFields = (f: Form): DraftFields => ({ ct: f.ct, contouring: f.contouring, start: f.start, note: f.note })
+const fromFields = (d: DraftFields): Form => ({ ct: d.ct ?? null, contouring: d.contouring ?? null, start: d.start ?? null, note: d.note ?? '' })
+
 export function DatesDialog({ s }: { s: SeriesDetail }) {
   const [open, setOpen] = useState(false)
   const [f, setF] = useState<Form>(() => fromSeries(s))
+  // savedAt of the draft that was restored when the dialog opened (null: the form shows the series' own dates).
+  const [restoredAt, setRestoredAt] = useState<number | null>(null)
+  const drafts = useDraft(s.id, 'dates')
   const update = useUpdateSeries()
   const initial = fromSeries(s)
-  const dirty = (Object.keys(f) as (keyof Form)[]).some((k) => (f[k] || null) !== (initial[k] || null))
+  const isDirty = (x: Form) => (Object.keys(x) as (keyof Form)[]).some((k) => (x[k] || null) !== (initial[k] || null))
+  const dirty = isDirty(f)
+
+  const change = (patch: Partial<Form>) => {
+    const next = { ...f, ...patch }
+    setF(next)
+    // A draft exists only while the form differs from the series.
+    if (isDirty(next)) drafts.write(toFields(next))
+    else drafts.clear()
+  }
+  const discard = () => {
+    drafts.clear()
+    setRestoredAt(null)
+    setF(fromSeries(s))
+  }
+  const cancel = () => {
+    drafts.clear()
+    setOpen(false)
+  }
 
   const save = () =>
     update
@@ -32,6 +57,7 @@ export function DatesDialog({ s }: { s: SeriesDetail }) {
       })
       .then(
         (d) => {
+          drafts.clear()
           toast({ title: 'Data série uložena', description: d.recordAndVerifyDate ? `R&V (OVS) ${formatDate(d.recordAndVerifyDate)}` : undefined, tone: 'ok' })
           setOpen(false)
         },
@@ -42,7 +68,12 @@ export function DatesDialog({ s }: { s: SeriesDetail }) {
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (next) setF(fromSeries(s))
+        if (next) {
+          // Closing with Esc or a click outside keeps the input; it comes back here.
+          const d = drafts.read()
+          setF(d ? fromFields(d.fields) : fromSeries(s))
+          setRestoredAt(d?.savedAt ?? null)
+        }
         setOpen(next)
       }}
     >
@@ -53,16 +84,24 @@ export function DatesDialog({ s }: { s: SeriesDetail }) {
         <DialogTitle>Termíny série {s.code}</DialogTitle>
         <DialogDescription>Datum R&amp;V (OVS) se dopočítá jako předchozí pracovní den před zahájením.</DialogDescription>
         <form onSubmit={(e) => e.preventDefault()} className="mt-5 flex flex-col gap-4">
+          {restoredAt !== null && (
+            <p className="m-0 flex items-center justify-between gap-3 rounded-md bg-info-bg px-3 py-2 text-small text-ink-2">
+              <span>Rozepsáno {draftAge(restoredAt)}: vaše zadání je zpátky.</span>
+              <Button type="button" variant="ghost" size="sm" onClick={discard}>
+                Zahodit
+              </Button>
+            </p>
+          )}
           <Field>
             <FieldLabel>CT simulace</FieldLabel>
-            <DatePickerField label="CT simulace" value={f.ct} onValueChange={(v) => setF({ ...f, ct: v })} />
+            <DatePickerField label="CT simulace" value={f.ct} onValueChange={(v) => change({ ct: v })} />
           </Field>
           <Field>
             <FieldLabel>Zakreslení</FieldLabel>
             <DatePickerField
               label="Zakreslení"
               value={f.contouring}
-              onValueChange={(v) => setF({ ...f, contouring: v })}
+              onValueChange={(v) => change({ contouring: v })}
               min={f.ct}
               month={f.ct}
             />
@@ -73,17 +112,17 @@ export function DatesDialog({ s }: { s: SeriesDetail }) {
             <DatePickerField
               label="Zahájení"
               value={f.start}
-              onValueChange={(v) => setF({ ...f, start: v })}
+              onValueChange={(v) => change({ start: v })}
               min={f.contouring ?? f.ct}
               month={f.contouring ?? f.ct}
             />
           </Field>
           <Field>
             <FieldLabel>Poznámka</FieldLabel>
-            <TextArea value={f.note} onValueChange={(v) => setF({ ...f, note: String(v) })} />
+            <TextArea value={f.note} onValueChange={(v) => change({ note: String(v) })} />
           </Field>
           <DialogFooter className="mt-2">
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+            <Button type="button" variant="ghost" onClick={cancel}>
               Zrušit
             </Button>
             <Button
