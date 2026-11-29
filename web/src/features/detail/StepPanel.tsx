@@ -17,12 +17,13 @@ import { errorText } from '../../ui/errors'
 import { formatDate, formatDateTime, roleLabel } from '../../ui/format'
 import { useAssignStep, useCompleteStep, useReopenStep, type SeriesDetail } from '../series/queries'
 import { ReopenStepDialog } from '../series/ReopenStepDialog'
+import { NO_HANDOVER, startsSoonHint, useHandoverDefault } from '../series/handover'
 import { completeRefusal, isReopenable, reopenRefusal } from '../series/steps'
 import { useCandidates } from './shared'
 
 type Step = Schemas['StepDto']
 
-const NONE = 'none'
+const NONE = NO_HANDOVER
 
 /** The step that opens after `st` is completed and gets a hand-over: the next pending step with a role. */
 const nextStep = (s: SeriesDetail, st: Step) => s.steps.find((x) => x.order > st.order && x.status === 'Pending' && x.responsibleRole)
@@ -293,18 +294,21 @@ function StepRow({
 export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st: Step; onCancel: () => void; onDone: () => void }) {
   const candidates = useCandidates()
   const complete = useCompleteStep()
-  const [nextAssignee, setNextAssignee] = useState<string>(NONE)
+  const [picked, setPicked] = useState<string | null>(null)
   const label = stepLabel(st)
   const next = nextStep(s, st)
-  const options = next
-    ? [{ value: NONE, label: 'Bez předání' }, ...candidates(next.responsibleRole).map((u) => ({ value: String(u.id), label: u.displayName }))]
-    : []
+  const people = next ? candidates(next.responsibleRole) : []
+  const options = next ? [{ value: NONE, label: 'Bez předání' }, ...people.map((u) => ({ value: String(u.id), label: u.displayName }))] : []
+  const { suggested, remember } = useHandoverDefault(next, people)
+  const nextAssignee = picked ?? suggested
+  const soon = next && nextAssignee === NONE ? startsSoonHint(s) : null
 
   const handoverTo = options.find((o) => o.value === nextAssignee && o.value !== NONE)?.label
   const confirm = () =>
     complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: nextAssignee === NONE ? null : Number(nextAssignee) }).then(
       () => {
         const who = options.find((o) => o.value === nextAssignee && o.value !== NONE)?.label
+        remember(nextAssignee)
         toast({ title: `${label}: hotovo`, description: who && next ? `${next.displayName} předáno: ${who}` : undefined, tone: 'ok' })
         onDone()
       },
@@ -320,9 +324,10 @@ export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st:
       {next && (
         <span className="flex items-center gap-2">
           <span className="text-muted">Předat krok {next.displayName}:</span>
-          <Select label={`Předat – ${next.displayName}`} options={options} value={nextAssignee} onValueChange={(v) => setNextAssignee(v ?? NONE)} className="w-48" />
+          <Select label={`Předat – ${next.displayName}`} options={options} value={nextAssignee} onValueChange={(v) => setPicked(v ?? NONE)} className="w-48" />
         </span>
       )}
+      {soon && <span className="basis-full rounded-md bg-warn-bg px-3 py-2 text-small text-warn">{soon}</span>}
       <span className="ml-auto flex gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           Zrušit
@@ -332,7 +337,7 @@ export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st:
           size="sm"
           onClick={confirm}
           pendingAnnouncement="Dokončuji krok"
-          data-agent-confirm={`Dokončí krok ${label}${next ? (handoverTo ? ` a předá krok ${next.displayName}: ${handoverTo}` : ` a otevře krok ${next.displayName} bez předání`) : ''}.`}
+          data-agent-confirm={`Dokončí krok ${label} u ${s.patient.lastName} ${s.patient.firstName} (série ${s.code})${next ? (handoverTo ? ` a předá krok ${next.displayName}: ${handoverTo}` : ` a otevře krok ${next.displayName} bez předání${soon ? ` (${soon.replace('.', '')})` : ''}`) : ''}.`}
         >
           Potvrdit
         </Button>

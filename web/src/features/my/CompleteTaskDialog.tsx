@@ -10,10 +10,11 @@ import { errorText } from '../../ui/errors'
 import { formatBirthNumber } from '../../ui/format'
 import { ErrorBox } from '../../ui/States'
 import { useCompleteStep, useLookups, useSeriesDetail } from '../series/queries'
+import { NO_HANDOVER, startsSoonHint, useHandoverDefault } from '../series/handover'
 import { completeRefusal } from '../series/steps'
 import { useStepNames, type Task } from './myWork'
 
-const NONE = 'none'
+const NONE = NO_HANDOVER
 
 /** „Hotovo“ from a task row: completes the user's open step and optionally hands the next step over. */
 export function CompleteTaskDialog({ task, onClose }: { task: Task | null; onClose: () => void }) {
@@ -39,8 +40,9 @@ function CompleteForm({ task, onDone }: { task: Task; onDone: () => void }) {
   const next = first ? detail.data?.steps.find((x) => x.order > first.order && x.status === 'Pending' && x.responsibleRole) : undefined
   const people = next ? (lookups?.users.filter((u) => u.roleName === next.responsibleRole) ?? []) : []
   const options = [{ value: NONE, label: 'Bez předání' }, ...people.map((u) => ({ value: String(u.id), label: u.displayName }))]
-  const fallback = next?.assigneeUserId && people.some((u) => u.id === next.assigneeUserId) ? String(next.assigneeUserId) : NONE
-  const nextAssignee = picked ?? fallback
+  const { suggested, remember } = useHandoverDefault(next, people)
+  const nextAssignee = picked ?? suggested
+  const soon = next && nextAssignee === NONE ? startsSoonHint(s) : null
   const refusal = completeRefusal(me, first?.responsibleRole ?? null, name)
   const gone = detail.data && mine.length === 0
 
@@ -49,6 +51,7 @@ function CompleteForm({ task, onDone }: { task: Task; onDone: () => void }) {
     try {
       for (const [i, st] of mine.entries())
         await complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: i === mine.length - 1 ? target : null })
+      remember(nextAssignee)
       const who = options.find((o) => o.value === nextAssignee && o.value !== NONE)?.label
       toast({ title: `${name}: hotovo`, description: who && next ? `${next.displayName} předáno: ${who}` : `${s.lastName} ${s.firstName} · ${s.code}`, tone: 'ok' })
       onDone()
@@ -72,6 +75,7 @@ function CompleteForm({ task, onDone }: { task: Task; onDone: () => void }) {
           <Field>
             <FieldLabel>Předat krok {next.displayName}</FieldLabel>
             <Select options={options} value={nextAssignee} onValueChange={(v) => setPicked(v ?? NONE)} size="md" className="w-full" />
+            {soon && <p className="m-0 rounded-md bg-warn-bg px-3 py-2 text-small text-warn">{soon}</p>}
             <FieldDescription>
               {nextAssignee === NONE
                 ? `${next.displayName} zůstane bez řešitele, nikomu nepřijde e-mail.`
@@ -93,7 +97,7 @@ function CompleteForm({ task, onDone }: { task: Task; onDone: () => void }) {
           disabled={!first || !!refusal || complete.isPending}
           onClick={confirm}
           pendingAnnouncement="Dokončuji krok"
-          data-agent-confirm={`Dokončí krok ${name} u ${s.lastName} ${s.firstName}${next ? ' a předá další krok' : ''}`}
+          data-agent-confirm={`Dokončí krok ${name} u ${s.lastName} ${s.firstName}${next ? (nextAssignee === NONE ? ` a nechá krok ${next.displayName} bez řešitele${soon ? ` (${soon.replace('.', '')})` : ''}` : ` a předá krok ${next.displayName}: ${options.find((o) => o.value === nextAssignee)?.label}`) : ''}`}
         >
           Potvrdit hotovo
         </Button>
