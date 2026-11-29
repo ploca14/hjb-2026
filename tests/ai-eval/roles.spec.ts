@@ -93,8 +93,8 @@ test('fyzik completes Plánování and hands Ověření (QA) to David after appr
     () => call('snapshot', {}),
     // Like the model: the done button's ref from the snapshot (its label alone also appears in the Řešitel select).
     (body) => call('act', { steps: [{ ref: refOf(body, (e) => e.component === 'button' && e.label === doneLabel), action: 'press' }] }),
-    () => call('query', { within: 'Předat – Ověření (QA)' }),
-    () => call('act', { steps: [{ ref: 'Předat – Ověření (QA)', action: 'setValue', args: [String(DAVID)] }, { ref: 'Potvrdit', action: 'press' }] }),
+    () => call('query', { within: 'Předat krok Ověření (QA)' }),
+    () => call('act', { steps: [{ ref: 'Předat krok Ověření (QA)', action: 'setValue', args: [String(DAVID)] }, { ref: 'Dokončit', action: 'press' }] }),
     () => say('Plánování u Bondarenko Jitka C1 je dokončené, Ověření (QA) má D-anonym David.'),
   ])
   await ask(page, 'Bondarenko má hotové plánování, ověření udělá fyzik David.')
@@ -129,7 +129,7 @@ test('fyzik asked to complete Konturace: the tools say it is a doctor’s step, 
   expect(bodies[2]).toMatch(/error|not found|nenalezen|disabled/i) // the press failed, the model hears why
   expect(cards).toEqual([])
   expect(writes).toEqual([])
-  await expect(page.getByRole('button', { name: 'Potvrdit' })).toHaveCount(0) // no completion form opened
+  await expect(page.getByRole('button', { name: 'Dokončit', exact: true })).toHaveCount(0) // no completion form opened
 })
 
 test('admin: Uživatelé is read-only for the agent', async ({ page }) => {

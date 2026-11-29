@@ -28,7 +28,9 @@ export async function pickSetup(page: Page, trigger: Locator, option: string) {
 
 /** Saves the end state of a task as a PNG when UX_SHOTS=<dir> is set (used for PR evidence); otherwise a no-op. */
 export async function shot(page: Page, name: string) {
-  if (process.env.UX_SHOTS) await page.screenshot({ path: `${process.env.UX_SHOTS}/${name}.png` })
+  if (!process.env.UX_SHOTS) return
+  await page.waitForTimeout(400) // dialogs and toasts finish their transition
+  await page.screenshot({ path: `${process.env.UX_SHOTS}/${name}.png` })
 }
 
 /** A patient from the current seed whose surname is unique among active series, so a surname search finds exactly one. */

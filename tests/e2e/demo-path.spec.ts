@@ -57,12 +57,12 @@ async function pick(page: Page, trigger: Locator, option: string) {
   await expect(trigger).toContainText(option)
 }
 
-// The done button says the step in plain words („Data jsou stažená“); it opens the hand-over form.
+// The done button says the step in plain words („Data jsou stažená“); it opens the completion panel.
 async function complete(page: Page, label: string, doneButton: string, nextAssignee: string | null) {
   await nowCard(page).getByRole('button', { name: doneButton }).click()
-  const form = page.locator('form', { hasText: `Dokončit „${label}“` })
+  const form = page.locator('form', { hasText: `Dokončit ${label}` })
   if (nextAssignee) await pick(page, form.getByRole('combobox'), nextAssignee)
-  await form.getByRole('button', { name: 'Potvrdit' }).click()
+  await form.getByRole('button', { name: 'Dokončit', exact: true }).click()
   await expect(form).toBeHidden()
 }
 

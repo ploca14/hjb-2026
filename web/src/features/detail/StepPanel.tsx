@@ -15,17 +15,16 @@ import { Tooltip } from '../../components/ui/Tooltip'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { formatDate, formatDateTime, roleLabel } from '../../ui/format'
-import { useAssignStep, useCompleteStep, useReopenStep, type SeriesDetail } from '../series/queries'
+import { useAssignStep, useReopenStep, type SeriesDetail } from '../series/queries'
 import { ReopenStepDialog } from '../series/ReopenStepDialog'
+import { NO_HANDOVER } from '../series/handover'
+import { CompletionPanel } from '../series/completion/CompletionPanel'
 import { completeRefusal, isReopenable, reopenRefusal } from '../series/steps'
 import { useCandidates } from './shared'
 
 type Step = Schemas['StepDto']
 
-const NONE = 'none'
-
-/** The step that opens after `st` is completed and gets a hand-over: the next pending step with a role. */
-const nextStep = (s: SeriesDetail, st: Step) => s.steps.find((x) => x.order > st.order && x.status === 'Pending' && x.responsibleRole)
+const NONE = NO_HANDOVER
 
 /**
  * The steps of one stage of the stepper, the only place with step actions. Usually one step; Ověření (QA) has one
@@ -110,7 +109,7 @@ function StepRow({
   const editable = st.status === 'Open' || st.status === 'Pending'
   const canAssign = has(P.seriesAssign) && !!st.responsibleRole && editable
   const refusal = completeRefusal(me, st.responsibleRole, st.displayName)
-  const canComplete = withComplete && st.status === 'Open' && !!st.responsibleRole
+  const canComplete = withComplete && st.status === 'Open' && !!st.responsibleRole && has(P.stepComplete)
   // Only the last done step goes back (a mistaken Hotovo); the API refuses any other.
   const canReopen = isReopenable(s.steps, st)
   const reopenBlock = canReopen ? reopenRefusal(me, st.responsibleRole, st.displayName) : null
@@ -266,9 +265,12 @@ function StepRow({
             transition={reduce ? { duration: 0 } : { duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
             className="overflow-hidden px-5"
           >
-            <CompleteForm
-              s={s}
-              st={st}
+            <CompletionPanel
+              seriesId={s.id}
+              step={st.step}
+              stepId={st.id}
+              scope="any"
+              variant="inline"
               onCancel={() => onOpenChange(false)}
               onDone={() => {
                 onOpenChange(false)
@@ -287,56 +289,5 @@ function StepRow({
         onConfirm={confirmReopen}
       />
     </li>
-  )
-}
-
-export function CompleteForm({ s, st, onCancel, onDone }: { s: SeriesDetail; st: Step; onCancel: () => void; onDone: () => void }) {
-  const candidates = useCandidates()
-  const complete = useCompleteStep()
-  const [nextAssignee, setNextAssignee] = useState<string>(NONE)
-  const label = stepLabel(st)
-  const next = nextStep(s, st)
-  const options = next
-    ? [{ value: NONE, label: 'Bez předání' }, ...candidates(next.responsibleRole).map((u) => ({ value: String(u.id), label: u.displayName }))]
-    : []
-
-  const handoverTo = options.find((o) => o.value === nextAssignee && o.value !== NONE)?.label
-  const confirm = () =>
-    complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: nextAssignee === NONE ? null : Number(nextAssignee) }).then(
-      () => {
-        const who = options.find((o) => o.value === nextAssignee && o.value !== NONE)?.label
-        toast({ title: `${label}: hotovo`, description: who && next ? `${next.displayName} předáno: ${who}` : undefined, tone: 'ok' })
-        onDone()
-      },
-      (e) => toast({ title: 'Krok se nepodařilo dokončit', description: errorText(e), tone: 'warn' }),
-    )
-
-  return (
-    <form
-      onSubmit={(e) => e.preventDefault()}
-      className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-line bg-surface px-4 py-3 text-body"
-    >
-      <span className="font-semibold">Dokončit „{label}“.</span>
-      {next && (
-        <span className="flex items-center gap-2">
-          <span className="text-muted">Předat krok {next.displayName}:</span>
-          <Select label={`Předat – ${next.displayName}`} options={options} value={nextAssignee} onValueChange={(v) => setNextAssignee(v ?? NONE)} className="w-48" />
-        </span>
-      )}
-      <span className="ml-auto flex gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Zrušit
-        </Button>
-        <Button
-          type="submit"
-          size="sm"
-          onClick={confirm}
-          pendingAnnouncement="Dokončuji krok"
-          data-agent-confirm={`Dokončí krok ${label}${next ? (handoverTo ? ` a předá krok ${next.displayName}: ${handoverTo}` : ` a otevře krok ${next.displayName} bez předání`) : ''}.`}
-        >
-          Potvrdit
-        </Button>
-      </span>
-    </form>
   )
 }
