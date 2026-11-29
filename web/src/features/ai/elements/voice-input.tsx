@@ -3,7 +3,8 @@ import { Lock, Mic, Square } from 'lucide-react'
 import { IconButton } from '../../../components/ui/Button'
 import { cn } from '../../../lib/cn'
 import { cleanUpDictation } from './dictation-cleanup'
-import { dictationSupported, loadVocabulary, startDictation, type Dictation, type DictationPhase } from './live-dictation'
+import { prepareDictationContext } from './dictation-context'
+import { dictationSupported, loadVocabulary, startDictation, type Dictation, type DictationHandlers, type DictationPhase } from './live-dictation'
 import './shimmer.css'
 
 // Dictation into the prompt, live in every browser (see live-dictation.ts). Words appear in the field while the
@@ -71,9 +72,7 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
     const abort = new AbortController()
     cleanup.current = abort
     setCleaning(true)
-    const t0 = performance.now()
-    const cleaned = await cleanUpDictation(dictated, prefix.trim(), abort.signal)
-    performance.measure('dictation-cleanup', { start: t0 }) // timing only, never the text
+    const cleaned = await cleanUpDictation(dictated, prefix.trim(), abort.signal) // marks its own timing
     if (cleanup.current !== abort) return
     cleanup.current = null
     setCleaning(false)
@@ -85,11 +84,13 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
     const base = latest.current.value.trimEnd()
     const prefix = base ? `${base} ` : ''
     setError(null)
+    prepareDictationContext() // the page and the patient list are ready by the time the person stops
     lastWritten.current = latest.current.value
     written.current = new Set()
     let s: Dictation | null = null
     let dictated = ''
-    s = startDictation({
+    const fake = import.meta.env.DEV ? (window as { __fakeDictation?: string }).__fakeDictation : undefined
+    s = (fake ? (h: DictationHandlers) => fakeDictation(fake, h) : startDictation)({
       onText: (text) => {
         if (session.current !== s) return // cancelled: never overwrite the user's edit
         dictated = text
@@ -125,6 +126,23 @@ export function useVoiceInput(value: string, onChange: (value: string) => void):
   }
 
   return { supported, listening: phase !== null, phase, level, error, cleaning, toggle, start, stop }
+}
+
+/** Dev only: `window.__fakeDictation = '…'` makes the next dictation hear that text, to check the flow without a mic. */
+function fakeDictation(text: string, h: DictationHandlers): Dictation {
+  let ended = false
+  const end = () => {
+    if (ended) return
+    ended = true
+    h.onEnd()
+  }
+  h.onPhase('live')
+  const timer = setTimeout(() => {
+    h.onText(text)
+    h.onPhase('finishing')
+    setTimeout(end, 400)
+  }, 800)
+  return { stop: () => {}, cancel: () => (clearTimeout(timer), end()) }
 }
 
 const STATUS: Record<DictationPhase, string> = {

@@ -1,14 +1,19 @@
 import { generateText } from 'ai'
 import { fastModel, fastProviderOptions } from '../model'
+import { loadDirectory, pageContext, type Directory } from './dictation-context'
+import { acceptCleanup, keepSpokenForms } from './dictation-guards'
 import { normalizeDictation } from './dictation-text'
-import { loadVocabulary } from './live-dictation'
 
 // One quick pass over a finished transcript, like Wispr Flow: fillers, repeats and false starts out, punctuation in.
 // It never adds anything; if it is slow or fails, the transcript stays as it was (minus the plain hesitation sounds).
+// It knows what the person is looking at (dictation-context.ts), so a misheard name becomes the one on the page.
+// gemini-3.5-flash-lite with minimal thinking does it (~0.5–0.7 s with the full context); gemini-3.8-flash read names
+// no better here and took 1.6–2.5 s (29. 11.). Not back within TIMEOUT_MS: the transcript stays.
 // Prompt ideas (draft as context, explicit self-correction cue rule, JSON-only answer) and the deterministic filler
 // pass follow T3 Code (github.com/pingdotgg/t3code, MIT): TranscriptionPostProcessing.ts, speech/fillerWords.ts.
 
-const TIMEOUT_MS = 2_500
+/** How long the model gets after dictation stops; after that the transcript stays as it was. */
+const TIMEOUT_MS = 1_500
 
 /** Hesitation sounds only; words that can be fillers ("no", "jako", "prostě") are left to the model. */
 const HESITATIONS = ['ehm', 'ehh', 'eh', 'em', 'emm', 'hm', 'hmm', 'mhm', 'mmm', 'ééé', 'éé', 'eee', 'uh', 'uhm', 'ahm']
@@ -30,9 +35,13 @@ const SYSTEM = `Upravuješ český diktovaný text pro aplikaci, která sleduje 
 - Odstraň zopakovaná slova a začátky vět, které mluvčí opustil.
 - Opravy: jen když „ne“, „teda“, „vlastně“, „pardon“ nebo „nebo spíš“ jasně označují, že se mluvčí opravuje, použij opravenou verzi a opravovací slovo vynech („dej to Davidovi, ne, Petrovi“ → „dej to Petrovi“). Jinak text nech.
 - Doplň interpunkci a velké písmeno na začátku vět.
-- Nic nepřidávej, nedomýšlej a neodpovídej na obsah. Jasně vyslovená slova neměň. Jména pracovníků (např. „D-anonym David“), názvy kroků a „R&V“ ponech přesně, jak jsou zapsaná. Samotné křestní jméno („Petrovi“) nech přesně, jak zaznělo, i s koncovkou; nikdy k němu nepřidávej písmeno ani „-anonym“.`
+- Špatně rozpoznané jméno pacienta, kód série, jméno pracovníka nebo název kroku oprav na známý údaj jen tehdy, když mu slovo zvukem opravdu odpovídá („nadži“ → „Nagy“, „u nagije“ → „u Nagye“). Pacienta skloňuj podle věty. Přednost mají údaje ze stránky, kterou má uživatel otevřenou; ostatní seznamy jen když nic na stránce nezní podobně.
+- Slovo, které žádnému známému údaji zvukem neodpovídá, nech přesně, jak zaznělo, i když na stránce je jiné jméno.
+- Nic nepřidávej, nedomýšlej a neodpovídej na obsah: žádná jména, údaje ani slova, která nezazněla. Význam zachovej. Jasně vyslovená slova neměň. Jména pracovníků (např. „D-anonym David“) a „R&V“ ponech přesně, jak jsou zapsaná; názvy kroků uprostřed věty piš malými písmeny („posuň zahájení“). Samotné křestní jméno („Petrovi“) nech přesně, jak zaznělo, i s koncovkou; nikdy k němu nepřidávej písmeno ani „-anonym“.`
 
-function prompt(transcript: string, before: string, people: string[]) {
+const list = (title: string, items: string[]) => (items.length ? `${title}: ${items.join(', ')}.` : '')
+
+function prompt(transcript: string, before: string, page: string, d: Directory) {
   return `<prepis>
 ${transcript}
 </prepis>
@@ -41,7 +50,16 @@ Přepis se vloží za text, který už je v poli:
 <text_v_poli>
 ${before}
 </text_v_poli>
-Text v poli a jména pracovníků použij jen k pochopení souvislostí a k opravě zjevně špatně rozpoznaných slov; do výsledku je nekopíruj.${people.length ? `\nJména pracovníků: ${people.join(', ')}.` : ''}
+
+Co má uživatel právě otevřené:
+<stranka>
+${page}
+</stranka>
+
+<zname_udaje>
+${[list('Pacienti', d.patients), list('Kódy sérií', d.series), list('Pracovníci', d.people), list('Kroky', d.steps)].filter(Boolean).join('\n')}
+</zname_udaje>
+Text v poli, stránku a známé údaje použij jen k pochopení souvislostí a k opravě zjevně špatně rozpoznaných slov; do výsledku je nekopíruj.
 
 Vrať jen JSON objekt {"transcription": "<upravený přepis>"}, bez Markdownu a komentářů.`
 }
@@ -55,32 +73,69 @@ function parse(out: string): string | null {
   }
 }
 
+const within = <T>(p: Promise<T>, ms: number, fallback: T) =>
+  Promise.race([p, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))])
+
+/** Which model gave the text the field got: for the timing marks only. */
+export type CleanupSource = 'flash-lite' | 'raw'
+
 /** The tidied transcript. Without the model (slow, failed, or it added words) only hesitation sounds are removed. */
 export async function cleanUpDictation(raw: string, before = '', signal?: AbortSignal): Promise<string> {
-  const text = removeHesitations(raw)
-  if (!text) return text
+  return (await cleanUpDictationTimed(raw, before, signal)).text
+}
+
+/** Same, with which model answered; marks `dictation-cleanup:<source>` with performance.measure (timing only). */
+export async function cleanUpDictationTimed(
+  raw: string,
+  before = '',
+  signal?: AbortSignal,
+): Promise<{ text: string; source: CleanupSource; ms: number }> {
+  const t0 = performance.now()
+  // Normalized first ("dé anonym david" → "D-anonym David"), so the guards compare like with like.
+  const text = normalizeDictation(removeHesitations(raw))
+  const done = (out: string, source: CleanupSource) => {
+    performance.measure(`dictation-cleanup:${source}`, { start: t0 }) // timing only, never the text
+    return { text: out, source, ms: Math.round(performance.now() - t0) }
+  }
+  if (!text) return done(text, 'raw')
   const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS)
-  signal?.addEventListener('abort', () => abort.abort())
+  const stop = () => abort.abort()
+  signal?.addEventListener('abort', stop)
   try {
-    const v = await Promise.race([loadVocabulary(), new Promise<null>((r) => setTimeout(() => r(null), 300))])
-    const { text: out } = await generateText({
+    const [d, page] = await within(
+      Promise.all([loadDirectory(), pageContext()]),
+      400,
+      [{ patients: [], series: [], people: [], steps: [] }, `Stránka: ${window.location.pathname}`] as [Directory, string],
+    )
+    const cleaned = generateText({
       model: fastModel,
       system: SYSTEM,
-      prompt: prompt(text, before, v?.people ?? []),
+      prompt: prompt(text, before, page, d),
       temperature: 0,
       maxOutputTokens: 600,
       abortSignal: abort.signal,
       providerOptions: fastProviderOptions,
     })
-    const cleaned = normalizeDictation(parse(out) ?? '')
-    // A clean-up only shortens or punctuates; anything much longer, or a staff name nobody said, is the model adding.
-    const staff = (t: string) => t.match(/-anonym/g)?.length ?? 0
-    if (!cleaned || cleaned.length > text.length * 1.15 + 10 || staff(cleaned) > staff(text)) return text
-    return cleaned
+      .then(({ text: out }) => keepSpokenForms(normalizeDictation(parse(out) ?? ''), text, d.steps))
+      .then((out) => (acceptCleanup(out, text, page, d.patients) ? out : null))
+      .catch(() => null)
+    // The context load counts against the same budget: the person waits for both.
+    const out = await within(cleaned, Math.max(0, TIMEOUT_MS - (performance.now() - t0)), null)
+    if (out) return done(out, 'flash-lite')
+    return done(text, 'raw')
   } catch {
-    return text
+    return done(text, 'raw')
   } finally {
-    clearTimeout(timer)
+    abort.abort()
+    signal?.removeEventListener('abort', stop)
   }
 }
+
+// Dev only: lets a check call the clean-up on typed text without a microphone.
+if (import.meta.env.DEV) (window as unknown as { __dictationCleanup: typeof cleanUpDictationTimed }).__dictationCleanup = cleanUpDictationTimed
+// Dev only: the full request text for a transcript, to measure the prompt size.
+if (import.meta.env.DEV)
+  (window as unknown as { __dictationPrompt: (t: string) => Promise<string> }).__dictationPrompt = async (t) => {
+    const [d, page] = await Promise.all([loadDirectory(), pageContext()])
+    return `${SYSTEM}\n${prompt(t, '', page, d)}`
+  }
