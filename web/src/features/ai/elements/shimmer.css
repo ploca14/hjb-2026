@@ -42,6 +42,14 @@
   }
 }
 
+/* A note taking the placeholder's place in the closed pill. */
+@keyframes ai-notice-in {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+}
+
 @keyframes ai-mention {
   0%,
   100% {
