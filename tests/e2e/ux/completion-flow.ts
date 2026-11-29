@@ -91,10 +91,10 @@ export async function setupPlanning(
   browser: Browser,
   request: APIRequestContext,
   lastName: string,
-  opts: { techniqueId?: number | null; plannedSteps?: ('Verification' | 'RecordAndVerify')[] } = {},
+  opts: { techniqueId?: number | null; plannedSteps?: ('Verification' | 'RecordAndVerify')[]; startDate?: string } = {},
 ) {
   const technique = opts.techniqueId === undefined ? 2 : opts.techniqueId
-  const k = await setupKonturace(browser, request, lastName, { plannedPlanner: true, techniqueId: technique ?? undefined })
+  const k = await setupKonturace(browser, request, lastName, { plannedPlanner: true, techniqueId: technique ?? undefined, startDate: opts.startDate })
   const konturace = (await detailOf(k.page, k.id)).steps.find((x) => x.step === 'Contouring')!
   const done = await k.page.request.post(`/api/steps/${konturace.id}/complete`, { data: { nextAssigneeUserId: k.fyzik.id, reason: null } })
   expect(done.ok(), await done.text()).toBe(true)

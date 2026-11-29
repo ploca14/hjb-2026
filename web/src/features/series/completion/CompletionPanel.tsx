@@ -429,22 +429,31 @@ function Body({
         </Field>
       )}
 
-      {lacking.map((c) => (
-        <Field key={c.id}>
-          <FieldLabel>Technika pro {c.code}</FieldLabel>
-          <Select
-            options={(lookups?.techniques ?? [])
-              .filter((t) => t.isActive)
-              .map((t) => ({ value: String(t.id), label: t.name, detail: t.requiresVerification ? 'vyžaduje QA' : 'bez QA' }))}
-            value={techRaw[c.id] != null ? String(techRaw[c.id]) : null}
-            placeholder="– nezadáno –"
-            onValueChange={(v) => edit({ tech: { courseId: c.id, techniqueId: v ? Number(v) : null } })}
-            size="md"
-            className="w-full"
-          />
-          {techRaw[c.id] == null && <FieldDescription>Vyberte techniku kurzu {c.code}: podle ní se pozná, zda je potřeba QA.</FieldDescription>}
-        </Field>
-      ))}
+      {lacking.length > 0 && (
+        // One calm question (most kurzy have no technique yet), picker inline; never a second alert box.
+        <div className="flex flex-col gap-3 rounded-md bg-info-bg px-4 py-3">
+          {outlook.unknown.length > 0 && (
+            <p className="m-0 text-small text-ink-2">
+              Vyberte techniku kurzu {outlook.unknown.map((c) => c.code).join(', ')} – podle ní se pozná, zda je potřeba QA. Nevíte-li, krok můžete dokončit i tak a techniku doplnit později.
+            </p>
+          )}
+          {lacking.map((c) => (
+            <Field key={c.id}>
+              <FieldLabel>Technika pro {c.code}</FieldLabel>
+              <Select
+                options={(lookups?.techniques ?? [])
+                  .filter((t) => t.isActive)
+                  .map((t) => ({ value: String(t.id), label: t.name, detail: t.requiresVerification ? 'vyžaduje QA' : 'bez QA' }))}
+                value={techRaw[c.id] != null ? String(techRaw[c.id]) : null}
+                placeholder="– nezadáno –"
+                onValueChange={(v) => setTech((t) => ({ ...t, [c.id]: v ? Number(v) : null }))}
+                size="md"
+                className="w-full"
+              />
+            </Field>
+          ))}
+        </div>
+      )}
 
       {next && people.length > 0 && (
         <Field>
@@ -472,15 +481,6 @@ function Body({
         <Notice tone="info">
           <span>
             {upcoming?.displayName ?? 'Další krok'} se otevře, až bude hotové i {label} u kurzu {heldBy}. Teď se předání nenabízí.
-          </span>
-        </Notice>
-      )}
-
-      {planning && outlook.unknown.length > 0 && (
-        // A normal question (most kurzy have no technique yet), not an alarm; it turns into a warning only when time is short.
-        <Notice tone={startsSoonDays(s) !== null ? 'warn' : 'info'} icon={startsSoonDays(s) !== null}>
-          <span>
-            Kurz {outlook.unknown.map((c) => c.code).join(', ')} zatím nemá techniku, takže není jasné, zda je QA potřeba. Vyberte ji výše, nebo krok dokončete i tak a doplňte ji později.
           </span>
         </Notice>
       )}
@@ -514,6 +514,8 @@ function Body({
 
       <Actions
         {...props}
+        // The button stays disabled until the hand-over is decided (spec AC3), so the reason sits right next to it.
+        hint={phase.kind === 'edit' && next && people.length > 0 && assignee === null ? `Vyberte, komu předat ${next.displayName}, nebo „Nikomu“.` : undefined}
         primary={{
           label: phase.kind === 'error' ? 'Zkusit znovu' : primary,
           onClick: submit,
@@ -570,9 +572,15 @@ function Actions({
   primary,
   cancelLabel = 'Zrušit',
   extra,
-}: Pick<CompletionPanelProps, 'variant' | 'onCancel'> & { primary: PrimaryAction | null; cancelLabel?: string; extra?: ReactNode }) {
+  hint,
+}: Pick<CompletionPanelProps, 'variant' | 'onCancel'> & { primary: PrimaryAction | null; cancelLabel?: string; extra?: ReactNode; hint?: string }) {
   const buttons = (
     <>
+      {hint && (
+        <p aria-live="polite" className="m-0 mr-auto min-w-0 flex-1 basis-48 text-small text-muted">
+          {hint}
+        </p>
+      )}
       {extra}
       {variant === 'dialog' ? (
         <DialogClose className={buttonClass({ variant: 'secondary' })}>{cancelLabel}</DialogClose>
