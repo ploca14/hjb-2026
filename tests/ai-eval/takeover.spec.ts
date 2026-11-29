@@ -15,8 +15,16 @@ const out = path.resolve(import.meta.dirname, 'out', 'takeover')
 mkdirSync(out, { recursive: true })
 
 type Part = { text: string } | { functionCall: { name: string; args: unknown } }
-type Reply = { parts: Part[]; delayMs?: number }
+type Reply = { parts: Part[] | ((prevBody: string) => Part[]); delayMs?: number }
 
+/** The ref of a control that the previous act reported under `appeared` (what the model does with a tool result). */
+function appearedRef(body: string, label: string): string {
+  const contents = (JSON.parse(body) as { contents: { parts: { functionResponse?: { response: { content: { appeared?: { ref: string; label?: string; component?: string }[] } } } }[] }[] }).contents
+  const appeared = contents.flatMap((c) => c.parts).flatMap((p) => p.functionResponse?.response.content.appeared ?? [])
+  const found = appeared.find((e) => e.component === 'button' && e.label === label)
+  if (!found) throw new Error(`„${label}“ did not appear after the last act`)
+  return found.ref
+}
 const act = (...steps: { ref: string; action: string; args?: unknown[] }[]): Part => ({ functionCall: { name: 'act', args: { steps } } })
 const say = (text: string): Part => ({ text })
 
@@ -46,7 +54,7 @@ async function mockModel(page: Page, replies: Reply[]) {
     byRequest.set(route.request(), call)
     const reply = replies[calls.length - 1] ?? { parts: [say('(mock: no more replies)')] }
     if (reply.delayMs) await new Promise((r) => setTimeout(r, reply.delayMs))
-    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: sse(reply.parts) }).catch(() => undefined)
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: sse(typeof reply.parts === 'function' ? reply.parts(call.body) : reply.parts) }).catch(() => undefined)
   })
   return calls
 }
@@ -141,9 +149,16 @@ test('3 · karta čeká a člověk klikne na skutečné „Dokončit“ v panelu
     if (u.pathname.startsWith('/api/') && !u.pathname.startsWith('/api/ai/') && !u.pathname.startsWith('/api/auth/') && req.method() !== 'GET')
       writes.push(`${req.method()} ${u.pathname}`)
   })
+  // The done button's own ref: its label alone also matches the assignee select's description, so a bare name is ambiguous.
+  const doneRef = await page.evaluate(() => {
+    const agent = (window as unknown as { __uiAgent: { snapshot: () => { ref: string; label?: string; component?: string }[] } }).__uiAgent
+    return agent.snapshot().find((e) => e.component === 'button' && e.label === 'Konturace je hotová')!.ref
+  })
   const calls = await mockModel(page, [
     // Like the model: open the panel, choose who plans next (Dokončit stays disabled until someone or „Nikomu“ is chosen), then press it.
-    { parts: [act({ ref: 'Konturace je hotová', action: 'press' }, { ref: 'Dál plánuje', action: 'setValue', args: [String(DAVID)] }, { ref: 'Dokončit', action: 'press' })] },
+    { parts: [act({ ref: doneRef, action: 'press' }, { ref: 'Dál plánuje', action: 'setValue', args: [String(DAVID)] })] },
+    // The panel's button is in the tool result of the step before (its bare label also matches the select and the done button).
+    { parts: (body) => [act({ ref: appearedRef(body, 'Dokončit'), action: 'press' })] },
     { parts: [say('Uložil jsem to.')] },
     { parts: [say('Konturaci jste potvrdili vy.')] },
   ])
@@ -173,13 +188,13 @@ test('3 · karta čeká a člověk klikne na skutečné „Dokončit“ v panelu
   console.log(`writes: ${writes.join(', ')}; history: ${done.map((h) => `${h.summary} (${h.actor})`).join(' | ')}`)
   expect(done).toHaveLength(1)
   expect(writes).toHaveLength(2) // the completion and the Zakreslení date the panel saves with it
-  expect(calls).toHaveLength(1) // the agent never got to its next model call
+  expect(calls).toHaveLength(2) // the agent never got to the model call after its Dokončit press
   await expect(bar(page).getByText('Uložil jsem to.')).toHaveCount(0) // and so never claimed the save
 
   await send(page, 'Uložilo se to?')
-  await waitForCalls(calls, 2)
-  expect(calls[1].body).toContain('klik na „Dokončit“')
-  expect(calls[1].body).toContain('uložil on, ne asistent')
+  await waitForCalls(calls, 3)
+  expect(calls[2].body).toContain('klik na „Dokončit“')
+  expect(calls[2].body).toContain('uložil on, ne asistent')
   expect(writes).toHaveLength(2)
   expect(consoleErrors).toEqual([])
 })
