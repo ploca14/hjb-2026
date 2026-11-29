@@ -22,6 +22,7 @@ import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
 import { Suggestion, Suggestions } from './elements/suggestion'
 import { Trace, TraceGroup, TraceLine, type TraceStatus } from './elements/trace'
 import { VoiceBeam } from './elements/voice-beam'
+import { ScreenBeam } from './elements/screen-beam'
 import { useVoiceInput, VoiceInputButton } from './elements/voice-input'
 import { assistantModel, assistantProviderOptions } from './model'
 import { useClickOutsideToClose, useEscapeToClose } from './escape'
@@ -975,6 +976,7 @@ export default function AiAssistant() {
       <AgentCursor />
       <FilledFields />
       <GuidePointer />
+      <ScreenBeam active={busy} />
       <section
         ref={aboveModals}
         data-agent-hidden
