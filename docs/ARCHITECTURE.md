@@ -105,10 +105,9 @@ into a `legacy` schema and transforms them). Skipped when `dotnet build` generat
 - **Physicians → ARIA REST, physicists → ARIA batch file.** The challenge allows either; this shows both.
 - **The pack stays out of git.** Compose mounts `./07-rt-careflow` read-only at `/pack`; the legacy importer and the
   dashboard read from there. A fresh clone needs the pack unzipped into that folder.
-- **Demo "today" = 2026-09-11** (`App:Today` in `appsettings.json`, compose default `APP_TODAY`). The pack is a
-  snapshot from around 10. 9. 2026 (last series created 10. 9., contouring dates 1.–10. 9., start dates 1.–23. 9.),
-  so the Friday after it makes every filter show data: overdue contouring, series waiting for a planner, starts on
-  Monday 14. 9. (R&V = today), "K plánování". Set `App__Today=` (empty) to use the real date.
+- **"Today" is the real date.** `App:Today` (compose: `APP_TODAY`) can pin one, e.g. `2026-09-11` for the pack's
+  series data: it is a snapshot from around 10. 9. 2026, so that Friday makes every series filter show data. The
+  dashboard's ARIA export (uploaded in Import → ARIA) covers the real dates, so it needs no pin.
 - **Legacy import (lane A).** At startup, when no successful `LegacyImportRun` exists, the pack's scripts run into a
   `legacy` schema (tables recreated from `Návrh databáze.txt`, `dbo.` → `legacy.`, split on `GO`, one connection so
   `SET IDENTITY_INSERT` holds), then one transaction transforms them. `Legacy:ScriptsPath` is absolute in Docker
