@@ -188,6 +188,8 @@ public class LegacyImportTests(DataTestDatabase database)
         // Startup already laid the Czech names over the import.
         Assert.Equal("Čermák", (await db.Patients.SingleAsync(p => p.BirthNumber == "1301112203")).LastName);
         Assert.False(await db.Users.AnyAsync(u => u.LastName.EndsWith("-anonym")));
+        // A fresh database gets them inside the import, without rename events.
+        Assert.False(await db.Events.AnyAsync(e => e.Type == EventTypes.PatientUpdated || e.Type == EventTypes.UserUpdated));
 
         // A name back at the pack's original is replaced; a name edited in the app is kept.
         var original = await db.Patients.SingleAsync(p => p.BirthNumber == "1301112203");
