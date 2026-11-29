@@ -20,7 +20,7 @@ A series stalls when a step is "done" but the next person or a date is missing. 
 
 Already in flight, **this spec builds on it, does not redo it**: #55 pre-fills the next assignee (planned person → last handed to → only candidate; frontend only), #54 adds the "R&V dnes/zítra" tile, #56 lands people on Moje úkoly, #51 is the budget harness.
 
-![Konturace Hotovo dialog today: no date, "Bez předání" preselected](https://github.com/ploca14/hjb-2026/blob/pr-assets/pr/PRNUM/lk-dialog.png?raw=true)
+![Konturace Hotovo dialog today: no date, "Bez předání" preselected](https://github.com/ploca14/hjb-2026/blob/pr-assets/pr/57/lk-dialog.png?raw=true)
 
 ## 2. Jobs-to-be-done
 
