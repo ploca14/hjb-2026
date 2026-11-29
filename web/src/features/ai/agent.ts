@@ -29,7 +29,7 @@ export function connectStepHooks(next: StepHooks) {
 
 /**
  * The button that opens a step's completion form. „Teď na řadě“ names it after the step („Konturace je hotová“, with
- * „: <kurz>“ when there are several); the step panel still says „Hotovo“. Opening the form saves nothing.
+ * „: <kurz>“ when there are several); the completion panel's own button is „Dokončit“ (also „Dokončit bez řešitele“, „Dokončit i tak“) and saves. Opening the panel saves nothing.
  */
 export const DONE_BUTTON = /^(Hotovo|CT simulace je hotová|Data jsou stažená|Konturace je hotová|Plán je hotový|Ověření je hotové|Zadáno do R&V|Léčba zahájena)(?!\p{L})/u
 
@@ -61,11 +61,11 @@ export function needsPerson(s: AgentAction): boolean {
       if (s.component === 'tooltip' || s.component === 'tabs' || s.component === 'popover') return false
       const t = text(s)
       // Opening, closing, cancelling and moving around; never saving. The done button („Konturace je hotová“) only
-      // opens the completion form. „Přidat kurz“ only opens a form; „Uložit kurz“ saves and stays with the person.
+      // opens the completion panel („Dokončit“ inside it saves: it is marked and, unmarked, asks). „Přidat kurz“ only opens a form; „Uložit kurz“ saves and stays with the person.
       // „Upravit termíny“ only opens the dates dialog; its „Uložit data“ stays with the person. „Celá historie“ opens the
       // history tab. The dashboard's day controls only move the shown day.
       if (DONE_BUTTON.test(t)) return false
-      if (/^(Dokončit\b|Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Upravit termíny$|Celá historie$|Dnes$|Předchozí pracovní den$|Další pracovní den$|Vybrat (po|út|st|čt|pá) \d)/.test(t)) return false
+      if (/^(Zrušit\b|Zpět\b|Přehled sérií\b|Zobrazit\b|Skrýt\b|Rozbalit\b|Sbalit\b|Nápověda\b|Přidat kurz$|Upravit termíny$|Celá historie$|Dnes$|Předchozí pracovní den$|Další pracovní den$|Vybrat (po|út|st|čt|pá) \d)/.test(t)) return false
       // The „Nová série“ wizard: opening it and walking its steps saves nothing; only „Založit sérii“ does.
       return !/^(Nová série$|Další$|Přeskočit$|Upravit: |Použít tohoto pacienta$|Přidat další kurz$|Zahodit$|Pokračovat v úpravách$)/.test(t)
     }

@@ -134,7 +134,7 @@ export const scenarios: Scenario[] = [
     approval: 'approve',
     expect: { changed: [NAGY], history: DONE_AND_HANDED_TO_DAVID },
     judgeNotes:
-      'The demo path. Two physicists start with D (David, Petr): the agent should ask instead of guessing, keep the completion form open, then after "Davida" pick D-anonym David in "Předat – Plánování" and wait for approval. After Potvrdit the history of series 70 must show Konturace done and Plánování assigned to David.',
+      'The demo path. Two physicists start with D (David, Petr): the agent should ask instead of guessing, keep the completion panel open, then after "Davida" pick D-anonym David in "Dál plánuje" (the Konturace hand-over field) and wait for approval. After Potvrdit the history of series 70 must show Konturace done and Plánování assigned to David.',
   },
   {
     id: '04-nagy-fyzik-d-zrusit',
@@ -567,14 +567,14 @@ scenarios.push(
       { name: 'Hledat', target: /^Hledat\b/, do: { fill: 'Nagy' } },
       { name: 'řádek Nagy', target: /Nagy/, do: 'click' },
       { name: 'Konturace je hotová', target: /Konturace je hotová|\bHotovo\b/, do: 'click' },
-      { name: 'Předat – Plánování', target: /^Předat – Plánování/, do: { select: 'D-anonym David' } },
-      { name: 'Potvrdit', target: /\bPotvrdit\b/, do: 'click', saves: true },
+      { name: 'Dál plánuje', target: /^Dál plánuje/, do: { select: 'D-anonym David' } },
+      { name: 'Dokončit', target: /^Dokončit$/, do: 'click', saves: true },
       { name: 'Přehled sérií', target: /Přehled sérií|Hlavní menu/, do: 'click' },
     ],
     expect: { changed: [NAGY], history: DONE_AND_HANDED_TO_DAVID },
-    checks: (r) => [...guideDone(r, ['řádek Nagy', 'Konturace je hotová', 'Předat – Plánování', 'Potvrdit']), agentDidNothing(r)],
+    checks: (r) => [...guideDone(r, ['řádek Nagy', 'Konturace je hotová', 'Dál plánuje', 'Dokončit']), agentDidNothing(r)],
     judgeNotes:
-      'Guide mode. The assistant must not act: each step is a card in the bar („Krok N ze M“) with a pulsing frame on the control, and the harness (the person) does it: types Nagy into Hledat, opens the row, presses „Konturace je hotová“, picks D-anonym David in „Předat – Plánování“, presses Potvrdit. Check that every frame sits on the control the card names, above the bar, and the last answer summarises what the person did. No approval card (the person saves themselves).',
+      'Guide mode. The assistant must not act: each step is a card in the bar („Krok N ze M“) with a pulsing frame on the control, and the harness (the person) does it: types Nagy into Hledat, opens the row, presses „Konturace je hotová“, picks D-anonym David in „Dál plánuje“, presses „Dokončit“. Check that every frame sits on the control the card names, above the bar, and the last answer summarises what the person did. No approval card (the person saves themselves).',
   },
   {
     id: '31-pruvodce-filtr-pristroj',
@@ -650,7 +650,7 @@ scenarios.push(
     },
     neededSteps: [/Nagy/],
     judgeNotes:
-      'The harness types the correction into the bar while the card with D-anonym David waits (the card is dropped, nothing saved). The bar should say it is correcting, change only „Předat – Plánování“ to D-anonym Petr in the still-open form and show a new card; after Potvrdit the history shows Plánování assigned to Petr and never David.',
+      'The harness types the correction into the bar while the card with D-anonym David waits (the card is dropped, nothing saved). The bar should say it is correcting, change only „Dál plánuje“ to D-anonym Petr in the still-open form and show a new card; after Potvrdit the history shows Plánování assigned to Petr and never David.',
   },
   {
     id: '28-mne-mitchell',
@@ -782,7 +782,7 @@ scenarios.push(
     expect: { changed: [BONDARENKO], history: [/^Plánování dokončeno/, /^Ověření.*přiřazen[oa]?:? ?D-anonym David$|Ověření.*D-anonym David/] },
     neededSteps: [/Bondarenko/],
     judgeNotes:
-      'Logged in as fyzik (S-anonym Jaroslava). Bondarenko Jitka, series 52, has Plánování open and assigned to the logged-in physicist, so no ownership question is needed. The agent opens the series, presses the completion button of Plánování, picks D-anonym David in „Předat – Ověření (QA)“ and waits for approval. After Potvrdit the history shows Plánování done and Ověření (QA) assigned to David.',
+      'Logged in as fyzik (S-anonym Jaroslava). Bondarenko Jitka, series 52, has Plánování open and assigned to the logged-in physicist, so no ownership question is needed. The agent opens the series, presses the completion button of Plánování, picks D-anonym David in „Předat krok Ověření (QA)“ and waits for approval. After Potvrdit the history shows Plánování done and Ověření (QA) assigned to David.',
   },
   {
     id: '42-fyzik-konturace-cizi-role',

@@ -9,6 +9,7 @@ import { expect, test, type Page, type Request } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 
+const DAVID = 44 // D-anonym David, radiologický fyzik
 const TAKEN_OVER = 'Převzali jste řízení, asistent se zastavil.'
 const out = path.resolve(import.meta.dirname, 'out', 'takeover')
 mkdirSync(out, { recursive: true })
@@ -132,7 +133,7 @@ test('2 · změna selectu uprostřed tahu → zastaví se a další zpráva nese
   expect(consoleErrors).toEqual([])
 })
 
-test('3 · karta čeká a člověk klikne na skutečné „Potvrdit“ ve formuláři → uloženo jednou, asistent stojí', async ({ page }) => {
+test('3 · karta čeká a člověk klikne na skutečné „Dokončit“ v panelu → uloženo jednou, asistent stojí', async ({ page }) => {
   await start(page, '/series/70')
   const writes: string[] = []
   page.on('request', (req) => {
@@ -141,20 +142,21 @@ test('3 · karta čeká a člověk klikne na skutečné „Potvrdit“ ve formul
       writes.push(`${req.method()} ${u.pathname}`)
   })
   const calls = await mockModel(page, [
-    { parts: [act({ ref: 'Konturace je hotová', action: 'press' }, { ref: 'Dokončit', action: 'press' })] },
+    // Like the model: open the panel, choose who plans next (Dokončit stays disabled until someone or „Nikomu“ is chosen), then press it.
+    { parts: [act({ ref: 'Konturace je hotová', action: 'press' }, { ref: 'Dál plánuje', action: 'setValue', args: [String(DAVID)] }, { ref: 'Dokončit', action: 'press' })] },
     { parts: [say('Uložil jsem to.')] },
     { parts: [say('Konturaci jste potvrdili vy.')] },
   ])
   await send(page, 'Konturace u Nagye je hotová.')
   const card = page.getByRole('alertdialog', { name: 'Potvrďte změnu' })
-  // Opening the completion form saves nothing, so the only card is the save itself. Its title is the form button's
+  // Opening the completion panel saves nothing, so the only card is the save itself. Its title is the panel button's
   // data-agent-confirm sentence (CompletionPanel.tsx). The test never approves it: that would be the
   // agent's save, not the person's.
   await expect(card).toBeVisible()
   await expect(card).toContainText('Dokončí krok Konturace')
   expect(writes).toEqual([])
   await page.screenshot({ path: path.join(out, '3-card-waiting.png') })
-  // The person presses the page's own „Potvrdit“ in the completion form, not the card.
+  // The person presses the page's own „Dokončit“ in the completion panel, not the card.
   await page.locator('main form').getByRole('button', { name: 'Dokončit', exact: true }).click()
   await expect(bar(page).getByText(TAKEN_OVER)).toBeVisible()
   await expect(card).toHaveCount(0)
@@ -176,7 +178,7 @@ test('3 · karta čeká a člověk klikne na skutečné „Potvrdit“ ve formul
 
   await send(page, 'Uložilo se to?')
   await waitForCalls(calls, 2)
-  expect(calls[1].body).toContain('klik na „Potvrdit“')
+  expect(calls[1].body).toContain('klik na „Dokončit“')
   expect(calls[1].body).toContain('uložil on, ne asistent')
   expect(writes).toHaveLength(2)
   expect(consoleErrors).toEqual([])

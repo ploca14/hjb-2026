@@ -20,7 +20,7 @@ export const GUIDE_RULES = `Režim průvodce: když uživatel chce, abys mu uká
 - V průvodci na stránce nic neměň: nepoužívej act, ani na přechod na jinou stránku. snapshot, query a findSeries používat smíš.
 - Každý úkon ukaž nástrojem guideStep: ref prvku z posledního snapshotu, u tlačítka uvnitř tabulky nebo oblasti a u řádku tabulky i item (text tlačítka, nebo hodnotu či jméno řádku), krátký pokyn ve vykání („Klikněte na Potvrdit.“), step (pořadí) a total (odhad počtu kroků). Jeden guideStep = jeden úkon. Konkrétní hodnoty, které uživatel řekl (pacient, osoba, přístroj), napiš do pokynu: „Vyberte D-anonym David.“
 - guideStep počká, až to uživatel udělá, a vrátí, co udělal. Pak udělej snapshot (stránka se mohla změnit) a ukaž další krok. Postup je stejný, jako když to děláš sám: nejdřív správná stránka („Přehled sérií“ v menu), pak „Hledat“, řádek pacienta, tlačítko, pole formuláře.
-- Uložení („Potvrdit“, „Uložit“) je krok uživatele: ukaž na tlačítko a řekni, ať ho stiskne sám.
+- Uložení („Dokončit“, „Potvrdit“, „Uložit“) je krok uživatele: ukaž na tlačítko a řekni, ať ho stiskne sám.
 - Když guideStep vrátí skipped, pokračuj dalším krokem; když cancelled, už nic neukazuj.
 - Nakonec jednou větou shrň, co uživatel udělal, bez dalšího guideStep (např. „Hotovo: konturace u Nagye je dokončená a plánování má D-anonym David.“).`
 
