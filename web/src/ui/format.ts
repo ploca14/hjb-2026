@@ -65,3 +65,12 @@ export const roleLabel: Record<string, string> = {
 
 /** „1 aktivní série“, „3 aktivní série“, „94 aktivních sérií“. */
 export const activeSeries = (n: number) => `${n} ${n >= 1 && n <= 4 ? 'aktivní série' : 'aktivních sérií'}`
+
+/**
+ * The surname from a staff display name. The API sends „Příjmení Jméno“ (User.DisplayName), so everything but the
+ * last word; a single word is the surname itself. A two-word first name would leave its first word here.
+ */
+export function surname(displayName: string) {
+  const words = displayName.trim().split(/\s+/)
+  return words.length > 1 ? words.slice(0, -1).join(' ') : (words[0] ?? '')
+}

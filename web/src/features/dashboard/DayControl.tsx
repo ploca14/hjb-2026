@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button, IconButton, focusRing } from '../../components/ui/Button'
 import { CalendarPopoverContent, MonthCalendar } from '../../components/ui/DatePicker'
 import { cn } from '../../lib/cn'
-import { dayFull, stepWorkday } from './data'
+import { dayFull, isWeekend, stepWorkday } from './data'
 
 /** How a day change was asked for: the table only slides its columns for a pointer, never for a key press. */
 export type DaySource = 'pointer' | 'key'
@@ -21,13 +21,13 @@ export function DayControl({
   value,
   today,
   latest,
+  lastSelectable,
   onChange,
 }: {
   value: string
-  /** The page's „today“ (a weekend already moved to Friday, capped at `latest`). */
   today: string
-  /** The last day with data: later days can't be chosen. */
   latest: string
+  lastSelectable: string
   onChange: (day: string, source: DaySource) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -73,10 +73,10 @@ export function DayControl({
                 setOpen(false)
                 onChange(v, 'pointer')
               }}
-              max={latest}
-              unavailable={{ weekday: [0, 6] }}
+              max={lastSelectable}
+              unavailable={(date) => date !== today && isWeekend(date)}
             />
-            <p className="m-0 mt-2 border-t border-line pt-2 text-caption text-muted">Víkendy se přeskakují. Data z ARIA jsou do {dayFull(latest)}.</p>
+            <p className="m-0 mt-2 border-t border-line pt-2 text-caption text-muted">Šipky přeskakují víkendy. Data z ARIA jsou do {dayFull(latest)}.</p>
           </CalendarPopoverContent>
         </Popover>
         <IconButton
@@ -84,7 +84,7 @@ export function DayControl({
           icon={ChevronRight}
           aria-label="Další pracovní den"
           className={cn(inner, 'w-8')}
-          disabled={next > latest}
+          disabled={next > lastSelectable}
           onClick={() => onChange(next, 'pointer')}
         />
       </div>

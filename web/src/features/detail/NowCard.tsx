@@ -12,7 +12,6 @@ import { errorText } from '../../ui/errors'
 import { formatDateTime, relativeDays, roleLabel } from '../../ui/format'
 import { useAssignStep, type SeriesDetail, type WorkflowStep } from '../series/queries'
 import { Card } from './Card'
-import { ContoursLink } from './contours/ContoursLink'
 import { AssigneePicker } from './AssigneePicker'
 import { DAY, formatDay, NONE, seriesToday, toDay, useCandidates } from './shared'
 import { CompleteForm } from './StepPanel'
@@ -50,7 +49,7 @@ function whoCanComplete(me: Me | null | undefined, st: Step): string | null {
  * „Teď na řadě“: the open step of the series, what to do, who and by when, and the one action that finishes it.
  * Ověření (QA) is per course, so it can list several open steps, each with its own action.
  */
-export function NowCard({ s, contoursCourse }: { s: SeriesDetail; contoursCourse: Schemas['CourseDto'] | null }) {
+export function NowCard({ s }: { s: SeriesDetail }) {
   const open = s.steps.filter((st) => st.status === 'Open').sort((a, b) => a.order - b.order)
   const stage = open.filter((st) => st.step === (s.currentStep ?? open[0]?.step))
 
@@ -74,7 +73,6 @@ export function NowCard({ s, contoursCourse }: { s: SeriesDetail; contoursCourse
                 s={s}
                 st={st}
                 heading={stage.length > 1 ? `Kurz ${st.courseCode ?? ''}` : null}
-                contoursCourse={st.step === 'Contouring' ? contoursCourse : null}
               />
             ))}
           </ul>
@@ -106,7 +104,7 @@ function AllDone({ s }: { s: SeriesDetail }) {
   )
 }
 
-function NowStep({ s, st, heading, contoursCourse }: { s: SeriesDetail; st: Step; heading: string | null; contoursCourse: Schemas['CourseDto'] | null }) {
+function NowStep({ s, st, heading }: { s: SeriesDetail; st: Step; heading: string | null }) {
   const { data: me } = useMe()
   const [completing, setCompleting] = useState(false)
   const reduce = useReducedMotion()
@@ -125,15 +123,6 @@ function NowStep({ s, st, heading, contoursCourse }: { s: SeriesDetail; st: Step
         <div className="ml-auto flex min-h-10 flex-wrap items-center justify-end gap-x-4 gap-y-2">
           {refusal && <p className="m-0 text-body text-muted">{refusal}</p>}
           <div className="flex items-center gap-2">
-            {contoursCourse && (
-              <ContoursLink
-                courseId={contoursCourse.id}
-                code={contoursCourse.code}
-                label={s.courses.length > 1 ? `Kontury ${contoursCourse.code}` : 'Otevřít kontury'}
-                size="md"
-                className="ml-0"
-              />
-            )}
             {!refusal && (
               <Button
                 key="complete"

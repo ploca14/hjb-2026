@@ -6,4 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Demo-only Czech surnames over the pack's patients; same file as the app uses. -->
+    <EmbeddedResource Include="../RtCareFlow.App/Legacy/DemoNames.json" LogicalName="DemoNames.json" />
+  </ItemGroup>
+
 </Project>

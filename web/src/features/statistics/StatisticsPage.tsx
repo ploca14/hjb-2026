@@ -1,142 +1,50 @@
-import { Download } from 'lucide-react'
-import { useMemo } from 'react'
-import { PageHeader } from '../../components/shell/PageHeader'
-import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
-import { Button } from '../../components/ui/Button'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { useUrlState } from '../../lib/useUrlState'
-import { ErrorBox } from '../../ui/States'
-import { EmptyState } from '../admin/pageKit'
-import {
-  DIMENSION_PARAMS,
-  DIMENSIONS,
-  dimensionOf,
-  downloadCsv,
-  isUnset,
-  plural,
-  sortRows,
-  useStatistics,
-  useTotals,
-  type Dimension,
-  type StatRow,
-} from './statistics'
+import { CourseStatistics, PlanStatistics } from './AccessViews'
+import { CurrentState } from './CurrentState'
+import { DIMENSION_PARAMS, dimensionOf, PODLE_PARAMS, viewOf, VIEWS, type Podle, type View } from './statistics'
 
-const muted = (r: StatRow) => (isUnset(r) ? 'text-muted' : undefined)
-/** Sort value: „Nezadáno“ is empty, so the table keeps it last in both directions. */
-const known = (r: StatRow, v: number | string) => (isUnset(r) ? null : v)
-const count = (n: number) => <span className="tabular-nums">{n.toLocaleString('cs-CZ')}</span>
-
-function columnsFor(d: Dimension, maxActive: number): DataTableColumn<StatRow>[] {
-  const overcount = d.perCourse ? ' Série s kurzy na více místech se počítá u každého z nich, součet sloupce proto může být vyšší než počet sérií.' : ''
-  return [
-    {
-      id: 'label',
-      header: d.column,
-      headerHint: d.hint,
-      className: 'w-full',
-      sortValue: (r) => known(r, r.label),
-      text: (r) => r.label,
-      cellClassName: (r) => (isUnset(r) ? 'text-muted italic' : 'font-medium'),
-      cell: (r) => r.label,
-    },
-    {
-      id: 'active',
-      header: 'Aktivní série',
-      headerHint: `Série, které nejsou v archivu.${overcount}`,
-      align: 'end',
-      sortValue: (r) => known(r, r.activeSeriesCount),
-      text: (r) => String(r.activeSeriesCount),
-      cellClassName: muted,
-      cell: (r) => (
-        <span className="inline-flex items-center justify-end gap-3">
-          {/* Share of the busiest named row; a plain bar, the number next to it is what is read. */}
-          <span aria-hidden className="hidden h-2 w-32 overflow-hidden rounded-full bg-subtle sm:block lg:w-48">
-            <span
-              className={isUnset(r) ? 'block h-full rounded-full bg-line-strong' : 'block h-full rounded-full bg-info'}
-              style={{ width: maxActive ? `${Math.min(1, r.activeSeriesCount / maxActive) * 100}%` : 0 }}
-            />
-          </span>
-          <span className="w-10 text-right">{count(r.activeSeriesCount)}</span>
-        </span>
-      ),
-    },
-    {
-      id: 'series',
-      header: 'Série celkem',
-      headerHint: `Všechny série včetně archivovaných (smazané ne).${overcount}`,
-      align: 'end',
-      sortValue: (r) => known(r, r.seriesCount),
-      text: (r) => String(r.seriesCount),
-      cellClassName: muted,
-      cell: (r) => count(r.seriesCount),
-    },
-    {
-      id: 'courses',
-      header: 'Kurzy',
-      headerHint: d.perCourse ? 'Kurzy s touto hodnotou, včetně kurzů archivovaných sérií.' : 'Kurzy všech sérií daného člověka, včetně archivovaných.',
-      align: 'end',
-      sortValue: (r) => known(r, r.courseCount),
-      text: (r) => String(r.courseCount),
-      cellClassName: muted,
-      cell: (r) => count(r.courseCount),
-    },
-  ]
-}
+const YEAR_PARAMS = ['', 'vse', ...Array.from({ length: 41 }, (_, i) => String(2000 + i))]
 
 /**
- * Statistiky: series and course counts per machine, site, technique, contouring physician or planning physicist
- * (the legacy app's „Statistika přístrojů, lokalit, fyziků a lékařů“). The dimension lives in the URL (`?podle=`).
+ * Statistiky (the legacy app's „Statistika přístrojů, lokalit, fyziků a lékařů“ and „Plány – statistika“). Přístroje,
+ * Lokality and Plány count archived series by their simulation date, like Access; Aktuální stav counts every series.
+ * Everything lives in the URL: `?podle=pristroje|lokality|fyzici|lekari|stav`, `&rok=2026|vse`, `&obdobi=rok`, `&dle=`.
  */
 export function StatisticsPage() {
-  const [param, setParam] = useUrlState<string>('podle', DIMENSIONS[0].param, DIMENSION_PARAMS)
-  const dimension = dimensionOf(param)
-  const { data, error, isPlaceholderData } = useStatistics(dimension.groupBy)
-  const totals = useTotals()
-  const rows = useMemo(() => sortRows(data ?? []), [data])
-  // Bars scale to the busiest named row; a large „Nezadáno“ would otherwise squash them (its bar is capped full).
-  const maxActive = Math.max(0, ...rows.filter((r) => !isUnset(r)).map((r) => r.activeSeriesCount))
-  const columns = useMemo(() => columnsFor(dimension, maxActive), [dimension, maxActive])
+  const [podle, setPodle] = useUrlState<Podle>('podle', 'pristroje', PODLE_PARAMS)
+  const [rok, setRok] = useUrlState<string>('rok', '', YEAR_PARAMS)
+  const [period, setPeriod] = useUrlState<'mesic' | 'rok'>('obdobi', 'mesic', ['mesic', 'rok'])
+  const [dle, setDle] = useUrlState<string>('dle', '', ['', ...DIMENSION_PARAMS])
+  const view = viewOf(podle)
+  const people = podle === 'lekari' ? 'lekari' : 'fyzici'
 
-  return (
-    <>
-      <PageHeader
-        title="Statistiky"
-        subtitle={
-          totals
-            ? `${plural(totals.series, 'série', 'série', 'sérií')}, z toho ${plural(totals.active, 'aktivní', 'aktivní', 'aktivních')} · ${plural(totals.courses, 'kurz', 'kurzy', 'kurzů')}`
-            : undefined
-        }
-        actions={
-          <Button variant="secondary" icon={Download} disabled={!data || isPlaceholderData} onClick={() => data && downloadCsv(dimension, data)}>
-            Export CSV
-          </Button>
-        }
+  const switcher = (
+    <div className="-m-1 mb-3 max-w-[calc(100%+0.5rem)] overflow-x-auto p-1 [scrollbar-width:none]">
+      <SegmentedControl
+        label="Statistika"
+        options={VIEWS}
+        value={view}
+        onValueChange={(v: View) => setPodle(v === 'plany' ? people : v)}
+        track="surface"
+        tone="strong"
       />
-      <div className="-m-1 mb-4 max-w-[calc(100%+0.5rem)] overflow-x-auto p-1 [scrollbar-width:none]">
-        <SegmentedControl
-          label="Statistika podle"
-          options={DIMENSIONS.map((d) => ({ value: d.param, label: d.tab }))}
-          value={dimension.param}
-          onValueChange={setParam}
-          track="surface"
-          tone="strong"
-        />
-      </div>
-      {error ? (
-        <ErrorBox error={error} />
-      ) : (
-        <DataTable
-          label={`Statistika: ${dimension.tab}`}
-          columns={columns}
-          rows={rows}
-          getRowId={(r) => r.id ?? 'unset'}
-          rowLabel={(r) => r.label}
-          defaultSort={{ column: 'active', direction: 'desc' }}
-          loading={!data}
-          busy={isPlaceholderData}
-          empty={<EmptyState title="Žádné série" hint="Zatím není co počítat." />}
-        />
-      )}
-    </>
+    </div>
   )
+
+  if (view === 'plany')
+    return (
+      <PlanStatistics
+        people={people}
+        setPeople={setPodle}
+        period={period}
+        setPeriod={setPeriod}
+        rok={rok}
+        setRok={setRok}
+        switcher={switcher}
+      />
+    )
+  if (view === 'stav')
+    return <CurrentState dimension={dimensionOf(dle || (podle === 'techniky' ? 'techniky' : 'pristroje'))} setDimension={setDle} switcher={switcher} />
+  return <CourseStatistics by={view === 'lokality' ? 'Site' : 'Machine'} rok={rok} setRok={setRok} switcher={switcher} />
 }

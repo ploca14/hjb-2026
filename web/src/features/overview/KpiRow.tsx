@@ -48,7 +48,7 @@ export function KpiRow({ kpis: given, active: activeProp, onFilter: onFilterProp
       value: kpis.waitingForPlanner,
       hint: 'Zakreslení zadané, chybí plánující',
       definition:
-        'Datum zakreslení je zadané, ale plánování nemá přiřazeného fyzika. Klepnutí zapne filtr „Neúplné záznamy“, který ukáže i série bez data zakreslení nebo bez kurzu.',
+        'Datum zakreslení je zadané, ale plánování nemá přiřazeného fyzika. Klepnutí zapne filtr „Neúplné záznamy pacientů“, který ukáže i série bez data zakreslení nebo bez kurzu.',
       filter: 'IncompleteRecords',
     },
     {

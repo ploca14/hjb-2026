@@ -1,4 +1,6 @@
 import { AlertTriangle, CalendarClock } from 'lucide-react'
+import { useHasPermission } from '../../app/auth'
+import { P } from '../../app/permissions'
 import { ChartCard } from '../../components/charts/ChartCard'
 import { Pill } from '../../components/ui/Pill'
 import { cn } from '../../lib/cn'
@@ -6,6 +8,7 @@ import { formatDateShort } from '../../ui/format'
 import { BlockSkeleton, EmptyState, ErrorNotice } from '../admin/pageKit'
 import { dayShort, num } from './data'
 import { BUSY, CATEGORY_LABEL, FULL, groupColor, pct, shiftText, useForecast, type Forecast, type ForecastCell, type ForecastGroup } from './forecast'
+import { RebalanceDialog } from './RebalanceDialog'
 
 /**
  * „Výhled vytížení“: expected machine minutes per machine for the next working days as % of the machine's shift, per
@@ -94,6 +97,7 @@ const tone = (c: ForecastCell) =>
   c.utilisation >= FULL ? 'bg-warn-bg text-warn font-semibold' : c.utilisation >= BUSY ? 'bg-caution-bg text-ink' : 'text-ink'
 
 function ForecastTable({ data }: { data: Forecast }) {
+  const has = useHasPermission()
   const byKey = new Map(data.cells.map((c) => [`${c.machine}|${c.day}`, c]))
   const setup = new Map(data.machines.map((m) => [m.machine, m]))
   const estimated = (d: string) => data.cells.some((c) => c.day === d && c.isEstimate && c.hasData)
@@ -151,6 +155,7 @@ function ForecastTable({ data }: { data: Forecast }) {
                     <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: groupColor(g.index) }} />
                     Skupina {g.name}
                   </span>
+                  {g.machines.length > 1 && has(P.seriesRead) && <RebalanceDialog group={g.name} from={data.from} days={data.days.length} />}
                   <GroupPill g={g} />
                   {groupLine(g) && <span className="text-small text-ink-2">{groupLine(g)}</span>}
                 </span>

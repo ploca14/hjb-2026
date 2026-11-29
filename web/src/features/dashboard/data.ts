@@ -2,7 +2,7 @@ import { useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import { $api, type Schemas } from '../../app/api'
 import type { LegendEntry } from '../../components/charts/ChartTooltip'
-import { appToday } from '../../lib/appToday'
+import { browserToday } from '../../lib/appToday'
 import { formatDateShort } from '../../ui/format'
 
 export type Dashboard = Schemas['MachineDashboardDto']
@@ -69,14 +69,9 @@ export const stepWorkday = (from: string, dir: 1 | -1) => {
   while (isWeekend(d)) d = addDays(d, dir)
   return d
 }
-/** A weekend day becomes the Friday before it; the table and the arrows skip weekends. */
-export const snapWorkday = (iso: string) => (isWeekend(iso) ? stepWorkday(iso, -1) : iso)
-/** The app's today (the server's clock, not the browser's), as an ISO date. */
-export const todayIso = appToday
-/** The day the page opens on: today (a weekend → the Friday before), but never past the last day ARIA has data for. */
-export const defaultDay = (latest: string) => {
-  const t = snapWorkday(todayIso())
-  return t > latest ? snapWorkday(latest) : t
+export function dashboardDay(selected: string | null | undefined, today = browserToday()) {
+  if (!selected || selected === today) return today
+  return isWeekend(selected) ? stepWorkday(selected, -1) : selected
 }
 /** „pá 4. 12. 2026“ */
 export const dayFull = (iso: string) => `${dayShort(iso)} ${iso.slice(0, 4)}`
@@ -143,16 +138,13 @@ const REACH = 4
  * calendar days), so it asks for the two or three grid-aligned windows that cover them: stepping a day mostly hits
  * the cache. Until all of them are back it keeps the last complete range (the page dims it), so nothing jumps.
  */
-export function useMachineRange(selected: string | undefined) {
+export function useMachineRange(selected: string | undefined, today: string) {
   const base = $api.useQuery('get', '/api/dashboard/machines', { params: { query: {} } })
-  const latest = base.data?.date
-  const anchor = latest ? (selected ? snapWorkday(selected) : defaultDay(latest)) : undefined
+  const anchor = dashboardDay(selected, today)
   const centres: string[] = []
-  if (anchor) {
-    const first = Math.floor(daysBetween(GRID_ORIGIN, addDays(anchor, -REACH)) / 5)
-    const last = Math.floor(daysBetween(GRID_ORIGIN, addDays(anchor, REACH)) / 5)
-    for (let k = first; k <= last; k++) centres.push(addDays(GRID_ORIGIN, k * 5 + 2))
-  }
+  const first = Math.floor(daysBetween(GRID_ORIGIN, addDays(anchor, -REACH)) / 5)
+  const last = Math.floor(daysBetween(GRID_ORIGIN, addDays(anchor, REACH)) / 5)
+  for (let k = first; k <= last; k++) centres.push(addDays(GRID_ORIGIN, k * 5 + 2))
 
   const windows = useQueries({
     queries: centres.map((date) => $api.queryOptions('get', '/api/dashboard/machines', { params: { query: { date } } })),
@@ -162,7 +154,7 @@ export function useMachineRange(selected: string | undefined) {
   const ready = !!base.data && windows.length > 0 && windows.every((w) => w.data)
 
   let range: Range | undefined
-  if (ready && base.data && anchor) {
+  if (ready && base.data) {
     const days = new Map<string, DayData>()
     const from = addDays(anchor, -REACH)
     for (let i = 0; i <= 2 * REACH; i++) {
@@ -182,13 +174,13 @@ export function useMachineRange(selected: string | undefined) {
   // State set during render, keyed on the fetched windows, so it updates once per new data and never loops.
   const key = ready ? `${anchor}|${windows.map((w) => w.dataUpdatedAt).join(',')}` : ''
   const [held, setHeld] = useState<{ key: string; anchor: string; range: Range } | undefined>(undefined)
-  if (range && anchor && held?.key !== key) setHeld({ key, anchor, range })
-  const shown = range ? { range, anchor: anchor! } : held
+  if (range && held?.key !== key) setHeld({ key, anchor, range })
+  const shown = range ? { range, anchor } : held
   return {
     range: shown?.range,
     /** The day the shown range is centred on: the requested day, or the previous one while the new day loads. */
     shownDay: shown?.anchor,
-    /** The requested day (URL, else today), moved off a weekend. */
+    /** The requested working day or today's calendar date. */
     anchor,
     error,
     loading: !shown && !error,
