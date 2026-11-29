@@ -1,6 +1,7 @@
 # RT-CareFlow on an arm64 host (Raspberry Pi 5 via Coolify): same stack as docker-compose.yml, but
 # - SQL Server is azure-sql-edge (the arm64 build of the SQL Server engine; mssql/server is x64-only),
-# - no host ports (the reverse proxy routes by domain), named volumes instead of ./data.
+# - no host ports (the reverse proxy routes by domain), named volumes instead of ./data,
+# - no pack bind mount: Coolify resolves ./07-rt-careflow outside the checkout (empty), so the images bake it in.
 # Local test: docker compose -f docker-compose.rpi.yml -p rtcareflow-rpi up --build
 name: rtcareflow-rpi
 
@@ -47,13 +48,14 @@ services:
       Smtp__Port: "1025"
       Smtp__From: rtcareflow@mou.local
       Email__LinkBaseUrl: ${PUBLIC_URL:-http://localhost:8080}
-      Dashboard__PatientActivityPath: /pack/6. pacienti LU/PatientActivity.csv
+      # The full ARIA export (Aug 2026 – Feb 2027) baked into the image; the code list stays the pack's.
+      Dashboard__PatientActivityPath: /demo-data/PatientActivity.csv
+      Dashboard__ActivityLookupPath: /pack/6. pacienti LU/ActivityNameENU.csv
       Ai__ApiKey: ${AI_API_KEY:-}
     expose:
       - "8080"
     volumes:
       - app-data:/data
-      - ./07-rt-careflow:/pack:ro
 
   fake-aria:
     build:
@@ -66,8 +68,6 @@ services:
       FakeAria__PackPath: /pack
     expose:
       - "8080"
-    volumes:
-      - ./07-rt-careflow:/pack:ro
     # The console has no login of its own, so it gets its own Traefik router with HTTP basic auth
     # (no Coolify domain for this service; the Cloudflare tunnel sends *.onlymilan.fans to the "http" entrypoint).
     # The app calls fake-aria:8080 inside the network, which bypasses the proxy.
