@@ -5,7 +5,7 @@ import { shot } from './helpers'
 
 // Hand-over, NOBODY planned for Konturace and no remembered hand-over (fresh browser): #51's original scenario.
 // The form has nothing to pre-fill, so the person still picks the doctor: unchanged by the one-click work.
-// BEFORE = AFTER: 5 clicks (row, done, combobox, option, Potvrdit), KLM 8.70 s.
+// BEFORE = AFTER: 5 clicks (row, done, combobox, option, Dokončit), KLM 8.70 s.
 // Budget = measured + 20 %: clicks 6, screens 2, KLM 10.4 s.
 test('UX task: finish a step and hand it to lekar, nobody planned', async ({ page, request, browser }) => {
   const lekar = await lekarInfo(browser)

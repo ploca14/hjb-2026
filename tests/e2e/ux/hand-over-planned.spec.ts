@@ -5,7 +5,7 @@ import { shot } from './helpers'
 
 // Hand-over, doctor ALREADY PLANNED for Konturace (Řešitel set ahead through the API in the free setup).
 // BEFORE (#51 head, picker always asks): 5 clicks, KLM 8.70 s (measured on the old build with this setup).
-// AFTER (form pre-filled with the planned doctor): 3 clicks (row, done, Potvrdit), KLM 4.95 s.
+// AFTER (form pre-filled with the planned doctor): 3 clicks (row, done, Dokončit), KLM 4.95 s.
 // Budget = measured + 20 %: clicks 4, screens 2, KLM 5.94 s.
 test('UX task: finish a step and hand it to the planned doctor', async ({ page, request, browser }) => {
   const lekar = await lekarInfo(browser)

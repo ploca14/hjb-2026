@@ -1,0 +1,461 @@
+import { Check, TriangleAlert } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { api, ApiError, unwrap } from '../../../app/api'
+import { useMe } from '../../../app/auth'
+import { appToday } from '../../../lib/appToday'
+import { cn } from '../../../lib/cn'
+import { Button, buttonClass } from '../../../components/ui/Button'
+import { ButtonLink } from '../../../components/ui/ButtonLink'
+import { DatePickerField } from '../../../components/ui/DatePicker'
+import { DialogClose, DialogDescription, DialogFooter, DialogTitle } from '../../../components/ui/Dialog'
+import { Field, FieldDescription, FieldError, FieldLabel } from '../../../components/ui/Field'
+import { Select } from '../../../components/ui/Select'
+import { toast } from '../../../components/ui/toast'
+import { errorText } from '../../../ui/errors'
+import { formatBirthNumber, formatDateShort, formatDateTime } from '../../../ui/format'
+import { NO_HANDOVER, startsSoonDays, useHandoverDefault } from '../handover'
+import {
+  reopenSteps,
+  useCompleteStep,
+  useLookups,
+  useSeriesChanged,
+  useSeriesDetail,
+  useUpdateSeries,
+  type SeriesDetail,
+  type WorkflowStep,
+} from '../queries'
+import { completeRefusal } from '../steps'
+import {
+  contouringDateError,
+  czWorkDays,
+  nextStepOf,
+  planningDue,
+  planningTightness,
+  startWhen,
+  type Step,
+} from './model'
+
+const NONE = NO_HANDOVER
+const DATE_REASON = 'Zakresleno při dokončení Konturace'
+const UNDO_REASON = 'Vráceno hned po dokončení'
+const UNDO_MS = 15_000
+
+export type CompletionPanelProps = {
+  seriesId: number
+  step: WorkflowStep
+  /** Start on this step (a Verification course); else the first open step of the type the scope allows. */
+  stepId?: number
+  /** `mine`: only my open steps (Moje úkoly); `any`: every open step of the type (the detail page). */
+  scope: 'mine' | 'any'
+  /** `dialog` renders the dialog's title and footer, so the parent must be a Dialog. */
+  variant: 'inline' | 'dialog'
+  /** Zrušit / Zavřít. */
+  onCancel: () => void
+  /** Everything this panel was opened for is done. */
+  onDone: () => void
+}
+
+type Phase =
+  | { kind: 'edit' }
+  | { kind: 'saving' }
+  /** Nothing was saved (network, 500, role refused). The typed values stay. */
+  | { kind: 'error'; text: string }
+  /** Somebody else completed or reopened the step meanwhile (409): `fresh` is what the series looks like now. */
+  | { kind: 'conflict'; fresh: SeriesDetail; kept: string | null }
+  /** The step is done and handed over, only the Zakreslení date failed to save. Retry saves just the date. */
+  | { kind: 'dateFailed'; text: string; date: string; who: string | null }
+
+/**
+ * „Dokončit krok“: the one place a step is finished (Moje úkoly, series detail). Asks only what the step type needs,
+ * pre-fills it, says what the series becomes, warns when the hand-over leaves nobody on a series that starts soon,
+ * and keeps what was typed when the save fails or somebody else was first.
+ */
+export function CompletionPanel(props: CompletionPanelProps) {
+  const { data: me } = useMe()
+  const detail = useSeriesDetail(props.seriesId)
+  const [activeId, setActiveId] = useState<number | undefined>(props.stepId)
+  // While a post-completion state (date failed) is on screen the step is no longer open: keep showing it.
+  const [held, setHold] = useState<Step | null>(null)
+
+  const s = detail.data
+  const open = s?.steps.filter((x) => x.step === props.step && x.status === 'Open' && (props.scope === 'any' || x.assigneeUserId === me?.id)) ?? []
+  const resolved = open.find((x) => x.id === activeId) ?? open[0] ?? null
+  const st = held ?? resolved
+
+  if (detail.error) return <p className="m-0 text-body text-warn">{errorText(detail.error)}</p>
+  if (!s || !me) return <p className="m-0 text-body text-muted">Načítám…</p>
+  if (!st)
+    return (
+      <Shell {...props} title="Dokončit krok" s={s}>
+        <p className="m-0 text-body text-ink-2">Krok už není otevřený nebo ho mezitím převzal někdo jiný.</p>
+        <Actions {...props} primary={null} />
+      </Shell>
+    )
+  return (
+    <Body
+      key={st.id}
+      {...props}
+      s={s}
+      st={st}
+      remaining={open.filter((x) => x.id !== st.id)}
+      onHold={setHold}
+      onNext={(id) => setActiveId(id)}
+    />
+  )
+}
+
+function Body({
+  s,
+  st,
+  remaining,
+  onHold,
+  onNext,
+  ...props
+}: CompletionPanelProps & { s: SeriesDetail; st: Step; remaining: Step[]; onHold: (hold: Step | null) => void; onNext: (stepId: number) => void }) {
+  const { data: me } = useMe()
+  const { data: lookups } = useLookups()
+  const complete = useCompleteStep()
+  const update = useUpdateSeries()
+  const changed = useSeriesChanged()
+  const today = appToday()
+
+  const contouring = st.step === 'Contouring'
+  const label = st.displayName
+  const course = st.courseCode ? ` · kurz ${st.courseCode}` : ''
+  const lastOfStage = remaining.length === 0
+  const next = lastOfStage ? nextStepOf(s, st) : undefined
+  const people = next ? (lookups?.users.filter((u) => u.roleName === next.responsibleRole) ?? []) : []
+  const { suggested, remember } = useHandoverDefault(next, people)
+
+  const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
+  const [picked, setPicked] = useState<string | null>(null)
+  const [date, setDate] = useState<string | null>(() => (s.contouringDate && s.contouringDate <= today ? s.contouringDate : today))
+  // Nobody to choose from: the hand-over is a plain „nikomu“, nothing to decide.
+  const assignee: string | null = !next ? null : (picked ?? suggested ?? (people.length === 0 ? NONE : null))
+  const target = assignee && assignee !== NONE ? Number(assignee) : null
+  const targetName = target ? people.find((u) => u.id === target)?.displayName : undefined
+
+  const refusal = completeRefusal(me, st.responsibleRole, label)
+  const dateError = contouring ? contouringDateError(s, date, today) : null
+  const tight = contouring && !dateError ? planningTightness(s, lookups?.techniques, date) : null
+  const nobody = !!next && (assignee === NONE || assignee === null)
+  const soon = nobody ? startsSoonDays(s) : null
+  const rvSoon = nobody && !!s.recordAndVerifyDate && s.recordAndVerifyDate <= appPlusOne(today) && s.recordAndVerifyDate >= today
+  const nextLate = nobody && !!next?.dueDate && next.dueDate < today
+  const unowned = soon !== null || nextLate || (rvSoon && (next?.step === 'RecordAndVerify' || next?.step === 'Verification'))
+  const warnings = [
+    unowned && next && `${soon !== null && s.daysToStart != null ? `Zahájení ${startWhen(s.daysToStart)}. ` : ''}${next.displayName} zatím nemá řešitele.`,
+    rvSoon && `Zadání do R&V (OVS) ${s.recordAndVerifyDate === today ? 'je dnes' : 'je zítra'}.`,
+    tight && `Plánování potřebuje ${czWorkDays(tight.needed)}, do R&V (OVS) zbývá ${tight.left === 0 ? '0 dní' : czWorkDays(tight.left)}.`,
+  ].filter((w): w is string => typeof w === 'string')
+
+  const kept = next && targetName ? `${next.displayName.toLocaleLowerCase('cs-CZ')}: ${targetName}` : null
+  const nextDue = next ? (next.step === 'Planning' ? planningDue(s, lookups?.techniques, date) : next.dueDate) : null
+  const consequence = next
+    ? `${next.displayName} → ${targetName ?? 'bez řešitele'}${nextDue ? `, termín ${formatDateShort(nextDue)}` : ''}`
+    : remaining.length > 0
+      ? `Zbývá ${label}: ${remaining.map((x) => x.courseCode).join(', ')}`
+      : 'Série je po tomto kroku dokončena.'
+  const facts = [s.startDate && `Zahájení ${formatDateShort(s.startDate)}`, s.recordAndVerifyDate && `OVS ${formatDateShort(s.recordAndVerifyDate)}`].filter(Boolean).join(' · ')
+
+  const needsDate = contouring && !!date && date !== s.contouringDate
+  const ready = !refusal && !dateError && (!next || assignee !== null)
+  const primary = assignee === NONE && warnings.length > 0 ? 'Dokončit bez řešitele' : 'Dokončit'
+
+  const saveDate = (base: SeriesDetail, value: string) =>
+    update.mutateAsync({
+      id: base.id,
+      // PUT clears what it does not get: always the current values of the series, only the date changes.
+      body: { ctSimulationDate: base.ctSimulationDate, contouringDate: value, startDate: base.startDate, note: base.note, reason: DATE_REASON },
+    })
+
+  const finish = (previousDate: string | null, saved: boolean) => {
+    remember(assignee ?? NONE)
+    const who = target ? targetName : null
+    const text = next ? (who ? `${next.displayName}: ${who}${nextDue ? `, termín ${formatDateShort(nextDue)}` : ''}` : `${next.displayName} nemá řešitele`) : undefined
+    const stepId = st.id
+    toast({
+      title: `${label}${course} ${s.code} hotová`,
+      description: text,
+      tone: 'ok',
+      duration: UNDO_MS,
+      action: {
+        label: 'Zpět',
+        onAction: async () => {
+          try {
+            await reopenSteps([stepId], UNDO_REASON)
+            if (saved) {
+              const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } }))
+              await unwrap(
+                api.PUT('/api/series/{id}', {
+                  params: { path: { id: s.id } },
+                  body: { ctSimulationDate: fresh.ctSimulationDate, contouringDate: previousDate, startDate: fresh.startDate, note: fresh.note, reason: UNDO_REASON },
+                }),
+              )
+            }
+            changed()
+            toast({ title: 'Krok vrácen', description: `${label} je znovu otevřený.`, tone: 'ok' })
+          } catch (e) {
+            changed()
+            toast({ title: 'Krok se nepodařilo vrátit', description: errorText(e), tone: 'warn' })
+          }
+        },
+      },
+    })
+    onHold(null)
+    if (remaining.length > 0) onNext(remaining[0]!.id)
+    else props.onDone()
+  }
+
+  const submit = async () => {
+    setPhase({ kind: 'saving' })
+    // The cache moves on as soon as the step is saved: keep this step on screen until the outcome is shown.
+    onHold(st)
+    let after: SeriesDetail
+    try {
+      after = await complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: lastOfStage ? target : null })
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } })).catch(() => null)
+        if (fresh) {
+          changed(fresh)
+          if (fresh.steps.find((x) => x.id === st.id)?.status !== 'Open') return setPhase({ kind: 'conflict', fresh, kept })
+        }
+      }
+      onHold(null)
+      return setPhase({ kind: 'error', text: errorText(e) })
+    }
+    if (needsDate) {
+      try {
+        await saveDate(after, date!)
+      } catch (e) {
+        remember(assignee ?? NONE)
+        return setPhase({ kind: 'dateFailed', text: errorText(e), date: date!, who: targetName ?? null })
+      }
+    }
+    finish(s.contouringDate, needsDate)
+  }
+
+  const retryDate = async (value: string, phaseWho: string | null) => {
+    setPhase({ kind: 'saving' })
+    try {
+      const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } }))
+      await saveDate(fresh, value)
+      toast({ title: 'Datum zakreslení uloženo', description: `${s.code} · ${formatDateShort(value)}`, tone: 'ok' })
+      onHold(null)
+      props.onDone()
+    } catch (e) {
+      setPhase({ kind: 'dateFailed', text: errorText(e), date: value, who: phaseWho })
+    }
+  }
+
+  const overwriteDate = async () => {
+    setPhase({ kind: 'saving' })
+    try {
+      const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } }))
+      await saveDate(fresh, date!)
+      toast({ title: 'Datum zakreslení přepsáno', description: `${s.code} · ${formatDateShort(date)}`, tone: 'ok' })
+      onHold(null)
+      props.onDone()
+    } catch (e) {
+      setPhase({ kind: 'error', text: errorText(e) })
+    }
+  }
+
+  const title = `Dokončit ${label}${course}`
+  const saving = phase.kind === 'saving'
+
+  if (phase.kind === 'dateFailed')
+    return (
+      <Shell {...props} title={title} s={s}>
+        <Notice tone="warn" icon>
+          <span>
+            Krok je dokončen{phase.who ? ` a ${phase.who} ho dostal` : ''}, ale datum zakreslení se neuložilo ({phase.text}).
+          </span>
+        </Notice>
+        <Actions
+          {...props}
+          cancelLabel="Zavřít"
+          primary={{ label: 'Zkusit znovu uložit datum', onClick: () => retryDate(phase.date, phase.who), disabled: saving, agent: `Znovu uloží datum zakreslení ${formatDateShort(phase.date)} u série ${s.code}.` }}
+        />
+      </Shell>
+    )
+
+  if (phase.kind === 'conflict') {
+    const fresh = phase.fresh
+    const done = fresh.steps.find((x) => x.id === st.id)
+    const now = fresh.currentStep ? fresh.steps.find((x) => x.step === fresh.currentStep && x.status === 'Open') : undefined
+    const differs = contouring && !!date && date !== fresh.contouringDate
+    return (
+      <Shell {...props} title={title} s={s}>
+        <Notice tone="warn" icon>
+          <span>
+            Krok už není otevřený.{' '}
+            {done?.status === 'Done' && (done.completedByName || done.completedAt)
+              ? `${label} dokončil/a ${done.completedByName ?? 'někdo jiný'}${done.completedAt ? ` ${formatDateTime(done.completedAt)}` : ''}.`
+              : 'Někdo ho mezitím změnil.'}
+            {now && ` Série je nyní u kroku ${now.displayName}${now.assigneeName ? `: ${now.assigneeName}` : ' bez řešitele'}.`}
+          </span>
+        </Notice>
+        <p className="m-0 text-small text-muted">
+          Vaše zadání zůstalo zachováno:{contouring && date ? ` zakresleno ${formatDateShort(date)}` : ''}
+          {phase.kept ? ` · dál ${phase.kept}` : ''}
+        </p>
+        <Actions
+          {...props}
+          cancelLabel="Zavřít"
+          primary={differs ? { label: 'Přepsat datum', onClick: overwriteDate, disabled: saving, agent: `Přepíše datum zakreslení série ${s.code} na ${formatDateShort(date)} (teď ${formatDateShort(fresh.contouringDate)}).` } : null}
+          extra={
+            props.variant === 'inline' ? null : (
+              <ButtonLink variant="secondary" to="/series/$id" params={{ id: String(s.id) }} onClick={props.onCancel}>
+                Otevřít sérii
+              </ButtonLink>
+            )
+          }
+        />
+      </Shell>
+    )
+  }
+
+  const nextLabel = contouring ? 'Dál plánuje' : next ? `Předat krok ${next.displayName}` : ''
+  return (
+    <Shell {...props} title={title} s={s}>
+      {refusal && <p className="m-0 text-body text-warn">{refusal}</p>}
+
+      {contouring && (
+        <Field invalid={!!dateError}>
+          <FieldLabel>Zakresleno dne</FieldLabel>
+          <div className="flex items-center gap-3">
+            <div className="w-56">
+              <DatePickerField label="Zakresleno dne" value={date} onValueChange={setDate} min={s.ctSimulationDate} month={date ?? today} />
+            </div>
+            {date === today && <span className="text-small text-muted">dnes</span>}
+          </div>
+          {dateError ? <FieldError>{dateError}</FieldError> : !s.contouringDate && <FieldDescription>Z data se spočítá termín plánování.</FieldDescription>}
+        </Field>
+      )}
+
+      {next && people.length > 0 && (
+        <Field>
+          <FieldLabel>{nextLabel}</FieldLabel>
+          <Select
+            options={[{ value: NONE, label: 'Nikomu (vyřeším později)' }, ...people.map((u) => ({ value: String(u.id), label: u.displayName }))]}
+            value={assignee}
+            placeholder="– vyberte –"
+            onValueChange={(v) => setPicked(v ?? NONE)}
+            size="md"
+            className="w-full"
+          />
+          {suggested !== null && picked === null && <FieldDescription>Předvyplněno podle plánu nebo posledního předání, můžete změnit.</FieldDescription>}
+        </Field>
+      )}
+      {remaining.length > 0 && (
+        <Notice tone="info">
+          <span>
+            Po tomto kurzu zbývá {label}: {remaining.map((x) => x.courseCode).join(', ')}. Další krok se otevře, až budou všechny kurzy hotové.
+          </span>
+        </Notice>
+      )}
+
+      {warnings.length > 0 && (
+        <Notice tone="warn" icon>
+          <span className="flex flex-col gap-0.5">
+            {warnings.map((w) => (
+              <span key={w}>{w}</span>
+            ))}
+          </span>
+        </Notice>
+      )}
+
+      <div className="rounded-md bg-subtle px-3 py-2 text-small text-ink-2">
+        <p className="m-0">
+          <span className="font-medium text-ink">Po uložení:</span> {consequence}
+        </p>
+        {facts && <p className="m-0 text-muted">{facts}</p>}
+      </div>
+
+      {phase.kind === 'error' && (
+        <Notice tone="warn" icon>
+          <span>Nepodařilo se uložit ({phase.text}). Nic se nezměnilo, zadání máte zachované.</span>
+        </Notice>
+      )}
+
+      <Actions
+        {...props}
+        primary={{
+          label: phase.kind === 'error' ? 'Zkusit znovu' : primary,
+          onClick: submit,
+          disabled: !ready || saving,
+          agent: `Dokončí krok ${label}${course} u ${s.patient.lastName} ${s.patient.firstName} (série ${s.code})${
+            contouring && date ? `, zakresleno ${formatDateShort(date)}` : ''
+          }${next ? (target ? ` a předá krok ${next.displayName}: ${targetName}` : ` a nechá krok ${next.displayName} bez řešitele${warnings.length ? ` (${warnings[0]!.replace(/\.$/, '')})` : ''}`) : ''}.`,
+        }}
+      />
+    </Shell>
+  )
+}
+
+const appPlusOne = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
+function Notice({ tone, icon, children }: { tone: 'warn' | 'info'; icon?: boolean; children: ReactNode }) {
+  return (
+    <p className={cn('m-0 flex items-start gap-2.5 rounded-md px-3 py-2.5 text-small', tone === 'warn' ? 'bg-warn-bg text-warn' : 'bg-info-bg text-ink-2')} role={tone === 'warn' ? 'status' : undefined}>
+      {icon && <TriangleAlert aria-hidden size={16} className="mt-px shrink-0" />}
+      {children}
+    </p>
+  )
+}
+
+/** The frame: a dialog's title/description or an inline box with a heading. */
+function Shell({ variant, title, s, children }: CompletionPanelProps & { title: string; s: SeriesDetail; children: ReactNode }) {
+  const who = `${s.patient.lastName} ${s.patient.firstName} · ${formatBirthNumber(s.patient.birthNumber)} · série ${s.code}`
+  if (variant === 'dialog')
+    return (
+      <form onSubmit={(e) => e.preventDefault()} className="flex flex-col">
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{who}</DialogDescription>
+        <div className="mt-5 flex flex-col gap-4">{children}</div>
+      </form>
+    )
+  return (
+    <form onSubmit={(e) => e.preventDefault()} className="mb-4 flex flex-col gap-4 rounded-md border border-line bg-surface px-5 py-4 text-body">
+      <h3 className="m-0 text-h3 font-semibold text-ink">{title}</h3>
+      {children}
+    </form>
+  )
+}
+
+type PrimaryAction = { label: string; onClick: () => void; disabled?: boolean; agent: string }
+
+/** The footer: Zrušit and the one button that saves, marked for the AI assistant's approval card. */
+function Actions({
+  variant,
+  onCancel,
+  primary,
+  cancelLabel = 'Zrušit',
+  extra,
+}: Pick<CompletionPanelProps, 'variant' | 'onCancel'> & { primary: PrimaryAction | null; cancelLabel?: string; extra?: ReactNode }) {
+  const buttons = (
+    <>
+      {extra}
+      {variant === 'dialog' ? (
+        <DialogClose className={buttonClass({ variant: 'secondary' })}>{cancelLabel}</DialogClose>
+      ) : (
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {cancelLabel}
+        </Button>
+      )}
+      {primary && (
+        <Button type="submit" icon={Check} disabled={primary.disabled} onClick={primary.onClick} pendingAnnouncement="Ukládám" data-agent-confirm={primary.agent}>
+          {primary.label}
+        </Button>
+      )}
+    </>
+  )
+  return variant === 'dialog' ? <DialogFooter>{buttons}</DialogFooter> : <div className="flex flex-wrap items-center justify-end gap-2">{buttons}</div>
+}
+
