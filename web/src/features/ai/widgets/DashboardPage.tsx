@@ -4,13 +4,12 @@ import { Responsive, useContainerWidth, type Layout, type ResizeHandleAxis, type
 import 'react-grid-layout/css/styles.css'
 import './widgets.css'
 import { Check, LayoutGrid, Plus } from 'lucide-react'
-import { Button as UiButton } from '@ui-sdk/react/button'
 import { accentChain } from 'glimm'
 import { GlimmScope, type GlimmScopeHandle } from 'glimm/react'
 import { PageHeader } from '../../../components/shell/PageHeader'
 import { Button } from '../../../components/ui/Button'
 import { ErrorNotice } from '../../admin/pageKit'
-import { Bot } from '../Bot'
+import { dismissNotice, notifyAssistant } from '../notice'
 import { WidgetBuilder, type Available, type StageRect } from './WidgetBuilder'
 import { widgetApi, widgetQueryKey, type Breakpoint, type LayoutItem, type SavedLayout, type WidgetDto } from './api'
 import {
@@ -147,6 +146,25 @@ export function DashboardPage() {
     setLanded((l) => ({ id, n: (l?.n ?? 0) + 1 }))
   }, [])
   const onEdit = useCallback((w: WidgetDto) => setDialog({ open: true, editing: w }), [])
+  // „„Pacienti dnes“ je na nástěnce · Vrátit“ in the assistant's pill, the one the builder grew out of and folded back
+  // into. „Vrátit“ takes the card off the layout as it is then, not as it was when the card landed.
+  const undoLanded = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    undoLanded.current = landed && layout ? () => update(withoutCard(layout, landed.id)) : null
+  })
+  const landedTitle = landed ? cards.get(landed.id)?.title : undefined
+  useEffect(() => {
+    if (!landed) return
+    const id = notifyAssistant(landedTitle ? `„${landedTitle}“ je na nástěnce.` : 'Widget je na nástěnce.', {
+      label: 'Vrátit',
+      run: () => {
+        undoLanded.current?.()
+        setLanded(null)
+      },
+    })
+    // Leaving the dashboard takes the note with it: there's nothing to undo from another page.
+    return () => dismissNotice(id)
+  }, [landed, landedTitle])
   const grid = useMemo(
     () =>
       layout && (
@@ -258,17 +276,6 @@ export function DashboardPage() {
         }}
       />
 
-      {landed && (
-        <LandedToast
-          key={landed.n}
-          title={cards.get(landed.id)?.title}
-          onUndo={() => {
-            if (layout) update(withoutCard(layout, landed.id))
-            setLanded(null)
-          }}
-          onClose={() => setLanded(null)}
-        />
-      )}
     </>
   )
 }
@@ -541,22 +548,3 @@ function Landing({
   )
 }
 
-/** „Widget je na nástěnce · Vrátit“, bottom centre where the builder was; it hides after 6 s. */
-function LandedToast({ title, onUndo, onClose }: { title?: string; onUndo: () => void; onClose: () => void }) {
-  useEffect(() => {
-    const t = window.setTimeout(onClose, 6000)
-    return () => window.clearTimeout(t)
-  }, [onClose])
-  return (
-    <div role="status" className="ai-landed-toast fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-ink py-1.5 pr-2 pl-1.5 text-small text-on-strong shadow-pop">
-      <Bot size={28} />
-      <span className="max-w-[40ch] truncate">{title ? `„${title}“ je na nástěnce.` : 'Widget je na nástěnce.'}</span>
-      <UiButton
-        onClick={onUndo}
-        className="h-7 cursor-pointer rounded-full border-0 bg-transparent px-2.5 text-small font-medium text-on-strong underline-offset-2 outline-none hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-on-strong"
-      >
-        Vrátit
-      </UiButton>
-    </div>
-  )
-}
