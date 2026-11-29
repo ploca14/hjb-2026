@@ -33,6 +33,7 @@ containers use absolute paths (compose does).
 | `App__Today` | (empty = real date) | Fixed "today" for lateness, e.g. `2026-09-14` (the pack data is from September 2026) |
 | `Seed__DemoPassword` | `Demo123!` | Password of the seed users |
 | `Legacy__ScriptsPath` | – | Folder with the pack's T-SQL fill scripts (lane A) |
+| `Legacy__DemoNames` | `true` | Demo only: at startup, replace the pack's anonymised surnames (Kowalski, "K-anonym", …) with Czech ones from `src/RtCareFlow.App/Legacy/DemoNames.json`; the pack files stay untouched, names edited in the app are kept |
 
 ### Login / LDAP (lane B, off by default)
 

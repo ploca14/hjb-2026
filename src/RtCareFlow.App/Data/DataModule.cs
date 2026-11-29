@@ -54,6 +54,11 @@ public static class DataModule
         await SeedReferenceDataAsync(db);
         await SeedDemoUsersAsync(scope.ServiceProvider, db, app.Configuration);
         await scope.ServiceProvider.GetRequiredService<ILegacyImporter>().ImportIfEmptyAsync();
+        if (app.Configuration.GetValue("Legacy:DemoNames", true))
+        {
+            var renamed = await DemoNames.ApplyAsync(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+            if (renamed > 0) log.LogInformation("Demo names: {Count} patients and staff renamed", renamed);
+        }
         var filled = await MachineExternalIds.BackfillAsync(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
         if (filled > 0) log.LogInformation("Filled the ARIA id of {Count} machines", filled);
         log.LogInformation("Database ready");

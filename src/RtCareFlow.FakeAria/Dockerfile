@@ -5,6 +5,7 @@ COPY global.json ./
 COPY src/RtCareFlow.FakeAria/RtCareFlow.FakeAria.csproj src/RtCareFlow.FakeAria/
 RUN dotnet restore src/RtCareFlow.FakeAria/RtCareFlow.FakeAria.csproj
 COPY src/RtCareFlow.FakeAria/ src/RtCareFlow.FakeAria/
+COPY src/RtCareFlow.App/Legacy/DemoNames.json src/RtCareFlow.App/Legacy/
 RUN dotnet publish src/RtCareFlow.FakeAria/RtCareFlow.FakeAria.csproj -c Release -o /out --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
