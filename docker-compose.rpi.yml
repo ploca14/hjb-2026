@@ -32,7 +32,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Default: Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD:-RtCareFlow!2026};TrustServerCertificate=True;Encrypt=False
-      App__Today: ${APP_TODAY:-2026-09-11}
+      App__Today: ${APP_TODAY:-}
       Seed__DemoPassword: ${DEMO_PASSWORD:-Demo123!}
       Auth__KeysPath: /data/keys
       Legacy__ScriptsPath: /pack/2. migrace do mssql
