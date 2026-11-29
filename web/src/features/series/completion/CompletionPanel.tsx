@@ -17,7 +17,7 @@ import { NO_HANDOVER, startsSoonDays, useHandoverDefault } from '../handover'
 import {
   reopenSteps,
   useCompleteStep,
-  useUpdateCourse,
+  useSetCourseTechnique,
   useLookups,
   useSeriesChanged,
   useSeriesDetail,
@@ -62,9 +62,9 @@ type Phase =
   | { kind: 'edit' }
   | { kind: 'saving' }
   /** Nothing was saved (network, 500, role refused). The typed values stay. */
-  | { kind: 'error'; text: string }
+  | { kind: 'error'; text: string; savedTech?: string[] }
   /** Somebody else completed or reopened the step meanwhile (409): `fresh` is what the series looks like now. */
-  | { kind: 'conflict'; fresh: SeriesDetail; kept: string | null }
+  | { kind: 'conflict'; fresh: SeriesDetail; kept: string | null; savedTech?: string[] }
   /** The step is done and handed over, only the Zakreslení date failed to save. Retry saves just the date. */
   | { kind: 'dateFailed'; text: string; date: string; who: string | null }
 
@@ -138,10 +138,12 @@ function Body({
   const lastOfStage = remaining.length === 0 && others.length === 0
   const waiting = remaining.length === 0 && others.length > 0
   const upcoming = nextStepOf(s, st)
-  const updateCourse = useUpdateCourse()
+  const setTechnique = useSetCourseTechnique()
+  const storedTech = useRef<string[]>([])
   const planning = st.step === 'Planning'
   // Courses without a technique: Plánování can say it here, which decides whether QA is needed at all.
-  const lacking = planning ? s.courses.filter((c) => c.isActive && c.techniqueId === null) : []
+  // Frozen at open: a course stays in the form after its technique was saved, so a failed retry still shows it.
+  const [lacking] = useState(() => (planning ? s.courses.filter((c) => c.isActive && c.techniqueId == null) : []))
 
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
   const [picked, setPicked] = useState<string | null>(null)
@@ -258,15 +260,15 @@ function Body({
     // The cache moves on as soon as the step is saved: keep this step on screen until the outcome is shown.
     onHold(st)
     let after: SeriesDetail
+    // Courses whose technique is already stored (also from an earlier attempt): a later failure must say so, a retry skips them.
+    const saved = storedTech.current
     try {
       // The techniques first: they decide whether QA is needed when the step is completed.
       for (const [id, techniqueId] of Object.entries(techRaw)) {
-        const c = s.courses.find((x) => x.id === Number(id))
-        if (!c || techniqueId === null) continue
-        await updateCourse.mutateAsync({
-          id: c.id,
-          body: { siteId: c.siteId, techniqueId, machineId: c.machineId, isPlanned: c.isPlanned, isVerified: c.isVerified, isActive: c.isActive, note: c.note, reason: TECH_REASON },
-        })
+        const c = lacking.find((x) => x.id === Number(id))
+        if (!c || techniqueId === null || saved.includes(c.code)) continue
+        await setTechnique.mutateAsync({ seriesId: s.id, courseId: c.id, techniqueId, reason: TECH_REASON })
+        saved.push(c.code)
       }
       after = await complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: lastOfStage ? target : null })
     } catch (e) {
@@ -282,12 +284,12 @@ function Body({
               tone: 'warn',
               duration: 20_000,
             })
-            return setPhase({ kind: 'conflict', fresh, kept })
+            return setPhase({ kind: 'conflict', fresh, kept, savedTech: saved })
           }
         }
       }
       onHold(null)
-      return setPhase({ kind: 'error', text: errorText(e) })
+      return setPhase({ kind: 'error', text: errorText(e), savedTech: saved })
     }
     if (needsDate) {
       try {
@@ -392,6 +394,7 @@ function Body({
         <p className="m-0 text-small text-muted">
           Vaše zadání zůstalo zachováno:{contouring && date ? ` zakresleno ${formatDateShort(date)}` : ''}
           {phase.kept ? ` · dál ${phase.kept}` : ''}
+          {phase.savedTech?.length ? ` · technika kurzu ${phase.savedTech.join(', ')} se uložila` : ''}
         </p>
         <Actions
           {...props}
@@ -493,7 +496,11 @@ function Body({
 
       {phase.kind === 'error' && (
         <Notice tone="warn" icon>
-          <span>Nepodařilo se uložit ({phase.text}). Nic se nezměnilo, zadání máte zachované.</span>
+          <span>
+            {phase.savedTech?.length
+              ? `Technika kurzu ${phase.savedTech.join(', ')} je už uložená, ale krok se nepodařilo dokončit (${phase.text}). Zadání máte zachované, zkuste znovu.`
+              : `Nepodařilo se uložit (${phase.text}). Nic se nezměnilo, zadání máte zachované.`}
+          </span>
         </Notice>
       )}
 

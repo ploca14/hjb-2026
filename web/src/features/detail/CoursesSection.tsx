@@ -147,7 +147,7 @@ function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; map
         {canMove ? <MachinePicker c={c} s={s} /> : <span className="max-@3xl:hidden" />}
         <span>{c.isPlanned ? <Badge tone="ok">Naplánováno</Badge> : <Badge tone="missing">Nenaplánováno</Badge>}</span>
         <span>
-          {c.techniqueId === null ? (
+          {c.techniqueId == null ? (
             <Badge tone="caution">QA neurčeno</Badge>
           ) : !c.requiresVerification ? (
             <Badge tone="none">QA nevyžaduje</Badge>
@@ -165,10 +165,10 @@ function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; map
           </span>
         )}
       </div>
-      {c.isActive && c.techniqueId === null && (
+      {c.isActive && c.techniqueId == null && (
         <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-2 text-small text-ink-2">
           <span>QA zatím neurčeno: chybí technika</span>
-          {canMove && <TechniquePicker c={c} />}
+          {canMove && <TechniquePicker c={c} seriesId={s.id} seriesCode={s.code} />}
         </div>
       )}
     </div>

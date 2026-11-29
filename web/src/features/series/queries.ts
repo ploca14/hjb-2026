@@ -134,6 +134,28 @@ export function useUpdateCourse() {
   })
 }
 
+/**
+ * Sets one course's technique. `PUT /api/courses/{id}` writes the whole course, so the course is read again right
+ * before the call and only the technique differs: a machine moved or a flag set by somebody else in the meantime stays.
+ */
+export function useSetCourseTechnique() {
+  const changed = useSeriesChanged()
+  return useMutation({
+    mutationFn: async ({ seriesId, courseId, techniqueId, reason }: { seriesId: number; courseId: number; techniqueId: number; reason: string }) => {
+      const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: seriesId } } }))
+      const c = fresh.courses.find((x) => x.id === courseId)
+      if (!c) throw new Error('Kurz už v sérii není.')
+      return unwrap(
+        api.PUT('/api/courses/{id}', {
+          params: { path: { id: courseId } },
+          body: { siteId: c.siteId, techniqueId, machineId: c.machineId, isPlanned: c.isPlanned, isVerified: c.isVerified, isActive: c.isActive, note: c.note, reason },
+        }),
+      )
+    },
+    onSuccess: changed,
+  })
+}
+
 export function useArchiveSeries() {
   const changed = useSeriesChanged()
   return useMutation({
