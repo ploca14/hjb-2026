@@ -263,27 +263,8 @@
   opacity: 1;
 }
 
-/* „Widget je na nástěnce“ rises from where the builder was. */
-@keyframes ai-toast-in {
-  from {
-    opacity: 0;
-    translate: -50% 12px;
-  }
-}
-.ai-landed-toast {
-  animation: ai-toast-in 300ms var(--ease-out) both;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ai-skeleton {
     animation: none;
-  }
-  .ai-landed-toast {
-    animation-name: ai-fade-in;
-  }
-  @keyframes ai-fade-in {
-    from {
-      opacity: 0;
-    }
   }
 }

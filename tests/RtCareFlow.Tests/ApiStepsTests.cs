@@ -111,7 +111,8 @@ public class ApiStepsTests(ApiFactory app)
 
         var types = (await app.EventsAsync(q => q.Where(e => e.SeriesId == s.Id))).Select(e => e.Type).ToList();
         Assert.Equal(4, types.Count(t => t == EventTypes.StepCompleted));
-        Assert.Equal(3, types.Count(t => t == EventTypes.StepAssigned));
+        // 3 hand-overs + 2 take-overs: fyzik completes the unassigned DataDownload and Physicist2's Planning (e158f0b).
+        Assert.Equal(5, types.Count(t => t == EventTypes.StepAssigned));
         Assert.Equal(2, types.Count(t => t == EventTypes.CourseUpdated)); // isPlanned, isVerified
 
         var completions = app.Notifier.Completed.Where(n => n.SeriesId == s.Id).ToList();
