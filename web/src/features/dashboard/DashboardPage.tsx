@@ -1,6 +1,7 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
-import { Activity } from 'lucide-react'
+import { Activity, Info } from 'lucide-react'
+import { Button } from '../../components/ui/Button'
 import { useEffect, useRef, type RefObject } from 'react'
 import { ChartCard } from '../../components/charts/ChartCard'
 import { ChartLegend } from '../../components/charts/ChartTooltip'
@@ -15,8 +16,10 @@ import {
   PROGRESS_LEGEND,
   dayFull,
   dayLong,
+  dayShort,
   dayTotal,
   defaultDay,
+  workToday,
   indicatorsOf,
   metricLong,
   metricTab,
@@ -57,7 +60,8 @@ export function DashboardPage() {
   const indicators = range ? indicatorsOf(range.metrics) : []
   const metric = indicators.find((m) => m.code === search.ukazatel) ?? indicators[0]
   const latest = range?.latest
-  const today = latest ? defaultDay(latest) : undefined
+  const dataDay = latest ? defaultDay(latest) : undefined
+  const today = workToday()
   const { data: lookups } = useLookups()
   // the model from Správa → Číselníky („TrueBeam“); a retired machine with the same name never wins over the active one
   const models = new Map(
@@ -68,8 +72,8 @@ export function DashboardPage() {
 
   const setDay = (day: string, from: DaySource) => {
     source.current = from
-    // Today is the page's default, so going back to it leaves the URL clean.
-    setSearch({ den: day === today ? undefined : day })
+    // The day the data is from is the page's default, so going back to it leaves the URL clean.
+    setSearch({ den: day === dataDay ? undefined : day })
   }
 
   const keys = useRef({ anchor, latest, setDay })
@@ -95,14 +99,17 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="Provoz LU1–LU5"
-        subtitle={latest ? `Data z ARIA do ${dayFull(latest)} · bez zrušených termínů` : 'Data z ARIA · bez zrušených termínů'}
-        actions={anchor && latest && today ? <DayControl value={anchor} today={today} latest={latest} onChange={setDay} /> : undefined}
+        subtitle={latest ? `Data k ${dayFull(latest)} · z ARIA, bez zrušených termínů` : 'Data z ARIA · bez zrušených termínů'}
+        actions={anchor && latest ? <DayControl value={anchor} today={today} latest={latest} onChange={setDay} /> : undefined}
       />
       <p className="sr-only" aria-live="polite">
         {shownDay ? `Vybraný den ${dayFull(shownDay)}` : ''}
       </p>
       {/* Stacked up to 1535 px (the whole page fits 1440 × 820); from 2xl the chart stands beside the table. */}
       <div className="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {range && dataDay && dataDay !== today && (anchor === dataDay || anchor === today) && (
+          <DataDayNotice dataDay={dataDay} today={today} onToday={() => setDay(today, 'pointer')} onData={() => setDay(dataDay, 'pointer')} atToday={anchor === today} />
+        )}
         {error && <ErrorNotice error={error} />}
         {loading && <DashboardSkeleton />}
         {range && shownDay && !metric && <EmptyState icon={Activity} title="Žádné ukazatele" hint="Server nevrátil žádné ukazatele provozu." />}
@@ -125,6 +132,29 @@ export function DashboardPage() {
         {!loading && <ForecastCard />}
       </div>
     </>
+  )
+}
+
+/** A quiet info line (not a warning): the shown day is the last one with ARIA data, not the app's today. */
+function DataDayNotice({ dataDay, today, atToday, onToday, onData }: { dataDay: string; today: string; atToday: boolean; onToday: () => void; onData: () => void }) {
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-info-bg px-3 py-2 text-small text-ink">
+      <Info aria-hidden size={16} className="shrink-0 text-info" />
+      <span className="min-w-0 flex-1">
+        {atToday
+          ? `Pro ${dayShort(today)} nejsou data z ARIA. Poslední den s daty: ${dayShort(dataDay)}`
+          : `Pro dnešek (${dayShort(today)}) nejsou data z ARIA. Ukazuji poslední den s daty: ${dayShort(dataDay)}`}
+      </span>
+      {atToday ? (
+        <Button size="sm" variant="secondary" onClick={onData}>
+          Zpět na poslední den s daty
+        </Button>
+      ) : (
+        <Button size="sm" variant="secondary" onClick={onToday}>
+          Zkusit dnešek
+        </Button>
+      )}
+    </div>
   )
 }
 

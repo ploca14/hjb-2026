@@ -73,11 +73,13 @@ export const stepWorkday = (from: string, dir: 1 | -1) => {
 export const snapWorkday = (iso: string) => (isWeekend(iso) ? stepWorkday(iso, -1) : iso)
 /** The app's today (the server's clock, not the browser's), as an ISO date. */
 export const todayIso = appToday
-/** The day the page opens on: today (a weekend → the Friday before), but never past the last day ARIA has data for. */
-export const defaultDay = (latest: string) => {
-  const t = snapWorkday(todayIso())
-  return t > latest ? snapWorkday(latest) : t
-}
+/**
+ * The day the page opens on: the day the data has. The server answers with today when ARIA has rows near today and
+ * otherwise with the last day it has rows for, so `dataDay` (the response's `date`) is that day (a weekend → the Friday before).
+ */
+export const defaultDay = (dataDay: string) => snapWorkday(dataDay)
+/** The app's today as a working day (a weekend → the Friday before): what „Zkusit dnešek“ and „Dnes“ go to. */
+export const workToday = () => snapWorkday(todayIso())
 /** „pá 4. 12. 2026“ */
 export const dayFull = (iso: string) => `${dayShort(iso)} ${iso.slice(0, 4)}`
 const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY_MS)
@@ -131,7 +133,7 @@ export type DayData = {
   cells: Map<string, Cell>
 }
 
-export type Range = { machines: string[]; metrics: Metric[]; days: Map<string, DayData>; latest: string }
+export type Range = { machines: string[]; metrics: Metric[]; days: Map<string, DayData>; /** The day the data is from (the response's `date`). */ latest: string }
 
 /** Any fixed Monday: the API's 5-day windows are laid on one grid from it, so neighbouring days share cached windows. */
 const GRID_ORIGIN = '2024-01-01'

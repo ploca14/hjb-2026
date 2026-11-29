@@ -24,7 +24,7 @@ export function DayControl({
   onChange,
 }: {
   value: string
-  /** The page's „today“ (a weekend already moved to Friday, capped at `latest`). */
+  /** The app's „today“ (a weekend already moved to Friday). */
   today: string
   /** The last day with data: later days can't be chosen. */
   latest: string
