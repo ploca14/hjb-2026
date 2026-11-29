@@ -10,6 +10,7 @@ import { FilterChips } from '../../components/ui/FilterChips'
 import { Pill, type PillTone } from '../../components/ui/Pill'
 import { SearchField } from '../../components/ui/SearchField'
 import { StepStrip } from '../../components/ui/StepStrip'
+import { qaStripProps } from '../series/qa'
 import { cn } from '../../lib/cn'
 import { useUrlState, useUrlText } from '../../lib/useUrlState'
 import { activeSeries, formatBirthNumber, formatDateShort, relativeDays, searchText } from '../../ui/format'
@@ -117,7 +118,7 @@ export function MyPatientsPage() {
       },
       text: (s) => `${s.code} ${s.courses.map((x) => [x.code, x.siteName, x.techniqueName, x.machineName].filter(Boolean).join(' ')).join('; ')}`,
     },
-    { id: 'steps', header: 'Kroky', width: 150, cell: (s) => <StepStrip steps={s.steps} />, text: (s) => s.steps.map((x) => `${x.shortCode} ${x.status}`).join(', ') },
+    { id: 'steps', header: 'Kroky', width: 150, cell: (s) => <StepStrip steps={s.steps} {...qaStripProps(s.steps, s.courses)} />, text: (s) => s.steps.map((x) => `${x.shortCode} ${x.status}`).join(', ') },
     {
       id: 'current',
       header: 'Aktuální krok',

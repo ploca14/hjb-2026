@@ -17,6 +17,7 @@ import { NO_HANDOVER, startsSoonDays, useHandoverDefault } from '../handover'
 import {
   reopenSteps,
   useCompleteStep,
+  useUpdateCourse,
   useLookups,
   useSeriesChanged,
   useSeriesDetail,
@@ -31,6 +32,7 @@ import {
   nextStepOf,
   planningDue,
   planningTightness,
+  qaOutlook,
   startWhen,
   type Step,
 } from './model'
@@ -38,6 +40,7 @@ import {
 const NONE = NO_HANDOVER
 const DATE_REASON = 'Zakresleno při dokončení Konturace'
 const UNDO_REASON = 'Vráceno hned po dokončení'
+const TECH_REASON = 'Technika doplněna při dokončení Plánování'
 const UNDO_MS = 15_000
 
 export type CompletionPanelProps = {
@@ -135,12 +138,18 @@ function Body({
   const lastOfStage = remaining.length === 0 && others.length === 0
   const waiting = remaining.length === 0 && others.length > 0
   const upcoming = nextStepOf(s, st)
-  const next = lastOfStage ? nextStepOf(s, st) : undefined
-  const people = next ? (lookups?.users.filter((u) => u.roleName === next.responsibleRole) ?? []) : []
-  const { suggested, remember } = useHandoverDefault(next, people)
+  const updateCourse = useUpdateCourse()
+  const planning = st.step === 'Planning'
+  // Courses without a technique: Plánování can say it here, which decides whether QA is needed at all.
+  const lacking = planning ? s.courses.filter((c) => c.isActive && c.techniqueId === null) : []
 
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
   const [picked, setPicked] = useState<string | null>(null)
+  const [techRaw, setTech] = useState<Record<number, number | null>>(() => Object.fromEntries(lacking.map((c) => [c.id, null] as const)))
+  const outlook = qaOutlook(s, lookups?.techniques, techRaw)
+  const next = lastOfStage ? nextStepOf(s, st, planning && outlook.skip) : undefined
+  const people = next ? (lookups?.users.filter((u) => u.roleName === next.responsibleRole) ?? []) : []
+  const { suggested, remember } = useHandoverDefault(next, people)
   const [date, setDate] = useState<string | null>(() => (s.contouringDate && s.contouringDate <= today ? s.contouringDate : today))
   // Nobody to choose from: the hand-over is a plain „nikomu“, nothing to decide.
   const assignee: string | null = !next ? null : (picked ?? suggested ?? (people.length === 0 && lookups ? NONE : null))
@@ -158,16 +167,24 @@ function Body({
   const warnings = [
     unowned && next && `${soon !== null && s.daysToStart != null ? `Zahájení ${startWhen(s.daysToStart)}. ` : ''}${next.displayName} zatím nemá řešitele.`,
     rvSoon && `Zadání do R&V (OVS) ${s.recordAndVerifyDate === today ? 'je dnes' : 'je zítra'}.`,
+    outlook.unknown.length > 0 && planning && `Kurz ${outlook.unknown.map((c) => c.code).join(', ')} nemá techniku. Bez ní není jasné, zda je QA potřeba.`,
     tight && `Plánování potřebuje ${czWorkDays(tight.needed)}, do R&V (OVS) zbývá ${tight.left === 0 ? '0 dní' : czWorkDays(tight.left)}.`,
   ].filter((w): w is string => typeof w === 'string')
 
   const kept = next && targetName ? `${next.displayName.toLocaleLowerCase('cs-CZ')}: ${targetName}` : null
   const nextDue = next ? (next.step === 'Planning' ? planningDue(s, lookups?.techniques, date) : next.dueDate) : null
+  const qaNote = !planning
+    ? ''
+    : outlook.skip
+      ? `QA se přeskočí, technika ${outlook.names.join(', ')} ho nevyžaduje → `
+      : outlook.unknown.length > 0
+        ? 'QA zatím nelze určit (chybí technika) → '
+        : ''
   const heldBy = others.map((x) => `${x.courseCode ?? ''}${x.assigneeName ? ` (${x.assigneeName})` : ''}`.trim()).join(', ')
   const consequence = waiting
     ? `${upcoming?.displayName ?? 'Další krok'} se otevře po ověření: ${heldBy}`
     : next
-    ? `${next.displayName} → ${targetName ?? 'bez řešitele'}${nextDue ? `, termín ${formatDateShort(nextDue)}` : ''}`
+    ? `${qaNote}${next.displayName} → ${targetName ?? 'bez řešitele'}${nextDue ? `, termín ${formatDateShort(nextDue)}` : ''}`
     : remaining.length > 0
       ? `Zbývá ${label}: ${remaining.map((x) => x.courseCode).join(', ')}`
       : 'Série je po tomto kroku dokončena.'
@@ -175,7 +192,7 @@ function Body({
 
   const needsDate = contouring && !!date && date !== s.contouringDate
   const ready = !!lookups && !refusal && !dateError && (!next || assignee !== null)
-  const primary = assignee === NONE && warnings.length > 0 ? 'Dokončit bez řešitele' : 'Dokončit'
+  const primary = planning && outlook.unknown.length > 0 ? 'Dokončit i tak' : assignee === NONE && warnings.length > 0 ? 'Dokončit bez řešitele' : 'Dokončit'
 
   const saveDate = (base: SeriesDetail, value: string) =>
     update.mutateAsync({
@@ -242,6 +259,15 @@ function Body({
     onHold(st)
     let after: SeriesDetail
     try {
+      // The techniques first: they decide whether QA is needed when the step is completed.
+      for (const [id, techniqueId] of Object.entries(techRaw)) {
+        const c = s.courses.find((x) => x.id === Number(id))
+        if (!c || techniqueId === null) continue
+        await updateCourse.mutateAsync({
+          id: c.id,
+          body: { siteId: c.siteId, techniqueId, machineId: c.machineId, isPlanned: c.isPlanned, isVerified: c.isVerified, isActive: c.isActive, note: c.note, reason: TECH_REASON },
+        })
+      }
       after = await complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: lastOfStage ? target : null })
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -401,6 +427,23 @@ function Body({
         </Field>
       )}
 
+      {lacking.map((c) => (
+        <Field key={c.id}>
+          <FieldLabel>Technika pro {c.code}</FieldLabel>
+          <Select
+            options={(lookups?.techniques ?? [])
+              .filter((t) => t.isActive)
+              .map((t) => ({ value: String(t.id), label: t.name, detail: t.requiresVerification ? 'vyžaduje QA' : 'bez QA' }))}
+            value={techRaw[c.id] != null ? String(techRaw[c.id]) : null}
+            placeholder="– nezadáno –"
+            onValueChange={(v) => edit({ tech: { courseId: c.id, techniqueId: v ? Number(v) : null } })}
+            size="md"
+            className="w-full"
+          />
+          {techRaw[c.id] == null && <FieldDescription>Podle techniky se určí, zda je potřeba QA.</FieldDescription>}
+        </Field>
+      ))}
+
       {next && people.length > 0 && (
         <Field>
           <FieldLabel>{nextLabel}</FieldLabel>
@@ -462,7 +505,7 @@ function Body({
           disabled: !ready || saving,
           agent: `Dokončí krok ${label}${course} u ${s.patient.lastName} ${s.patient.firstName} (série ${s.code})${
             contouring && date ? `, zakresleno ${formatDateShort(date)}` : ''
-          }${next ? (target ? ` a předá krok ${next.displayName}: ${targetName}` : ` a nechá krok ${next.displayName} bez řešitele${warnings.length ? ` (${warnings[0]!.replace(/\.$/, '')})` : ''}`) : ''}.`,
+          }${Object.entries(techRaw).some(([, v]) => v !== null) ? `, doplní techniku (${outlook.names.join(', ')})` : ''}${next ? (target ? ` a předá krok ${next.displayName}: ${targetName}` : ` a nechá krok ${next.displayName} bez řešitele${warnings.length ? ` (${warnings[0]!.replace(/\.$/, '')})` : ''}`) : ''}.`,
         }}
       />
     </Shell>
