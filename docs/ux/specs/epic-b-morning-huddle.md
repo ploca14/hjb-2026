@@ -29,7 +29,8 @@ Evidence:
   an all-dash table and "Ten den žádný přístroj neozařoval". The only populated block (load outlook) is below the fold.
   Cause in § 3.
 - **No morning landing for the lead** `[WT #4]`. `admin` lands on `/` (84 rows, "Moje 0"). Provoz is one of nine sidebar items.
-  PR #56 lands fyzik and lekar on Moje úkoly, and leaves admin on `/`.
+  PR #56 lands fyzik and lekar on Moje úkoly and, by owner decision, leaves admin on Přehled sérií (`/`). The lead therefore needs
+  a one-click way to the huddle, not a different landing (§ 5).
 - **Tiles that do not match what they open** `[WT #5]`. „Čeká na plánujícího 2“ opens 47 rows (it sets `IncompleteRecords`),
   and „K ověření (QA)“ shows a count but is not clickable. A lead who clicks a number and sees another number stops
   trusting the numbers.
@@ -38,7 +39,7 @@ Screenshots from the walkthrough (the same files the PR cites): `ad-dashboard.pn
 tile), `ad-qa.png` (QA tile, no link).
 
 This is a redesign of the lead's morning, not a tweak to Provoz. One new screen, **Ranní porada** (`/huddle`), answers
-Q1–Q4 above the fold, reuses Provoz's table and bars, and becomes the landing for people who run the department.
+Q1–Q4 above the fold, reuses Provoz's table and bars, and is reached from the sidebar. It is not a landing page: admin lands on Přehled sérií by owner decision.
 Provoz (`/dashboard`) stays as the detail screen behind it.
 
 ## 2. Jobs-to-be-done
@@ -254,38 +255,30 @@ Each block loads and fails on its own; one failing call never blanks the screen.
 | **Partial: day in progress** | The data day is today and the last measured start is earlier than now: caption "naposledy zaznamenáno v 10:42" next to the machine title (feed lag is visible) |
 | **Partial: delay figures missing** | "–" per row (§ 4.2), Q2 reads "Zpoždění zatím nelze určit" |
 | **Partial: no `series.read`** | Q3/Q4 and the right-hand block are not rendered (not greyed out); Q1/Q2 span the width |
-| **Partial: no `dashboard.read`** | The screen is not offered (route guard as `/dashboard`); landing falls through (§ 5) |
+| **Partial: no `dashboard.read`** | The screen is not offered (route guard as `/dashboard`); the sidebar item is hidden (§ 5) |
 | **Nothing starts this week** | "Tento týden nezačíná žádná série." Q3 = 0, Q4 = 0, both neutral (not green celebration) |
 | **Error** | Block-level notice with a retry button (`ErrorNotice`), the other blocks stay |
 
-## 5. Landing
+## 5. Landing and navigation
 
-Decided by permission, never by role name. Build on PR #56 (`landingPath` in `web/src/app/auth.tsx`, today: `step.complete` and not
-`users.manage` → `/my/tasks`, otherwise `/`). The order becomes, first match wins:
+**Owner decision (after review): the huddle is not a landing page.** After login, admin lands on Přehled sérií (`/`); fyzik and lekar
+land on Moje úkoly (`/my/tasks`). This is `landingPath` in `web/src/app/auth.tsx` as implemented in PR #56 (`step.complete` and not
+`users.manage` → `/my/tasks`, otherwise `/`; a `?redirect=` wins). This epic does not change it: no `/huddle` rule, no `dashboard.read` rule.
 
-| # | Rule | Lands on | Who it is today |
-| --- | --- | --- | --- |
-| 0 | A `?redirect=` from a link | the link | everybody (unchanged from #56) |
-| 1 | `step.complete` and not `users.manage` | `/my/tasks` | fyzik, lekar (unchanged from #56) |
-| 2 | `dashboard.read` | `/huddle` | admin (changes from `/`), and a future lead role |
-| 3 | `series.read` | `/` | anybody with a list but no dashboard |
-| 4 | else | the first page the user may open | – |
-
-- Rule 2 is the only change to #56's logic. Admin needs `users.manage` to be excluded from rule 1, and that exclusion is the existing #56 behaviour.
-- Fyzik and lekar can still open the huddle from the sidebar item „Ranní porada“ (all three roles have `dashboard.read`
-  `[CONTRACTS §3]`); it sits first among the operations items, above Provoz.
-- A dedicated lead role (`OperationsLead`: `series.read`, `dashboard.read`, notifications, no step permissions) is not needed for the landing.
-  The rule already covers it. Seeding it is an option (CR-4, optional, lane A) and is useful for the demo story of three different people.
-- `/dashboard` and `/` stay reachable from the sidebar and by link. The huddle header has one link back to each ("Provoz podrobně", "Přehled sérií").
+- Ranní porada and Provoz are reached from the sidebar (the item „Ranní porada“ sits first among the operations items, above Provoz).
+  All three roles have `dashboard.read` `[CONTRACTS §3]`, so all three can open it; a user without `dashboard.read` does not see the item.
+- The huddle header has one link back to each screen ("Provoz podrobně", "Přehled sérií").
+- A dedicated lead role (`OperationsLead`: `series.read`, `dashboard.read`, notifications, no step permissions) is optional (CR-4, lane A);
+  it would land on `/` like admin.
 - The permission guard on `/huddle` is `dashboard.read` (`RequirePermission`); the series blocks check `series.read` themselves.
 
 ## 6. Acceptance criteria
 
 Run on the standard e2e stack (`App:Today` = 2026-09-11, ARIA pack 10 Nov–4 Dec) unless stated.
 
-1. **Given** `admin` logs in, **when** the login completes, **then** the browser is on `/huddle` and the heading is „Ranní porada“.
+1. **Given** `admin` logs in, **when** the login completes, **then** the browser is on `/` (Přehled sérií, owner decision, unchanged from #56), and **when** they open „Ranní porada“ in the sidebar, **then** the browser is on `/huddle` and the heading is „Ranní porada“.
 2. **Given** `fyzik` or `lekar` logs in, **when** the login completes, **then** they are on `/my/tasks` (unchanged), and **when** they open „Ranní porada“ in the sidebar, **then** the huddle renders without a permission error.
-3. **Given** a user with `dashboard.read` and without `step.complete`, **when** they log in, **then** they land on `/huddle`. **Given** a user with neither `dashboard.read` nor `step.complete`, **when** they log in, **then** they land on `/`.
+3. **Given** a user without `dashboard.read`, **when** the sidebar renders, **then** there is no „Ranní porada“ item, and opening `/huddle` by URL shows the permission notice used for `/dashboard`.
 4. **Given** the demo clock is outside the ARIA range, **when** the huddle opens, **then** the machine block shows the last day with data (pá 4. 12.), the banner names that day, and Q1 is not 0 and not "–".
 5. **Given** the banner is shown, **when** the lead presses „Zkusit dnešek“, **then** the machine block shows today with "Bez dat" and Q1/Q2 show "–" (never 0), and the series blocks do not change.
 6. **Given** the clock is inside the data range (e.g. `App__Today=2026-11-17`), **when** the huddle opens, **then** there is no banner and the machine block shows today.
@@ -369,7 +362,7 @@ removed), so the generated client and existing screens keep working.
 - *Contract text:* two rows in § "Series filters"; the two KPI tiles then become links. Owner: lane B.
 
 **CR-4 (optional): seed role `OperationsLead`** (`series.read`, `dashboard.read`, notifications; no step permissions). Lane A. Not
-needed for the landing rule. Useful for demonstrating the lead as a third persona.
+needed for the landing (nobody lands on the huddle). Useful for demonstrating the lead as a third persona.
 
 If CR-1 is not accepted, the huddle still ships with Q1, Q3 and Q4, and Q2 reads "Zpoždění zatím nelze určit" (the "delay figures missing"
 state in § 4.5). If CR-2 is not accepted, the page can show "data k <date>" only for the fallback case, and the label is wrong in the
@@ -398,9 +391,9 @@ Each PR has one concern and can be reviewed alone. PR 2 is based on PR 1, PR 3 o
 | --- | --- | --- | --- | --- |
 | **1** | `fix(dashboard): Open Provoz on a day with data and say how old it is` | The honest default day (§ 3). Fixes finding #3 for `/dashboard` as it stands | D (API), C (web) | CR-2 (`dataFrom`/`dataTo`, contract line, one backend test); one helper `defaultDay` that follows the data; banner „Pro dnešek nejsou data… [Zkusit dnešek]“; `latest` renamed to what it is |
 | **2** | `feat(dashboard): Delay and gap figures per machine and day` | The missing Q2 data | D | CR-1 (six fields, calculator, tests with a hand-computed day, contract text); in Provoz the table gets a „Zpoždění“ and „Mezery“ indicator tab as the first consumer, so the API is exercised on screen |
-| **3** | `feat(web): Ranní porada screen and landing for the department` | The screen and its landing | C | `/huddle` (tiles, machine block, starts-this-week with risk flags, states); sidebar item; `landingPath` rule 2 (on top of #56); UX tasks of § 7; acceptance criteria 1–21 |
+| **3** | `feat(web): Ranní porada screen` | The screen and its sidebar item | C | `/huddle` (tiles, machine block, starts-this-week with risk flags, states); sidebar item (no change to `landingPath`); UX tasks of § 7; acceptance criteria 1–21 |
 
-Dependencies: PR 3 needs #56 (merged or in its base) and PRs 1–2. PR 1 touches the Provoz page and PR 3 reuses its parts; PR 3
+Dependencies: PR 3 needs PRs 1–2 (and #56 only for the role landing it already implements; the huddle does not touch it). PR 1 touches the Provoz page and PR 3 reuses its parts; PR 3
 extracts `MachineTable` cells for reuse and does not change Provoz's behaviour.
 
 **Definition of done for the epic:** `dotnet build`, `dotnet test`, `npm run build`, `npm run lint` pass; the three UX tasks pass twice
@@ -411,7 +404,7 @@ reproduced, and a recording of admin login → huddle → risky series.
 
 Questions for MOÚ staff (extend `day-in-life.md` § 5):
 
-1. Is the lead the person who reads this screen in the morning huddle, or is it the head physician? (decides the landing role)
+1. Is the lead the person who reads this screen in the morning huddle, or is it the head physician? (decides who the screen is for; the landing stays as decided)
 2. Is "at risk" right as defined (plan or R&V not done by the OVS date, no planner, contouring late)? Which of these do they act on?
 3. Is a 10 min / 30 min delay and a 15 min gap the right threshold for "late" and "hole in the day"?
 4. Is "this week" the next 5 working days, or the calendar week?
@@ -424,4 +417,4 @@ Not verified in this document:
 - The numbers in the wireframes are layout placeholders. The counts of series that start in the window on the demo clock, and the
   delay shares per machine, were not computed here. The 36 % / 21 % / 37 of 105 figures are from `day-in-life.md`.
 - Whether the series list endpoint returns all active series in one page for the window query (page size limit) must be checked in PR 3.
-- #56 is assumed to be merged before PR 3. If it changes `landingPath`, rule 2 must be rebased on it.
+- Landing: admin → Přehled sérií is an owner decision (#56, head 394eb0f), not something this spec decides.
