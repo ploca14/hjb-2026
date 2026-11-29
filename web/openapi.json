@@ -2,14 +2,17 @@
   "openapi": "3.1.1",
   "info": {
     "title": "RT-CareFlow API",
+    "description": "Rozhraní aplikace RT-CareFlow pro řízení konturování a plánování radioterapie (MOÚ).\n\n## Kdo rozhraní používá\n\n| Klient | Ověření | Cesty |\n| --- | --- | --- |\n| **Webová aplikace** (fyzici, lékaři, správci) | přihlášení jménem a heslem (`POST /api/auth/login`) nastaví cookie; každé volání se kontroluje proti oprávněním role | `/api/…` |\n| **Externí systémy** (CT simulace, ARIA) | hlavička `X-Api-Key`, každý systém má vlastní klíč v konfiguraci, bez uživatelského účtu | `/api/v1/…` |\n| **Další nemocniční systémy** | jako webová aplikace, jen čtení | `/fhir/r4/…` |\n\nDo ARIA naopak volá aplikace sama: při přiřazení pracovníka ke kroku Stažení dat, Konturace nebo Plánování\nzapíše zprávu do fronty (skupina **Odchozí zprávy**) a odešle ji přes ARIA Access REST nebo dávkovým CSV souborem.\n\n## Jak vyzkoušet\n\n1. Otevřete `POST /api/auth/login`, klikněte na **Test Request** a pošlete například\n   `{\"userName\": \"fyzik\", \"password\": \"Demo123!\"}` (další účty: `lekar`, `admin`).\n2. Prohlížeč si cookie zapamatuje, takže další požadavky na této stránce už proběhnou přihlášeně.\n3. Endpointy pro externí systémy potřebují místo přihlášení hlavičku `X-Api-Key`.\n\n## Konvence\n\n- JSON, názvy polí anglicky v camelCase (`birthNumber`, `ctSimulationDate`). Výčtové hodnoty se posílají\n  textem (`\"Open\"`, ne `1`).\n- Datum `2026-09-17`, čas v UTC `2026-09-17T08:15:00Z`.\n- Série a kurzy mají číslo; kód `C2` / `C2.1` se z něj skládá. Bez zadání čísla dostane nová série\n  nebo kurz další volné číslo.\n- Každá změna zapíše záznam do neměnného auditního logu ve stejné transakci (historie série:\n  `GET /api/series/{id}/history`).\n\n## Chybové kódy\n\nChyby mají tvar RFC 7807 (`application/problem+json`).\n\n| Kód | Význam |\n| --- | --- |\n| `400` | chybná data; odpověď jmenuje pole a důvod |\n| `401` | nepřihlášen nebo neplatný `X-Api-Key` |\n| `403` | přihlášen, ale chybí oprávnění |\n| `404` | záznam neexistuje |\n| `409` | porušené pracovní pravidlo; odpověď nese kód (`NumberTaken`, `RoleMismatch`, `StepNotOpen` …) a českou hlášku |\n\n## Převod z původní databáze Access\n\n| Access / dbo | Nové schéma |\n| --- | --- |\n| `Pacient` (`RodneCislo`, `Prijmeni`, `Jmeno`) | `Patients` (`BirthNumber`, `LastName`, `FirstName`) |\n| `Serie` (`Nazev`, `CtSimDatum`, `ZakresleniDatum`, `OVSDatum`, `ZahajeniDatum`, `Archivovano`) | `Series` (`Number`, `CtSimulationDate`, `ContouringDate`, `RecordAndVerifyDate`, `StartDate`, `IsArchived`) |\n| `Kurz` (`Nazev`, `LokalitaID`, `TechnikaID`, `UrychlovacID`, `Naplanovano`, `Overeno`) | `Courses` (`Number`, `SiteId`, `TechniqueId`, `MachineId`, `IsPlanned`, `IsVerified`) |\n| `Fyzik` + `Lekar` → `Uzivatel` | `Users` (role s oprávněními, původ v `LegacyKey`) |\n| `Serie.StazeniUzivatelID`, `KonturaceUzivatelID`, `PlanovaniUzivatelID` | `WorkflowStepStates` (řádek pro každý krok: přiřazený, termín, stav) |\n| `Lokalita`, `Technika`, `Urychlovac` | `Sites`, `Techniques`, `Machines` (včetně `ExternalId`) |\n\nPůvodní ID zůstávají ve sloupci `LegacyId`.",
     "version": "v1"
   },
   "paths": {
     "/api/permissions": {
       "get": {
         "tags": [
-          "Roles"
+          "Role a oprávnění"
         ],
+        "summary": "Všechna oprávnění",
+        "description": "Seznam oprávnění, ze kterých se skládají role.",
         "responses": {
           "200": {
             "description": "OK",
@@ -30,8 +33,10 @@
     "/api/admin/migration-report": {
       "get": {
         "tags": [
-          "Data issues"
+          "Migrace a datové chyby"
         ],
+        "summary": "Výsledek převodu z Accessu",
+        "description": "Počty převedených záznamů, nalezené chyby a povolené odchylky z posledního běhu.",
         "responses": {
           "200": {
             "description": "OK",
@@ -89,8 +94,10 @@
     "/api/v1/ct-simulations": {
       "post": {
         "tags": [
-          "CT intake"
+          "Příjem z CT simulace"
         ],
+        "summary": "Přijmout pacienta ze systému CT simulace",
+        "description": "Formát odpovídá `pacient.json` z podkladů. Záznam se zařadí do fronty ke kontrole, pacient ani série\nse nezaloží, dokud je obsluha nepotvrdí (`POST /api/intake/confirm`).\n\nNávrh (`proposal`): `NewPatientAndSeries` (pacient neexistuje), `ExistingPatientNewSeries` (pacient\nexistuje, série ne), `SeriesExists` (série už je; potvrzení nic nezaloží).\n\nOpakované odeslání stejného rodného čísla, kódu kurzu a data CT vrátí původní záznam s\n`replayed: true` a nic nového nevytvoří. Volitelná hlavička `X-Request-Id` se uloží pro dohledání.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -138,12 +145,15 @@
     "/api/series/{id}/integration-log": {
       "get": {
         "tags": [
-          "Outbox"
+          "Odchozí zprávy"
         ],
+        "summary": "Co se k sérii odeslalo",
+        "description": "Zprávy do ARIA a e-maily navázané na sérii, se stavem doručení.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -211,8 +221,10 @@
     "/api/admin/jobs/deadline-check": {
       "post": {
         "tags": [
-          "Jobs"
+          "Úlohy na pozadí"
         ],
+        "summary": "Spustit kontrolu termínů hned",
+        "description": "Jinak běží denně v 7:00: upozornění na kroky po termínu a jeden denní e-mailový souhrn pro každého uživatele.",
         "responses": {
           "200": {
             "description": "OK",
@@ -270,12 +282,15 @@
     "/api/dashboard/machines": {
       "get": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
+        "summary": "Vytížení přístrojů LU1–LU5",
+        "description": "Dny kolem zvoleného data (výchozí je dnešek aplikace).",
         "parameters": [
           {
             "name": "date",
             "in": "query",
+            "description": "den uprostřed přehledu, výchozí je dnešek aplikace",
             "schema": {
               "type": "string",
               "format": "date"
@@ -339,8 +354,10 @@
     "/api/v1/dashboard/patient-activities": {
       "post": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
+        "summary": "Přijmout událost z ARIA",
+        "description": "Jeden řádek exportu `PatientActivity.csv` jako JSON. Ověření hlavičkou `X-Api-Key`.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -388,13 +405,15 @@
     "/api/v1/dashboard/patient-activities/csv": {
       "post": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
-        "summary": "Replace the dashboard's ARIA appointment export using X-Api-Key.",
+        "summary": "Přijmout celý export objednávek z ARIA",
+        "description": "Tělo `text/csv` ve formátu `PatientActivity.csv`; nahradí předchozí export. Ověření hlavičkou `X-Api-Key`.",
         "parameters": [
           {
             "name": "X-Api-Key",
             "in": "header",
+            "description": "klíč externího systému",
             "required": true,
             "schema": {
               "type": "string"
@@ -468,13 +487,15 @@
     "/api/dashboard/machines/forecast": {
       "get": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
-        "summary": "Expected machine minutes, utilisation and new patients per machine and working day (export bookings + estimate).",
+        "summary": "Předpověď vytížení",
+        "description": "Očekávané minuty, vytížení a noví pacienti po přístrojích a pracovních dnech (objednávky z ARIA + odhad).",
         "parameters": [
           {
             "name": "from",
             "in": "query",
+            "description": "první den",
             "schema": {
               "type": "string",
               "format": "date"
@@ -483,6 +504,7 @@
           {
             "name": "days",
             "in": "query",
+            "description": "počet pracovních dnů",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -546,13 +568,15 @@
     "/api/dashboard/machines/suggestion": {
       "get": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
-        "summary": "Machines by group, ranked by expected load over a new course's days; the least loaded per group is recommended.",
+        "summary": "Doporučit přístroj pro nový kurz",
+        "description": "Přístroje po skupinách seřazené podle očekávaného vytížení ve dnech kurzu; nejméně vytížený ve skupině je doporučený.",
         "parameters": [
           {
             "name": "startDate",
             "in": "query",
+            "description": "datum zahájení nového kurzu",
             "schema": {
               "type": "string",
               "format": "date"
@@ -561,6 +585,7 @@
           {
             "name": "ctSimulationDate",
             "in": "query",
+            "description": "datum CT simulace",
             "schema": {
               "type": "string",
               "format": "date"
@@ -569,6 +594,7 @@
           {
             "name": "techniqueId",
             "in": "query",
+            "description": "technika nového kurzu",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -632,13 +658,15 @@
     "/api/dashboard/machines/rebalance-preview": {
       "get": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
-        "summary": "Preview moves of upcoming unplanned courses within one machine group.",
+        "summary": "Náhled přesunů kurzů ve skupině přístrojů",
+        "description": "Navrhne přesuny budoucích nenaplánovaných kurzů mezi přístroji jedné skupiny. Nic neuloží.",
         "parameters": [
           {
             "name": "group",
             "in": "query",
+            "description": "skupina přístrojů",
             "required": true,
             "schema": {
               "type": "string"
@@ -647,6 +675,7 @@
           {
             "name": "from",
             "in": "query",
+            "description": "první den",
             "schema": {
               "type": "string",
               "format": "date"
@@ -655,6 +684,7 @@
           {
             "name": "days",
             "in": "query",
+            "description": "počet pracovních dnů",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -718,9 +748,10 @@
     "/api/dashboard/machines/rebalance-apply": {
       "post": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
-        "summary": "Apply an reviewed machine-group rebalance in one transaction.",
+        "summary": "Provést zkontrolované přesuny",
+        "description": "Návrh se přepočítá a uloží v jedné transakci; pokud se mezitím změnil, vrátí 409.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -800,7 +831,7 @@
         "tags": [
           "FHIR R4"
         ],
-        "summary": "FHIR R4 capability statement",
+        "summary": "Popis schopností FHIR serveru (CapabilityStatement)",
         "responses": {
           "200": {
             "description": "OK",
@@ -816,10 +847,10 @@
     "/api/auth/login": {
       "post": {
         "tags": [
-          "Auth"
+          "Přihlášení"
         ],
-        "summary": "Log in (sets the rtcf.auth cookie)",
-        "description": "today is the app's clinical today (IAppClock, App:Today in config for the demo data); the UI uses it instead of the browser's date.",
+        "summary": "Přihlásit se",
+        "description": "Nastaví cookie `rtcf.auth`. Odpověď obsahuje oprávnění uživatele a `today`, dnešní datum aplikace (pro ukázková data ze září 2026 ho lze v konfiguraci posunout).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -861,8 +892,9 @@
     "/api/auth/logout": {
       "post": {
         "tags": [
-          "Auth"
+          "Přihlášení"
         ],
+        "summary": "Odhlásit se",
         "responses": {
           "204": {
             "description": "No Content"
@@ -873,8 +905,9 @@
     "/api/auth/me": {
       "get": {
         "tags": [
-          "Auth"
+          "Přihlášení"
         ],
+        "summary": "Přihlášený uživatel a jeho oprávnění",
         "responses": {
           "200": {
             "description": "OK",
@@ -902,8 +935,10 @@
     "/api/auth/me/preferences": {
       "put": {
         "tags": [
-          "Auth"
+          "Přihlášení"
         ],
+        "summary": "Uložit oblíbené zobrazení",
+        "description": "Tabulka nebo kanban.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -924,9 +959,10 @@
     "/api/users": {
       "get": {
         "tags": [
-          "Users"
+          "Uživatelé"
         ],
-        "summary": "All people (app users and legacy physicians/physicists without a login)",
+        "summary": "Všichni lidé",
+        "description": "Uživatelé aplikace i lékaři a fyzici převedení z Accessu bez přihlašovacího účtu.",
         "responses": {
           "200": {
             "description": "OK",
@@ -985,9 +1021,10 @@
       },
       "post": {
         "tags": [
-          "Users"
+          "Uživatelé"
         ],
-        "summary": "Create a user; UserName + Password null → a person without a login",
+        "summary": "Založit uživatele",
+        "description": "Bez přihlašovacího jména a hesla vznikne osoba bez přihlášení (lze ji přiřazovat ke krokům).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1065,13 +1102,15 @@
     "/api/users/{id}": {
       "put": {
         "tags": [
-          "Users"
+          "Uživatelé"
         ],
-        "summary": "Update a user (Password null → unchanged)",
+        "summary": "Upravit nebo deaktivovat uživatele",
+        "description": "Prázdné heslo = beze změny.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -1146,8 +1185,9 @@
     "/api/roles": {
       "get": {
         "tags": [
-          "Roles"
+          "Role a oprávnění"
         ],
+        "summary": "Role",
         "responses": {
           "200": {
             "description": "OK",
@@ -1206,9 +1246,9 @@
       },
       "post": {
         "tags": [
-          "Roles"
+          "Role a oprávnění"
         ],
-        "summary": "Create a role with a set of permissions",
+        "summary": "Založit roli se sadou oprávnění",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1286,13 +1326,15 @@
     "/api/roles/{id}": {
       "put": {
         "tags": [
-          "Roles"
+          "Role a oprávnění"
         ],
-        "summary": "Update a role; the permission list replaces the old one (applies immediately, no re-login)",
+        "summary": "Upravit roli",
+        "description": "Seznam oprávnění nahradí původní. Platí okamžitě, uživatel se nemusí znovu přihlásit.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -1375,14 +1417,15 @@
       },
       "delete": {
         "tags": [
-          "Roles"
+          "Role a oprávnění"
         ],
-        "summary": "Delete a custom role and its permissions",
-        "description": "409 SystemRole for a system role; 409 RoleInUse while any user (active or not) has the role or a workflow step is its responsibility. Writes RoleDeleted.",
+        "summary": "Smazat vlastní roli",
+        "description": "Systémovou roli nelze smazat (409 `SystemRole`), stejně jako roli, kterou má některý uživatel nebo za kterou odpovídá pracovní krok (409 `RoleInUse`).",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -1450,9 +1493,10 @@
     "/api/lookups": {
       "get": {
         "tags": [
-          "Lookups"
+          "Číselníky"
         ],
-        "summary": "Sites, techniques, machines, assignable people and step definitions",
+        "summary": "Hodnoty pro výběrová pole",
+        "description": "Lokality, techniky, přístroje (i neaktivní s příznakem), lidé, které lze přiřadit, a definice kroků.",
         "responses": {
           "200": {
             "description": "OK",
@@ -1510,14 +1554,15 @@
     "/api/courses/{id}": {
       "put": {
         "tags": [
-          "Series"
+          "Série a kurzy"
         ],
-        "summary": "Update a course (site, technique, machine, flags); returns the series detail",
-        "description": "Writes CourseUpdated. A changed machineId (moved, set or cleared) also notifies the series' planning physicist (MachineChanged: bell and/or e-mail) in the same transaction; nothing is sent to ARIA.",
+        "summary": "Upravit kurz",
+        "description": "Lokalita, technika, přístroj a příznaky. Změna přístroje upozorní plánujícího fyzika (aplikace nebo e-mail); do ARIA se nic neposílá. Vrací detail série.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -1592,13 +1637,15 @@
     "/api/statistics": {
       "get": {
         "tags": [
-          "Statistics"
+          "Statistiky"
         ],
-        "summary": "Series and course counts grouped by machine, site, technique, physician or physicist",
+        "summary": "Statistiky sérií a kurzů",
+        "description": "`groupBy`: `Machine`, `Site`, `Technique`, `Physician` nebo `Physicist`.",
         "parameters": [
           {
             "name": "groupBy",
             "in": "query",
+            "description": "`Machine`, `Site`, `Technique`, `Physician` nebo `Physicist`",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/StatisticsGroupBy"
@@ -1665,9 +1712,10 @@
     "/api/admin/sites": {
       "get": {
         "tags": [
-          "Lookups admin"
+          "Správa číselníků"
         ],
-        "summary": "All sites (lokality), inactive included, with the number of courses using each",
+        "summary": "Lokality",
+        "description": "Včetně neaktivních, s počtem kurzů, které je používají.",
         "responses": {
           "200": {
             "description": "OK",
@@ -1726,10 +1774,10 @@
       },
       "post": {
         "tags": [
-          "Lookups admin"
+          "Správa číselníků"
         ],
-        "summary": "Add a site",
-        "description": "Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.",
+        "summary": "Přidat lokalitu",
+        "description": "Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1813,14 +1861,15 @@
     "/api/admin/sites/{id}": {
       "put": {
         "tags": [
-          "Lookups admin"
+          "Správa číselníků"
         ],
-        "summary": "Update or deactivate a site",
-        "description": "Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.",
+        "summary": "Upravit nebo deaktivovat lokalitu",
+        "description": "Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -1905,9 +1954,10 @@
     "/api/admin/techniques": {
       "get": {
         "tags": [
-          "Lookups admin"
+          "Správa číselníků"
         ],
-        "summary": "All techniques, inactive included, with the number of courses using each",
+        "summary": "Techniky",
+        "description": "Včetně neaktivních, s počtem kurzů, které je používají.",
         "responses": {
           "200": {
             "description": "OK",
@@ -1966,10 +2016,10 @@
       },
       "post": {
         "tags": [
-          "Lookups admin"
+          "Správa číselníků"
         ],
-        "summary": "Add a technique (planningDays 0–30 or null)",
-        "description": "Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.",
+        "summary": "Přidat techniku",
+        "description": "Počet dnů plánování 0–30 nebo prázdný, příznak vyžaduje ověření. Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2055,14 +2105,15 @@
     "/api/admin/techniques/{id}": {
       "put": {
         "tags": [
-          "Lookups admin"
+          "Správa číselníků"
         ],
-        "summary": "Update or deactivate a technique",
-        "description": "Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses. planningDays and requiresVerification apply when a series' due dates are next recalculated.",
+        "summary": "Upravit nebo deaktivovat techniku",
+        "description": "Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají. Změna počtu dnů plánování a ověření se projeví při příštím přepočtu termínů série.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -2147,9 +2198,10 @@
     "/api/admin/machines": {
       "get": {
         "tags": [
-          "Lookups admin"
+          "Správa číselníků"
         ],
-        "summary": "All machines (přístroje), inactive included, with the number of courses using each",
+        "summary": "Přístroje",
+        "description": "Včetně neaktivních, s počtem kurzů, které je používají.",
         "responses": {
           "200": {
             "description": "OK",
@@ -2208,10 +2260,10 @@
       },
       "post": {
         "tags": [
-          "Lookups admin"
+          "Správa číselníků"
         ],
-        "summary": "Add a machine",
-        "description": "Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.",
+        "summary": "Přidat přístroj",
+        "description": "`externalId` je ID přístroje v ARIA (např. `TrueBeam_LU1`). Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2295,14 +2347,15 @@
     "/api/admin/machines/{id}": {
       "put": {
         "tags": [
-          "Lookups admin"
+          "Správa číselníků"
         ],
-        "summary": "Update or deactivate a machine",
-        "description": "Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.",
+        "summary": "Upravit nebo deaktivovat přístroj",
+        "description": "Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -2387,13 +2440,15 @@
     "/api/patients": {
       "get": {
         "tags": [
-          "Patients"
+          "Pacienti"
         ],
-        "summary": "Search patients by birth number, last or first name (max 200)",
+        "summary": "Hledat pacienty",
+        "description": "Podle rodného čísla, příjmení nebo jména, nejvýš 200 výsledků.",
         "parameters": [
           {
             "name": "search",
             "in": "query",
+            "description": "rodné číslo, příjmení nebo jméno",
             "schema": {
               "type": "string"
             }
@@ -2457,9 +2512,10 @@
       },
       "post": {
         "tags": [
-          "Patients"
+          "Pacienti"
         ],
-        "summary": "Create a patient (409 when the birth number exists)",
+        "summary": "Založit pacienta",
+        "description": "409, pokud pacient s tímto rodným číslem už existuje.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2542,12 +2598,14 @@
     "/api/patients/{id}": {
       "get": {
         "tags": [
-          "Patients"
+          "Pacienti"
         ],
+        "summary": "Detail pacienta se sériemi",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -2610,12 +2668,14 @@
       },
       "put": {
         "tags": [
-          "Patients"
+          "Pacienti"
         ],
+        "summary": "Upravit pacienta",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -2690,13 +2750,15 @@
     "/api/patients/{id}/series": {
       "post": {
         "tags": [
-          "Patients"
+          "Pacienti"
         ],
-        "summary": "Create a series (number null → next free; a used number → 409 NumberTaken)",
+        "summary": "Založit sérii",
+        "description": "Bez čísla dostane série další volné číslo. Obsazené číslo vrátí 409 `NumberTaken`.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -2788,14 +2850,15 @@
     "/api/series": {
       "get": {
         "tags": [
-          "Series"
+          "Série a kurzy"
         ],
-        "summary": "Series list (Přehled sérií / Klasická tabulka / Kanban)",
-        "description": "filter: All (default) | Mine | StartingWithin3Days | ReadyForPlanning | IncompleteRecords | ContouringOverdue | Archived. Every filter except Archived hides archived series. machineId = any course on that machine; search = birth number, last or first name. sort default StartDate; page from 1, pageSize default 50 (max 500). kpis ignore the filter.",
+        "summary": "Přehled sérií",
+        "description": "Filtry (`filter`) odpovídají tlačítkům v Accessu: `All` (výchozí), `Mine` (moje otevřené kroky),\n`StartingWithin3Days` (zahájení do 3 dnů), `ReadyForPlanning` (zakresleno, nenaplánováno),\n`IncompleteRecords` (chybí datum zakreslení, plánující fyzik nebo kurz), `ContouringOverdue`\n(nezakresleno včas), `Archived` (archiv). Kromě `Archived` filtry archivované série skrývají.\n\nOdpověď obsahuje řádky s příznaky zvýraznění, celkový počet a souhrnná čísla.",
         "parameters": [
           {
             "name": "filter",
             "in": "query",
+            "description": "`All`, `Mine`, `StartingWithin3Days`, `ReadyForPlanning`, `IncompleteRecords`, `ContouringOverdue`, `Archived`",
             "schema": {
               "$ref": "#/components/schemas/SeriesFilter"
             }
@@ -2803,6 +2866,7 @@
           {
             "name": "machineId",
             "in": "query",
+            "description": "jen série s kurzem na tomto přístroji",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -2811,6 +2875,7 @@
           {
             "name": "search",
             "in": "query",
+            "description": "rodné číslo, příjmení nebo jméno",
             "schema": {
               "type": "string"
             }
@@ -2818,6 +2883,7 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "řazení, výchozí podle data zahájení",
             "schema": {
               "$ref": "#/components/schemas/SeriesSort"
             }
@@ -2825,6 +2891,7 @@
           {
             "name": "page",
             "in": "query",
+            "description": "stránka od 1",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -2833,6 +2900,7 @@
           {
             "name": "pageSize",
             "in": "query",
+            "description": "počet řádků na stránku",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -2896,13 +2964,15 @@
     "/api/series/export.csv": {
       "get": {
         "tags": [
-          "Series"
+          "Série a kurzy"
         ],
-        "summary": "Export the filtered list for Excel (UTF-8 BOM, ';', classic table columns, one row per course)",
+        "summary": "Export přehledu do Excelu",
+        "description": "Stejné filtry jako přehled. CSV v UTF-8 s BOM, oddělovač `;`, sloupce jako klasická tabulka, jeden řádek na kurz.",
         "parameters": [
           {
             "name": "filter",
             "in": "query",
+            "description": "`All`, `Mine`, `StartingWithin3Days`, `ReadyForPlanning`, `IncompleteRecords`, `ContouringOverdue`, `Archived`",
             "schema": {
               "$ref": "#/components/schemas/SeriesFilter"
             }
@@ -2910,6 +2980,7 @@
           {
             "name": "machineId",
             "in": "query",
+            "description": "jen série s kurzem na tomto přístroji",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -2918,6 +2989,7 @@
           {
             "name": "search",
             "in": "query",
+            "description": "rodné číslo, příjmení nebo jméno",
             "schema": {
               "type": "string"
             }
@@ -2925,6 +2997,7 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "řazení, výchozí podle data zahájení",
             "schema": {
               "$ref": "#/components/schemas/SeriesSort"
             }
@@ -2987,13 +3060,14 @@
     "/api/series/{id}": {
       "get": {
         "tags": [
-          "Series"
+          "Série a kurzy"
         ],
-        "summary": "Series detail with steps, courses and data issues",
+        "summary": "Detail série s kroky, kurzy a datovými chybami",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -3056,13 +3130,15 @@
       },
       "put": {
         "tags": [
-          "Series"
+          "Série a kurzy"
         ],
-        "summary": "Update dates and note (null clears a field); the R&V date and due dates are recalculated",
+        "summary": "Upravit data a poznámku série",
+        "description": "Prázdná hodnota pole vymaže. Datum OVS (předchozí pracovní den před zahájením, se svátky) a termíny kroků se přepočítají.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -3144,13 +3220,14 @@
     "/api/series/{id}/archive": {
       "post": {
         "tags": [
-          "Series"
+          "Série a kurzy"
         ],
-        "summary": "Archive (isArchived = true) or unarchive a series",
+        "summary": "Archivovat nebo vrátit z archivu",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -3225,13 +3302,15 @@
     "/api/series/{id}/history": {
       "get": {
         "tags": [
-          "Series"
+          "Série a kurzy"
         ],
-        "summary": "Event log of the series, newest first, with Czech summaries",
+        "summary": "Historie změn série",
+        "description": "Záznamy z auditního logu od nejnovějšího, s českým popisem změny.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -3299,13 +3378,15 @@
     "/api/series/{id}/courses": {
       "post": {
         "tags": [
-          "Series"
+          "Série a kurzy"
         ],
-        "summary": "Add a course (number null → next free; a used number → 409 NumberTaken)",
+        "summary": "Přidat kurz",
+        "description": "Bez čísla dostane kurz další volné číslo. Obsazené číslo vrátí 409 `NumberTaken`.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -3397,14 +3478,15 @@
     "/api/steps/{id}/assign": {
       "post": {
         "tags": [
-          "Steps"
+          "Pracovní kroky"
         ],
-        "summary": "Assign (or unassign) a person to a step",
-        "description": "The assignee's role must equal the step's responsibleRole (else 409 RoleMismatch). Writes StepAssigned and notifies ARIA/e-mail for DataDownload, Contouring and Planning. Done/NotApplicable steps → 409.",
+        "summary": "Přiřadit pracovníka ke kroku",
+        "description": "Role pracovníka musí odpovídat kroku (jinak 409 `RoleMismatch`). U kroků Stažení dat, Konturace a Plánování odešle zprávu do ARIA, při prvním přiřazení i při každé změně. Novému řešiteli přijde upozornění.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -3493,14 +3575,15 @@
     "/api/steps/{id}/complete": {
       "post": {
         "tags": [
-          "Steps"
+          "Pracovní kroky"
         ],
-        "summary": "Complete the current (Open) step; optionally hand the next step over",
-        "description": "Only an Open step (else 409 StepNotOpen). The caller's role must equal responsibleRole unless they hold step.override (else 403). Verification → course isVerified; Planning → isPlanned on active courses. nextAssigneeUserId assigns the step that opens next (second StepAssigned event).",
+        "summary": "Dokončit krok",
+        "description": "Jen otevřený krok (jinak 409 `StepNotOpen`) a jen uživatel s rolí kroku, pokud nemá oprávnění `step.override` (jinak 403). Volitelně rovnou přiřadí pracovníka na další krok (`nextAssigneeUserId`).",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -3589,14 +3672,15 @@
     "/api/steps/{id}/reopen": {
       "post": {
         "tags": [
-          "Steps"
+          "Pracovní kroky"
         ],
-        "summary": "Return the last done step to Open (undo a mistaken completion); a reason is required",
-        "description": "Only the last done step of the series (highest order; any done Verification course of that level), else 409 StepNotLastDone. Not Done → 409 StepNotDone; the system step CtSimulation → 409 StepNotReopenable; no reason → 400. Same role rule as complete (403 unless the caller's role is responsibleRole or they hold step.override). Steps opened after it go back to Pending and keep their assignees; completedAt/completedBy are cleared (kept in the StepReopened event); Verification clears the course's isVerified, Planning clears isPlanned. Nothing is sent to ARIA (assignments don't change).",
+        "summary": "Vrátit omylem dokončený krok",
+        "description": "Jen poslední dokončený krok série (jinak 409 `StepNotLastDone`) a jen s důvodem (jinak 400). Důvod se zapíše do historie. Do ARIA se nic neposílá.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -3684,12 +3768,15 @@
     "/api/data-issues": {
       "get": {
         "tags": [
-          "Data issues"
+          "Migrace a datové chyby"
         ],
+        "summary": "Datové chyby",
+        "description": "Záznamy, které při převodu neprošly kontrolou (duplicitní číslo kurzu, kurz u cizí série …). Převedly se a čekají na ruční vyřešení.",
         "parameters": [
           {
             "name": "status",
             "in": "query",
+            "description": "filtr podle stavu",
             "schema": {
               "$ref": "#/components/schemas/DataIssueStatus"
             }
@@ -3697,6 +3784,7 @@
           {
             "name": "rule",
             "in": "query",
+            "description": "filtr podle pravidla kontroly",
             "schema": {
               "type": "string"
             }
@@ -3762,12 +3850,15 @@
     "/api/data-issues/{id}/resolve": {
       "post": {
         "tags": [
-          "Data issues"
+          "Migrace a datové chyby"
         ],
+        "summary": "Označit datovou chybu jako vyřešenou",
+        "description": "S poznámkou. Pokud záznam pořád koliduje s jiným, vrátí 409.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -3852,12 +3943,14 @@
     "/api/intake": {
       "get": {
         "tags": [
-          "Intake"
+          "Fronta z CT"
         ],
+        "summary": "Přijaté záznamy ke kontrole",
         "parameters": [
           {
             "name": "status",
             "in": "query",
+            "description": "filtr podle stavu",
             "schema": {
               "$ref": "#/components/schemas/IntakeStatus"
             }
@@ -3923,8 +4016,10 @@
     "/api/intake/confirm": {
       "post": {
         "tags": [
-          "Intake"
+          "Fronta z CT"
         ],
+        "summary": "Potvrdit vybrané záznamy",
+        "description": "Založí pacienta (pokud neexistuje), sérii a kurz. Návrh se znovu ověří, takže mezitím ručně založená série duplicitu nezpůsobí (stav `Skipped`).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3995,8 +4090,9 @@
     "/api/intake/reject": {
       "post": {
         "tags": [
-          "Intake"
+          "Fronta z CT"
         ],
+        "summary": "Odmítnout vybrané záznamy s důvodem",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4067,8 +4163,10 @@
     "/api/intake/batches": {
       "get": {
         "tags": [
-          "Intake"
+          "Fronta z CT"
         ],
+        "summary": "Historie dávek",
+        "description": "Soubory ze sdílené složky i ručně nahrané: čas přijetí, počet řádků, výsledek a chyba.",
         "responses": {
           "200": {
             "description": "OK",
@@ -4129,12 +4227,15 @@
     "/api/intake/batches/{id}/retry": {
       "post": {
         "tags": [
-          "Intake"
+          "Fronta z CT"
         ],
+        "summary": "Znovu zpracovat chybnou dávku ze složky",
+        "description": "Vrátí soubor ze složky `failed/` ke zpracování. Ručně nahranou dávku nelze opakovat (409), nahrajte opravený soubor.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -4209,8 +4310,10 @@
     "/api/intake/upload": {
       "post": {
         "tags": [
-          "Intake"
+          "Fronta z CT"
         ],
+        "summary": "Ručně nahrát CSV",
+        "description": "Stejný formát jako sdílená složka: hlavička `PatientId;LastName;FirstName;CourseId;CtSimDate`, datum `dd.MM.yyyy`, oddělovač `;` nebo `,`, UTF-8, nejvýš 10 MB. Řádky, které už ve frontě jsou, se označí jako duplicitní.",
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -4283,12 +4386,15 @@
     "/api/outbox": {
       "get": {
         "tags": [
-          "Outbox"
+          "Odchozí zprávy"
         ],
+        "summary": "Zprávy do ARIA a e-maily",
+        "description": "Od nejnovější. Stavy: `Pending` (čeká), `Sent` (doručeno), `Failed` (opakuje se s rostoucí prodlevou), `Dead` (po 10 pokusech, čeká na ruční zásah).",
         "parameters": [
           {
             "name": "status",
             "in": "query",
+            "description": "filtr podle stavu",
             "schema": {
               "$ref": "#/components/schemas/OutboxStatus"
             }
@@ -4296,6 +4402,7 @@
           {
             "name": "channel",
             "in": "query",
+            "description": "`AriaApi`, `AriaBatchFile` nebo `Email`",
             "schema": {
               "$ref": "#/components/schemas/OutboxChannel"
             }
@@ -4303,6 +4410,7 @@
           {
             "name": "take",
             "in": "query",
+            "description": "nejvýš tolik záznamů",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -4369,12 +4477,14 @@
     "/api/outbox/{id}/retry": {
       "post": {
         "tags": [
-          "Outbox"
+          "Odchozí zprávy"
         ],
+        "summary": "Znovu odeslat zprávu",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -4439,12 +4549,14 @@
     "/api/notifications": {
       "get": {
         "tags": [
-          "Notifications"
+          "Upozornění"
         ],
+        "summary": "Moje upozornění",
         "parameters": [
           {
             "name": "unreadOnly",
             "in": "query",
+            "description": "jen nepřečtená",
             "schema": {
               "type": "boolean"
             }
@@ -4452,6 +4564,7 @@
           {
             "name": "take",
             "in": "query",
+            "description": "nejvýš tolik záznamů",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -4515,12 +4628,14 @@
     "/api/notifications/{id}/read": {
       "post": {
         "tags": [
-          "Notifications"
+          "Upozornění"
         ],
+        "summary": "Označit upozornění jako přečtené",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "integer",
@@ -4585,8 +4700,9 @@
     "/api/notifications/read-all": {
       "post": {
         "tags": [
-          "Notifications"
+          "Upozornění"
         ],
+        "summary": "Označit všechna upozornění jako přečtená",
         "responses": {
           "200": {
             "description": "OK",
@@ -4644,8 +4760,9 @@
     "/api/notifications/settings": {
       "get": {
         "tags": [
-          "Notifications"
+          "Upozornění"
         ],
+        "summary": "Kam chci dostávat upozornění",
         "responses": {
           "200": {
             "description": "OK",
@@ -4701,8 +4818,10 @@
       },
       "put": {
         "tags": [
-          "Notifications"
+          "Upozornění"
         ],
+        "summary": "Změnit kanál upozornění",
+        "description": "`Both` (výchozí), `InApp` nebo `Email`.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4770,8 +4889,10 @@
     "/api/dashboard/patient-activity": {
       "get": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
+        "summary": "Zdroj dat přehledu",
+        "description": "Odkud přehled čerpá (výchozí soubor nebo nahraný export), počet řádků, rozsah dnů a posledních 20 nahrání.",
         "responses": {
           "200": {
             "description": "OK",
@@ -4827,8 +4948,10 @@
       },
       "post": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
+        "summary": "Nahrát export objednávek z ARIA",
+        "description": "CSV soubor, nejvýš 50 MB.",
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -4899,8 +5022,10 @@
       },
       "delete": {
         "tags": [
-          "Dashboard"
+          "Přehled přístrojů"
         ],
+        "summary": "Vrátit přehled na výchozí data",
+        "description": "409, pokud žádný export nebyl nahrán.",
         "responses": {
           "200": {
             "description": "OK",
@@ -4970,11 +5095,13 @@
         "tags": [
           "FHIR R4"
         ],
-        "summary": "Search patients",
+        "summary": "Hledat pacienty",
+        "description": "`identifier` = rodné číslo, `name` = jméno.",
         "parameters": [
           {
             "name": "identifier",
             "in": "query",
+            "description": "rodné číslo",
             "schema": {
               "type": "string"
             }
@@ -4982,6 +5109,7 @@
           {
             "name": "name",
             "in": "query",
+            "description": "jméno nebo příjmení",
             "schema": {
               "type": "string"
             }
@@ -4989,6 +5117,7 @@
           {
             "name": "_count",
             "in": "query",
+            "description": "počet výsledků, nejvýš 200",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -4997,6 +5126,7 @@
           {
             "name": "offset",
             "in": "query",
+            "description": "posun pro stránkování",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -5020,11 +5150,12 @@
         "tags": [
           "FHIR R4"
         ],
-        "summary": "Read patient",
+        "summary": "Pacient",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "string"
@@ -5051,11 +5182,12 @@
         "tags": [
           "FHIR R4"
         ],
-        "summary": "Search radiotherapy series as episodes of care",
+        "summary": "Hledat série ozařování",
         "parameters": [
           {
             "name": "patient",
             "in": "query",
+            "description": "ID pacienta",
             "schema": {
               "type": "string"
             }
@@ -5063,6 +5195,7 @@
           {
             "name": "status",
             "in": "query",
+            "description": "filtr podle stavu",
             "schema": {
               "type": "string"
             }
@@ -5070,6 +5203,7 @@
           {
             "name": "_count",
             "in": "query",
+            "description": "počet výsledků, nejvýš 200",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -5078,6 +5212,7 @@
           {
             "name": "offset",
             "in": "query",
+            "description": "posun pro stránkování",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -5101,11 +5236,12 @@
         "tags": [
           "FHIR R4"
         ],
-        "summary": "Read radiotherapy series",
+        "summary": "Série ozařování",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "string"
@@ -5132,11 +5268,12 @@
         "tags": [
           "FHIR R4"
         ],
-        "summary": "Search workflow steps as tasks",
+        "summary": "Hledat pracovní kroky",
         "parameters": [
           {
             "name": "patient",
             "in": "query",
+            "description": "ID pacienta",
             "schema": {
               "type": "string"
             }
@@ -5144,6 +5281,7 @@
           {
             "name": "status",
             "in": "query",
+            "description": "filtr podle stavu",
             "schema": {
               "type": "string"
             }
@@ -5151,6 +5289,7 @@
           {
             "name": "_count",
             "in": "query",
+            "description": "počet výsledků, nejvýš 200",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -5159,6 +5298,7 @@
           {
             "name": "offset",
             "in": "query",
+            "description": "posun pro stránkování",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -5182,11 +5322,12 @@
         "tags": [
           "FHIR R4"
         ],
-        "summary": "Read workflow step",
+        "summary": "Pracovní krok",
         "parameters": [
           {
             "name": "id",
             "in": "path",
+            "description": "ID záznamu",
             "required": true,
             "schema": {
               "type": "string"
@@ -9164,55 +9305,72 @@
   },
   "tags": [
     {
-      "name": "Roles"
+      "name": "Příjem z CT simulace",
+      "description": "Externí systém CT simulace posílá nové pacienty a série. Ověření hlavičkou `X-Api-Key`. Nic se nezaloží bez potvrzení obsluhou (skupina Fronta z CT)."
     },
     {
-      "name": "Data issues"
+      "name": "Fronta z CT",
+      "description": "Přijaté záznamy z API, sdílené složky a ručně nahraných CSV souborů: kontrola, potvrzení, odmítnutí a historie dávek."
     },
     {
-      "name": "CT intake"
+      "name": "Pacienti",
+      "description": "Hledání, založení a úprava pacientů a založení nové série."
     },
     {
-      "name": "Outbox"
+      "name": "Série a kurzy",
+      "description": "Přehled sérií (filtry jako v Accessu), detail, změny dat, archivace, historie změn a kurzy."
     },
     {
-      "name": "Jobs"
+      "name": "Pracovní kroky",
+      "description": "Přiřazení pracovníka, dokončení a vrácení kroku. Kroky: CT simulace → Stažení dat → Konturace → Plánování → Ověření → Zadání do R&V → Zahájení."
     },
     {
-      "name": "Dashboard"
+      "name": "Odchozí zprávy",
+      "description": "Zprávy do ARIA (REST a dávkové CSV) a e-maily: stav doručení, opakování, záznam pro sérii."
     },
     {
-      "name": "FHIR R4"
+      "name": "Upozornění",
+      "description": "Upozornění v aplikaci pro přihlášeného uživatele a volba kanálu (aplikace, e-mail)."
     },
     {
-      "name": "Auth"
+      "name": "Přehled přístrojů",
+      "description": "Vytížení ozařovacích přístrojů LU1–LU5 z exportu objednávek ARIA, předpověď, doporučení přístroje a přesuny kurzů. Příjem dat z ARIA s `X-Api-Key`."
     },
     {
-      "name": "Users"
+      "name": "Statistiky",
+      "description": "Počty sérií a kurzů podle přístroje, lokality, techniky, lékaře nebo fyzika."
     },
     {
-      "name": "Lookups"
+      "name": "Číselníky",
+      "description": "Hodnoty pro výběrová pole: lokality, techniky, přístroje, lidé a definice kroků."
     },
     {
-      "name": "Series"
+      "name": "Správa číselníků",
+      "description": "Lokality, techniky a přístroje včetně ID z externího systému. Nemažou se, vyřazují se nastavením neaktivní."
     },
     {
-      "name": "Statistics"
+      "name": "Přihlášení",
+      "description": "Přihlášení, odhlášení, údaje o přihlášeném uživateli."
     },
     {
-      "name": "Lookups admin"
+      "name": "Uživatelé",
+      "description": "Uživatelé včetně lékařů a fyziků převedených z Accessu bez přihlašovacího účtu."
     },
     {
-      "name": "Patients"
+      "name": "Role a oprávnění",
+      "description": "Role jsou pojmenované sady oprávnění; endpointy kontrolují oprávnění, nikdy název role. Změna platí okamžitě."
     },
     {
-      "name": "Steps"
+      "name": "Migrace a datové chyby",
+      "description": "Výsledek převodu z Accessu a záznamy, které neprošly kontrolou (k ručnímu vyřešení)."
     },
     {
-      "name": "Intake"
+      "name": "Úlohy na pozadí",
+      "description": "Ruční spuštění plánovaných úloh."
     },
     {
-      "name": "Notifications"
+      "name": "FHIR R4",
+      "description": "Jen čtení: pacienti (`Patient`), série (`EpisodeOfCare`) a pracovní kroky (`Task`) ve formátu HL7 FHIR R4."
     }
   ]
 }

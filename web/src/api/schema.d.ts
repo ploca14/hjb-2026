@@ -11,6 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Všechna oprávnění
+         * @description Seznam oprávnění, ze kterých se skládají role.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -46,6 +50,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Výsledek převodu z Accessu
+         * @description Počty převedených záznamů, nalezené chyby a povolené odchylky z posledního běhu.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -119,6 +127,17 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Přijmout pacienta ze systému CT simulace
+         * @description Formát odpovídá `pacient.json` z podkladů. Záznam se zařadí do fronty ke kontrole, pacient ani série
+         *     se nezaloží, dokud je obsluha nepotvrdí (`POST /api/intake/confirm`).
+         *
+         *     Návrh (`proposal`): `NewPatientAndSeries` (pacient neexistuje), `ExistingPatientNewSeries` (pacient
+         *     existuje, série ne), `SeriesExists` (série už je; potvrzení nic nezaloží).
+         *
+         *     Opakované odeslání stejného rodného čísla, kódu kurzu a data CT vrátí původní záznam s
+         *     `replayed: true` a nic nového nevytvoří. Volitelná hlavička `X-Request-Id` se uloží pro dohledání.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -174,11 +193,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Co se k sérii odeslalo
+         * @description Zprávy do ARIA a e-maily navázané na sérii, se stavem doručení.
+         */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -249,6 +273,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Spustit kontrolu termínů hned
+         * @description Jinak běží denně v 7:00: upozornění na kroky po termínu a jeden denní e-mailový souhrn pro každého uživatele.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -318,9 +346,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Vytížení přístrojů LU1–LU5
+         * @description Dny kolem zvoleného data (výchozí je dnešek aplikace).
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description den uprostřed přehledu, výchozí je dnešek aplikace */
                     date?: string;
                 };
                 header?: never;
@@ -393,6 +426,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Přijmout událost z ARIA
+         * @description Jeden řádek exportu `PatientActivity.csv` jako JSON. Ověření hlavičkou `X-Api-Key`.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -450,11 +487,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace the dashboard's ARIA appointment export using X-Api-Key. */
+        /**
+         * Přijmout celý export objednávek z ARIA
+         * @description Tělo `text/csv` ve formátu `PatientActivity.csv`; nahradí předchozí export. Ověření hlavičkou `X-Api-Key`.
+         */
         post: {
             parameters: {
                 query?: never;
                 header: {
+                    /** @description klíč externího systému */
                     "X-Api-Key": string;
                 };
                 path?: never;
@@ -526,11 +567,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Expected machine minutes, utilisation and new patients per machine and working day (export bookings + estimate). */
+        /**
+         * Předpověď vytížení
+         * @description Očekávané minuty, vytížení a noví pacienti po přístrojích a pracovních dnech (objednávky z ARIA + odhad).
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description první den */
                     from?: string;
+                    /** @description počet pracovních dnů */
                     days?: number;
                 };
                 header?: never;
@@ -601,12 +647,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Machines by group, ranked by expected load over a new course's days; the least loaded per group is recommended. */
+        /**
+         * Doporučit přístroj pro nový kurz
+         * @description Přístroje po skupinách seřazené podle očekávaného vytížení ve dnech kurzu; nejméně vytížený ve skupině je doporučený.
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description datum zahájení nového kurzu */
                     startDate?: string;
+                    /** @description datum CT simulace */
                     ctSimulationDate?: string;
+                    /** @description technika nového kurzu */
                     techniqueId?: number;
                 };
                 header?: never;
@@ -677,12 +729,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Preview moves of upcoming unplanned courses within one machine group. */
+        /**
+         * Náhled přesunů kurzů ve skupině přístrojů
+         * @description Navrhne přesuny budoucích nenaplánovaných kurzů mezi přístroji jedné skupiny. Nic neuloží.
+         */
         get: {
             parameters: {
                 query: {
+                    /** @description skupina přístrojů */
                     group: string;
+                    /** @description první den */
                     from?: string;
+                    /** @description počet pracovních dnů */
                     days?: number;
                 };
                 header?: never;
@@ -755,7 +813,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Apply an reviewed machine-group rebalance in one transaction. */
+        /**
+         * Provést zkontrolované přesuny
+         * @description Návrh se přepočítá a uloží v jedné transakci; pokud se mezitím změnil, vrátí 409.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -838,7 +899,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** FHIR R4 capability statement */
+        /** Popis schopností FHIR serveru (CapabilityStatement) */
         get: {
             parameters: {
                 query?: never;
@@ -877,8 +938,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Log in (sets the rtcf.auth cookie)
-         * @description today is the app's clinical today (IAppClock, App:Today in config for the demo data); the UI uses it instead of the browser's date.
+         * Přihlásit se
+         * @description Nastaví cookie `rtcf.auth`. Odpověď obsahuje oprávnění uživatele a `today`, dnešní datum aplikace (pro ukázková data ze září 2026 ho lze v konfiguraci posunout).
          */
         post: {
             parameters: {
@@ -934,6 +995,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Odhlásit se */
         post: {
             parameters: {
                 query?: never;
@@ -965,6 +1027,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Přihlášený uživatel a jeho oprávnění */
         get: {
             parameters: {
                 query?: never;
@@ -1010,6 +1073,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /**
+         * Uložit oblíbené zobrazení
+         * @description Tabulka nebo kanban.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -1046,7 +1113,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All people (app users and legacy physicians/physicists without a login) */
+        /**
+         * Všichni lidé
+         * @description Uživatelé aplikace i lékaři a fyzici převedení z Accessu bez přihlašovacího účtu.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1104,7 +1174,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a user; UserName + Password null → a person without a login */
+        /**
+         * Založit uživatele
+         * @description Bez přihlašovacího jména a hesla vznikne osoba bez přihlášení (lze ji přiřazovat ke krokům).
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1188,12 +1261,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update a user (Password null → unchanged) */
+        /**
+         * Upravit nebo deaktivovat uživatele
+         * @description Prázdné heslo = beze změny.
+         */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -1265,6 +1342,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Role */
         get: {
             parameters: {
                 query?: never;
@@ -1322,7 +1400,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a role with a set of permissions */
+        /** Založit roli se sadou oprávnění */
         post: {
             parameters: {
                 query?: never;
@@ -1406,12 +1484,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update a role; the permission list replaces the old one (applies immediately, no re-login) */
+        /**
+         * Upravit roli
+         * @description Seznam oprávnění nahradí původní. Platí okamžitě, uživatel se nemusí znovu přihlásit.
+         */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -1480,14 +1562,15 @@ export interface paths {
         };
         post?: never;
         /**
-         * Delete a custom role and its permissions
-         * @description 409 SystemRole for a system role; 409 RoleInUse while any user (active or not) has the role or a workflow step is its responsibility. Writes RoleDeleted.
+         * Smazat vlastní roli
+         * @description Systémovou roli nelze smazat (409 `SystemRole`), stejně jako roli, kterou má některý uživatel nebo za kterou odpovídá pracovní krok (409 `RoleInUse`).
          */
         delete: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -1560,7 +1643,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sites, techniques, machines, assignable people and step definitions */
+        /**
+         * Hodnoty pro výběrová pole
+         * @description Lokality, techniky, přístroje (i neaktivní s příznakem), lidé, které lze přiřadit, a definice kroků.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1634,14 +1720,15 @@ export interface paths {
         };
         get?: never;
         /**
-         * Update a course (site, technique, machine, flags); returns the series detail
-         * @description Writes CourseUpdated. A changed machineId (moved, set or cleared) also notifies the series' planning physicist (MachineChanged: bell and/or e-mail) in the same transaction; nothing is sent to ARIA.
+         * Upravit kurz
+         * @description Lokalita, technika, přístroj a příznaky. Změna přístroje upozorní plánujícího fyzika (aplikace nebo e-mail); do ARIA se nic neposílá. Vrací detail série.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -1713,10 +1800,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Series and course counts grouped by machine, site, technique, physician or physicist */
+        /**
+         * Statistiky sérií a kurzů
+         * @description `groupBy`: `Machine`, `Site`, `Technique`, `Physician` nebo `Physicist`.
+         */
         get: {
             parameters: {
                 query: {
+                    /** @description `Machine`, `Site`, `Technique`, `Physician` nebo `Physicist` */
                     groupBy: components["schemas"]["StatisticsGroupBy"];
                 };
                 header?: never;
@@ -1787,7 +1878,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All sites (lokality), inactive included, with the number of courses using each */
+        /**
+         * Lokality
+         * @description Včetně neaktivních, s počtem kurzů, které je používají.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1846,8 +1940,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Add a site
-         * @description Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.
+         * Přidat lokalitu
+         * @description Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.
          */
         post: {
             parameters: {
@@ -1941,14 +2035,15 @@ export interface paths {
         };
         get?: never;
         /**
-         * Update or deactivate a site
-         * @description Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.
+         * Upravit nebo deaktivovat lokalitu
+         * @description Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -2029,7 +2124,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All techniques, inactive included, with the number of courses using each */
+        /**
+         * Techniky
+         * @description Včetně neaktivních, s počtem kurzů, které je používají.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2088,8 +2186,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Add a technique (planningDays 0–30 or null)
-         * @description Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.
+         * Přidat techniku
+         * @description Počet dnů plánování 0–30 nebo prázdný, příznak vyžaduje ověření. Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.
          */
         post: {
             parameters: {
@@ -2185,14 +2283,15 @@ export interface paths {
         };
         get?: never;
         /**
-         * Update or deactivate a technique
-         * @description Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses. planningDays and requiresVerification apply when a series' due dates are next recalculated.
+         * Upravit nebo deaktivovat techniku
+         * @description Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají. Změna počtu dnů plánování a ověření se projeví při příštím přepočtu termínů série.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -2273,7 +2372,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All machines (přístroje), inactive included, with the number of courses using each */
+        /**
+         * Přístroje
+         * @description Včetně neaktivních, s počtem kurzů, které je používají.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2332,8 +2434,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Add a machine
-         * @description Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.
+         * Přidat přístroj
+         * @description `externalId` je ID přístroje v ARIA (např. `TrueBeam_LU1`). Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.
          */
         post: {
             parameters: {
@@ -2427,14 +2529,15 @@ export interface paths {
         };
         get?: never;
         /**
-         * Update or deactivate a machine
-         * @description Two active rows of one kind may not share a name (409 LookupNameTaken); inactive duplicates are fine. isActive = false hides the row from GET /api/lookups forms but keeps it on existing courses.
+         * Upravit nebo deaktivovat přístroj
+         * @description Dva aktivní záznamy stejného druhu nesmějí mít stejný název (409 `LookupNameTaken`), neaktivní duplicity nevadí. `isActive = false` záznam skryje z výběrových polí, existující kurzy si ho ponechají.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -2515,10 +2618,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search patients by birth number, last or first name (max 200) */
+        /**
+         * Hledat pacienty
+         * @description Podle rodného čísla, příjmení nebo jména, nejvýš 200 výsledků.
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description rodné číslo, příjmení nebo jméno */
                     search?: string;
                 };
                 header?: never;
@@ -2575,7 +2682,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a patient (409 when the birth number exists) */
+        /**
+         * Založit pacienta
+         * @description 409, pokud pacient s tímto rodným číslem už existuje.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2665,11 +2775,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Detail pacienta se sériemi */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -2723,11 +2835,13 @@ export interface paths {
                 };
             };
         };
+        /** Upravit pacienta */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -2801,12 +2915,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a series (number null → next free; a used number → 409 NumberTaken) */
+        /**
+         * Založit sérii
+         * @description Bez čísla dostane série další volné číslo. Obsazené číslo vrátí 409 `NumberTaken`.
+         */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -2896,17 +3014,28 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Series list (Přehled sérií / Klasická tabulka / Kanban)
-         * @description filter: All (default) | Mine | StartingWithin3Days | ReadyForPlanning | IncompleteRecords | ContouringOverdue | Archived. Every filter except Archived hides archived series. machineId = any course on that machine; search = birth number, last or first name. sort default StartDate; page from 1, pageSize default 50 (max 500). kpis ignore the filter.
+         * Přehled sérií
+         * @description Filtry (`filter`) odpovídají tlačítkům v Accessu: `All` (výchozí), `Mine` (moje otevřené kroky),
+         *     `StartingWithin3Days` (zahájení do 3 dnů), `ReadyForPlanning` (zakresleno, nenaplánováno),
+         *     `IncompleteRecords` (chybí datum zakreslení, plánující fyzik nebo kurz), `ContouringOverdue`
+         *     (nezakresleno včas), `Archived` (archiv). Kromě `Archived` filtry archivované série skrývají.
+         *
+         *     Odpověď obsahuje řádky s příznaky zvýraznění, celkový počet a souhrnná čísla.
          */
         get: {
             parameters: {
                 query?: {
+                    /** @description `All`, `Mine`, `StartingWithin3Days`, `ReadyForPlanning`, `IncompleteRecords`, `ContouringOverdue`, `Archived` */
                     filter?: components["schemas"]["SeriesFilter"];
+                    /** @description jen série s kurzem na tomto přístroji */
                     machineId?: number;
+                    /** @description rodné číslo, příjmení nebo jméno */
                     search?: string;
+                    /** @description řazení, výchozí podle data zahájení */
                     sort?: components["schemas"]["SeriesSort"];
+                    /** @description stránka od 1 */
                     page?: number;
+                    /** @description počet řádků na stránku */
                     pageSize?: number;
                 };
                 header?: never;
@@ -2977,13 +3106,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export the filtered list for Excel (UTF-8 BOM, ';', classic table columns, one row per course) */
+        /**
+         * Export přehledu do Excelu
+         * @description Stejné filtry jako přehled. CSV v UTF-8 s BOM, oddělovač `;`, sloupce jako klasická tabulka, jeden řádek na kurz.
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description `All`, `Mine`, `StartingWithin3Days`, `ReadyForPlanning`, `IncompleteRecords`, `ContouringOverdue`, `Archived` */
                     filter?: components["schemas"]["SeriesFilter"];
+                    /** @description jen série s kurzem na tomto přístroji */
                     machineId?: number;
+                    /** @description rodné číslo, příjmení nebo jméno */
                     search?: string;
+                    /** @description řazení, výchozí podle data zahájení */
                     sort?: components["schemas"]["SeriesSort"];
                 };
                 header?: never;
@@ -3054,12 +3190,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Series detail with steps, courses and data issues */
+        /** Detail série s kroky, kurzy a datovými chybami */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -3113,12 +3250,16 @@ export interface paths {
                 };
             };
         };
-        /** Update dates and note (null clears a field); the R&V date and due dates are recalculated */
+        /**
+         * Upravit data a poznámku série
+         * @description Prázdná hodnota pole vymaže. Datum OVS (předchozí pracovní den před zahájením, se svátky) a termíny kroků se přepočítají.
+         */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -3201,12 +3342,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Archive (isArchived = true) or unarchive a series */
+        /** Archivovat nebo vrátit z archivu */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -3277,12 +3419,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Event log of the series, newest first, with Czech summaries */
+        /**
+         * Historie změn série
+         * @description Záznamy z auditního logu od nejnovějšího, s českým popisem změny.
+         */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -3353,12 +3499,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a course (number null → next free; a used number → 409 NumberTaken) */
+        /**
+         * Přidat kurz
+         * @description Bez čísla dostane kurz další volné číslo. Obsazené číslo vrátí 409 `NumberTaken`.
+         */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -3450,14 +3600,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Assign (or unassign) a person to a step
-         * @description The assignee's role must equal the step's responsibleRole (else 409 RoleMismatch). Writes StepAssigned and notifies ARIA/e-mail for DataDownload, Contouring and Planning. Done/NotApplicable steps → 409.
+         * Přiřadit pracovníka ke kroku
+         * @description Role pracovníka musí odpovídat kroku (jinak 409 `RoleMismatch`). U kroků Stažení dat, Konturace a Plánování odešle zprávu do ARIA, při prvním přiřazení i při každé změně. Novému řešiteli přijde upozornění.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -3546,14 +3697,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Complete the current (Open) step; optionally hand the next step over
-         * @description Only an Open step (else 409 StepNotOpen). The caller's role must equal responsibleRole unless they hold step.override (else 403). Verification → course isVerified; Planning → isPlanned on active courses. nextAssigneeUserId assigns the step that opens next (second StepAssigned event).
+         * Dokončit krok
+         * @description Jen otevřený krok (jinak 409 `StepNotOpen`) a jen uživatel s rolí kroku, pokud nemá oprávnění `step.override` (jinak 403). Volitelně rovnou přiřadí pracovníka na další krok (`nextAssigneeUserId`).
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -3642,14 +3794,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Return the last done step to Open (undo a mistaken completion); a reason is required
-         * @description Only the last done step of the series (highest order; any done Verification course of that level), else 409 StepNotLastDone. Not Done → 409 StepNotDone; the system step CtSimulation → 409 StepNotReopenable; no reason → 400. Same role rule as complete (403 unless the caller's role is responsibleRole or they hold step.override). Steps opened after it go back to Pending and keep their assignees; completedAt/completedBy are cleared (kept in the StepReopened event); Verification clears the course's isVerified, Planning clears isPlanned. Nothing is sent to ARIA (assignments don't change).
+         * Vrátit omylem dokončený krok
+         * @description Jen poslední dokončený krok série (jinak 409 `StepNotLastDone`) a jen s důvodem (jinak 400). Důvod se zapíše do historie. Do ARIA se nic neposílá.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -3734,10 +3887,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Datové chyby
+         * @description Záznamy, které při převodu neprošly kontrolou (duplicitní číslo kurzu, kurz u cizí série …). Převedly se a čekají na ruční vyřešení.
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description filtr podle stavu */
                     status?: components["schemas"]["DataIssueStatus"];
+                    /** @description filtr podle pravidla kontroly */
                     rule?: string;
                 };
                 header?: never;
@@ -3810,11 +3969,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Označit datovou chybu jako vyřešenou
+         * @description S poznámkou. Pokud záznam pořád koliduje s jiným, vrátí 409.
+         */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -3894,9 +4058,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Přijaté záznamy ke kontrole */
         get: {
             parameters: {
                 query?: {
+                    /** @description filtr podle stavu */
                     status?: components["schemas"]["IntakeStatus"];
                 };
                 header?: never;
@@ -3969,6 +4135,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Potvrdit vybrané záznamy
+         * @description Založí pacienta (pokud neexistuje), sérii a kurz. Návrh se znovu ověří, takže mezitím ručně založená série duplicitu nezpůsobí (stav `Skipped`).
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4044,6 +4214,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Odmítnout vybrané záznamy s důvodem */
         post: {
             parameters: {
                 query?: never;
@@ -4117,6 +4288,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Historie dávek
+         * @description Soubory ze sdílené složky i ručně nahrané: čas přijetí, počet řádků, výsledek a chyba.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -4190,11 +4365,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Znovu zpracovat chybnou dávku ze složky
+         * @description Vrátí soubor ze složky `failed/` ke zpracování. Ručně nahranou dávku nelze opakovat (409), nahrajte opravený soubor.
+         */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -4272,6 +4452,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Ručně nahrát CSV
+         * @description Stejný formát jako sdílená složka: hlavička `PatientId;LastName;FirstName;CourseId;CtSimDate`, datum `dd.MM.yyyy`, oddělovač `;` nebo `,`, UTF-8, nejvýš 10 MB. Řádky, které už ve frontě jsou, se označí jako duplicitní.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4347,11 +4531,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Zprávy do ARIA a e-maily
+         * @description Od nejnovější. Stavy: `Pending` (čeká), `Sent` (doručeno), `Failed` (opakuje se s rostoucí prodlevou), `Dead` (po 10 pokusech, čeká na ruční zásah).
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description filtr podle stavu */
                     status?: components["schemas"]["OutboxStatus"];
+                    /** @description `AriaApi`, `AriaBatchFile` nebo `Email` */
                     channel?: components["schemas"]["OutboxChannel"];
+                    /** @description nejvýš tolik záznamů */
                     take?: number;
                 };
                 header?: never;
@@ -4424,11 +4615,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Znovu odeslat zprávu */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -4495,10 +4688,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Moje upozornění */
         get: {
             parameters: {
                 query?: {
+                    /** @description jen nepřečtená */
                     unreadOnly?: boolean;
+                    /** @description nejvýš tolik záznamů */
                     take?: number;
                 };
                 header?: never;
@@ -4571,11 +4767,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Označit upozornění jako přečtené */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: number;
                 };
                 cookie?: never;
@@ -4644,6 +4842,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Označit všechna upozornění jako přečtená */
         post: {
             parameters: {
                 query?: never;
@@ -4713,6 +4912,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Kam chci dostávat upozornění */
         get: {
             parameters: {
                 query?: never;
@@ -4769,6 +4969,10 @@ export interface paths {
                 };
             };
         };
+        /**
+         * Změnit kanál upozornění
+         * @description `Both` (výchozí), `InApp` nebo `Email`.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -4843,6 +5047,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Zdroj dat přehledu
+         * @description Odkud přehled čerpá (výchozí soubor nebo nahraný export), počet řádků, rozsah dnů a posledních 20 nahrání.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -4900,6 +5108,10 @@ export interface paths {
             };
         };
         put?: never;
+        /**
+         * Nahrát export objednávek z ARIA
+         * @description CSV soubor, nejvýš 50 MB.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4962,6 +5174,10 @@ export interface paths {
                 };
             };
         };
+        /**
+         * Vrátit přehled na výchozí data
+         * @description 409, pokud žádný export nebyl nahrán.
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -5039,13 +5255,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search patients */
+        /**
+         * Hledat pacienty
+         * @description `identifier` = rodné číslo, `name` = jméno.
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description rodné číslo */
                     identifier?: string;
+                    /** @description jméno nebo příjmení */
                     name?: string;
+                    /** @description počet výsledků, nejvýš 200 */
                     _count?: number;
+                    /** @description posun pro stránkování */
                     offset?: number;
                 };
                 header?: never;
@@ -5080,12 +5303,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read patient */
+        /** Pacient */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: string;
                 };
                 cookie?: never;
@@ -5125,13 +5349,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search radiotherapy series as episodes of care */
+        /** Hledat série ozařování */
         get: {
             parameters: {
                 query?: {
+                    /** @description ID pacienta */
                     patient?: string;
+                    /** @description filtr podle stavu */
                     status?: string;
+                    /** @description počet výsledků, nejvýš 200 */
                     _count?: number;
+                    /** @description posun pro stránkování */
                     offset?: number;
                 };
                 header?: never;
@@ -5166,12 +5394,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read radiotherapy series */
+        /** Série ozařování */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: string;
                 };
                 cookie?: never;
@@ -5211,13 +5440,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search workflow steps as tasks */
+        /** Hledat pracovní kroky */
         get: {
             parameters: {
                 query?: {
+                    /** @description ID pacienta */
                     patient?: string;
+                    /** @description filtr podle stavu */
                     status?: string;
+                    /** @description počet výsledků, nejvýš 200 */
                     _count?: number;
+                    /** @description posun pro stránkování */
                     offset?: number;
                 };
                 header?: never;
@@ -5252,12 +5485,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read workflow step */
+        /** Pracovní krok */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description ID záznamu */
                     id: string;
                 };
                 cookie?: never;

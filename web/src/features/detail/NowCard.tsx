@@ -14,7 +14,7 @@ import { useAssignStep, type SeriesDetail, type WorkflowStep } from '../series/q
 import { Card } from './Card'
 import { AssigneePicker } from './AssigneePicker'
 import { DAY, formatDay, NONE, seriesToday, toDay, useCandidates } from './shared'
-import { CompleteForm } from './StepPanel'
+import { CompletionPanel } from '../series/completion/CompletionPanel'
 
 type Step = Schemas['StepDto']
 
@@ -150,7 +150,15 @@ function NowStep({ s, st, heading }: { s: SeriesDetail; st: Step; heading: strin
             className="overflow-hidden"
           >
             <div className="pt-4">
-              <CompleteForm s={s} st={st} onCancel={() => setCompleting(false)} onDone={() => setCompleting(false)} />
+              <CompletionPanel
+                seriesId={s.id}
+                step={st.step}
+                stepId={st.id}
+                scope="any"
+                variant="inline"
+                onCancel={() => setCompleting(false)}
+                onDone={() => setCompleting(false)}
+              />
             </div>
           </motion.div>
         )}

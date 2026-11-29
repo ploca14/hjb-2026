@@ -141,21 +141,21 @@ test('3 · karta čeká a člověk klikne na skutečné „Potvrdit“ ve formul
       writes.push(`${req.method()} ${u.pathname}`)
   })
   const calls = await mockModel(page, [
-    { parts: [act({ ref: 'Konturace je hotová', action: 'press' }, { ref: 'Potvrdit', action: 'press' })] },
+    { parts: [act({ ref: 'Konturace je hotová', action: 'press' }, { ref: 'Dokončit', action: 'press' })] },
     { parts: [say('Uložil jsem to.')] },
     { parts: [say('Konturaci jste potvrdili vy.')] },
   ])
   await send(page, 'Konturace u Nagye je hotová.')
   const card = page.getByRole('alertdialog', { name: 'Potvrďte změnu' })
   // Opening the completion form saves nothing, so the only card is the save itself. Its title is the form button's
-  // data-agent-confirm sentence (StepPanel.tsx → CompleteForm). The test never approves it: that would be the
+  // data-agent-confirm sentence (CompletionPanel.tsx). The test never approves it: that would be the
   // agent's save, not the person's.
   await expect(card).toBeVisible()
   await expect(card).toContainText('Dokončí krok Konturace')
   expect(writes).toEqual([])
   await page.screenshot({ path: path.join(out, '3-card-waiting.png') })
   // The person presses the page's own „Potvrdit“ in the completion form, not the card.
-  await page.locator('main form').getByRole('button', { name: 'Potvrdit', exact: true }).click()
+  await page.locator('main form').getByRole('button', { name: 'Dokončit', exact: true }).click()
   await expect(bar(page).getByText(TAKEN_OVER)).toBeVisible()
   await expect(card).toHaveCount(0)
   await page.waitForTimeout(1500)
@@ -170,7 +170,7 @@ test('3 · karta čeká a člověk klikne na skutečné „Potvrdit“ ve formul
   const done = await completions()
   console.log(`writes: ${writes.join(', ')}; history: ${done.map((h) => `${h.summary} (${h.actor})`).join(' | ')}`)
   expect(done).toHaveLength(1)
-  expect(writes).toHaveLength(1)
+  expect(writes).toHaveLength(2) // the completion and the Zakreslení date the panel saves with it
   expect(calls).toHaveLength(1) // the agent never got to its next model call
   await expect(bar(page).getByText('Uložil jsem to.')).toHaveCount(0) // and so never claimed the save
 
@@ -178,7 +178,7 @@ test('3 · karta čeká a člověk klikne na skutečné „Potvrdit“ ve formul
   await waitForCalls(calls, 2)
   expect(calls[1].body).toContain('klik na „Potvrdit“')
   expect(calls[1].body).toContain('uložil on, ne asistent')
-  expect(writes).toHaveLength(1)
+  expect(writes).toHaveLength(2)
   expect(consoleErrors).toEqual([])
 })
 

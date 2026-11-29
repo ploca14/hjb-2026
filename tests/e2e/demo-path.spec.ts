@@ -57,12 +57,12 @@ async function pick(page: Page, trigger: Locator, option: string) {
   await expect(trigger).toContainText(option)
 }
 
-// The done button says the step in plain words („Data jsou stažená“); it opens the hand-over form.
+// The done button says the step in plain words („Data jsou stažená“); it opens the completion panel.
 async function complete(page: Page, label: string, doneButton: string, nextAssignee: string | null) {
   await nowCard(page).getByRole('button', { name: doneButton }).click()
-  const form = page.locator('form', { hasText: `Dokončit „${label}“` })
+  const form = page.locator('form', { hasText: `Dokončit ${label}` })
   if (nextAssignee) await pick(page, form.getByRole('combobox'), nextAssignee)
-  await form.getByRole('button', { name: 'Potvrdit' }).click()
+  await form.getByRole('button', { name: 'Dokončit', exact: true }).click()
   await expect(form).toBeHidden()
 }
 
@@ -73,9 +73,12 @@ test('demo path: intake → hand-overs → ARIA + e-mail → fail mode → views
   const lekar = await me(lekarCtx.request)
   await lekarCtx.close()
 
-  // 1. Physicist logs in; Přehled shows migrated series and the overdue KPI.
+  // 1. Physicist logs in and lands on their work list; Přehled shows migrated series and the overdue KPI.
   await login(page, 'fyzik')
+  await expect(page).toHaveURL(/\/my\/tasks/)
+  await expect(page.getByRole('heading', { name: 'Moje úkoly' })).toBeVisible()
   const fyzik = await me(page.request)
+  await page.getByRole('link', { name: 'Přehled sérií' }).first().click()
   await expect(page.getByRole('heading', { name: 'Přehled sérií' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^\d+ Nezakresleno včas$/ })).toBeVisible()
   await expect(page.getByText(/\b[1-9]\d+ aktivních sérií\b/).first()).toBeVisible()
