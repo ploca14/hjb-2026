@@ -17,6 +17,7 @@ import { NO_HANDOVER, startsSoonDays, useHandoverDefault } from '../handover'
 import {
   reopenSteps,
   useCompleteStep,
+  useSetCourseTechnique,
   useLookups,
   useSeriesChanged,
   useSeriesDetail,
@@ -31,6 +32,7 @@ import {
   nextStepOf,
   planningDue,
   planningTightness,
+  qaOutlook,
   startWhen,
   type Step,
 } from './model'
@@ -38,6 +40,7 @@ import {
 const NONE = NO_HANDOVER
 const DATE_REASON = 'Zakresleno při dokončení Konturace'
 const UNDO_REASON = 'Vráceno hned po dokončení'
+const TECH_REASON = 'Technika doplněna při dokončení Plánování'
 const UNDO_MS = 15_000
 
 export type CompletionPanelProps = {
@@ -59,9 +62,9 @@ type Phase =
   | { kind: 'edit' }
   | { kind: 'saving' }
   /** Nothing was saved (network, 500, role refused). The typed values stay. */
-  | { kind: 'error'; text: string }
+  | { kind: 'error'; text: string; savedTech?: string[] }
   /** Somebody else completed or reopened the step meanwhile (409): `fresh` is what the series looks like now. */
-  | { kind: 'conflict'; fresh: SeriesDetail; kept: string | null }
+  | { kind: 'conflict'; fresh: SeriesDetail; kept: string | null; savedTech?: string[] }
   /** The step is done and handed over, only the Zakreslení date failed to save. Retry saves just the date. */
   | { kind: 'dateFailed'; text: string; date: string; who: string | null }
 
@@ -135,12 +138,20 @@ function Body({
   const lastOfStage = remaining.length === 0 && others.length === 0
   const waiting = remaining.length === 0 && others.length > 0
   const upcoming = nextStepOf(s, st)
-  const next = lastOfStage ? nextStepOf(s, st) : undefined
-  const people = next ? (lookups?.users.filter((u) => u.roleName === next.responsibleRole) ?? []) : []
-  const { suggested, remember } = useHandoverDefault(next, people)
+  const setTechnique = useSetCourseTechnique()
+  const storedTech = useRef<string[]>([])
+  const planning = st.step === 'Planning'
+  // Courses without a technique: Plánování can say it here, which decides whether QA is needed at all.
+  // Frozen at open: a course stays in the form after its technique was saved, so a failed retry still shows it.
+  const [lacking] = useState(() => (planning ? s.courses.filter((c) => c.isActive && c.techniqueId == null) : []))
 
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
   const [picked, setPicked] = useState<string | null>(null)
+  const [techRaw, setTech] = useState<Record<number, number | null>>(() => Object.fromEntries(lacking.map((c) => [c.id, null] as const)))
+  const outlook = qaOutlook(s, lookups?.techniques, techRaw)
+  const next = lastOfStage ? nextStepOf(s, st, planning && outlook.skip) : undefined
+  const people = next ? (lookups?.users.filter((u) => u.roleName === next.responsibleRole) ?? []) : []
+  const { suggested, remember } = useHandoverDefault(next, people)
   const [date, setDate] = useState<string | null>(() => (s.contouringDate && s.contouringDate <= today ? s.contouringDate : today))
   // Nobody to choose from: the hand-over is a plain „nikomu“, nothing to decide.
   const assignee: string | null = !next ? null : (picked ?? suggested ?? (people.length === 0 && lookups ? NONE : null))
@@ -163,11 +174,18 @@ function Body({
 
   const kept = next && targetName ? `${next.displayName.toLocaleLowerCase('cs-CZ')}: ${targetName}` : null
   const nextDue = next ? (next.step === 'Planning' ? planningDue(s, lookups?.techniques, date) : next.dueDate) : null
+  const qaNote = !planning
+    ? ''
+    : outlook.skip
+      ? `QA se přeskočí, technika ${outlook.names.join(', ')} ho nevyžaduje → `
+      : outlook.unknown.length > 0
+        ? 'QA zatím nelze určit (chybí technika) → '
+        : ''
   const heldBy = others.map((x) => `${x.courseCode ?? ''}${x.assigneeName ? ` (${x.assigneeName})` : ''}`.trim()).join(', ')
   const consequence = waiting
     ? `${upcoming?.displayName ?? 'Další krok'} se otevře po ověření: ${heldBy}`
     : next
-    ? `${next.displayName} → ${targetName ?? 'bez řešitele'}${nextDue ? `, termín ${formatDateShort(nextDue)}` : ''}`
+    ? `${qaNote}${next.displayName} → ${targetName ?? 'bez řešitele'}${nextDue ? `, termín ${formatDateShort(nextDue)}` : ''}`
     : remaining.length > 0
       ? `Zbývá ${label}: ${remaining.map((x) => x.courseCode).join(', ')}`
       : 'Série je po tomto kroku dokončena.'
@@ -175,7 +193,7 @@ function Body({
 
   const needsDate = contouring && !!date && date !== s.contouringDate
   const ready = !!lookups && !refusal && !dateError && (!next || assignee !== null)
-  const primary = assignee === NONE && warnings.length > 0 ? 'Dokončit bez řešitele' : 'Dokončit'
+  const primary = planning && outlook.unknown.length > 0 ? 'Dokončit i tak' : assignee === NONE && warnings.length > 0 ? 'Dokončit bez řešitele' : 'Dokončit'
 
   const saveDate = (base: SeriesDetail, value: string) =>
     update.mutateAsync({
@@ -241,7 +259,16 @@ function Body({
     // The cache moves on as soon as the step is saved: keep this step on screen until the outcome is shown.
     onHold(st)
     let after: SeriesDetail
+    // Courses whose technique is already stored (also from an earlier attempt): a later failure must say so, a retry skips them.
+    const saved = storedTech.current
     try {
+      // The techniques first: they decide whether QA is needed when the step is completed.
+      for (const [id, techniqueId] of Object.entries(techRaw)) {
+        const c = lacking.find((x) => x.id === Number(id))
+        if (!c || techniqueId === null || saved.includes(c.code)) continue
+        await setTechnique.mutateAsync({ seriesId: s.id, courseId: c.id, techniqueId, reason: TECH_REASON })
+        saved.push(c.code)
+      }
       after = await complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: lastOfStage ? target : null })
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -256,12 +283,12 @@ function Body({
               tone: 'warn',
               duration: 20_000,
             })
-            return setPhase({ kind: 'conflict', fresh, kept })
+            return setPhase({ kind: 'conflict', fresh, kept, savedTech: saved })
           }
         }
       }
       onHold(null)
-      return setPhase({ kind: 'error', text: errorText(e) })
+      return setPhase({ kind: 'error', text: errorText(e), savedTech: saved })
     }
     if (needsDate) {
       try {
@@ -366,6 +393,7 @@ function Body({
         <p className="m-0 text-small text-muted">
           Vaše zadání zůstalo zachováno:{contouring && date ? ` zakresleno ${formatDateShort(date)}` : ''}
           {phase.kept ? ` · dál ${phase.kept}` : ''}
+          {phase.savedTech?.length ? ` · technika kurzu ${phase.savedTech.join(', ')} se uložila` : ''}
         </p>
         <Actions
           {...props}
@@ -399,6 +427,32 @@ function Body({
           </div>
           {dateError ? <FieldError>{dateError}</FieldError> : !s.contouringDate && <FieldDescription>Z data se spočítá termín plánování.</FieldDescription>}
         </Field>
+      )}
+
+      {lacking.length > 0 && (
+        // One calm question (most kurzy have no technique yet), picker inline; never a second alert box.
+        <div className="flex flex-col gap-3 rounded-md bg-info-bg px-4 py-3">
+          {outlook.unknown.length > 0 && (
+            <p className="m-0 text-small text-ink-2">
+              Vyberte techniku kurzu {outlook.unknown.map((c) => c.code).join(', ')} – podle ní se pozná, zda je potřeba QA. Nevíte-li, krok můžete dokončit i tak a techniku doplnit později.
+            </p>
+          )}
+          {lacking.map((c) => (
+            <Field key={c.id}>
+              <FieldLabel>Technika pro {c.code}</FieldLabel>
+              <Select
+                options={(lookups?.techniques ?? [])
+                  .filter((t) => t.isActive)
+                  .map((t) => ({ value: String(t.id), label: t.name, detail: t.requiresVerification ? 'vyžaduje QA' : 'bez QA' }))}
+                value={techRaw[c.id] != null ? String(techRaw[c.id]) : null}
+                placeholder="– nezadáno –"
+                onValueChange={(v) => setTech((t) => ({ ...t, [c.id]: v ? Number(v) : null }))}
+                size="md"
+                className="w-full"
+              />
+            </Field>
+          ))}
+        </div>
       )}
 
       {next && people.length > 0 && (
@@ -450,19 +504,25 @@ function Body({
 
       {phase.kind === 'error' && (
         <Notice tone="warn" icon>
-          <span>Nepodařilo se uložit ({phase.text}). Nic se nezměnilo, zadání máte zachované.</span>
+          <span>
+            {phase.savedTech?.length
+              ? `Technika kurzu ${phase.savedTech.join(', ')} je už uložená, ale krok se nepodařilo dokončit (${phase.text}). Zadání máte zachované, zkuste znovu.`
+              : `Nepodařilo se uložit (${phase.text}). Nic se nezměnilo, zadání máte zachované.`}
+          </span>
         </Notice>
       )}
 
       <Actions
         {...props}
+        // The button stays disabled until the hand-over is decided (spec AC3), so the reason sits right next to it.
+        hint={phase.kind === 'edit' && next && people.length > 0 && assignee === null ? `Vyberte, komu předat ${next.displayName}, nebo „Nikomu“.` : undefined}
         primary={{
           label: phase.kind === 'error' ? 'Zkusit znovu' : primary,
           onClick: submit,
           disabled: !ready || saving,
           agent: `Dokončí krok ${label}${course} u ${s.patient.lastName} ${s.patient.firstName} (série ${s.code})${
             contouring && date ? `, zakresleno ${formatDateShort(date)}` : ''
-          }${next ? (target ? ` a předá krok ${next.displayName}: ${targetName}` : ` a nechá krok ${next.displayName} bez řešitele${warnings.length ? ` (${warnings[0]!.replace(/\.$/, '')})` : ''}`) : ''}.`,
+          }${Object.entries(techRaw).some(([, v]) => v !== null) ? `, doplní techniku (${outlook.names.join(', ')})` : ''}${next ? (target ? ` a předá krok ${next.displayName}: ${targetName}` : ` a nechá krok ${next.displayName} bez řešitele${warnings.length ? ` (${warnings[0]!.replace(/\.$/, '')})` : ''}`) : ''}.`,
         }}
       />
     </Shell>
@@ -512,9 +572,15 @@ function Actions({
   primary,
   cancelLabel = 'Zrušit',
   extra,
-}: Pick<CompletionPanelProps, 'variant' | 'onCancel'> & { primary: PrimaryAction | null; cancelLabel?: string; extra?: ReactNode }) {
+  hint,
+}: Pick<CompletionPanelProps, 'variant' | 'onCancel'> & { primary: PrimaryAction | null; cancelLabel?: string; extra?: ReactNode; hint?: string }) {
   const buttons = (
     <>
+      {hint && (
+        <p aria-live="polite" className="m-0 mr-auto min-w-0 flex-1 basis-48 text-small text-muted">
+          {hint}
+        </p>
+      )}
       {extra}
       {variant === 'dialog' ? (
         <DialogClose className={buttonClass({ variant: 'secondary' })}>{cancelLabel}</DialogClose>

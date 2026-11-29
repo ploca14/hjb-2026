@@ -8,6 +8,7 @@ import { P } from '../../app/permissions'
 import { stepState, stepStateLabel, type StepState } from '../../components/detail/stepState'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { cn } from '../../lib/cn'
+import { qaHint, qaStateOf } from '../series/qa'
 import type { SeriesDetail } from '../series/queries'
 import { SeriesDates } from './SeriesDates'
 import { StepPanel } from './StepPanel'
@@ -55,6 +56,8 @@ export function SeriesOverview({
   const has = useHasPermission()
   const reduce = useReducedMotion()
   const list = stages(s.steps)
+  const qa = qaStateOf(s.steps, s.courses)
+  const qaWords = qaHint(qa)
   const [picked, setPicked] = useState<WorkflowStep | null>(null)
   const stage = list.find((x) => x.step === picked) ?? null
   const openIssues = s.dataIssues.filter((d) => d.status === 'Open')
@@ -78,14 +81,24 @@ export function SeriesOverview({
                 x.state === 'current' || x.state === 'late' ? 'font-semibold text-ink' : x.state === 'done' ? 'text-ink' : 'text-muted',
               )}
             >
-              <StageIcon state={x.state} />
-              {short[x.step]}
-              <span className="sr-only">: {stepStateLabel[x.state].toLowerCase()}</span>
+              <StageIcon state={x.state} unknown={x.step === 'Verification' && qa.kind === 'unknown'} />
+              <span className={cn(x.step === 'Verification' && qa.kind === 'not-required' && 'line-through decoration-muted')}>{short[x.step]}</span>
+              <span className="sr-only">
+                : {stepStateLabel[x.state].toLowerCase()}
+                {x.step === 'Verification' && qaWords ? `, ${qaWords.toLowerCase()}` : ''}
+              </span>
             </Toggle>
             {i < list.length - 1 && <span aria-hidden className={cn('mx-0.5 h-px min-w-2 flex-1', x.state === 'done' ? 'bg-ok/50' : 'bg-line-strong')} />}
           </Fragment>
         ))}
       </ToggleGroup>
+
+      {qa.kind === 'unknown' && (
+        <p className="m-0 flex items-start gap-2 rounded-md bg-warn-bg px-3 py-2 text-small text-warn">
+          <TriangleAlert aria-hidden size={16} className="mt-px shrink-0" />
+          <span>QA zatím neurčeno: chybí technika{qa.missingTechnique > 1 ? ` (${qa.missingTechnique} kurzy)` : ''}. Doplňte ji v záložce Kurzy.</span>
+        </p>
+      )}
 
       <AnimatePresence initial={false} mode="popLayout">
         {stage && (
@@ -138,12 +151,13 @@ export function SeriesOverview({
 }
 
 /** Figma progress strip: done a green check, the open step a filled dot, waiting an empty ring. */
-function StageIcon({ state }: { state: StepState }) {
+function StageIcon({ state, unknown }: { state: StepState; unknown?: boolean }) {
   return (
     <span
       aria-hidden
+      data-qa-unknown={unknown || undefined}
       className={cn(
-        'inline-flex size-5 shrink-0 items-center justify-center rounded-full',
+        'relative inline-flex size-5 shrink-0 items-center justify-center rounded-full',
         state === 'done' && 'ring-[1.5px] ring-ok ring-inset text-ok',
         state === 'late' && 'bg-warn text-on-strong',
         state === 'pending' && 'ring-[1.5px] ring-line-strong ring-inset',
@@ -159,6 +173,7 @@ function StageIcon({ state }: { state: StepState }) {
       ) : state === 'na' ? (
         <Minus size={12} />
       ) : null}
+      {unknown && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warn ring-2 ring-canvas" />}
     </span>
   )
 }

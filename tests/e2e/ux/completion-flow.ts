@@ -83,11 +83,18 @@ export const APP_TODAY = '2026-09-11'
 
 /**
  * Free setup for Plánování: like setupKonturace, then lekar finishes Konturace (dated today) and the planner is
- * `fyzik`. The course has IMRT (QA required) and the QA step is planned for `fyzik`, so the panel pre-fills it.
+ * `fyzik`. By default the course has IMRT (QA required) and the QA step is planned for `fyzik`, so the panel pre-fills it;
+ * `techniqueId` (a number, or null for none) and `plannedSteps` change that.
  * Returns a page logged in as fyzik, on Moje úkoly.
  */
-export async function setupPlanning(browser: Browser, request: APIRequestContext, lastName: string) {
-  const k = await setupKonturace(browser, request, lastName, { plannedPlanner: true, techniqueId: 2 })
+export async function setupPlanning(
+  browser: Browser,
+  request: APIRequestContext,
+  lastName: string,
+  opts: { techniqueId?: number | null; plannedSteps?: ('Verification' | 'RecordAndVerify')[]; startDate?: string } = {},
+) {
+  const technique = opts.techniqueId === undefined ? 2 : opts.techniqueId
+  const k = await setupKonturace(browser, request, lastName, { plannedPlanner: true, techniqueId: technique ?? undefined, startDate: opts.startDate })
   const konturace = (await detailOf(k.page, k.id)).steps.find((x) => x.step === 'Contouring')!
   const done = await k.page.request.post(`/api/steps/${konturace.id}/complete`, { data: { nextAssigneeUserId: k.fyzik.id, reason: null } })
   expect(done.ok(), await done.text()).toBe(true)
@@ -96,7 +103,7 @@ export async function setupPlanning(browser: Browser, request: APIRequestContext
   const ctx = await browser.newContext({ baseURL: base })
   const page = await ctx.newPage()
   await loginSetup(page, 'fyzik')
-  for (const qa of (await detailOf(page, k.id)).steps.filter((x) => x.step === 'Verification')) {
+  for (const qa of (await detailOf(page, k.id)).steps.filter((x) => (opts.plannedSteps ?? ['Verification']).includes(x.step as 'Verification') && x.status !== 'NotApplicable')) {
     const r = await page.request.post(`/api/steps/${qa.id}/assign`, { data: { assigneeUserId: k.fyzik.id, reason: null } })
     expect(r.ok(), await r.text()).toBe(true)
   }

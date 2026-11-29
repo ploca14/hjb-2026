@@ -10,7 +10,9 @@ import { Button } from '../../components/ui/Button'
 import { FilterChips } from '../../components/ui/FilterChips'
 import { KpiTile } from '../../components/ui/KpiTile'
 import { SearchField } from '../../components/ui/SearchField'
+import { Pill } from '../../components/ui/Pill'
 import { StepStrip } from '../../components/ui/StepStrip'
+import { qaStateOf, qaStripProps } from '../series/qa'
 import { cn } from '../../lib/cn'
 import { useUrlState, useUrlText } from '../../lib/useUrlState'
 import { formatBirthNumber, formatDateShort, formatLongDate, relativeDays, searchText } from '../../ui/format'
@@ -136,18 +138,25 @@ export function MyTasksPage() {
       text: (t) => (t.series.startDate ? `${formatDateShort(t.series.startDate)} (${relativeDays(t.series.daysToStart)})` : ''),
       sortValue: (t) => t.series.startDate,
     },
-    { id: 'steps', header: 'Kroky', width: 150, cell: (t) => <StepStrip steps={t.series.steps} />, text: (t) => t.series.steps.map((x) => `${x.shortCode} ${x.status}`).join(', ') },
+    { id: 'steps', header: 'Kroky', width: 150, cell: (t) => <StepStrip steps={t.series.steps} {...qaStripProps(t.series.steps, t.series.courses)} />, text: (t) => t.series.steps.map((x) => `${x.shortCode} ${x.status}`).join(', ') },
     {
       id: 'next',
       header: 'Další krok',
-      width: 150,
+      width: 190,
       cell: (t) =>
         t.next ? (
           <span className="flex min-w-0 items-center gap-2">
             {t.next.assigneeName && <Avatar name={t.next.assigneeName} />}
             <span className="flex min-w-0 flex-col">
               <span className={cn('truncate', !t.next.assigneeName && 'text-muted')}>{t.next.assigneeName ?? 'nepřiřazen'}</span>
-              <span className="truncate text-caption text-muted">{names(t.next.step)}</span>
+              <span className="flex min-w-0 flex-col items-start gap-0.5 text-caption text-muted">
+                <span className="truncate">{names(t.next.step)}</span>
+                {t.next.step === 'Verification' && qaStateOf(t.series.steps, t.series.courses).kind === 'unknown' && (
+                  <Pill tone="warn" className="py-0 text-caption" hint="Kurz nemá techniku, QA nelze určit. Doplňte ji na detailu série.">
+                    technika nezadána
+                  </Pill>
+                )}
+              </span>
             </span>
           </span>
         ) : (

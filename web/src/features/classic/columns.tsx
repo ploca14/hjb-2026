@@ -2,6 +2,7 @@ import { Check } from 'lucide-react'
 import type { DataTableColumn } from '../../components/table/DataTable'
 import { Pill } from '../../components/ui/Pill'
 import { StepStrip } from '../../components/ui/StepStrip'
+import { qaStripProps } from '../series/qa'
 import { formatBirthNumber, formatDate, formatDateShort, relativeDays } from '../../ui/format'
 import type { SeriesListItem } from '../series/queries'
 import { Person, SkeletonPerson, SkeletonSteps } from './cells'
@@ -76,7 +77,7 @@ export const SERIES_COLUMNS: SeriesColumn[] = [
     // Overdue first, then by how far the series got.
     sortValue: (s) => (s.highlights.hasOverdueStep ? 0 : 10) + (s.currentStep ? STEP_ORDER.indexOf(s.currentStep) : 9),
     // Overdue shows as the purple step and the row's edge, so the strip needs no extra pill.
-    cell: (s) => <StepStrip steps={s.steps} size="sm" />,
+    cell: (s) => <StepStrip steps={s.steps} size="sm" {...qaStripProps(s.steps, s.courses)} />,
     skeleton: (
 <SkeletonSteps />
     ),
