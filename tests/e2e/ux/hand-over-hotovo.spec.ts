@@ -3,7 +3,7 @@ import { lekarInfo, loginSetup, setupSeries, startTask } from './hand-over-flow'
 import { budget } from './task-cost'
 
 // „Hotovo“ from Moje úkoly (the most used path), nobody planned, two hand-overs in ONE browser.
-// First: Hotovo, combobox, option, Potvrdit hotovo. Second: the doctor is already in the dialog ("last handed to").
+// First: Hotovo, combobox, option, Dokončit. Second: the doctor is already in the dialog ("last handed to").
 // Before (= the first hand-over, nothing to pre-fill): 4 clicks, KLM 6.15 s. After (second): 2 clicks, KLM 2.40 s.
 // Budget = measured + 20 %: clicks 3 (rounded up), screens 1, KLM 2.88 s.
 test('UX task: Hotovo from Moje úkoly, second hand-over pre-fills the last doctor', async ({ page, request, browser }) => {
@@ -19,10 +19,10 @@ test('UX task: Hotovo from Moje úkoly, second hand-over pre-fills the last doct
     const dialog = page.getByRole('dialog')
     const select = dialog.getByRole('combobox')
     if (pick) {
-      await expect(select).toHaveText(/^Bez předání/)
+      await expect(select).toHaveText(/^– vyberte –/)
       await t.pick(select, lekar.displayName)
     } else await expect(select).toHaveText(new RegExp(`^${lekar.displayName}`))
-    await t.click(dialog.getByRole('button', { name: 'Potvrdit hotovo' }))
+    await t.click(dialog.getByRole('button', { name: 'Dokončit', exact: true }))
     await expect(dialog).toBeHidden()
     return t.finish()
   }

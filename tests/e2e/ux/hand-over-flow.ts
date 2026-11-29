@@ -55,15 +55,15 @@ export async function handOver(page: Page, t: Task, shown: string, lekar: string
   await t.click(page.getByRole('row').filter({ hasText: shown }))
   await expect(page).toHaveURL(/\/series\/\d+/)
   await t.click(nowCard(page).getByRole('button', { name: 'Data jsou stažená' }))
-  const form = page.locator('form', { hasText: 'Dokončit „Stažení dat“' })
+  const form = page.locator('form', { hasText: 'Dokončit Stažení dat' })
   if (pick) {
-    await expect(form.getByRole('combobox')).toHaveText(/^Bez předání/)
+    await expect(form.getByRole('combobox')).toHaveText(/^– vyberte –/)
     await t.pick(form.getByRole('combobox'), lekar)
   } else {
     // Pre-filled; the person sees the name and could change it.
     await expect(form.getByRole('combobox')).toHaveText(new RegExp(`^${lekar}`))
   }
-  await t.click(form.getByRole('button', { name: 'Potvrdit' }))
+  await t.click(form.getByRole('button', { name: 'Dokončit', exact: true }))
   await expect(form).toBeHidden()
   await expect(nowCard(page).getByRole('heading', { level: 2 })).toHaveText('Konturace')
 }
