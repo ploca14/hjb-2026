@@ -101,10 +101,10 @@ const near = (page: Page, text: string, w: number, h: number): Target => ({
 
 const overviewTargets = (page: Page): Targets => ({
   ...nav(page),
-  lessThan3Chip: chip(page, /^Méně než 3 dny\s*\d+$/),
+  lessThan3Chip: page.locator('button, [role=button]').filter({ hasText: /^\d+ Zahájení do 3 dnů/ }).first(), // chip removed: the tile opens the same list
   lessThan3Card: page.locator('button, [role=button]').filter({ hasText: /^Zahájení do 3 dnů/ }).first(),
   kPlanChip: chip(page, /^K plánování\s*\d+$/),
-  unfilledChip: chip(page, /^Po termínu\s*\d+$/),
+  unfilledChip: page.locator('button, [role=button]').filter({ hasText: /^\d+ Po termínu/ }).first(), // chip removed: the tile opens the same list
   statUnfilled: statCard(page, 'Po termínu', 30),
   mineChip: chip(page, /^Moje\s*\d+$/),
   search: page.getByPlaceholder(/^Hledat RČ/),
@@ -112,7 +112,7 @@ const overviewTargets = (page: Page): Targets => ({
   newSeries: page.getByRole('main').getByRole('link', { name: 'Nová série' }).or(page.getByRole('main').getByRole('button', { name: 'Nová série' })),
   pasteBtn: page.getByRole('button', { name: 'Vložit pacienty' }),
   exportCsv: page.getByRole('button', { name: 'Export CSV' }),
-  statMenu: page.getByRole('button', { name: /^Statistika/ }),
+  statMenu: page.getByRole('link', { name: /^Statistika/ }), // moved to the sidebar
   columnsBtn: page.getByRole('button', { name: 'Sloupce', exact: true }),
   kanban: page.getByRole('radio', { name: 'Kanban' }).or(page.getByRole('button', { name: 'Kanban' })),
 })

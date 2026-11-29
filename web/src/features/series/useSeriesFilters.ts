@@ -9,10 +9,13 @@ export const FILTERS: { value: SeriesFilter; label: string }[] = [
   { value: 'Mine', label: 'Moje' },
   { value: 'StartingWithin3Days', label: 'Méně než 3 dny' },
   { value: 'ReadyForPlanning', label: 'K plánování' },
-  { value: 'IncompleteRecords', label: 'Neúplné záznamy pacientů' },
+  { value: 'IncompleteRecords', label: 'Neúplné záznamy' },
   { value: 'ContouringOverdue', label: 'Po termínu' },
   { value: 'Archived', label: 'Archiv' },
 ]
+
+/** The chips on Přehled: the rest of FILTERS is reached by a KPI tile (or the URL) and only needs a label. */
+export const CHIPS: { value: SeriesFilter; label: string }[] = FILTERS.filter((f) => ['All', 'Mine', 'ReadyForPlanning', 'IncompleteRecords'].includes(f.value))
 
 export type SeriesFilterPatch = Partial<Record<keyof SeriesSearch, string | number | Record<string, string> | undefined>>
 
