@@ -10,7 +10,7 @@ import { pressable } from '../components/ui/Button'
 import { cn } from '../lib/cn'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { ApiError } from './api'
-import { useLogin, useMe } from './auth'
+import { landingPath, useLogin, useMe } from './auth'
 
 const inputClass =
   'h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-body text-ink outline-none transition-[border-color,box-shadow] duration-150 ease-(--ease-out) placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-ink/10'
@@ -30,7 +30,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
-  if (me) return <Navigate to="/" href={back} replace />
+  if (me) return <Navigate to={landingPath(me)} href={back} replace />
 
   const submit = (e: FormEvent) => {
     e.preventDefault()

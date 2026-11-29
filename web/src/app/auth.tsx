@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { appToday, setAppToday } from '../lib/appToday'
+import { P } from './permissions'
 import { api, ApiError, unwrap, type Schemas } from './api'
 
 export type Me = Schemas['MeDto']
@@ -28,6 +29,12 @@ export function useMe() {
 export function useAppToday() {
   const { data: me } = useMe()
   return me?.today ?? appToday()
+}
+
+/** Where a user lands after login: people who work assigned steps (step.complete) open their work list; whoever also manages users (admin) keeps the series overview. */
+export function landingPath(me: Me): '/' | '/my/tasks' {
+  const has = (p: string) => me.permissions.includes(p)
+  return has(P.stepComplete) && !has(P.usersManage) ? '/my/tasks' : '/'
 }
 
 export function useHasPermission() {
