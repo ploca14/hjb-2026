@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { seriesState, setupKonturace } from './completion-flow'
+import { detailOf, seriesState, setupKonturace } from './completion-flow'
 import { shot } from './helpers'
 
 // Review M3 of #61: „Schválit kontury“ and a kanban drop used to call `complete` directly (no date, nobody for Plánování).
@@ -7,8 +7,14 @@ import { shot } from './helpers'
 test('Schválit kontury opens the completion panel: date and planner are asked, Konturace done with the date', async ({ browser, request }) => {
   const s = await setupKonturace(browser, request, 'Uxkontury', { plannedPlanner: true })
   const page = s.page
-  await page.goto(`/series/${s.id}`)
-  await page.getByRole('link', { name: /^Kontury kurzu/ }).first().click()
+  // The contour demo data blocks approval for every fifth course id (`id % 5 === 3`): use a course that is approvable.
+  let course = (await detailOf(page, s.id)).courses[0]!.id
+  if (course % 5 === 3) {
+    const add = await page.request.post(`/api/series/${s.id}/courses`, { data: { number: null, siteId: null, techniqueId: null, machineId: null, note: null } })
+    expect(add.ok(), await add.text()).toBe(true)
+    course = (await detailOf(page, s.id)).courses.map((c) => c.id).sort((a, b) => b - a)[0]!
+  }
+  await page.goto(`/series/${s.id}?kontury=${course}`)
   await page.getByRole('button', { name: 'Schválit kontury' }).click()
   const dialog = page.getByRole('dialog', { name: /Dokončit Konturace/ })
   await expect(dialog).toContainText('Zakresleno dne')
