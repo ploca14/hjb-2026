@@ -1,5 +1,6 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { startTransition, useCallback } from 'react'
+import type { QuickFilter } from '../classic/columnFilters'
 import type { SeriesFilter } from './queries'
 import type { SeriesSearch } from './search'
 
@@ -44,7 +45,7 @@ export function useSetSeriesFilters() {
 }
 
 /** The URL keys the filters read; `f` is any string there (search.ts), a SeriesFilter once read. */
-type FilterParams = { f?: string; m?: number; q?: string; p?: number }
+type FilterParams = { f?: string; m?: number; q?: string; p?: number; k?: QuickFilter }
 
 const selectFilter = (s: FilterParams) => (s.f ?? 'All') as SeriesFilter
 
@@ -53,14 +54,14 @@ export function useSeriesFilter(): SeriesFilter {
   return useSearch({ strict: false, select: selectFilter })
 }
 
-const selectFilters = (s: FilterParams) => ({ filter: (s.f ?? 'All') as SeriesFilter, machineId: s.m, search: s.q ?? '', page: s.p ?? 1 })
+const selectFilters = (s: FilterParams) => ({ filter: (s.f ?? 'All') as SeriesFilter, machineId: s.m, search: s.q ?? '', page: s.p ?? 1, quick: s.k })
 
 /**
  * Filter state lives in the URL (?f=&m=&q=&p=, see search.ts), so it survives the view switch and can be shared.
  * Selects just these keys (structurally shared), so a view switch (?v=) or another search key doesn't re-render the users.
  */
 export function useSeriesFilters() {
-  const { filter, machineId, search, page } = useSearch({ strict: false, select: selectFilters, structuralSharing: true })
+  const { filter, machineId, search, page, quick } = useSearch({ strict: false, select: selectFilters, structuralSharing: true })
   const set = useSetSeriesFilters()
-  return { filter, machineId, search, page, set }
+  return { filter, machineId, search, page, quick, set }
 }

@@ -13,7 +13,7 @@ export const seriesSearchSchema = z.object({
   /** Column filters of the table („Filtr sloupců“): column id → text the column must contain. */
   sl: z.record(z.string(), z.union([z.string(), z.number()]).transform(String)).optional().catch(undefined),
   /** A count under the KPIs used as a filter (see quickFilters.ts). */
-  k: z.enum(['bez-zakresleni', 'bez-planujiciho', 'letos']).optional().catch(undefined),
+  k: z.enum(['bez-zakresleni', 'bez-planujiciho', 'letos', 'ceka-na-planujiciho', 'k-overeni']).optional().catch(undefined),
 })
 
 export type SeriesSearch = z.infer<typeof seriesSearchSchema> & { f?: SeriesFilter }

@@ -2,28 +2,30 @@ import { InfoHint } from '../../components/ui/InfoHint'
 import { KpiTile, warnIsStrong, type KpiTone } from '../../components/ui/KpiTile'
 import type { Schemas } from '../../app/api'
 import type { SeriesFilter } from '../series/queries'
+import type { QuickFilter } from '../classic/columnFilters'
 import { useSeriesFilters } from '../series/useSeriesFilters'
 import { useSeriesKpis } from './useSeriesKpis'
 
 type Kpis = Schemas['SeriesKpisDto']
 
-type Tile = { title: string; value: number; hint: string; definition: string; filter?: SeriesFilter; tone?: KpiTone }
+type Tile = { title: string; value: number; hint: string; definition: string; filter?: SeriesFilter; quick?: QuickFilter; tone?: KpiTone }
 
 export type KpiRowProps = {
   /** From a list response the page already has; without it the row loads its own. */
   kpis?: Kpis
-  /** Defaults to the URL filter (?f=). */
-  active?: SeriesFilter
-  onFilter?: (f: SeriesFilter) => void
 }
 
-/** KPI tiles; the ones with a filter toggle it (pressed = active). Counts ignore the active filter (API). */
-export function KpiRow({ kpis: given, active: activeProp, onFilter: onFilterProp }: KpiRowProps = {}) {
+/**
+ * KPI tiles; each one opens the list it counts (pressed = open). A tile's count ignores the chip, machine, search and
+ * column filters, so pressing one clears those and shows exactly that many series.
+ */
+export function KpiRow({ kpis: given }: KpiRowProps = {}) {
   const filters = useSeriesFilters()
   const { data: fetched } = useSeriesKpis(!given)
   const kpis = given ?? fetched
-  const active = activeProp ?? filters.filter
-  const onFilter = onFilterProp ?? ((f: SeriesFilter) => filters.set({ f }))
+  const isOpen = (t: Tile) => (t.quick ? filters.quick === t.quick : filters.filter === t.filter && !filters.quick)
+  const open = (t: Tile, pressed: boolean) =>
+    filters.set({ f: pressed ? t.filter : undefined, k: pressed ? t.quick : undefined, m: undefined, q: undefined, sl: undefined })
   if (!kpis) return <KpiSkeleton />
 
   const tiles: Tile[] = [
@@ -47,38 +49,35 @@ export function KpiRow({ kpis: given, active: activeProp, onFilter: onFilterProp
       value: kpis.waitingForPlanner,
       hint: 'Zakreslení zadané, chybí plánující',
       definition:
-        'Datum zakreslení je zadané, ale plánování nemá přiřazeného fyzika. Klepnutí zapne filtr „Neúplné záznamy pacientů“, který ukáže i série bez data zakreslení nebo bez kurzu.',
-      filter: 'IncompleteRecords',
+        'Datum zakreslení je zadané, ale plánování nemá přiřazeného fyzika. Klepnutím zobrazíte přesně tyto série.',
+      quick: 'ceka-na-planujiciho',
     },
     {
       title: 'K ověření (QA)',
       value: kpis.awaitingVerification,
       hint: 'Otevřené ověření kurzu',
-      definition: 'Série, kde aspoň jeden kurz čeká na ověření plánu fyzikem (QA). Tahle dlaždice seznam nefiltruje.',
+      definition: 'Série, kde aspoň jeden kurz čeká na ověření plánu fyzikem (QA). Klepnutím zobrazíte přesně tyto série.',
+      quick: 'k-overeni',
     },
   ]
 
   return (
     <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {tiles.map((t) =>
-        t.filter ? (
-          // The hint sits beside the toggle, not in it, so the tile's name stays exactly "<value> <title>".
-          <div key={t.title} className="relative min-w-0">
-            <KpiTile
-              title={t.title}
-              value={t.value}
-              hint={t.hint}
-              tone={t.tone}
-              pressed={active === t.filter}
-              onPressedChange={(pressed) => onFilter(pressed ? t.filter! : 'All')}
-              className="w-full pr-9"
-            />
-            <KpiHint tile={t} className="absolute top-[18px] right-4" />
-          </div>
-        ) : (
-          <StaticKpi key={t.title} {...t} />
-        ),
-      )}
+      {tiles.map((t) => (
+        // The hint sits beside the toggle, not in it, so the tile's name stays exactly "<value> <title>".
+        <div key={t.title} className="relative min-w-0">
+          <KpiTile
+            title={t.title}
+            value={t.value}
+            hint={t.hint}
+            tone={t.tone}
+            pressed={isOpen(t)}
+            onPressedChange={(pressed) => open(t, pressed)}
+            className="w-full pr-9"
+          />
+          <KpiHint tile={t} className="absolute top-[18px] right-4" />
+        </div>
+      ))}
     </div>
   )
 }
@@ -91,21 +90,6 @@ function KpiHint({ tile, className }: { tile: Tile; className?: string }) {
         <span className="opacity-75">Počítá všechny aktivní série bez ohledu na zvolený filtr, přístroj a hledání.</span>
       </span>
     </InfoHint>
-  )
-}
-
-/** Same look as KpiTile for a count that has no matching list filter. */
-function StaticKpi(tile: Tile) {
-  const { title, value, hint } = tile
-  return (
-    <div className="flex min-w-0 flex-col items-start gap-1 rounded-lg border border-line bg-surface p-4 text-ink">
-      <span className="flex w-full items-center justify-between gap-2 text-small font-medium text-ink-2">
-        {title}
-        <KpiHint tile={tile} />
-      </span>
-      <span className="text-display font-semibold tabular-nums">{value}</span>
-      <span className="text-caption text-muted">{hint}</span>
-    </div>
   )
 }
 

@@ -74,7 +74,7 @@ export function MyTasksPage() {
     {
       id: 'patient',
       header: 'Pacient',
-      width: 190,
+      width: 164,
       cell: (t) => (
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-semibold">
@@ -109,11 +109,11 @@ export function MyTasksPage() {
     },
     ...(oneStep
       ? []
-      : [{ id: 'step', header: 'Krok', width: 120, cell: (t: Task) => names(t.step.step), text: (t: Task) => names(t.step.step) }]),
+      : [{ id: 'step', header: 'Krok', width: 96, cell: (t: Task) => names(t.step.step), text: (t: Task) => names(t.step.step) }]),
     {
       id: 'due',
       header: physician ? 'Zakreslit do' : 'Termín',
-      width: 130,
+      width: 112,
       cell: (t) => (
         <span className="flex flex-col">
           <span className={cn('font-semibold tabular-nums', t.step.isLate && 'text-warn')}>{t.step.dueDate ? formatDateShort(t.step.dueDate) : '–'}</span>
@@ -128,7 +128,7 @@ export function MyTasksPage() {
     {
       id: 'start',
       header: 'Zahájení',
-      width: 110,
+      width: 108,
       cell: (t) => (
         <span className="flex flex-col">
           <span className="font-medium tabular-nums">{t.series.startDate ? formatDateShort(t.series.startDate) : '–'}</span>
@@ -138,11 +138,11 @@ export function MyTasksPage() {
       text: (t) => (t.series.startDate ? `${formatDateShort(t.series.startDate)} (${relativeDays(t.series.daysToStart)})` : ''),
       sortValue: (t) => t.series.startDate,
     },
-    { id: 'steps', header: 'Kroky', width: 150, cell: (t) => <StepStrip steps={t.series.steps} {...qaStripProps(t.series.steps, t.series.courses)} />, text: (t) => t.series.steps.map((x) => `${x.shortCode} ${x.status}`).join(', ') },
+    { id: 'steps', header: 'Kroky', width: 116, cell: (t) => <StepStrip steps={t.series.steps} {...qaStripProps(t.series.steps, t.series.courses)} />, text: (t) => t.series.steps.map((x) => `${x.shortCode} ${x.status}`).join(', ') },
     {
       id: 'next',
       header: 'Další krok',
-      width: 190,
+      width: 168,
       cell: (t) =>
         t.next ? (
           <span className="flex min-w-0 items-center gap-2">
@@ -167,7 +167,7 @@ export function MyTasksPage() {
     {
       id: 'action',
       header: '',
-      width: 124,
+      width: 112,
       align: 'end',
       cell: (t) => (
         <KeepRowClosed>
@@ -279,7 +279,7 @@ export function MyTasksPage() {
                   isRowLate={(t) => t.step.isLate}
                   busy={isFetching && !isLoading}
                   layout="fixed"
-                  minAutoWidth={160}
+                  minAutoWidth={130}
                 />
               </section>
             ))}
