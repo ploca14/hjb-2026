@@ -4,14 +4,16 @@ import { aboveModals, popoverReset } from '../layer'
 import { cn } from '../../../lib/cn'
 
 /**
- * While the assistant works or thinks, the same warm halo as dictation (VoiceBeam) breathes around the edge of the
- * whole screen: the app is busy with something, even when the bar is out of sight or a dialog covers it. It sits in
- * the top layer above dialogs (the agent opens them) and never takes a click. `staticColors` keeps it MOÚ orange and
- * yellow: the library's hue shift drifts a screen-sized halo into blue. With reduced motion there's no halo; the
- * working bot in the bar still shows the state.
+ * While the assistant works or thinks, a beam runs around the edge of the whole screen: the app is busy with
+ * something, even when the bar is out of sight or a dialog covers it. It sits in the top layer above dialogs (the agent
+ * opens them) and never takes a click. With reduced motion there's no beam; the working bot in the bar still shows the
+ * state.
  *
- * The halo runs edge to edge: the pulse's brightest band sits about 32 px inside the box it wraps, so the box reaches
- * 32 px past every side of the screen (clipped there), which puts that band right on the screen's edge.
+ * It's border-beam's card look ('md': a thin colored rim with a soft glow just inside it, sweeping round), not a
+ * bloom over the page. That look is drawn in fixed px (glows about 70 × 40 px), sized for a card, so on a whole screen
+ * it all but vanishes: the beam is laid out at a third of the screen and scaled up 3×. The light theme's layers are faint on our
+ * light background, so they run at nearly full opacity, more saturated and not brightened (lighter colors vanish on a
+ * light page): the beam has to be plain to see along the edge.
  */
 export function ScreenBeam({ active }: { active: boolean }) {
   const reduce = useReducedMotion()
@@ -22,16 +24,16 @@ export function ScreenBeam({ active }: { active: boolean }) {
       data-agent-hidden
       className={cn(popoverReset, 'pointer-events-none fixed inset-0 z-40 overflow-hidden')}
     >
-      <div className="absolute -inset-8">
+      <div className="absolute top-0 left-0 h-1/3 w-1/3 origin-top-left scale-300">
         <BorderBeam
           active={active && !reduce}
-          size="pulse-outside"
-          colorVariant="sunset"
+          size="md"
+          colorVariant="colorful"
           theme="light"
-          staticColors
           borderRadius={0}
-          strength={1}
-          className="size-full"
+          saturation={2.5}
+          brightness={1}
+          className="size-full [--beam-bloom-opacity:2.9] [--beam-inner-opacity:3.8] [--beam-stroke-opacity:7]"
         >
           <div className="size-full" />
         </BorderBeam>
