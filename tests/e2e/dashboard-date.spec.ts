@@ -12,7 +12,7 @@ test('the LU dashboard opens on the local calendar day and Dnes returns to it', 
   await expect(today).toBeDisabled()
   await expect(page.locator('[role=columnheader][aria-current=date]')).toContainText('ne 6. 12.')
 
-  await page.getByRole('button', { name: 'Předchozí pracovní den' }).click()
+  await page.getByRole('button', { name: 'Předchozí den' }).click()
   await expect(selected).toContainText('pá 4. 12. 2026')
   await expect(page).toHaveURL(/den=2026-12-04/)
   await today.click()

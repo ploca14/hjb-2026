@@ -8,6 +8,7 @@ import {
   NavigationMenuList,
 } from '@ui-sdk/react/navigation-menu'
 import { Activity, Archive, ChartColumn, Crosshair, LayoutDashboard, LayoutGrid, ListTree, Mail, Shield, TriangleAlert, Upload, UserRound, Users, type LucideIcon } from 'lucide-react'
+import { ORIGINS, originTarget, type Origin } from '../../features/detail/origin'
 import { aiMenu } from '../../app/ai-mount'
 import { useHasPermission, useMe } from '../../app/auth'
 import { menu, type MenuItem } from '../../app/menu'
@@ -75,7 +76,13 @@ export function SidebarNav({ counts, onNavigate }: { counts?: NavCounts; onNavig
   // AI pages after the core items, so the groups keep the core menu's order.
   const items = [...menu, ...aiMenu].filter((m) => !m.permission || has(m.permission))
   const groups = [...new Set(items.map((m) => m.group))]
-  const isCurrent = (to: MenuItem['to']) => (to === '/' ? isSeriesPath(pathname) : !!matchRoute({ to, fuzzy: true }))
+  // A series opened from a personal list (?od=) keeps that list highlighted, not Přehled sérií.
+  const od = useLocation({ select: (l) => (l.search as { od?: string }).od })
+  const origin = pathname.startsWith('/series/') && ORIGINS.includes(od as Origin) ? originTarget[od as Origin].to : undefined
+  const isCurrent = (to: MenuItem['to']) => {
+    if (origin) return to === origin
+    return to === '/' ? isSeriesPath(pathname) : !!matchRoute({ to, fuzzy: true })
+  }
 
   return (
     <NavigationMenu aria-label="Hlavní menu" orientation="vertical">

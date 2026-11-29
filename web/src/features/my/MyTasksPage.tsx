@@ -163,7 +163,7 @@ export function MyTasksPage() {
       cell: (t) => (
         <KeepRowClosed>
           <Button size="sm" variant="secondary" icon={Check} aria-label={`Hotovo ${t.series.lastName} ${t.series.code}`} onClick={() => setCompleting(t)}>
-            Hotovo
+            Hotovo…
           </Button>
         </KeepRowClosed>
       ),
@@ -266,8 +266,8 @@ export function MyTasksPage() {
                   rows={g.rows}
                   getRowId={(t) => t.key}
                   rowLabel={(t) => `${t.series.lastName} ${t.series.firstName} ${t.series.code}`}
-                  onOpenRow={(t) => void navigate({ to: '/series/$id', params: { id: String(t.series.id) } })}
-                  rowHref={(t) => `/series/${t.series.id}`}
+                  onOpenRow={(t) => void navigate({ to: '/series/$id', params: { id: String(t.series.id) }, search: { od: 'ukoly' } })}
+                  rowHref={(t) => `/series/${t.series.id}?od=ukoly`}
                   isRowLate={(t) => t.step.isLate}
                   busy={isFetching && !isLoading}
                   layout="fixed"

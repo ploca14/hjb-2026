@@ -7,5 +7,5 @@ fyzik-done.fc-colleague [first_click]: Kontrolu plánu má udělat kolega z vedl
 fyzik-done.fc-save [first_click]: Všechno je vyplněné a chcete to definitivně uložit.
 fyzik-done.fc-undo [first_click]: Kliknuli jste omylem, nic ještě hotové není.
 fyzik-done.fc-nav-ct [first_click]: Zajímá vás, jestli mezitím nepřišly nové pacientky z CT.
-fyzik-done.exp-default [expectation]: Co se stane s krokem Ověření (QA), když výběr na pozici (1034, 354) necháte beze změny a kliknete na Potvrdit?
+fyzik-done.exp-default [expectation]: Co se stane s krokem Ověření (QA), když výběr na pozici (1034, 380) necháte beze změny a kliknete na Potvrdit?
 fyzik-done.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

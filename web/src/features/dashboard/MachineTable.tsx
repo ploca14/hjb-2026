@@ -52,8 +52,8 @@ function useColumnShift(root: RefObject<HTMLDivElement | null>, day: string, sou
  * The table from the assignment's Word: machines down, Datum −2 … Datum +2 across. Each machine reads as one row of two
  * lines, the chosen indicator and under it, small and grey, the machine's operating time (Milan, 28. 11.: the blue
  * time band made it unclear which row was which). Hovering any of its cells highlights the machine's whole row. Rows sit on a 4 px grid: header 32,
- * machine 28 + 20, Celkem 32. The selected day is the middle column inside a black frame from the header's top to
- * Celkem's bottom; the frame never moves, the days move under it. A machine that did not run shows „–“; a day after
+ * machine 28 + 20, Celkem 32. The selected day is the middle column inside a tinted column from the header's top to
+ * Celkem's bottom; the tint never moves, the days move under it. A machine that did not run shows „–“; a day after
  * the data end stays empty and says so in its header. The other days' headers are buttons that select that day.
  */
 export function MachineTable({ machines, models, days, metric, latest, onDay, source }: MachineTableProps) {
@@ -117,7 +117,7 @@ export function MachineTable({ machines, models, days, metric, latest, onDay, so
         </div>
 
         {machines.map((m, r) => (
-          <MachineRows key={m} machine={m} model={models?.get(m)} row={countRow(r)} days={days} metric={metric} noData={noData} onHover={setHover} />
+          <MachineRows key={m} machine={m} model={models?.get(m)} row={countRow(r)} days={days} metric={metric} noData={noData} onHover={setHover} onDay={onDay} />
         ))}
 
         <div role="row" className="contents">
@@ -137,8 +137,8 @@ export function MachineTable({ machines, models, days, metric, latest, onDay, so
           ))}
         </div>
 
-        {/* the selected day: a black frame on the header's top edge and Celkem's bottom edge, above the bands */}
-        {sel >= 0 && <div aria-hidden className="pointer-events-none relative rounded-md border-2 border-ink" style={{ gridColumn: sel + 2, gridRow: '1 / -1' }} />}
+        {/* the selected day: a light tint with a hairline, so the numbers stay the loudest thing in the table */}
+        {sel >= 0 && <div aria-hidden className="pointer-events-none relative rounded-md border border-line-strong bg-ink/[0.045]" style={{ gridColumn: sel + 2, gridRow: '1 / -1' }} />}
       </div>
     </div>
   )
@@ -156,6 +156,7 @@ function MachineRows({
   metric,
   noData,
   onHover,
+  onDay,
 }: {
   machine: string
   model?: string
@@ -164,6 +165,7 @@ function MachineRows({
   metric: Metric
   noData: (d: WindowDay) => boolean
   onHover: (machine: string) => void
+  onDay: (day: string) => void
 }) {
   const enter = () => onHover(machine)
   return (
@@ -177,7 +179,15 @@ function MachineRows({
           const cell = d.cells.get(machine)
           const v = valueOf(cell, metric.code)
           return (
-            <span key={d.day} role="cell" data-day-cell="" onPointerEnter={enter} className="relative flex flex-col items-center justify-center tabular-nums" style={{ gridColumn: i + 2, gridRow: row }}>
+            <span
+              key={d.day}
+              role="cell"
+              data-day-cell=""
+              onPointerEnter={enter}
+              // a mouse shortcut for the day header's button (keyboard and screen readers use the header)
+              onClick={d.offset !== 0 && !noData(d) ? () => onDay(d.day) : undefined}
+              className={cn('relative flex flex-col items-center justify-center tabular-nums', d.offset !== 0 && !noData(d) && 'cursor-pointer')}
+              style={{ gridColumn: i + 2, gridRow: row }}>
               {noData(d) ? (
                 <span className="sr-only">bez dat</span>
               ) : isActive(cell) ? (

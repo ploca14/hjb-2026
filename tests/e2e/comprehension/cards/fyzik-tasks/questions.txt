@@ -7,5 +7,5 @@ fyzik-tasks.fc-yesterday [first_click]: Co jsem měl mít hotové už včera?
 fyzik-tasks.fc-lastname [first_click]: U první ženy v seznamu je plánování dodělané a systém o tom má vědět.
 fyzik-tasks.fc-shift [first_click]: Za hodinu odcházíte na dovolenou a vaši rozdělanou práci má zítra převzít jiný člověk.
 fyzik-tasks.fc-nav-ct [first_click]: Z CT dorazil nový pacient a čeká, až ho někdo potvrdí. Kam půjdete?
-fyzik-tasks.exp-row [expectation]: Co se stane, když kliknete na ovládací prvek na pozici (1297, 385)? Popište, co čekáte.
+fyzik-tasks.exp-row [expectation]: Co se stane, když kliknete na ovládací prvek na pozici (1293, 385)? Popište, co čekáte.
 fyzik-tasks.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

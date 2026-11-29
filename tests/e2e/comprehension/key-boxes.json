@@ -34,9 +34,9 @@
    },
    "rowDone": {
     "box": {
-     "x": 1251,
+     "x": 1243,
      "y": 369,
-     "width": 92,
+     "width": 100,
      "height": 32
     },
     "label": "Hotovo Sýkorová C1"
@@ -82,7 +82,7 @@
    "doneBtn": {
     "box": {
      "x": 1162,
-     "y": 267,
+     "y": 293,
      "width": 147,
      "height": 40
     },
@@ -91,7 +91,7 @@
    "assigneeTop": {
     "box": {
      "x": 601,
-     "y": 267,
+     "y": 293,
      "width": 256,
      "height": 40
     },
@@ -118,7 +118,7 @@
    "historyTab": {
     "box": {
      "x": 681,
-     "y": 499,
+     "y": 525,
      "width": 102,
      "height": 48
     },
@@ -147,7 +147,7 @@
    "nextAssignee": {
     "box": {
      "x": 938,
-     "y": 336,
+     "y": 362,
      "width": 192,
      "height": 36
     },
@@ -156,7 +156,7 @@
    "assigneeTop": {
     "box": {
      "x": 601,
-     "y": 267,
+     "y": 293,
      "width": 256,
      "height": 40
     },
@@ -165,7 +165,7 @@
    "confirm": {
     "box": {
      "x": 1221,
-     "y": 338,
+     "y": 364,
      "width": 71,
      "height": 32
     },
@@ -174,7 +174,7 @@
    "doneBtn": {
     "box": {
      "x": 1160,
-     "y": 267,
+     "y": 293,
      "width": 149,
      "height": 40
     },
@@ -183,7 +183,7 @@
    "cancel": {
     "box": {
      "x": 1154,
-     "y": 338,
+     "y": 364,
      "width": 58,
      "height": 32
     },
@@ -294,12 +294,12 @@
   "fyzik-ops": {
    "nextDay": {
     "box": {
-     "x": 1298,
+     "x": 1235,
      "y": 32,
-     "width": 32,
+     "width": 95,
      "height": 32
     },
-    "label": "Další pracovní den"
+    "label": "Další den"
    },
    "dayHeader": {
     "box": {
@@ -312,7 +312,7 @@
    },
    "datePicker": {
     "box": {
-     "x": 1142,
+     "x": 1079,
      "y": 32,
      "width": 156,
      "height": 32
@@ -339,7 +339,7 @@
    },
    "today": {
     "box": {
-     "x": 1032,
+     "x": 876,
      "y": 28,
      "width": 66,
      "height": 40
@@ -424,9 +424,9 @@
   "lekar-tasks": {
    "rowDone": {
     "box": {
-     "x": 1251,
+     "x": 1243,
      "y": 369,
-     "width": 92,
+     "width": 100,
      "height": 32
     },
     "label": "Hotovo Blažková C1"
@@ -481,7 +481,7 @@
    "doneBtn": {
     "box": {
      "x": 1124,
-     "y": 267,
+     "y": 293,
      "width": 185,
      "height": 40
     },
@@ -490,7 +490,7 @@
    "assigneeTop": {
     "box": {
      "x": 601,
-     "y": 267,
+     "y": 293,
      "width": 256,
      "height": 40
     },
@@ -537,7 +537,7 @@
    "nextAssignee": {
     "box": {
      "x": 920,
-     "y": 336,
+     "y": 362,
      "width": 192,
      "height": 36
     },
@@ -546,7 +546,7 @@
    "assigneeTop": {
     "box": {
      "x": 601,
-     "y": 267,
+     "y": 293,
      "width": 256,
      "height": 40
     },
@@ -555,7 +555,7 @@
    "confirm": {
     "box": {
      "x": 1221,
-     "y": 338,
+     "y": 364,
      "width": 71,
      "height": 32
     },
@@ -564,7 +564,7 @@
    "doneBtn": {
     "box": {
      "x": 1122,
-     "y": 267,
+     "y": 293,
      "width": 187,
      "height": 40
     },
@@ -573,7 +573,7 @@
    "cancel": {
     "box": {
      "x": 1154,
-     "y": 338,
+     "y": 364,
      "width": 58,
      "height": 32
     },
@@ -731,25 +731,25 @@
   "admin-ops": {
    "prevDay": {
     "box": {
-     "x": 1110,
+     "x": 953,
      "y": 32,
-     "width": 32,
+     "width": 126,
      "height": 32
     },
-    "label": "Předchozí pracovní den"
+    "label": "Předchozí den"
    },
    "nextDay": {
     "box": {
-     "x": 1298,
+     "x": 1235,
      "y": 32,
-     "width": 32,
+     "width": 95,
      "height": 32
     },
-    "label": "Další pracovní den"
+    "label": "Další den"
    },
    "today": {
     "box": {
-     "x": 1032,
+     "x": 876,
      "y": 28,
      "width": 66,
      "height": 40

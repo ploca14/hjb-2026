@@ -43,7 +43,7 @@ export function SeriesSwitcher({ s, className }: { s: SeriesDetail; className?: 
         <MenuRadioGroup
           value={String(s.id)}
           onValueChange={(v) => {
-            if (Number(v) !== s.id) void navigate({ to: '/series/$id', params: { id: v } })
+            if (Number(v) !== s.id) void navigate({ to: '/series/$id', params: { id: v }, search: (p: { od?: string }) => ({ od: p.od }) as never })
           }}
         >
           {series.map((x) => (

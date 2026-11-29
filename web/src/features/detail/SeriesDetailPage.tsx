@@ -1,8 +1,11 @@
-import { useParams } from '@tanstack/react-router'
+import { useParams, useSearch } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
 import { MotionConfig, useReducedMotion } from 'motion/react'
 import { useEffect, useState } from 'react'
+import { useMe } from '../../app/auth'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { useUrlState } from '../../lib/useUrlState'
+import { ButtonLink } from '../../components/ui/ButtonLink'
 import { ErrorBox } from '../../ui/States'
 import { useSeriesDetail, type SeriesDetail } from '../series/queries'
 import { Card } from './Card'
@@ -15,6 +18,7 @@ import { EditPatient } from './PatientDialog'
 import { SeriesActions, SeriesSubtitle, SeriesSwitcher } from './SeriesHeader'
 import { SeriesDates } from './SeriesDates'
 import { SeriesOverview } from './SeriesOverview'
+import { originTarget } from './origin'
 import { treeValue } from './shared'
 
 type View = { id: number; tab: DetailTab; courseId: number | null }
@@ -33,6 +37,10 @@ export function SeriesDetailPage() {
   const id = Number(useParams({ from: '/_app/series/$id' }).id)
   const { data: s, isLoading, error } = useSeriesDetail(id)
   const reduce = useReducedMotion()
+  const od = useSearch({ from: '/_app/series/$id', select: (x) => x.od })
+  const { data: me } = useMe()
+  const back = od ? originTarget[od] : { to: '/' as const, label: 'Přehled sérií' }
+  const backLabel = (me && 'roleLabels' in back && back.roleLabels?.[me.roleName]) || back.label
 
   // The tree stays while another series of the patient loads, so picking one in it doesn't make it blink.
   const [last, setLast] = useState<SeriesDetail | undefined>(s)
@@ -89,6 +97,10 @@ export function SeriesDetailPage() {
           {s && <SeriesDates key={`dates-${s.id}`} s={s} layout="list" />}
         </aside>
         <div className="min-w-0">
+          <ButtonLink to={back.to} variant="text" className="mb-2 inline-flex items-center gap-1 text-small text-ink-2" aria-label={`Zpět na ${backLabel}`}>
+            <ArrowLeft aria-hidden size={14} />
+            {backLabel}
+          </ButtonLink>
           {!s && isLoading ? (
             <DetailHeaderSkeleton />
           ) : (

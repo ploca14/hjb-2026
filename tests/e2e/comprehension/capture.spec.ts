@@ -68,7 +68,7 @@ const goto = (path: string, heading: string) => async (page: Page) => {
 /** Provoz opens on the real date (a weekend has no data), so step back one working day to show a day with numbers. */
 async function opsPage(page: Page) {
   await goto('Provoz', 'Provoz LU1–LU5')(page)
-  await page.getByRole('button', { name: 'Předchozí pracovní den' }).click()
+  await page.getByRole('button', { name: 'Předchozí den' }).click()
   await page.waitForTimeout(1500)
 }
 
@@ -119,8 +119,8 @@ const overviewTargets = (page: Page): Targets => ({
 const opsTargets = (page: Page): Targets => ({
   ...nav(page),
   today: page.getByRole('button', { name: 'Dnes' }),
-  nextDay: page.getByRole('button', { name: 'Další pracovní den' }),
-  prevDay: page.getByRole('button', { name: 'Předchozí pracovní den' }),
+  nextDay: page.getByRole('button', { name: 'Další den' }),
+  prevDay: page.getByRole('button', { name: 'Předchozí den' }),
   datePicker: page.getByRole('button', { name: /^Vybraný den/ }),
   dayHeader: page.getByRole('button', { name: /^Vybrat / }).nth(3),
   tabNewStarts: page.getByRole('tab', { name: /Nová nastavení/ }),

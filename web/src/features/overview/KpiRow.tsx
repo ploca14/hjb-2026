@@ -1,5 +1,5 @@
 import { InfoHint } from '../../components/ui/InfoHint'
-import { KpiTile, type KpiTone } from '../../components/ui/KpiTile'
+import { KpiTile, warnIsStrong, type KpiTone } from '../../components/ui/KpiTile'
 import type { Schemas } from '../../app/api'
 import type { SeriesFilter } from '../series/queries'
 import { useSeriesFilters } from '../series/useSeriesFilters'
@@ -86,10 +86,10 @@ export function KpiRow({ kpis: given, active: activeProp, onFilter: onFilterProp
 
 function KpiHint({ tile, className }: { tile: Tile; className?: string }) {
   return (
-    <InfoHint label={tile.title} tone={tile.tone === 'brand' ? 'onStrong' : 'default'} align="end" className={className}>
+    <InfoHint label={tile.title} tone={warnIsStrong(tile.tone, tile.value) ? 'onStrong' : 'default'} align="end" className={className}>
       <span className="flex flex-col gap-1.5">
         <span>{tile.definition}</span>
-        <span className="text-on-strong/75">Počítá všechny aktivní série bez ohledu na zvolený filtr, přístroj a hledání.</span>
+        <span className="opacity-75">Počítá všechny aktivní série bez ohledu na zvolený filtr, přístroj a hledání.</span>
       </span>
     </InfoHint>
   )

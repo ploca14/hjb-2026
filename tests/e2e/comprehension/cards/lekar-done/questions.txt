@@ -7,4 +7,4 @@ lekar-done.fc-physicist [first_click]: Přípravu ozařovacího plánu má uděl
 lekar-done.fc-save [first_click]: Všechno je vyplněné a chcete to definitivně uložit.
 lekar-done.fc-undo [first_click]: Kliknuli jste omylem, nic ještě hotové není.
 lekar-done.fc-nav-all [first_click]: Chcete raději porovnat s ostatními rozběhnutými léčbami.
-lekar-done.exp-default [expectation]: Co se stane s krokem Plánování, když výběr na pozici (1016, 354) necháte beze změny a kliknete na Potvrdit?
+lekar-done.exp-default [expectation]: Co se stane s krokem Plánování, když výběr na pozici (1016, 380) necháte beze změny a kliknete na Potvrdit?
