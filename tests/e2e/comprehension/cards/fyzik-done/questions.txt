@@ -1,0 +1,11 @@
+Persona: radiologický fyzik (plánujete ozařování, zadáváte plány do R&V). pondělí, 7:45, začátek směny, první pohled do aplikace. spěcháte: za 15 minut máte poradu a před ní chcete mít jasno, co hoří.
+Card: fyzik-done (Hotovo – dokončení kroku (dialog))
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+fyzik-done.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+fyzik-done.fc-colleague [first_click]: Kontrolu plánu má udělat kolega z vedlejší místnosti, ne vy.
+fyzik-done.fc-save [first_click]: Všechno je vyplněné a chcete to definitivně uložit.
+fyzik-done.fc-undo [first_click]: Kliknuli jste omylem, nic ještě hotové není.
+fyzik-done.fc-nav-ct [first_click]: Zajímá vás, jestli mezitím nepřišly nové pacientky z CT.
+fyzik-done.exp-default [expectation]: Co se stane s krokem Ověření (QA), když výběr na pozici (1034, 354) necháte beze změny a kliknete na Potvrdit?
+fyzik-done.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

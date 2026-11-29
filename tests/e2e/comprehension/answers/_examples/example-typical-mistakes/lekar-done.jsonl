@@ -1,4 +1,6 @@
-{"q":"lekar-done.five","confidence":5,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
-{"q":"lekar-done.fc-assignee","x":1016,"y":354,"confidence":3,"note":"Asi tady."}
-{"q":"lekar-done.fc-confirm","x":1000,"y":300,"confidence":2,"note":"Nejblíž k tomu, co hledám."}
-{"q":"lekar-done.fc-cancel","x":1183,"y":354,"confidence":3,"note":"Asi tady."}
+{"q":"lekar-done.five","confidence":3,"text":"dokončujete Konturaci a můžete předat Plánování."}
+{"q":"lekar-done.fc-physicist","x":1016,"y":354,"confidence":4,"note":"Asi tady."}
+{"q":"lekar-done.fc-save","x":1216,"y":287,"confidence":5,"note":"Vypadá to nejvíc jako ono."}
+{"q":"lekar-done.fc-undo","x":420,"y":48,"confidence":5,"note":"Nenašel jsem nic lepšího."}
+{"q":"lekar-done.fc-nav-all","x":0,"y":274,"confidence":3,"note":"Něco takového."}
+{"q":"lekar-done.exp-default","confidence":5,"text":"Asi se to uloží a stránka se obnoví."}

@@ -1,5 +1,7 @@
-{"q":"fyzik-done.five","confidence":4,"text":"Obrazovka ukazuje: dokoncit, planovani, predat. To je teď nejnaléhavější."}
-{"q":"fyzik-done.fc-assignee","x":1034,"y":354,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"fyzik-done.fc-confirm","x":1257,"y":354,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"fyzik-done.fc-cancel","x":1183,"y":354,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"fyzik-done.squint","confidence":4,"text":"Obrazovka ukazuje: potvrdit, dokoncit. To je teď nejnaléhavější."}
+{"q":"fyzik-done.five","confidence":4,"text":"dokončujete Plánování a můžete předat Ověření (QA)."}
+{"q":"fyzik-done.fc-colleague","x":1034,"y":354,"confidence":5,"note":"Klikám na to."}
+{"q":"fyzik-done.fc-save","x":1257,"y":354,"confidence":5,"note":"Klikám na to."}
+{"q":"fyzik-done.fc-undo","x":1183,"y":354,"confidence":5,"note":"Klikám na to."}
+{"q":"fyzik-done.fc-nav-ct","x":132,"y":350,"confidence":5,"note":"Klikám na to."}
+{"q":"fyzik-done.exp-default","confidence":4,"text":"Ověření (QA) zůstane bez řešitele a nikomu nepřijde e-mail."}
+{"q":"fyzik-done.squint","confidence":4,"text":"černé tlačítko „Potvrdit“."}

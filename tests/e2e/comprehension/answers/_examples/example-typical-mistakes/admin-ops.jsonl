@@ -1,4 +1,6 @@
-{"q":"admin-ops.five","confidence":5,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
-{"q":"admin-ops.fc-today","x":1065,"y":48,"confidence":3,"note":"Asi tady."}
-{"q":"admin-ops.fc-prev","x":330,"y":265,"confidence":4,"note":"Nejblíž k tomu, co hledám."}
-{"q":"admin-ops.squint","confidence":4,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
+{"q":"admin-ops.five","confidence":5,"text":"Je to nějaký seznam nebo přehled s tlačítky."}
+{"q":"admin-ops.fc-yesterday","x":1070,"y":48,"confidence":3,"note":"Něco takového."}
+{"q":"admin-ops.fc-present","x":1065,"y":48,"confidence":4,"note":"Asi tady."}
+{"q":"admin-ops.fc-nav-access","x":132,"y":688,"confidence":5,"note":"Vypadá to nejvíc jako ono."}
+{"q":"admin-ops.fc-only-new","x":420,"y":48,"confidence":5,"note":"Nenašel jsem nic lepšího."}
+{"q":"admin-ops.squint","confidence":4,"text":"Hlavní nadpis stránky."}

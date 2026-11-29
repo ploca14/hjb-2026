@@ -1,5 +1,7 @@
-{"q":"fyzik-import.five","confidence":5,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
-{"q":"fyzik-import.fc-select","x":328,"y":374,"confidence":3,"note":"Asi tady."}
-{"q":"fyzik-import.fc-confirmed","x":130,"y":123,"confidence":5,"note":"Nejblíž k tomu, co hledám."}
-{"q":"fyzik-import.fc-aria","x":457,"y":130,"confidence":3,"note":"Asi tady."}
-{"q":"fyzik-import.squint","confidence":4,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
+{"q":"fyzik-import.five","confidence":5,"text":"Je to nějaký seznam nebo přehled s tlačítky."}
+{"q":"fyzik-import.fc-first-step","x":1236,"y":266,"confidence":5,"note":"Vypadá to nejvíc jako ono."}
+{"q":"fyzik-import.fc-handled","x":420,"y":48,"confidence":5,"note":"Nenašel jsem nic lepšího."}
+{"q":"fyzik-import.fc-table-file","x":1140,"y":463,"confidence":3,"note":"Něco takového."}
+{"q":"fyzik-import.fc-nav-all","x":132,"y":274,"confidence":4,"note":"Asi tady."}
+{"q":"fyzik-import.exp-csv","confidence":3,"text":"otevře se výběr souboru z počítače."}
+{"q":"fyzik-import.squint","confidence":4,"text":"Hlavní nadpis stránky."}

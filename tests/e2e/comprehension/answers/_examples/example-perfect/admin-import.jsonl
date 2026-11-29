@@ -1,4 +1,5 @@
-{"q":"admin-import.five","confidence":4,"text":"Obrazovka ukazuje: import, kontrol, davk. To je teď nejnaléhavější."}
-{"q":"admin-import.fc-aria","x":457,"y":130,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"admin-import.fc-csv","x":1247,"y":463,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"admin-import.squint","confidence":4,"text":"Obrazovka ukazuje: import, pacient. To je teď nejnaléhavější."}
+{"q":"admin-import.five","confidence":4,"text":"import dat: CT simulace ke kontrole, dávky CSV, ARIA."}
+{"q":"admin-import.fc-machines","x":457,"y":130,"confidence":5,"note":"Klikám na to."}
+{"q":"admin-import.fc-file","x":1247,"y":463,"confidence":5,"note":"Klikám na to."}
+{"q":"admin-import.fc-nav-delay","x":132,"y":688,"confidence":5,"note":"Klikám na to."}
+{"q":"admin-import.squint","confidence":4,"text":"černé „Ke kontrole“ / záznam k potvrzení."}

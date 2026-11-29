@@ -1,0 +1,9 @@
+Persona: lékař – onkolog (konturujete cílové objemy, předáváte sérii plánujícímu fyzikovi). úterý, 9:10, mezi dvěma ambulancemi. máte jen pár minut mezi pacienty; aplikaci otevíráte rychle a na jedno kliknutí.
+Card: lekar-series (Detail série – aktuální krok)
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+lekar-series.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+lekar-series.fc-contour-done [first_click]: Obkreslení máte dokončené a chcete dát vědět dál.
+lekar-series.fc-drawn-date [first_click]: Zjistili jste, že cílový objem byl obkreslen už minulý týden.
+lekar-series.fc-nav-queue [first_click]: Končíte u této pacientky a jdete na další ze svých rozdělaných.
+lekar-series.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

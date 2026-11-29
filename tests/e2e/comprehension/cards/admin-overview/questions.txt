@@ -1,0 +1,11 @@
+Persona: správce / vedoucí provozu (dohlížíte na sérii, přístroje LU1–LU5 a import dat). středa, 10:30, běžný pracovní den. nespěcháte, ale chcete rychle zkontrolovat, že nic neuvízlo.
+Card: admin-overview (Přehled sérií)
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+admin-overview.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+admin-overview.fc-mail-table [first_click]: Ředitel chce do e-mailu tabulku všech aktivních léčeb.
+admin-overview.fc-columns [first_click]: Chcete vidět léčby rozložené do sloupců podle fáze.
+admin-overview.fc-bulk [first_click]: Kolegyně poslala e-mailem seznam jmen a vy je chcete dostat do aplikace najednou.
+admin-overview.fc-nav-mail [first_click]: Chcete zkontrolovat, jestli někomu nezůstal viset e-mail s upozorněním.
+admin-overview.exp-paste [expectation]: Co se stane, když kliknete na ovládací prvek na pozici (878, 120)? Popište, co čekáte.
+admin-overview.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

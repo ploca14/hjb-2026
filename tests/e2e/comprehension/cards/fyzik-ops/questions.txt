@@ -1,0 +1,10 @@
+Persona: radiologický fyzik (plánujete ozařování, zadáváte plány do R&V). pondělí, 7:45, začátek směny, první pohled do aplikace. spěcháte: za 15 minut máte poradu a před ní chcete mít jasno, co hoří.
+Card: fyzik-ops (Provoz LU1–LU5)
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+fyzik-ops.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+fyzik-ops.fc-tomorrow [first_click]: Zítra máte plánovat pro LU3 a zajímá vás, jak bude vytížená.
+fyzik-ops.fc-new-only [first_click]: Chcete jen počet těch, kteří teprve začínají.
+fyzik-ops.fc-present [first_click]: Jste o týden zpátky v čase a chcete zpět do současnosti.
+fyzik-ops.fc-nav-list [first_click]: Chcete se podívat na seznam všech rozběhnutých léčeb.
+fyzik-ops.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

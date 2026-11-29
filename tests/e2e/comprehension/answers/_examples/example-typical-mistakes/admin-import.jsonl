@@ -1,4 +1,5 @@
-{"q":"admin-import.five","confidence":5,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
-{"q":"admin-import.fc-aria","x":457,"y":130,"confidence":3,"note":"Asi tady."}
-{"q":"admin-import.fc-csv","x":683,"y":758,"confidence":3,"note":"Nejblíž k tomu, co hledám."}
-{"q":"admin-import.squint","confidence":4,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
+{"q":"admin-import.five","confidence":3,"text":"import dat: CT simulace ke kontrole, dávky CSV, ARIA."}
+{"q":"admin-import.fc-machines","x":389,"y":130,"confidence":3,"note":"Něco takového."}
+{"q":"admin-import.fc-file","x":1247,"y":463,"confidence":4,"note":"Asi tady."}
+{"q":"admin-import.fc-nav-delay","x":132,"y":274,"confidence":5,"note":"Vypadá to nejvíc jako ono."}
+{"q":"admin-import.squint","confidence":4,"text":"Hlavní nadpis stránky."}

@@ -1,5 +1,7 @@
-{"q":"admin-overview.five","confidence":4,"text":"Obrazovka ukazuje: prehled, nezakresleno, plan. To je teď nejnaléhavější."}
-{"q":"admin-overview.fc-export","x":726,"y":120,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"admin-overview.fc-kanban","x":1278,"y":398,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"admin-overview.fc-paste","x":878,"y":120,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"admin-overview.squint","confidence":4,"text":"Obrazovka ukazuje: zahajeni do 3 dnu, karta. To je teď nejnaléhavější."}
+{"q":"admin-overview.five","confidence":4,"text":"14 sérií začíná do 3 dnů."}
+{"q":"admin-overview.fc-mail-table","x":726,"y":120,"confidence":5,"note":"Klikám na to."}
+{"q":"admin-overview.fc-columns","x":1278,"y":398,"confidence":5,"note":"Klikám na to."}
+{"q":"admin-overview.fc-bulk","x":878,"y":120,"confidence":5,"note":"Klikám na to."}
+{"q":"admin-overview.fc-nav-mail","x":132,"y":688,"confidence":5,"note":"Klikám na to."}
+{"q":"admin-overview.exp-paste","confidence":4,"text":"otevře se okno pro vložení pacientů ze schránky (řádek = jeden pacient)."}
+{"q":"admin-overview.squint","confidence":4,"text":"oranžová karta „Zahájení do 3 dnů“."}

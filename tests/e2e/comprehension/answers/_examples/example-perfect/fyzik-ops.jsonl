@@ -1,5 +1,6 @@
-{"q":"fyzik-ops.five","confidence":4,"text":"Obrazovka ukazuje: provoz, pacient, den, tabulk. To je teď nejnaléhavější."}
-{"q":"fyzik-ops.fc-next","x":1314,"y":48,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"fyzik-ops.fc-today","x":1065,"y":48,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"fyzik-ops.fc-newstart","x":608,"y":137,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"fyzik-ops.squint","confidence":4,"text":"Obrazovka ukazuje: tabulk, lu. To je teď nejnaléhavější."}
+{"q":"fyzik-ops.five","confidence":4,"text":"počet ozařovaných pacientů na přístrojích LU1–LU5 pro vybraný den."}
+{"q":"fyzik-ops.fc-tomorrow","x":1314,"y":48,"confidence":5,"note":"Klikám na to."}
+{"q":"fyzik-ops.fc-new-only","x":608,"y":137,"confidence":5,"note":"Klikám na to."}
+{"q":"fyzik-ops.fc-present","x":1065,"y":48,"confidence":5,"note":"Klikám na to."}
+{"q":"fyzik-ops.fc-nav-list","x":132,"y":274,"confidence":5,"note":"Klikám na to."}
+{"q":"fyzik-ops.squint","confidence":4,"text":"rámeček kolem vybraného dne v tabulce."}

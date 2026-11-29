@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -14,17 +14,26 @@ const W = 1366
 const H = 800
 const PASSWORD = 'Demo123!'
 const API_KEY = process.env.INTAKE_API_KEY ?? 'demo-ct-key'
+type Box = { x: number; y: number; width: number; height: number }
 const questions = JSON.parse(readFileSync(join(DIR, 'questions.json'), 'utf8')) as {
-  cards: { id: string; persona: string; questions: { id: string; type: string; targets?: string[] }[] }[]
+  personas: Record<string, { role: string; time: string; hurry: string }>
+  cards: { id: string; persona: string; screen: string; questions: { id: string; type: string; text: string; at?: string }[] }[]
 }
+const key = JSON.parse(readFileSync(join(DIR, 'key.json'), 'utf8')).cards as Record<
+  string,
+  Record<string, { type: string; targets?: string[]; distractors?: string[] }>
+>
 
-type Targets = Record<string, Locator>
+/** A target is a locator, or a box computed from one (stat cards are not controls with a role). */
+type Target = Locator | { label: string; box: () => Promise<Box | null> }
+type Targets = Record<string, Target>
 type Card = {
   id: string
   persona: 'fyzik' | 'lekar' | 'admin'
   open: (page: Page) => Promise<void>
   targets: (page: Page) => Targets
 }
+
 
 const chip = (page: Page, re: RegExp) =>
   page.locator('button, [role=tab], [role=radio], [role=button]').filter({ hasText: re }).first()
@@ -63,46 +72,92 @@ async function opsPage(page: Page) {
   await page.waitForTimeout(1500)
 }
 
+const nav = (page: Page): Targets => ({
+  navTasks: page.getByRole('link', { name: /^Moje (úkoly|konturace)/ }),
+  navPatients: page.getByRole('link', { name: 'Moji pacienti' }),
+  navOverview: page.getByRole('link', { name: /^Přehled sérií/ }),
+  navImport: page.getByRole('link', { name: 'Import', exact: true }),
+  navOps: page.getByRole('link', { name: /^Provoz/ }),
+  navStats: page.getByRole('link', { name: 'Statistiky' }),
+  navOutbox: page.getByRole('link', { name: 'Odchozí zprávy' }),
+  navUsers: page.getByRole('link', { name: 'Uživatelé' }),
+  navRoles: page.getByRole('link', { name: /^Role a oprávnění/ }),
+})
+/** Stat card ("Po termínu 8"): a box around its label text, measured on the 1366×800 layout. */
+const statCard = (page: Page, label: string, padLeft = 17): Target => ({
+  label,
+  box: async () => {
+    const b = await page.getByText(label, { exact: true }).first().boundingBox({ timeout: 5000 })
+    return b && { x: b.x - padLeft, y: b.y - 17, width: 250, height: 120 }
+  },
+})
+const near = (page: Page, text: string, w: number, h: number): Target => ({
+  label: text,
+  box: async () => {
+    const b = await page.getByText(text, { exact: true }).first().boundingBox({ timeout: 5000 })
+    return b && { x: b.x - 6, y: b.y - 6, width: w, height: h }
+  },
+})
+
 const overviewTargets = (page: Page): Targets => ({
+  ...nav(page),
   lessThan3Chip: chip(page, /^Méně než 3 dny\s*\d+$/),
   lessThan3Card: page.locator('button, [role=button]').filter({ hasText: /^Zahájení do 3 dnů/ }).first(),
+  kPlanChip: chip(page, /^K plánování\s*\d+$/),
   unfilledChip: chip(page, /^Nezakresleno včas\s*\d+$/),
+  statUnfilled: statCard(page, 'Nezakresleno včas', 30),
   mineChip: chip(page, /^Moje\s*\d+$/),
   search: page.getByPlaceholder(/^Hledat RČ/),
+  machineSelect: page.getByRole('combobox', { name: /Přístroj/ }).or(page.getByText('Přístroj: všechny')),
   newSeries: page.getByRole('main').getByRole('link', { name: 'Nová série' }).or(page.getByRole('main').getByRole('button', { name: 'Nová série' })),
-  newSeriesNav: page.getByRole('link', { name: 'Nová série' }),
   pasteBtn: page.getByRole('button', { name: 'Vložit pacienty' }),
   exportCsv: page.getByRole('button', { name: 'Export CSV' }),
+  statMenu: page.getByRole('button', { name: /^Statistika/ }),
+  columnsBtn: page.getByRole('button', { name: 'Sloupce', exact: true }),
   kanban: page.getByRole('radio', { name: 'Kanban' }).or(page.getByRole('button', { name: 'Kanban' })),
 })
 const opsTargets = (page: Page): Targets => ({
+  ...nav(page),
   today: page.getByRole('button', { name: 'Dnes' }),
   nextDay: page.getByRole('button', { name: 'Další pracovní den' }),
   prevDay: page.getByRole('button', { name: 'Předchozí pracovní den' }),
+  datePicker: page.getByRole('button', { name: /^Vybraný den/ }),
   dayHeader: page.getByRole('button', { name: /^Vybrat / }).nth(3),
   tabNewStarts: page.getByRole('tab', { name: /Nová nastavení/ }),
+  tabKids: page.getByRole('tab', { name: /Dětští pacienti/ }),
 })
 const importTargets = (page: Page): Targets => ({
+  ...nav(page),
   rowCheckbox: page.getByRole('checkbox', { name: /^Vybrat (?!vše)/ }).first(),
+  confirmSel: page.getByRole('button', { name: 'Potvrdit vybrané' }),
   confirmedChip: chip(page, /^Potvrzené$/),
+  ctTab: page.getByRole('tab', { name: /^CT simulace/ }),
   ariaTab: page.getByRole('tab', { name: 'ARIA' }),
   csvUpload: page.getByRole('button', { name: 'Nahrát CSV' }),
 })
 const tasksTargets = (patient: string) => (page: Page): Targets => ({
+  ...nav(page),
   rowDone: firstRow(page).getByRole('button', { name: 'Hotovo' }),
   rowPatient: firstRow(page).getByText(patient, { exact: false }).first(),
   overdueChip: chip(page, /^Po termínu\s*\d+$/),
+  statOverdue: statCard(page, 'Po termínu', 30),
+  statToday: statCard(page, 'Termín dnes'),
   handover: page.getByRole('button', { name: 'Předat kolegovi' }),
   search: page.getByPlaceholder(/^Hledat pacienta/),
 })
 const seriesTargets = (page: Page): Targets => ({
+  ...nav(page),
   doneBtn: nowCard(page).getByRole('button', { name: /hotov/i }).first(),
   editDates: page.getByRole('button', { name: 'Upravit termíny' }),
+  termsStart: near(page, 'Zahájení', 235, 55),
   historyTab: page.getByRole('tab', { name: /Historie/ }),
-  assignee: nowCard(page).getByRole('button', { name: /^Řešitel/ }).or(nowCard(page).getByRole('combobox')).first(),
+  assigneeTop: nowCard(page).getByRole('button', { name: /^Řešitel/ }).or(nowCard(page).getByRole('combobox')).first(),
 })
 const doneTargets = (page: Page): Targets => ({
+  ...nav(page),
   nextAssignee: doneForm(page).getByRole('combobox'),
+  assigneeTop: nowCard(page).getByRole('button', { name: /^Řešitel/ }).or(nowCard(page).getByRole('combobox')).first(),
+  doneBtn: nowCard(page).getByRole('button', { name: /hotov/i }).first(),
   cancel: doneForm(page).getByRole('button', { name: 'Zrušit' }),
   confirm: doneForm(page).getByRole('button', { name: 'Potvrdit' }),
 })
@@ -165,19 +220,46 @@ const BOXES_JS = (boxes: { k: string; x: number; y: number; width: number; heigh
   document.body.appendChild(box)
 }
 
-async function boxOf(l: Locator, key: string) {
-  const b = await l.first().boundingBox({ timeout: 5000 })
-  if (!b) throw new Error(`target "${key}" has no box`)
-  // clamp to the visible viewport: the screenshot is only the viewport
+const round = (b: Box): Box => ({ x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) })
+async function resolve(t: Target, k: string): Promise<{ box: Box; label: string }> {
+  let b: Box | null
+  let label: string
+  if ('box' in t) {
+    b = await t.box()
+    label = t.label
+  } else {
+    b = await t.first().boundingBox({ timeout: 5000 })
+    label = (await t.first().evaluate((el) => (el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.textContent || '').replace(/\s+/g, ' ').trim())).slice(0, 80)
+  }
+  if (!b) throw new Error(`target "${k}" has no box`)
   const x = Math.max(0, b.x)
   const y = Math.max(0, b.y)
   const x2 = Math.min(W, b.x + b.width)
   const y2 = Math.min(H, b.y + b.height)
-  if (x2 <= x || y2 <= y) throw new Error(`target "${key}" is outside the 1366×800 viewport (${JSON.stringify(b)})`)
-  return { x: Math.round(x), y: Math.round(y), width: Math.round(x2 - x), height: Math.round(y2 - y) }
+  if (x2 <= x || y2 <= y) throw new Error(`target "${k}" is outside the 1366×800 viewport (${JSON.stringify(b)})`)
+  return { box: round({ x, y, width: x2 - x, height: y2 - y }), label }
+}
+
+const BOXES_FILE = join(DIR, 'key-boxes.json')
+function saveBoxes(card: string, data: Record<string, { box: Box; label: string }>) {
+  const all = existsSync(BOXES_FILE) ? JSON.parse(readFileSync(BOXES_FILE, 'utf8')) : { viewport: { width: W, height: H }, cards: {} }
+  all.cards[card] = data
+  writeFileSync(BOXES_FILE, JSON.stringify(all, null, 1) + '\n')
+}
+
+/** Downscale a PNG to 50 % in a throwaway page: the glance image for the five-second test. */
+async function halve(page: Page, from: string, to: string) {
+  const p = await page.context().newPage()
+  await p.setViewportSize({ width: W / 2, height: H / 2 })
+  const b64 = readFileSync(from).toString('base64')
+  await p.setContent(`<body style="margin:0"><img style="width:${W / 2}px;height:${H / 2}px;display:block" src="data:image/png;base64,${b64}">`)
+  await p.waitForFunction(() => (document.images[0] as HTMLImageElement).complete)
+  await p.screenshot({ path: to })
+  await p.close()
 }
 
 test.beforeAll(async ({ browser }) => {
+  rmSync(BOXES_FILE, { force: true })
   await seedImport(browser)
 })
 
@@ -191,17 +273,25 @@ for (const persona of ['fyzik', 'lekar', 'admin'] as const) {
       await page.mouse.move(W - 5, H - 5) // park the pointer: no hover styling in the shot
       const spec = questions.cards.find((c) => c.id === card.id)
       expect(spec, `no questions for ${card.id}`).toBeTruthy()
-      const wanted = [...new Set(spec!.questions.flatMap((q) => q.targets ?? []))]
+      const ck = key[card.id]
+      const wanted = new Set<string>()
+      for (const q of spec!.questions) {
+        const kq = ck[q.id]
+        expect(kq, `${q.id}: no key`).toBeTruthy()
+        for (const t of [...(kq.targets ?? []), ...(kq.distractors ?? [])]) wanted.add(t)
+        if (q.at) wanted.add(q.at)
+      }
       const locs = card.targets(page)
-      const targets: Record<string, { x: number; y: number; width: number; height: number }> = {}
+      const found: Record<string, { box: Box; label: string }> = {}
       for (const k of wanted) {
         expect(locs[k], `${card.id}: no target "${k}" defined in capture.spec.ts`).toBeTruthy()
-        targets[k] = await boxOf(locs[k], `${card.id}.${k}`)
+        found[k] = await resolve(locs[k], `${card.id}.${k}`)
       }
 
       const out = join(DIR, 'cards', card.id)
       mkdirSync(out, { recursive: true })
       await page.screenshot({ path: join(out, 'screen.png') })
+      await halve(page, join(out, 'screen.png'), join(out, 'screen-small.png'))
       await page.evaluate(GRID_JS, { w: W, h: H })
       await page.screenshot({ path: join(out, 'grid.png') })
       await page.evaluate(() => document.getElementById('__grid')?.remove())
@@ -209,11 +299,25 @@ for (const persona of ['fyzik', 'lekar', 'admin'] as const) {
       await page.screenshot({ path: join(out, 'blurred.png') })
       await style.evaluate((el) => el.remove())
       mkdirSync(join(DIR, 'debug'), { recursive: true })
-      await page.evaluate(BOXES_JS, Object.entries(targets).map(([k, b]) => ({ k, ...b })))
+      const drawn = Object.entries(found).map(([k, v]) => ({ k: (ck && Object.values(ck).some((q) => q.distractors?.includes(k)) ? '✗ ' : '') + k, ...v.box }))
+      await page.evaluate(BOXES_JS, drawn)
       await page.screenshot({ path: join(DIR, 'debug', `${card.id}.png`) })
       await page.evaluate(() => document.body.lastElementChild?.remove())
 
-      writeFileSync(join(out, 'targets.json'), JSON.stringify({ card: card.id, viewport: { width: W, height: H }, targets }, null, 2) + '\n')
+      // what a subject receives: persona + question ids/texts, nothing else (the key lives in key.json / key-boxes.json)
+      const p = questions.personas[card.persona]
+      const lines = [
+        `Persona: ${p.role}. ${p.time}. ${p.hurry}.`,
+        `Card: ${card.id} (${spec!.screen})`,
+        '',
+        'Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.',
+        ...spec!.questions.map((q) => {
+          const at = q.at ? `(${Math.round(found[q.at].box.x + found[q.at].box.width / 2)}, ${Math.round(found[q.at].box.y + found[q.at].box.height / 2)})` : ''
+          return `${q.id} [${q.type}]: ${q.text.replace('{at}', at)}`
+        }),
+      ]
+      writeFileSync(join(out, 'questions.txt'), lines.join('\n') + '\n')
+      saveBoxes(card.id, found)
     }
   })
 }

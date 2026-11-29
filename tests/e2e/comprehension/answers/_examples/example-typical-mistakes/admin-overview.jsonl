@@ -1,5 +1,7 @@
-{"q":"admin-overview.five","confidence":5,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
-{"q":"admin-overview.fc-export","x":130,"y":123,"confidence":5,"note":"Nejblíž k tomu, co hledám."}
-{"q":"admin-overview.fc-kanban","x":1278,"y":398,"confidence":3,"note":"Asi tady."}
-{"q":"admin-overview.fc-paste","x":770,"y":120,"confidence":4,"note":"Vypadá to jako ono, ale trefil jsem vedle."}
-{"q":"admin-overview.squint","confidence":4,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
+{"q":"admin-overview.five","confidence":5,"text":"Je to nějaký seznam nebo přehled s tlačítky."}
+{"q":"admin-overview.fc-mail-table","x":619,"y":120,"confidence":3,"note":"Něco takového."}
+{"q":"admin-overview.fc-columns","x":1278,"y":398,"confidence":4,"note":"Asi tady."}
+{"q":"admin-overview.fc-bulk","x":1026,"y":120,"confidence":5,"note":"Vypadá to nejvíc jako ono."}
+{"q":"admin-overview.fc-nav-mail","x":420,"y":48,"confidence":5,"note":"Nenašel jsem nic lepšího."}
+{"q":"admin-overview.exp-paste","confidence":5,"text":"Asi se to uloží a stránka se obnoví."}
+{"q":"admin-overview.squint","confidence":3,"text":"oranžová karta „Zahájení do 3 dnů“."}

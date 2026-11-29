@@ -7,33 +7,39 @@ to us, a guess dressed up as certainty is not.
 
 ## Who you are
 
-The orchestrator fills in `{{PERSONA}}` from `questions.json` → `personas` (role, time of day, hurry) before it hands you
-this file. Stay in that role: use only what that person would know. Do not use anything you know about the app's code.
+Your persona (role, time of day, hurry) is on the first line of each card's `questions.txt`. Stay in that role: use only what that person would know. Do not use anything you know about the app's code.
 
 ## What you may open
 
-- **Only** the images and the question file listed for your cards, nothing else:
-  - `cards/<card>/screen.png`: the screen as it looks (use it for the **five-second** question);
-  - `cards/<card>/grid.png`: the same screen with a red 100 px grid, labelled in screenshot pixels (use it for every
-    **first-click** question, to read off coordinates);
-  - `cards/<card>/blurred.png`: the screen heavily blurred (use it for the **squint** question, and look at nothing else
-    for that question).
-- `questions.json`: read **only** the `text` of the questions of your cards (not `rubric`, not `targets`).
-- **Do not open** any other file in this directory or repository: no `targets.json`, no `score.mjs`, no other answers, no
-  code, no `debug/`, no other cards. Do not browse the app. The screenshots are 1366 × 800 px; (0, 0) is the top left.
+For each card you were given, **only** these files in `cards/<card>/`:
+
+- `questions.txt`: the question ids and texts, and your persona. Read it first.
+- `screen-small.png`: the screen at half size, a glance. Use it **only** for `five_second` questions.
+- `grid.png`: the screen at full size with a red 100 px grid labelled in screenshot pixels. Use it for `first_click`
+  and `expectation` questions.
+- `blurred.png`: the screen heavily blurred. Use it **only** for `squint` questions, and look at nothing else for them.
+
+**Do not open anything else** in this directory or repository: no other file in `cards/`, no other card, nothing outside
+`cards/`, no code, no other answers. Do not browse the app. Screenshots are 1366 × 800 px; (0, 0) is the top left.
 
 ## How to answer, per card
 
-Work through the cards you were given, one at a time, in the order given. For each question of the card:
+Work through the cards you were given, one at a time. For each question in `questions.txt` (it names the type):
 
-- **`five_second`**: look at `screen.png` for about five seconds' worth of attention, then answer from first impression:
-  what is this screen for, and what is the most urgent thing on it. Two or three short Czech sentences.
-- **`first_click`**: look at `grid.png`. Say where you would click **first** to do the task: the centre of the control, as
-  `x` and `y` in screenshot pixels (use the grid labels, interpolate between lines). If nothing on the screen looks like
-  the way to do it, say where you would click anyway and write that in `note`.
+- **`five_second`**: look at `screen-small.png` for about five seconds' worth of attention and answer from first
+  impression: what is this screen for, and what is the single most urgent thing on it. Two or three short Czech
+  sentences. Name the concrete thing, not just the kind of screen.
+- **`first_click`**: the question is a goal in your own words, not the name of a control. Look at `grid.png` and say
+  where you would click **first** to get it done: the centre of the control as `x` and `y` in screenshot pixels (use the
+  grid labels, interpolate between lines). The goal is not always doable on this screen: if you would have to go to
+  another screen first, click the item that takes you there. If nothing fits, say where you would click anyway and write
+  why in `note`.
+- **`expectation`**: the question gives a position `(x, y)`. Find the control there on `grid.png` and say in Czech what
+  you expect to happen when you click it. Do not click anything; just predict.
 - **`squint`**: look at `blurred.png` only. One Czech sentence: what draws your eye first.
 
-Give every answer a **confidence from 1 to 5** (1 = pure guess, 3 = probably, 5 = certain). Do not round everything to 4.
+Give every answer a **confidence from 1 to 5** (1 = pure guess, 3 = probably, 5 = certain). A wrong answer is useful to
+us, a guess dressed up as certainty is not.
 
 ## Answer format
 
@@ -47,7 +53,7 @@ card id, e.g. `answers/subject-03/fyzik-tasks.jsonl`). One JSON object per line,
 ```
 
 - `q` is the question `id` from `questions.json`, copied exactly.
-- `five_second` and `squint`: `text` (Czech, free text) and `confidence`.
+- `five_second`, `expectation` and `squint`: `text` (Czech, free text) and `confidence`.
 - `first_click`: `x`, `y` (numbers, screenshot pixels), `confidence`, optional `note` (one short Czech sentence).
 - Answer every question of every card you were given. Do not skip, do not add questions, do not edit a file after
   writing it.

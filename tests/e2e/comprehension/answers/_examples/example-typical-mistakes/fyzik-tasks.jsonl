@@ -1,5 +1,7 @@
-{"q":"fyzik-tasks.five","confidence":5,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
-{"q":"fyzik-tasks.fc-done","x":1221,"y":385,"confidence":4,"note":"Vypadá to jako ono, ale trefil jsem vedle."}
-{"q":"fyzik-tasks.fc-overdue","x":419,"y":266,"confidence":3,"note":"Asi tady."}
-{"q":"fyzik-tasks.fc-handover","x":420,"y":48,"confidence":4,"note":"Nejblíž k tomu, co hledám."}
-{"q":"fyzik-tasks.squint","confidence":4,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
+{"q":"fyzik-tasks.five","confidence":5,"text":"Je to nějaký seznam nebo přehled s tlačítky."}
+{"q":"fyzik-tasks.fc-yesterday","x":684,"y":168,"confidence":5,"note":"Vypadá to nejvíc jako ono."}
+{"q":"fyzik-tasks.fc-lastname","x":420,"y":48,"confidence":5,"note":"Nenašel jsem nic lepšího."}
+{"q":"fyzik-tasks.fc-shift","x":1136,"y":48,"confidence":3,"note":"Něco takového."}
+{"q":"fyzik-tasks.fc-nav-ct","x":132,"y":350,"confidence":4,"note":"Asi tady."}
+{"q":"fyzik-tasks.exp-row","confidence":5,"text":"Asi se to uloží a stránka se obnoví."}
+{"q":"fyzik-tasks.squint","confidence":3,"text":"oranžová karta „Zahájení do 3 dnů“."}

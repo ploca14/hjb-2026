@@ -1,4 +1,5 @@
-{"q":"lekar-series.five","confidence":4,"text":"Obrazovka ukazuje: blazkova, konturace, zakresl, hotov. To je teď nejnaléhavější."}
-{"q":"lekar-series.fc-done","x":1217,"y":287,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"lekar-series.fc-dates","x":486,"y":211,"confidence":5,"note":"Klikám na to tlačítko."}
-{"q":"lekar-series.squint","confidence":4,"text":"Obrazovka ukazuje: konturace, velk. To je teď nejnaléhavější."}
+{"q":"lekar-series.five","confidence":4,"text":"na řadě je Konturace."}
+{"q":"lekar-series.fc-contour-done","x":1217,"y":287,"confidence":5,"note":"Klikám na to."}
+{"q":"lekar-series.fc-drawn-date","x":486,"y":211,"confidence":5,"note":"Klikám na to."}
+{"q":"lekar-series.fc-nav-queue","x":132,"y":124,"confidence":5,"note":"Klikám na to."}
+{"q":"lekar-series.squint","confidence":4,"text":"velký nadpis „Konturace“."}

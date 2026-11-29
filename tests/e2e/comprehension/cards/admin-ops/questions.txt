@@ -1,0 +1,10 @@
+Persona: správce / vedoucí provozu (dohlížíte na sérii, přístroje LU1–LU5 a import dat). středa, 10:30, běžný pracovní den. nespěcháte, ale chcete rychle zkontrolovat, že nic neuvízlo.
+Card: admin-ops (Provoz LU1–LU5)
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+admin-ops.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+admin-ops.fc-yesterday [first_click]: Kolegyně tvrdí, že včera LU4 skoro stála, a vy to chcete ověřit.
+admin-ops.fc-present [first_click]: Zajímá vás, jak to vypadá právě dnes.
+admin-ops.fc-nav-access [first_click]: Kolega hlásí, že nová zaměstnankyně nemůže otevřít žádnou obrazovku.
+admin-ops.fc-only-new [first_click]: Chcete jen počet pacientů, kteří teprve začínají.
+admin-ops.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

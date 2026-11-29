@@ -1,0 +1,9 @@
+Persona: správce / vedoucí provozu (dohlížíte na sérii, přístroje LU1–LU5 a import dat). středa, 10:30, běžný pracovní den. nespěcháte, ale chcete rychle zkontrolovat, že nic neuvízlo.
+Card: admin-import (Import)
+
+Questions (id [type]: text). Images: five_second -> screen-small.png; first_click and expectation -> grid.png; squint -> blurred.png.
+admin-import.five [five_second]: K čemu slouží tato obrazovka? Co je teď nejnaléhavější?
+admin-import.fc-machines [first_click]: Chcete ověřit, že ozařovače posílají data o proběhlých ozařováních.
+admin-import.fc-file [first_click]: Máte soubor s tabulkou pacientů a chcete ho hodit do aplikace.
+admin-import.fc-nav-delay [first_click]: Chcete zkontrolovat zpoždění odeslaných e-mailových upozornění.
+admin-import.squint [squint]: Co vás upoutá jako první? Popište to jednou větou.

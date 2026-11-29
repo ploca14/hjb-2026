@@ -1,0 +1,862 @@
+{
+ "viewport": {
+  "width": 1366,
+  "height": 800
+ },
+ "cards": {
+  "fyzik-tasks": {
+   "overdueChip": {
+    "box": {
+     "x": 367,
+     "y": 250,
+     "width": 104,
+     "height": 32
+    },
+    "label": "Po termínu88"
+   },
+   "statOverdue": {
+    "box": {
+     "x": 283,
+     "y": 108,
+     "width": 250,
+     "height": 120
+    },
+    "label": "Po termínu"
+   },
+   "statToday": {
+    "box": {
+     "x": 559,
+     "y": 108,
+     "width": 250,
+     "height": 120
+    },
+    "label": "Termín dnes"
+   },
+   "rowDone": {
+    "box": {
+     "x": 1251,
+     "y": 369,
+     "width": 92,
+     "height": 32
+    },
+    "label": "Hotovo Sýkorová C1"
+   },
+   "rowPatient": {
+    "box": {
+     "x": 353,
+     "y": 368,
+     "width": 166,
+     "height": 18
+    },
+    "label": "Sýkorová Zuzana"
+   },
+   "handover": {
+    "box": {
+     "x": 1176,
+     "y": 28,
+     "width": 158,
+     "height": 40
+    },
+    "label": "Předat kolegovi"
+   },
+   "navImport": {
+    "box": {
+     "x": 12,
+     "y": 332,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Import"
+   },
+   "navPatients": {
+    "box": {
+     "x": 12,
+     "y": 144,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Moji pacienti"
+   }
+  },
+  "fyzik-series": {
+   "doneBtn": {
+    "box": {
+     "x": 1162,
+     "y": 267,
+     "width": 147,
+     "height": 40
+    },
+    "label": "Plán je hotový"
+   },
+   "assigneeTop": {
+    "box": {
+     "x": 601,
+     "y": 267,
+     "width": 256,
+     "height": 40
+    },
+    "label": "Řešitel kroku Plánování: Svobodová Jaroslava"
+   },
+   "editDates": {
+    "box": {
+     "x": 428,
+     "y": 195,
+     "width": 115,
+     "height": 32
+    },
+    "label": "Upravit termíny"
+   },
+   "termsStart": {
+    "box": {
+     "x": 307,
+     "y": 333,
+     "width": 235,
+     "height": 55
+    },
+    "label": "Zahájení"
+   },
+   "historyTab": {
+    "box": {
+     "x": 681,
+     "y": 499,
+     "width": 102,
+     "height": 48
+    },
+    "label": "Historie 1"
+   },
+   "navTasks": {
+    "box": {
+     "x": 12,
+     "y": 106,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Moje úkoly9, 9 otevřených kroků"
+   },
+   "navOverview": {
+    "box": {
+     "x": 12,
+     "y": 256,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Přehled sérií2, 2 nezakresleno včas"
+   }
+  },
+  "fyzik-done": {
+   "nextAssignee": {
+    "box": {
+     "x": 938,
+     "y": 336,
+     "width": 192,
+     "height": 36
+    },
+    "label": "Předat – Ověření (QA)"
+   },
+   "assigneeTop": {
+    "box": {
+     "x": 601,
+     "y": 267,
+     "width": 256,
+     "height": 40
+    },
+    "label": "Řešitel kroku Plánování: Svobodová Jaroslava"
+   },
+   "confirm": {
+    "box": {
+     "x": 1221,
+     "y": 338,
+     "width": 71,
+     "height": 32
+    },
+    "label": "Potvrdit"
+   },
+   "doneBtn": {
+    "box": {
+     "x": 1160,
+     "y": 267,
+     "width": 149,
+     "height": 40
+    },
+    "label": "Plán je hotový"
+   },
+   "cancel": {
+    "box": {
+     "x": 1154,
+     "y": 338,
+     "width": 58,
+     "height": 32
+    },
+    "label": "Zrušit"
+   },
+   "navImport": {
+    "box": {
+     "x": 12,
+     "y": 332,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Import"
+   },
+   "navTasks": {
+    "box": {
+     "x": 12,
+     "y": 106,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Moje úkoly9, 9 otevřených kroků"
+   }
+  },
+  "fyzik-overview": {
+   "lessThan3Chip": {
+    "box": {
+     "x": 452,
+     "y": 336,
+     "width": 140,
+     "height": 32
+    },
+    "label": "Méně než 3 dny1414"
+   },
+   "lessThan3Card": {
+    "box": {
+     "x": 559,
+     "y": 160,
+     "width": 251,
+     "height": 120
+    },
+    "label": "14 Zahájení do 3 dnů"
+   },
+   "kPlanChip": {
+    "box": {
+     "x": 600,
+     "y": 336,
+     "width": 115,
+     "height": 32
+    },
+    "label": "K plánování4343"
+   },
+   "search": {
+    "box": {
+     "x": 509,
+     "y": 381,
+     "width": 178,
+     "height": 34
+    },
+    "label": "Hledat"
+   },
+   "machineSelect": {
+    "box": {
+     "x": 296,
+     "y": 380,
+     "width": 176,
+     "height": 36
+    },
+    "label": "Přístroj"
+   },
+   "newSeries": {
+    "box": {
+     "x": 963,
+     "y": 100,
+     "width": 125,
+     "height": 40
+    },
+    "label": "Nová série"
+   },
+   "pasteBtn": {
+    "box": {
+     "x": 800,
+     "y": 100,
+     "width": 155,
+     "height": 40
+    },
+    "label": "Vložit pacienty"
+   },
+   "navOps": {
+    "box": {
+     "x": 12,
+     "y": 406,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Provoz LU1–LU5"
+   },
+   "navStats": {
+    "box": {
+     "x": 12,
+     "y": 444,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Statistiky"
+   }
+  },
+  "fyzik-ops": {
+   "nextDay": {
+    "box": {
+     "x": 1298,
+     "y": 32,
+     "width": 32,
+     "height": 32
+    },
+    "label": "Další pracovní den"
+   },
+   "dayHeader": {
+    "box": {
+     "x": 1139,
+     "y": 212,
+     "width": 170,
+     "height": 24
+    },
+    "label": "Vybrat út 1. 12."
+   },
+   "datePicker": {
+    "box": {
+     "x": 1142,
+     "y": 32,
+     "width": 156,
+     "height": 32
+    },
+    "label": "Vybraný den pá 27. 11. 2026, otevřít kalendář"
+   },
+   "tabNewStarts": {
+    "box": {
+     "x": 504,
+     "y": 109,
+     "width": 207,
+     "height": 56
+    },
+    "label": "Nová nastavení22−14 proti čtvrtku"
+   },
+   "tabKids": {
+    "box": {
+     "x": 711,
+     "y": 109,
+     "width": 207,
+     "height": 56
+    },
+    "label": "Dětští pacienti66±0 proti čtvrtku"
+   },
+   "today": {
+    "box": {
+     "x": 1032,
+     "y": 28,
+     "width": 66,
+     "height": 40
+    },
+    "label": "Dnes"
+   },
+   "navOverview": {
+    "box": {
+     "x": 12,
+     "y": 256,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Přehled sérií2, 2 nezakresleno včas"
+   },
+   "navStats": {
+    "box": {
+     "x": 12,
+     "y": 444,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Statistiky"
+   }
+  },
+  "fyzik-import": {
+   "rowCheckbox": {
+    "box": {
+     "x": 319,
+     "y": 365,
+     "width": 18,
+     "height": 18
+    },
+    "label": "Vybrat Ukázková"
+   },
+   "confirmSel": {
+    "box": {
+     "x": 1154,
+     "y": 246,
+     "width": 163,
+     "height": 40
+    },
+    "label": "Potvrdit vybrané"
+   },
+   "confirmedChip": {
+    "box": {
+     "x": 449,
+     "y": 177,
+     "width": 85,
+     "height": 32
+    },
+    "label": "Potvrzené"
+   },
+   "csvUpload": {
+    "box": {
+     "x": 1180,
+     "y": 443,
+     "width": 133,
+     "height": 40
+    },
+    "label": "Nahrát CSV"
+   },
+   "navOverview": {
+    "box": {
+     "x": 12,
+     "y": 256,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Přehled sérií2, 2 nezakresleno včas"
+   },
+   "navOps": {
+    "box": {
+     "x": 12,
+     "y": 406,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Provoz LU1–LU5"
+   }
+  },
+  "lekar-tasks": {
+   "rowDone": {
+    "box": {
+     "x": 1251,
+     "y": 369,
+     "width": 92,
+     "height": 32
+    },
+    "label": "Hotovo Blažková C1"
+   },
+   "rowPatient": {
+    "box": {
+     "x": 353,
+     "y": 368,
+     "width": 166,
+     "height": 18
+    },
+    "label": "Blažková Jana"
+   },
+   "search": {
+    "box": {
+     "x": 1107,
+     "y": 249,
+     "width": 194,
+     "height": 34
+    },
+    "label": "Hledat v mých úkolech"
+   },
+   "navPatients": {
+    "box": {
+     "x": 12,
+     "y": 144,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Moji pacienti"
+   },
+   "handover": {
+    "box": {
+     "x": 1176,
+     "y": 28,
+     "width": 158,
+     "height": 40
+    },
+    "label": "Předat kolegovi"
+   },
+   "navOverview": {
+    "box": {
+     "x": 12,
+     "y": 256,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Přehled sérií2, 2 nezakresleno včas"
+   }
+  },
+  "lekar-series": {
+   "doneBtn": {
+    "box": {
+     "x": 1124,
+     "y": 267,
+     "width": 185,
+     "height": 40
+    },
+    "label": "Konturace je hotová"
+   },
+   "assigneeTop": {
+    "box": {
+     "x": 601,
+     "y": 267,
+     "width": 256,
+     "height": 40
+    },
+    "label": "Řešitel kroku Konturace: Krejčí Aleš"
+   },
+   "editDates": {
+    "box": {
+     "x": 428,
+     "y": 195,
+     "width": 115,
+     "height": 32
+    },
+    "label": "Upravit termíny"
+   },
+   "termsStart": {
+    "box": {
+     "x": 307,
+     "y": 333,
+     "width": 235,
+     "height": 55
+    },
+    "label": "Zahájení"
+   },
+   "navTasks": {
+    "box": {
+     "x": 12,
+     "y": 106,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Moje konturace4, 4 otevřených kroků"
+   },
+   "navOverview": {
+    "box": {
+     "x": 12,
+     "y": 256,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Přehled sérií2, 2 nezakresleno včas"
+   }
+  },
+  "lekar-done": {
+   "nextAssignee": {
+    "box": {
+     "x": 920,
+     "y": 336,
+     "width": 192,
+     "height": 36
+    },
+    "label": "Předat – Plánování"
+   },
+   "assigneeTop": {
+    "box": {
+     "x": 601,
+     "y": 267,
+     "width": 256,
+     "height": 40
+    },
+    "label": "Řešitel kroku Konturace: Krejčí Aleš"
+   },
+   "confirm": {
+    "box": {
+     "x": 1221,
+     "y": 338,
+     "width": 71,
+     "height": 32
+    },
+    "label": "Potvrdit"
+   },
+   "doneBtn": {
+    "box": {
+     "x": 1122,
+     "y": 267,
+     "width": 187,
+     "height": 40
+    },
+    "label": "Konturace je hotová"
+   },
+   "cancel": {
+    "box": {
+     "x": 1154,
+     "y": 338,
+     "width": 58,
+     "height": 32
+    },
+    "label": "Zrušit"
+   },
+   "navOverview": {
+    "box": {
+     "x": 12,
+     "y": 256,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Přehled sérií2, 2 nezakresleno včas"
+   },
+   "navTasks": {
+    "box": {
+     "x": 12,
+     "y": 106,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Moje konturace4, 4 otevřených kroků"
+   }
+  },
+  "lekar-overview": {
+   "unfilledChip": {
+    "box": {
+     "x": 938,
+     "y": 336,
+     "width": 150,
+     "height": 32
+    },
+    "label": "Nezakresleno včas22"
+   },
+   "statUnfilled": {
+    "box": {
+     "x": 283,
+     "y": 160,
+     "width": 250,
+     "height": 120
+    },
+    "label": "Nezakresleno včas"
+   },
+   "lessThan3Chip": {
+    "box": {
+     "x": 452,
+     "y": 336,
+     "width": 140,
+     "height": 32
+    },
+    "label": "Méně než 3 dny1414"
+   },
+   "mineChip": {
+    "box": {
+     "x": 375,
+     "y": 336,
+     "width": 70,
+     "height": 32
+    },
+    "label": "Moje44"
+   },
+   "navPatients": {
+    "box": {
+     "x": 12,
+     "y": 144,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Moji pacienti"
+   },
+   "navTasks": {
+    "box": {
+     "x": 12,
+     "y": 106,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Moje konturace4, 4 otevřených kroků"
+   }
+  },
+  "admin-overview": {
+   "exportCsv": {
+    "box": {
+     "x": 659,
+     "y": 100,
+     "width": 134,
+     "height": 40
+    },
+    "label": "Export CSV"
+   },
+   "statMenu": {
+    "box": {
+     "x": 296,
+     "y": 100,
+     "width": 141,
+     "height": 40
+    },
+    "label": "Statistika"
+   },
+   "kanban": {
+    "box": {
+     "x": 1226,
+     "y": 384,
+     "width": 104,
+     "height": 28
+    },
+    "label": "Kanban"
+   },
+   "columnsBtn": {
+    "box": {
+     "x": 1233,
+     "y": 435,
+     "width": 94,
+     "height": 32
+    },
+    "label": "Sloupce"
+   },
+   "pasteBtn": {
+    "box": {
+     "x": 800,
+     "y": 100,
+     "width": 155,
+     "height": 40
+    },
+    "label": "Vložit pacienty"
+   },
+   "newSeries": {
+    "box": {
+     "x": 963,
+     "y": 100,
+     "width": 125,
+     "height": 40
+    },
+    "label": "Nová série"
+   },
+   "navOutbox": {
+    "box": {
+     "x": 12,
+     "y": 670,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Odchozí zprávy"
+   },
+   "navStats": {
+    "box": {
+     "x": 12,
+     "y": 444,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Statistiky"
+   }
+  },
+  "admin-ops": {
+   "prevDay": {
+    "box": {
+     "x": 1110,
+     "y": 32,
+     "width": 32,
+     "height": 32
+    },
+    "label": "Předchozí pracovní den"
+   },
+   "nextDay": {
+    "box": {
+     "x": 1298,
+     "y": 32,
+     "width": 32,
+     "height": 32
+    },
+    "label": "Další pracovní den"
+   },
+   "today": {
+    "box": {
+     "x": 1032,
+     "y": 28,
+     "width": 66,
+     "height": 40
+    },
+    "label": "Dnes"
+   },
+   "navUsers": {
+    "box": {
+     "x": 12,
+     "y": 518,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Uživatelé"
+   },
+   "navRoles": {
+    "box": {
+     "x": 12,
+     "y": 556,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Role a oprávnění"
+   },
+   "navOutbox": {
+    "box": {
+     "x": 12,
+     "y": 670,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Odchozí zprávy"
+   },
+   "tabNewStarts": {
+    "box": {
+     "x": 504,
+     "y": 109,
+     "width": 207,
+     "height": 56
+    },
+    "label": "Nová nastavení22−14 proti čtvrtku"
+   },
+   "tabKids": {
+    "box": {
+     "x": 711,
+     "y": 109,
+     "width": 207,
+     "height": 56
+    },
+    "label": "Dětští pacienti66±0 proti čtvrtku"
+   }
+  },
+  "admin-import": {
+   "ariaTab": {
+    "box": {
+     "x": 429,
+     "y": 108,
+     "width": 56,
+     "height": 44
+    },
+    "label": "ARIA"
+   },
+   "ctTab": {
+    "box": {
+     "x": 296,
+     "y": 108,
+     "width": 129,
+     "height": 44
+    },
+    "label": "CT simulace1"
+   },
+   "csvUpload": {
+    "box": {
+     "x": 1180,
+     "y": 443,
+     "width": 133,
+     "height": 40
+    },
+    "label": "Nahrát CSV"
+   },
+   "confirmSel": {
+    "box": {
+     "x": 1154,
+     "y": 246,
+     "width": 163,
+     "height": 40
+    },
+    "label": "Potvrdit vybrané"
+   },
+   "navOutbox": {
+    "box": {
+     "x": 12,
+     "y": 670,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Odchozí zprávy"
+   },
+   "navOverview": {
+    "box": {
+     "x": 12,
+     "y": 256,
+     "width": 239,
+     "height": 36
+    },
+    "label": "Přehled sérií2, 2 nezakresleno včas"
+   }
+  }
+ }
+}

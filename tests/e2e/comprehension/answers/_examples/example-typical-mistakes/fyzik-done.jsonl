@@ -1,5 +1,7 @@
-{"q":"fyzik-done.five","confidence":5,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
-{"q":"fyzik-done.fc-assignee","x":330,"y":265,"confidence":4,"note":"Nejblíž k tomu, co hledám."}
-{"q":"fyzik-done.fc-confirm","x":1257,"y":354,"confidence":3,"note":"Asi tady."}
-{"q":"fyzik-done.fc-cancel","x":683,"y":758,"confidence":3,"note":"Nejblíž k tomu, co hledám."}
-{"q":"fyzik-done.squint","confidence":4,"text":"Je to nějaký seznam nebo přehled. Nevím, co je nejdůležitější."}
+{"q":"fyzik-done.five","confidence":3,"text":"dokončujete Plánování a můžete předat Ověření (QA)."}
+{"q":"fyzik-done.fc-colleague","x":729,"y":287,"confidence":5,"note":"Vypadá to nejvíc jako ono."}
+{"q":"fyzik-done.fc-save","x":420,"y":48,"confidence":5,"note":"Nenašel jsem nic lepšího."}
+{"q":"fyzik-done.fc-undo","x":1114,"y":354,"confidence":3,"note":"Něco takového."}
+{"q":"fyzik-done.fc-nav-ct","x":132,"y":350,"confidence":4,"note":"Asi tady."}
+{"q":"fyzik-done.exp-default","confidence":5,"text":"Asi se to uloží a stránka se obnoví."}
+{"q":"fyzik-done.squint","confidence":4,"text":"Hlavní nadpis stránky."}
