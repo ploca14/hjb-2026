@@ -140,7 +140,8 @@ neověří, že mluví opravdu s vaším serverem; na první vyzkoušení stač�
 vystavený nemocniční CA, v connection stringu napište `TrustServerCertificate=False` (výchozí) a certifikát CA vložte do složky
 `certs/` podle [Interní certifikační autority](#interní-certifikační-autorita-nemocnice-aria-smtp-sql-přes-tls). Jméno serveru v
 connection stringu se musí shodovat s certifikátem (jinak `HostNameInCertificate=<jméno z certifikátu>`). S nemocniční
-CA jsme to zkoušeli jen z klienta .NET (volání ARIA a SMTP simulátorem); s vaším SQL Serverem to ověřte při prvním spuštění.
+CA jsme to ověřili proti SQL Serveru v kontejneru s certifikátem od zkušební CA (viz kapitola o CA); váš server a vaše CA
+ověřte při prvním spuštění.
 
 Server v connection stringu musí být z kontejneru dosažitelný: použijte jméno nebo adresu serveru; `localhost` by v kontejneru znamenalo samotný kontejner.
 
@@ -361,11 +362,40 @@ od interní CA nemocnice, kterou kontejner nezná. Bez ní skončí volání chy
 
 1. Ve složce aplikace vytvořte `certs/` a vložte do ní certifikát(y) CA ve formátu PEM, přípona `.crt` nebo `.pem`
    (kořenová i případná mezilehlá CA): `mkdir -p certs && cp mou-root-ca.crt certs/`.
-2. Znovu spusťte aplikaci příkazem z kroku 4. Složka se do kontejneru připojuje jen pro čtení jako `/certs`.
+2. Znovu spusťte aplikaci příkazem z kroku 4 (po změně souborů stačí `docker compose … up -d app`; kontejner se
+   přitom vytvoří znovu). Složka se do kontejneru připojuje jen pro čtení jako `/certs`.
 
 Aplikace důvěřuje certifikátům v `certs/` navíc ke standardním veřejným kořenovým CA, nic se neinstaluje a nic
-nevyžaduje root. Prázdná nebo chybějící složka nic nemění. U SQL Serveru pak v `DB_CONNECTION_STRING` nastavte
-`Encrypt=True` a smažte `TrustServerCertificate=True`.
+nevyžaduje root. Prázdná nebo chybějící složka nic nemění.
+
+**Co nastavit u jednotlivých spojení**
+
+- **ARIA:** `ARIA_BASE_URL=https://<jméno serveru>:<port>`. Jméno musí být v certifikátu brány (položka SAN), adresa IP
+  nebo jiné jméno neprojde.
+- **SMTP:** `SMTP_SSL=true` zapne **STARTTLS** (spojení začne nešifrované a po příkazu `STARTTLS` přejde na TLS). Aplikace
+  používá `System.Net.Mail.SmtpClient`, který nezná implicitní TLS (SMTPS, obvykle port 465): s ním spojení nenavážete.
+  Použijte relay, který nabízí STARTTLS (typicky port 587 nebo 25), a v `SMTP_PORT` jeho port. Jméno v `SMTP_HOST` musí
+  odpovídat certifikátu relaye.
+- **SQL Server:** v `DB_CONNECTION_STRING` nechte `Encrypt=True` a smažte `TrustServerCertificate=True` (výchozí je
+  `False`). Jméno serveru v connection stringu musí odpovídat certifikátu SQL Serveru, jinak
+  `HostNameInCertificate=<jméno z certifikátu>`.
+
+**Jak poznáte, že chybí CA nebo že je špatně**
+
+- Odchozí zprávy (ARIA, e-mail) zůstanou v **Správa → Odchozí zprávy** ve stavu „Chyba – opakuje se" (po několika pokusech „Neodesláno") a text chyby
+  končí na `The remote certificate is invalid because of errors in the certificate chain: PartialChain`. Po přidání CA je
+  odešle tlačítko „Odeslat znovu" (nebo další automatický pokus).
+- SQL Server: aplikace při startu opakuje `Database not ready … error occurred during the pre-login handshake`.
+  Zpráva neříká, že jde o certifikát. Zkuste stejné spojení s `TrustServerCertificate=True`: pokud projde, chybí CA
+  nebo nesedí jméno serveru.
+
+**Jak jsme to ověřili.** Na jedné kopii `main` (30. 11. 2026): produkční compose s `docker-compose.prod.db.yml`, kontejner pod
+uid 1654, jednorázová CA v `certs/`, ARIA (nginx s TLS před simulátorem), Mailpit se STARTTLS (bez něj nepřijme nic) a SQL
+Server s certifikátem z té CA (`mssql-conf`, `network.tlscert` a `network.tlskey`), aplikace se k SQL připojila přes
+`Encrypt=True;TrustServerCertificate=False`. Skutečné předání kroku lékaři: zpráva `UpdateDoctorAssignedToPatientRequest`
+v konzoli simulátoru ARIA, e-mail v Mailpitu. Bez CA v `certs/` skončily obě zprávy chybou `PartialChain`, po přidání CA a
+opakování byly `Sent`. Postup si můžete zopakovat: `tools/ca-test/` (`gen-certs.sh`, `docker-compose.ca-test.yml`). Neověřeno:
+SMTP přes implicitní TLS (aplikace ho nepodporuje), klientský certifikát (mTLS), ARIA a SMTP relay samotné MOÚ.
 
 ### Dokumentace API
 
@@ -470,11 +500,13 @@ Co při předání nemáme hotové nebo ověřené. Počítejte s tím při plá
 - **Lokální AI model je slabý a potřebuje grafiku.** Bez GPU je asistent nepoužitelný; i s ní je horší než Gemini a údaje
   je nutné ověřovat (viz Lokální model).
 - **IIS jsme nezkoušeli.** Vyzkoušený je Docker na Linuxu (a na macOS pro vývoj). Zmínka o IIS v kroku 7 vychází jen z čtení kódu.
-- **Nemocniční CA** je vyzkoušená jen z klienta .NET (ARIA a SMTP); u SQL Serveru s `Encrypt=True` a vlastní CA ne.
+- **Nemocniční CA** je ověřená na zkušební CA a simulovaných službách: ARIA přes HTTPS, SMTP se STARTTLS a SQL Server s
+  `Encrypt=True;TrustServerCertificate=False`, všechno z aplikace pod uid 1654 (viz kapitola o CA). S CA, ARIA, SMTP relayem a
+  SQL Serverem MOÚ to vyzkoušeno není. SMTP přes implicitní TLS (port 465) aplikace nepodporuje, jen STARTTLS.
 - **Audit čtení a doba uchování dat** (kdo si kdy prohlédl pacienta, jak dlouho se drží smazané záznamy a historie) je
   rozhodnutí pro pověřence pro ochranu osobních údajů. Aplikace zapisuje změny do neměnného logu, čtení nezaznamenává a
   nic sama nemaže (smazané série zůstávají a jdou vrátit).
 - **Cesta A1 s AI klíčem** (nejmenší práva + Gemini) nebyla zkoušena, viz výše.
-- **Testy e2e ve složce `tests/e2e/ux`** jsou pro vývojáře, ne pro nasazení; potřebují demo se zadaným datem
-  (`APP_TODAY=2026-09-11`), viz [AGENTS.md](../AGENTS.md).
+- **Testy e2e ve složce `tests/e2e`** jsou pro vývojáře, ne pro nasazení; specifikace v `ux/` potřebují demo se zadaným datem
+  (`APP_TODAY=2026-09-11`), viz [AGENTS.md](../AGENTS.md). S ním prošlo všech 26 testů.
 - Aplikace běží jako **jedna instance** (úlohy na pozadí jsou ve stejném procesu); vysoká dostupnost není řešena.

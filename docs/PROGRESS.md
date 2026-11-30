@@ -30,7 +30,8 @@ The hackathon phases below are done; since then the app was hardened for a hospi
   `up -d --build` keeps the session, container runs as uid 1654, no `ai`/`widgets`/`legacy` schema is created.
 - Route B (SQL container): start, `/health/ready`, login, the guide's backup command (`.bak` copied out).
 - All compose combinations in the guide (A/B x local model x GPU x `whisper`) pass `docker compose … config -q`.
-- `tests/e2e/ux` against the demo stack with `APP_TODAY=2026-09-11`: 21 passed, 3 failed (below).
+- Hospital CA end to end (30 Nov 2026): ARIA https, SMTP STARTTLS and SQL with a CA-signed certificate from `./certs`, as uid 1654 (`tools/ca-test/`, see NASAZENI.md).
+- Whole `tests/e2e` (demo path, dashboard date, ux) on the demo stack with `APP_TODAY=2026-09-11`: 26 passed, twice in a row.
 
 **Not verified / known limits**
 
@@ -38,15 +39,12 @@ The hackathon phases below are done; since then the app was hardened for a hospi
 - The local LLM (Qwen3 30B-A3B) is weak and needs a GPU; without one the assistant is unusable. Not run in the final check (memory);
   the NVIDIA overlay was never run on a GPU host here.
 - Nothing was tested on IIS (in-process); only Docker on Linux/macOS.
-- The hospital CA was tested with a .NET client only (ARIA, SMTP), not with SQL `Encrypt=True` against a CA-signed server.
+- The hospital CA is verified with a throwaway CA through the app's own ARIA, SMTP (STARTTLS) and SQL (`Encrypt=True;TrustServerCertificate=False`) connections, not with MOÚ's real CA and servers; implicit-TLS SMTP (465) is not supported.
 - Route A least privilege **with** an AI key was not tried (the AI setup needs DDL rights).
 - Read audit and data retention are a DPO decision; the app logs changes, not reads, and deletes nothing.
 - Single app instance only; no HA. Reverse proxy, TLS and backups of route B are the hospital's job.
 - `tests/e2e/ux` needs the demo pinned to the pack's date (`APP_TODAY=2026-09-11 docker compose up -d --build`, then
-  `cd tests/e2e && npx playwright test ux --workers=1`). Earlier workers saw seven specs fail without the pin (the pack data is from
-  September 2026, so with the real date nothing is late or about to start); we did not re-run it unpinned. With the pin,
-  `ux/honest-tiles.spec.ts` still fails once per login (admin, fyzik, lekar): its personal-tile count comes out as `NaN`, most likely
-  because the label parsing does not handle a tile that shows `–`. We did not investigate further; treat it as a stale spec until proven otherwise.
+  `cd tests/e2e && npx playwright test`); unpinned we did not run it. The old `honest-tiles` failure was the spec: it read the tile's `–` loading placeholder as a number (the app's counts were right), now fixed.
 - The FHIR facade is read-only, needs a logged-in user, and uses placeholder identifier systems (see [FHIR.md](FHIR.md)).
 
 ## Phase 0 – skeleton and contracts – done

@@ -104,7 +104,8 @@ public sealed class AriaHttpGateway(HttpClient http, IOptions<AriaOptions> optio
         }
         catch (HttpRequestException ex)
         {
-            throw new AriaException($"ARIA nedostupná: {ex.Message}");
+            // The TLS cause (e.g. an untrusted certificate chain) is in the inner exception, not in "see inner exception".
+            throw new AriaException($"ARIA nedostupná: {ex.Message}{(ex.InnerException is { } inner ? $" → {inner.Message}" : "")}");
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {

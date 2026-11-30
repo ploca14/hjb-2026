@@ -1,0 +1,63 @@
+# Test harness for the hospital CA (docs/NASAZENI.md): the app talks to ARIA, SMTP and SQL Server over TLS with
+# certificates signed by a throwaway CA. Combine with the production files, see tools/ca-test/run.sh:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.prod.db.yml -f tools/ca-test/docker-compose.ca-test.yml ...
+# Test only: it opens ports on 127.0.0.1 and enables demo users.
+services:
+  db:
+    networks:
+      default:
+        aliases: [db.test]
+    volumes:
+      - ./tools/ca-test/pki/mssql.conf:/var/opt/mssql/mssql.conf
+      - ./tools/ca-test/pki/server.crt:/etc/ssl/rtcf/server.crt:ro
+      - ./tools/ca-test/pki/server.key:/etc/ssl/rtcf/server.key:ro
+
+  fake-aria:
+    build:
+      context: .
+      dockerfile: src/RtCareFlow.FakeAria/Dockerfile
+    environment:
+      Aria__ApiKey: ${ARIA_API_KEY}
+      Aria__UserName: ${ARIA_USER}
+      Aria__Password: ${ARIA_PASSWORD}
+      FakeAria__PackPath: /pack
+    ports:
+      - "127.0.0.1:${ARIA_PORT:-8090}:8080" # console + /api/requests for the test, not for the app
+
+  aria-tls:
+    image: nginx:1.27-alpine
+    depends_on: [fake-aria]
+    networks:
+      default:
+        aliases: [aria.test]
+    volumes:
+      - ./tools/ca-test/aria-nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./tools/ca-test/pki/server.crt:/etc/nginx/pki/server.crt:ro
+      - ./tools/ca-test/pki/server.key:/etc/nginx/pki/server.key:ro
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    networks:
+      default:
+        aliases: [mail.test]
+    environment:
+      # STARTTLS on port 1025, and no mail without it
+      MP_SMTP_TLS_CERT: /pki/server.crt
+      MP_SMTP_TLS_KEY: /pki/server.key
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+    volumes:
+      - ./tools/ca-test/pki:/pki:ro
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+
+  app:
+    depends_on:
+      aria-tls:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    environment:
+      # Route A: a connection string that verifies the server certificate (no TrustServerCertificate).
+      ConnectionStrings__Default: Server=db.test,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD};Encrypt=True;TrustServerCertificate=${CA_TEST_DB_TRUST:-False}
+      Security__AllowDemoDefaults: "true"
+      Seed__DemoUsers: "true"
