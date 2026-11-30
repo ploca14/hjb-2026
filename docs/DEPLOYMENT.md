@@ -282,7 +282,16 @@ required, and the app bound to `127.0.0.1`. Step-by-step guide: [NASAZENI.md](NA
 - **Hospital CA:** the image sets `SSL_CERT_DIR=/etc/ssl/certs:/certs` and compose mounts `./certs:/certs:ro`, so every
   `*.crt` / `*.pem` there is trusted in addition to the system roots (ARIA `https://<host>:55051`, `Smtp__EnableSsl`,
   SQL `Encrypt=True`). .NET reads the folder itself, so the non-root user (uid 1654) needs no `update-ca-certificates`.
-  Restart the app after changing the files. Files must be PEM or DER certificates, not keys.
+  Restart the app after changing the files (`docker compose … up -d app`). Files must be PEM or DER certificates, not keys.
+  **Verified** (30 Nov 2026, prod compose + `docker-compose.prod.db.yml`, uid 1654, throwaway CA): ARIA over https (nginx TLS in
+  front of the fake ARIA; `UpdateDoctorAssignedToPatientRequest` arrived, outbox `Sent`), SMTP with `Smtp__EnableSsl=true`
+  (Mailpit with `MP_SMTP_TLS_CERT`/`KEY` and `MP_SMTP_REQUIRE_STARTTLS`; the hand-over e-mail arrived) and SQL Server with a
+  CA-signed certificate (`mssql-conf` `network.tlscert`/`tlskey`) via `DB_CONNECTION_STRING` with
+  `Encrypt=True;TrustServerCertificate=False` (`sys.dm_exec_connections.encrypt_option = TRUE`). Without the CA in `./certs`
+  the outbox messages fail with `PartialChain` (the cause is now in `LastError`, also for SMTP) and SQL stays at "pre-login
+  handshake" errors; with it, retry sends them. SMTP uses `System.Net.Mail.SmtpClient`: `EnableSsl` means explicit TLS
+  (STARTTLS); implicit TLS (port 465) is not supported. The harness is `tools/ca-test/` (`gen-certs.sh`,
+  `docker-compose.ca-test.yml`; overlay for the two prod compose files, test only). Not verified: MOÚ's real CA, ARIA gateway and relay; mTLS.
 - **Images:** the production image (default target) contains no pack and no demo data. The activity code list of the LU
   dashboard is embedded in the assembly (`Dashboard/ActivityNameENU.csv`); `Dashboard__ActivityLookupPath` overrides it
   with a file. Hosts without a checkout to bind-mount (Coolify, `docker-compose.rpi.yml`) build the `demo` target

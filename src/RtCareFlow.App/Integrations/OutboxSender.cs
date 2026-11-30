@@ -116,6 +116,9 @@ public sealed class OutboxProcessor(AppDbContext db, OutboxDispatcher dispatcher
             {
                 // AriaException texts come from ARIA; others: type + message (SMTP/IO, no patient data).
                 var error = ex is AriaException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
+                // "Failure sending mail." says nothing: the cause (e.g. an untrusted SMTP certificate) is the inner exception.
+                for (var inner = ex is System.Net.Mail.SmtpException ? ex.InnerException : null; inner is not null; inner = inner.InnerException)
+                    error += $" → {inner.GetType().Name}: {inner.Message}";
                 OutboxBackoff.Fail(m, error, sendTime, options.Value);
                 log.LogWarning("Outbox {Id} ({Channel}) attempt {Attempt} failed → {Status}", m.Id, m.Channel, m.Attempts, m.Status);
             }

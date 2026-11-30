@@ -35,3 +35,7 @@ tests/ai-eval/test-results/
 # Production env and Access import scripts (docker-compose.prod.yml)
 .env.prod
 /import/
+
+# Throwaway CA + keys of tools/ca-test, and a local ./certs
+/tools/ca-test/pki/
+/certs/

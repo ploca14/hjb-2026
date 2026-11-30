@@ -52,7 +52,8 @@ for (const user of ['admin', 'fyzik', 'lekar']) {
     await page.goto('/my/tasks')
     const mine: Record<string, number> = {}
     for (const title of PERSONAL_TILES) {
-      const tile = page.getByRole('button', { name: new RegExp(`^(\\d+|–) ${title}$`) })
+      // The tile reads "–" until the tasks have loaded; wait for the number so we never parse the placeholder.
+      const tile = page.getByRole('button', { name: new RegExp(`^\\d+ ${title}$`) })
       await expect(tile).toBeVisible()
       const count = Number((await tile.getAttribute('aria-label'))!.split(' ')[0])
       await tile.click()
