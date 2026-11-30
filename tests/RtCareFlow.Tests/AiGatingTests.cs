@@ -27,6 +27,7 @@ public class AiGatingTests
             builder.UseEnvironment("Testing");
             builder.UseSetting("ConnectionStrings:Default", ConnectionString);
             builder.UseSetting("Auth:KeysPath", Path.Combine(Path.GetTempPath(), "rtcf-test-keys-" + Guid.NewGuid().ToString("N")));
+            builder.UseSetting("Seed:DemoPassword", ApiFactory.Password);
             builder.UseSetting("Ai:ApiKey", apiKey ?? "");
             builder.UseSetting("Ai:TranscribeUrl", transcribeUrl ?? "");
         }
