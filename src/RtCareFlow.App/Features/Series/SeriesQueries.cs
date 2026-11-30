@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
+using RtCareFlow.App.Events;
 using RtCareFlow.App.Features.Shared;
 using SeriesEntity = RtCareFlow.App.Domain.Series;
 
@@ -63,6 +64,23 @@ public sealed class SeriesQueries(AppDbContext db, IAppClock clock)
     public async Task<List<SeriesListItemDto>> ListForPatientAsync(int patientId, CancellationToken ct = default) =>
         Sort(await Load().Where(s => s.PatientId == patientId).ToListAsync(ct), SeriesSort.CreatedAtDesc)
             .Select(ToListItem).ToList();
+
+    /// <summary>Soft-deleted series (admin view), newest deletion first, with who deleted them and why (from the event log).</summary>
+    public async Task<List<DeletedSeriesDto>> ListDeletedAsync(CancellationToken ct = default)
+    {
+        var rows = await db.Series.AsNoTracking().Include(s => s.Patient).Where(s => s.IsDeleted).ToListAsync(ct);
+        var ids = rows.Select(s => (int?)s.Id).ToList();
+        var deletions = (await db.Events.AsNoTracking()
+                .Where(e => e.Type == EventTypes.SeriesDeleted && ids.Contains(e.SeriesId)).ToListAsync(ct))
+            .GroupBy(e => e.SeriesId).ToDictionary(g => g.Key!.Value, g => g.OrderByDescending(e => e.OccurredAt).First());
+        return rows
+            .Select(s => (Series: s, Event: deletions.GetValueOrDefault(s.Id)))
+            .OrderByDescending(x => x.Event?.OccurredAt)
+            .Select(x => new DeletedSeriesDto(x.Series.Id, x.Series.Code, x.Series.PatientId, x.Series.Patient.BirthNumber,
+                x.Series.Patient.LastName, x.Series.Patient.FirstName, x.Series.Patient.IsDeleted,
+                x.Event?.OccurredAt, x.Event?.Actor, x.Event?.Reason))
+            .ToList();
+    }
 
     // ---------- detail ----------
 

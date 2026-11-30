@@ -11,26 +11,41 @@ using RtCareFlow.App.Integrations;
 
 namespace RtCareFlow.Tests;
 
-/// <summary>Runs only when SQL Server answers on localhost:1433 (the shared dev container). Set RTCF_SKIP_SQL_TESTS=1 to skip.</summary>
+/// <summary>Runs only when SQL Server answers (localhost:1433 by default, the shared dev container; RTCF_TEST_SQL overrides the server). Set RTCF_SKIP_SQL_TESTS=1 to skip.</summary>
 public sealed class SqlFactAttribute : FactAttribute
 {
     public SqlFactAttribute()
     {
         if (Environment.GetEnvironmentVariable("RTCF_SKIP_SQL_TESTS") == "1") { Skip = "RTCF_SKIP_SQL_TESTS=1"; return; }
+        var (host, port) = LaneDServices.ServerEndpoint();
         try
         {
             using var tcp = new TcpClient();
-            if (!tcp.ConnectAsync("localhost", 1433).Wait(TimeSpan.FromSeconds(1))) Skip = "SQL Server not reachable on localhost:1433";
+            if (!tcp.ConnectAsync(host, port).Wait(TimeSpan.FromSeconds(1))) Skip = $"SQL Server not reachable on {host}:{port}";
         }
-        catch (Exception) { Skip = "SQL Server not reachable on localhost:1433"; }
+        catch (Exception) { Skip = $"SQL Server not reachable on {host}:{port}"; }
     }
 }
 
 /// <summary>Builds lane D services over a real AppDbContext (no web host).</summary>
 public static class LaneDServices
 {
-    public static string ConnectionString(string database) =>
-        $"Server=localhost,1433;Database={database};User Id=sa;Password=RtCareFlow!2026;TrustServerCertificate=True;Encrypt=False";
+    private const string DefaultServer = "Server=localhost,1433;User Id=sa;Password=RtCareFlow!2026;TrustServerCertificate=True;Encrypt=False";
+
+    /// <summary>Server part of the connection string: env RTCF_TEST_SQL (without Database) or the local default.</summary>
+    private static string Server => Environment.GetEnvironmentVariable("RTCF_TEST_SQL") ?? DefaultServer;
+
+    public static string ConnectionString(string database) => $"{Server};Database={database}";
+
+    /// <summary>Host and port from the "Server=host,port" part of <see cref="Server"/>, for the reachability probe.</summary>
+    public static (string Host, int Port) ServerEndpoint()
+    {
+        var value = Server.Split(';').Select(p => p.Split('=', 2))
+            .FirstOrDefault(p => p.Length == 2 && (p[0].Trim().Equals("Server", StringComparison.OrdinalIgnoreCase) || p[0].Trim().Equals("Data Source", StringComparison.OrdinalIgnoreCase)))?[1].Trim() ?? "localhost,1433";
+        if (value.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)) value = value[4..];
+        var parts = value.Split(',', 2);
+        return (parts[0], parts.Length == 2 && int.TryParse(parts[1], out var port) ? port : 1433);
+    }
 
     public static ServiceProvider Build(string connectionString, ICurrentActor actor, Action<IServiceCollection>? configure = null)
     {

@@ -2,16 +2,25 @@
 # Differs from docker-compose.yml (the demo):
 # - no demo data: no pack import, no Czech demo names, no forecast courses, real "today",
 # - no fake ARIA, no Mailpit; no AI assistant unless AI_API_KEY is set (it sends data to Google Gemini),
+#   dictation by the browser's speech service unless TRANSCRIBE_URL points to a local Whisper (profile `whisper`),
 # - every secret comes from .env.prod (copy .env.prod.example); compose refuses to start without them,
 # - the app listens on 127.0.0.1 only, so the hospital's reverse proxy (TLS) sits in front of it.
 # Step-by-step guide: docs/NASAZENI.md
 name: rtcareflow-prod
+
+# Rotate the container logs (json-file) so a long-running server never fills its disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
 
 services:
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
     platform: linux/amd64
     restart: unless-stopped
+    logging: *logging
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.prod}
@@ -34,12 +43,27 @@ services:
         VITE_DEMO_LOGIN: "false"
         # "on" only when AI_API_KEY is set; otherwise the app has no AI assistant at all
         VITE_AI: ${AI_API_KEY:+on}
+        # "local" only when TRANSCRIBE_URL is set: dictation then uses only the local Whisper server (no browser speech
+        # service, no Gemini). Baked in at build time, so change TRANSCRIBE_URL and rebuild (up -d --build).
+        VITE_DICTATION: ${TRANSCRIBE_URL:+local}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
+    # Readiness: /health/ready answers 200 when the database does. The aspnet image has no curl, so bash opens the
+    # socket itself.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      # Trusted TLS proxy (X-Forwarded-Proto/-For): loopback and the Docker bridge range are trusted by default; add
+      # the reverse proxy's address if it connects from elsewhere (docs/NASAZENI.md).
+      ForwardedHeaders__KnownProxies__0: ${PROXY_IP:-127.0.0.1}
       TZ: Europe/Prague
       # Hospital SQL Server instead of the db container: set DB_CONNECTION_STRING and start only `app` (see the guide).
       ConnectionStrings__Default: ${DB_CONNECTION_STRING:-Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True;Encrypt=False}
@@ -79,11 +103,37 @@ services:
       Ai__ApiKey: ${AI_API_KEY:-}
       # A local model instead of Google: a proxy that speaks the Gemini API (e.g. LiteLLM), see docs/NASAZENI.md.
       Ai__BaseUrl: ${AI_BASE_URL:-https://generativelanguage.googleapis.com/}
+      # Local dictation: an OpenAI-compatible speech-to-text server (Whisper) on the hospital's network, e.g. the
+      # optional `whisper` service below (TRANSCRIBE_URL=http://whisper:8000). Empty = browser/Gemini dictation.
+      Ai__TranscribeUrl: ${TRANSCRIBE_URL:-}
+      Ai__TranscribeModel: ${TRANSCRIBE_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:
       - ./data:/data
       - ./import:/import:ro
 
+  # Optional local speech-to-text for dictation: `docker compose -f docker-compose.prod.yml --profile whisper ...`
+  # (see docs/NASAZENI.md). CPU only; the model is downloaded on the first start (~1.6 GB for large-v3-turbo) and kept
+  # in the whisper-cache volume. Not published on the host: only the app reaches it, at http://whisper:8000.
+  whisper:
+    profiles: [whisper]
+    image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      # int8 on a CPU: about 2.5x faster than the default (measured on a 10-core Docker VM), same quality in practice
+      WHISPER__COMPUTE_TYPE: int8
+      PRELOAD_MODELS: '["${TRANSCRIBE_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"]'
+    volumes:
+      - whisper-cache:/home/ubuntu/.cache/huggingface/hub
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
 volumes:
   db-data:
+  whisper-cache:

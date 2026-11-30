@@ -34,6 +34,9 @@ public static class AuthModule
         {
             o.Cookie.Name = "rtcf.auth";
             o.Cookie.SameSite = SameSiteMode.Lax;
+            // Secure whenever the request is HTTPS. Behind the TLS proxy that is known from X-Forwarded-Proto
+            // (UseForwardedHeaders); plain-HTTP local and demo runs keep working.
+            o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
             o.ExpireTimeSpan = TimeSpan.FromHours(12);
             o.SlidingExpiration = true;
             // SPA + API: answer 401/403 instead of redirecting to a login page.

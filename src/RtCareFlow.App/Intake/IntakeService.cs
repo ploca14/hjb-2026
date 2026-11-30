@@ -82,7 +82,7 @@ public sealed class IntakeService(
     private async Task<(IntakeProposal Proposal, int? PatientId, int? SeriesId)> ProposeAsync(string birthNumber, int seriesNumber,
         CancellationToken ct)
     {
-        var patientId = await db.Patients.Where(p => p.BirthNumber == birthNumber).Select(p => (int?)p.Id).FirstOrDefaultAsync(ct);
+        var patientId = await db.Patients.Where(p => p.BirthNumber == birthNumber && !p.IsDeleted).Select(p => (int?)p.Id).FirstOrDefaultAsync(ct);
         if (patientId is null) return (IntakeProposal.NewPatientAndSeries, null, null);
         var seriesId = await db.Series
             .Where(s => s.PatientId == patientId && s.Number == seriesNumber && !s.IsDeleted)

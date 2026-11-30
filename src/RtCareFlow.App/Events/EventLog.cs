@@ -74,6 +74,14 @@ public static class EventTypes
     public const string SeriesUpdated = "SeriesUpdated";
     public const string SeriesArchived = "SeriesArchived";
     public const string SeriesUnarchived = "SeriesUnarchived";
+    /// <summary>Soft delete of a series (admin). <c>reason</c> is mandatory; <c>data: { number }</c>.</summary>
+    public const string SeriesDeleted = "SeriesDeleted";
+    /// <summary>A deleted series brought back (admin). <c>data: { number, patientRestored }</c>.</summary>
+    public const string SeriesRestored = "SeriesRestored";
+    /// <summary>Soft delete of a patient without live series (admin). <c>reason</c> is mandatory.</summary>
+    public const string PatientDeleted = "PatientDeleted";
+    /// <summary>A deleted patient brought back together with a restored series.</summary>
+    public const string PatientRestored = "PatientRestored";
     public const string CourseAdded = "CourseAdded";
     public const string CourseUpdated = "CourseUpdated";
     public const string StepAssigned = "StepAssigned";

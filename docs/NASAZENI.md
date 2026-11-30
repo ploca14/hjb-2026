@@ -79,6 +79,16 @@ Chcete převzít data ze staré Access aplikace? To se musí udělat **před kro
 
 ## Krok 4: Spustit
 
+Aplikace v kontejneru neběží jako root (uživatel `app`, uid 1654). Složka `data/` (přijaté CSV, klíče přihlášení,
+dávky pro ARIA) proto musí být pro tohoto uživatele zapisovatelná; vytvořte ji předem:
+
+```sh
+mkdir -p data import
+sudo chown 1654:1654 data
+```
+
+Potom:
+
 ```sh
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
@@ -86,8 +96,12 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 Poprvé to trvá 5–10 minut. Hotovo je, když health check vrátí `Healthy`:
 
 ```sh
-curl http://127.0.0.1:8080/health
+curl http://127.0.0.1:8080/health/ready
 ```
+
+`/health` říká jen, že proces žije; `/health/ready` ověří i spojení s databází (200 `Healthy`, jinak 503). Totéž
+hlídá healthcheck kontejneru `app` (`docker compose ps` ukáže `healthy`; kontejner nemá `curl`, volá se přes `bash`).
+Logy kontejnerů se točí samy (5 souborů po 20 MB na službu).
 
 Databáze se poprvé chvíli rozbíhá, takže první minutu může vracet chybu. Kontejnery mají
 `restart: unless-stopped`, po restartu serveru naběhnou samy. Databázové migrace proběhnou při každém startu.
@@ -139,6 +153,16 @@ informace (klíče jsou ty, které jste vyplnili v `.env.prod`):
 
 Technické podrobnosti pro ně jsou v [DEPLOYMENT.md](DEPLOYMENT.md) (anglicky).
 
+Proxy musí posílat `X-Forwarded-Proto` a `X-Forwarded-For` (jako výše): podle nich aplikace pozná HTTPS a označí
+přihlašovací cookie jako `Secure`. Důvěřuje jim jen od proxy na stejném stroji a z docker sítě (172.16.0.0/12).
+Připojuje-li se proxy z jiné adresy, zapište ji do `.env.prod` jako `PROXY_IP=<adresa>` (nebo
+`ForwardedHeaders__KnownNetworks__0=10.1.0.0/16` pro celou síť). Na IIS (in-process, bez Dockeru) žádné nastavení
+netřeba: aplikace tam dostává skutečné schéma od IIS.
+
+Aplikace posílá `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` a `Referrer-Policy`. Hlavičku
+`Content-Security-Policy` neposílá: nebyla ověřena proti všem obrazovkám a AI asistentu; chcete-li ji, přidejte ji na proxy a
+vyzkoušejte aplikaci.
+
 ## Každodenní provoz
 
 Příkazy níže počítají s tím, že máte nastavené:
@@ -177,6 +201,9 @@ klíče přihlašovacích cookies).
 | --- | --- |
 | `required variable … is missing a value` | V `.env.prod` chybí vyplnit řádek, který hláška jmenuje. |
 | `curl` nevypíše `Healthy` ani po pár minutách | Podívejte se do `docker compose logs --tail 100 app`. Hláška `Database not ready` znamená, že nesedí heslo do databáze: `DB_PASSWORD` se nastavuje jen při úplně prvním spuštění, později už ho měnit nejde. |
+| `Database login failed or the account lacks the rights …` v logu a aplikace se hned vypne | Heslo nebo účet v `DB_CONNECTION_STRING` nesedí, nebo účet nemá právo měnit schéma (potřebuje `db_owner` na databázi). Aplikace se kvůli tomu nezkouší znovu 30×, opravte a spusťte ji znovu. |
+| `UnauthorizedAccessException` v logu, nepřijímají se CSV / nepřežijí přihlášení restart | Složka `data/` není pro uid 1654 zapisovatelná: `sudo chown 1654:1654 data`. |
+| CT simulátor dostává 401 | V `.env.prod` je `INTAKE_API_KEY`? V ostré verzi zabudovaný ukázkový klíč nefunguje; v logu je jednou hláška `The CT intake API is disabled`. |
 | Databáze hned spadne (`docker compose logs db`) | Server má málo paměti (potřeba aspoň 4 GB), nebo `DB_PASSWORD` je moc jednoduché (potřebuje velká i malá písmena a číslice). |
 | Nejde se přihlásit jako admin | Heslo z `ADMIN_PASSWORD` platí jen při prvním spuštění. Po 10 špatných pokusech je účet 5 minut zamčený. |
 | Nechodí e-maily | Zkontrolujte `SMTP_…` v `.env.prod` a e-mail u uživatele. Stav odeslání je v aplikaci ve **Správa → Odchozí zprávy**. |
@@ -266,8 +293,24 @@ dnů?“ ale odpověděl špatně: opsal číslo z jiné dlaždice místo toho, 
 si vymýšlí a česky píše hůř (menší modely občas sklouznou do slovenštiny). Údaje, podle kterých se rozhodujete,
 si vždy ověřte v aplikaci. Pro ostrý provoz asistenta to zatím berte jako pokus.
 
-**Diktování** je součást asistenta a s lokálním modelem lokální není. V Chromu, Edgi a Safari přepisuje řeč
-rozpoznávání vestavěné v prohlížeči, které posílá zvuk výrobci prohlížeče (Google, Microsoft, Apple), nezávisle na
-nastavení aplikace. Ve Firefoxu se zvuk posílá přes aplikaci do Gemini; s lokálním modelem by to fungovalo, jen
-pokud model rozumí zvuku. Lokálně dělaný je jen úklid přepsaného textu. Plně lokální diktování (např. přes Whisper)
-by vyžadovalo úpravu aplikace.
+**Diktování** je součást asistenta. Bez dalšího nastavení přepisuje řeč rozpoznávání vestavěné v prohlížeči (Chrome,
+Edge, Safari), které posílá zvuk výrobci prohlížeče (Google, Microsoft, Apple), ve Firefoxu se zvuk posílá přes
+aplikaci do Gemini. Nemocnice, kde zvuk nesmí ven, může zapnout **lokální diktování**: přepis dělá Whisper na vašem
+serveru a prohlížeč ani aplikace neposílají zvuk nikam jinam.
+
+1. Spusťte přepisovací server. Nejjednodušší je kontejner `whisper` z `docker-compose.prod.yml` (CPU, model
+   `large-v3-turbo`, při prvním startu se stáhne asi 1,6 GB do volume `whisper-cache`). V `.env.prod` nastavte
+   `TRANSCRIBE_URL=http://whisper:8000` a přidejte profil: `docker compose -f docker-compose.prod.yml --env-file .env.prod --profile whisper up -d --build`.
+2. Máte už vlastní server? Stačí jakýkoli s OpenAI API pro přepis (`POST /v1/audio/transcriptions`: speaches,
+   whisper.cpp server, LocalAI, vLLM). Do `.env.prod` dejte jeho adresu bez `/v1` jako `TRANSCRIBE_URL` a název
+   modelu jako `TRANSCRIBE_MODEL`.
+3. `TRANSCRIBE_URL` se zapéká do webu při sestavení, takže po jeho změně vždy znovu `up -d --build`. Když je
+   nastavená, diktování používá **jen** tenhle server: žádné rozpoznávání v prohlížeči, žádný Gemini, a když server
+   neodpovídá, diktování ohlásí chybu místo odeslání zvuku jinam.
+
+Rychlost: na CPU trvá přepis několik sekund, během mluvení se text průběžně aktualizuje po 2–3 s, po skončení se
+přepíše celá nahrávka. Je-li to pomalé, nastavte menší `TRANSCRIBE_MODEL=Systran/faster-whisper-small` (rychlejší,
+méně přesný), nebo server s GPU. Port Whisperu se ven nepublikuje, volá ho jen aplikace.
+
+Co dál odchází ven: stejně jako dřív úklid přepsaného textu (běží přes model asistenta, tedy lokální, pokud jste
+nastavili `AI_BASE_URL`). Do logů se zvuk ani přepis nezapisují.

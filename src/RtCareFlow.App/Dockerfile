@@ -20,6 +20,10 @@ ENV VITE_AI=$VITE_AI
 # Seconds the assistant waits for the model's first output before giving up (default 45; a local model on CPU needs more)
 ARG VITE_AI_IDLE_SECONDS=
 ENV VITE_AI_IDLE_SECONDS=$VITE_AI_IDLE_SECONDS
+# "local" = dictation only through the local Whisper server (/api/ai/transcribe); empty = browser speech service / Gemini
+# (docker-compose.prod.yml sets it from TRANSCRIBE_URL)
+ARG VITE_DICTATION=
+ENV VITE_DICTATION=$VITE_DICTATION
 RUN npx vite build --outDir /out/wwwroot --emptyOutDir
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
@@ -38,4 +42,8 @@ COPY --from=web /out/wwwroot ./wwwroot
 COPY ["07-rt-careflow/2. migrace do mssql", "/pack/2. migrace do mssql"]
 COPY ["07-rt-careflow/6. pacienti LU", "/pack/6. pacienti LU"]
 COPY demo-data/ /demo-data/
+# Not root: the aspnet image's built-in user `app` (uid 1654). /data (intake, keys, aria-out) is created for it; a bind
+# mount over it must be writable for uid 1654: `mkdir -p data && chown 1654:1654 data` (docs/NASAZENI.md).
+RUN mkdir -p /data && chown 1654:1654 /data
+USER app
 ENTRYPOINT ["dotnet", "RtCareFlow.App.dll"]

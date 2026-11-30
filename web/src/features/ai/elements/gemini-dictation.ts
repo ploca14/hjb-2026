@@ -1,7 +1,7 @@
 import { generateText } from 'ai'
 import { assistantModel, assistantProviderOptions, MODELS } from '../model'
 import { describeAiError } from '../errors'
-import { FINAL_WAIT_MS, SAMPLE_RATE, type Engine, type EngineHost, type Vocabulary } from './dictation-engine'
+import { FINAL_WAIT_MS, SAMPLE_RATE, pcmToWav, type Engine, type EngineHost, type Vocabulary } from './dictation-engine'
 
 // Gemini dictation: the session's PCM streams over our WebSocket relay (/api/ai/google/live, the key stays on the
 // server) to the Gemini Live transcription model, and every interim transcript is shown as it arrives.
@@ -30,31 +30,6 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s)
 }
 
-function wav(chunks: Int16Array[]): Uint8Array {
-  const samples = chunks.reduce((n, c) => n + c.length, 0)
-  const out = new Uint8Array(44 + samples * 2)
-  const v = new DataView(out.buffer)
-  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
-  str(0, 'RIFF')
-  v.setUint32(4, 36 + samples * 2, true)
-  str(8, 'WAVEfmt ')
-  v.setUint32(16, 16, true)
-  v.setUint16(20, 1, true) // PCM
-  v.setUint16(22, 1, true) // mono
-  v.setUint32(24, SAMPLE_RATE, true)
-  v.setUint32(28, SAMPLE_RATE * 2, true)
-  v.setUint16(32, 2, true)
-  v.setUint16(34, 16, true)
-  str(36, 'data')
-  v.setUint32(40, samples * 2, true)
-  let o = 44
-  for (const c of chunks) {
-    out.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), o)
-    o += c.byteLength
-  }
-  return out
-}
-
 async function transcribeRecording(chunks: Int16Array[], v: Vocabulary): Promise<string> {
   const { text } = await generateText({
     model: assistantModel,
@@ -64,7 +39,7 @@ async function transcribeRecording(chunks: Int16Array[], v: Vocabulary): Promise
         role: 'user',
         content: [
           { type: 'text', text: `${instruction(v)}\nVrať jen přepis nahrávky, bez uvozovek a komentářů. Když je nahrávka tichá, vrať prázdný text.` },
-          { type: 'file', data: wav(chunks), mediaType: 'audio/wav' },
+          { type: 'file', data: pcmToWav(chunks), mediaType: 'audio/wav' },
         ],
       },
     ],

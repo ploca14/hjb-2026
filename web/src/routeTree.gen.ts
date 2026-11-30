@@ -19,6 +19,7 @@ import { Route as AppImportRouteImport } from './routes/_app/import'
 import { Route as AppKanbanRouteImport } from './routes/_app/kanban'
 import { Route as AppStatisticsRouteImport } from './routes/_app/statistics'
 import { Route as AppAdminDataIssuesRouteImport } from './routes/_app/admin/data-issues'
+import { Route as AppAdminDeletedSeriesRouteImport } from './routes/_app/admin/deleted-series'
 import { Route as AppAdminLookupsRouteImport } from './routes/_app/admin/lookups'
 import { Route as AppAdminOutboxRouteImport } from './routes/_app/admin/outbox'
 import { Route as AppAdminRolesRouteImport } from './routes/_app/admin/roles'
@@ -77,6 +78,11 @@ const AppStatisticsRoute = AppStatisticsRouteImport.update({
 const AppAdminDataIssuesRoute = AppAdminDataIssuesRouteImport.update({
   id: '/admin/data-issues',
   path: '/admin/data-issues',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminDeletedSeriesRoute = AppAdminDeletedSeriesRouteImport.update({
+  id: '/admin/deleted-series',
+  path: '/admin/deleted-series',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAdminLookupsRoute = AppAdminLookupsRouteImport.update({
@@ -140,6 +146,7 @@ export interface FileRoutesByFullPath {
   '/kanban': typeof AppKanbanRoute
   '/statistics': typeof AppStatisticsRoute
   '/admin/data-issues': typeof AppAdminDataIssuesRoute
+  '/admin/deleted-series': typeof AppAdminDeletedSeriesRoute
   '/admin/lookups': typeof AppAdminLookupsRoute
   '/admin/outbox': typeof AppAdminOutboxRoute
   '/admin/roles': typeof AppAdminRolesRoute
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/statistics': typeof AppStatisticsRoute
   '/': typeof AppIndexRoute
   '/admin/data-issues': typeof AppAdminDataIssuesRoute
+  '/admin/deleted-series': typeof AppAdminDeletedSeriesRoute
   '/admin/lookups': typeof AppAdminLookupsRoute
   '/admin/outbox': typeof AppAdminOutboxRoute
   '/admin/roles': typeof AppAdminRolesRoute
@@ -184,6 +192,7 @@ export interface FileRoutesById {
   '/_app/statistics': typeof AppStatisticsRoute
   '/_app/': typeof AppIndexRoute
   '/_app/admin/data-issues': typeof AppAdminDataIssuesRoute
+  '/_app/admin/deleted-series': typeof AppAdminDeletedSeriesRoute
   '/_app/admin/lookups': typeof AppAdminLookupsRoute
   '/_app/admin/outbox': typeof AppAdminOutboxRoute
   '/_app/admin/roles': typeof AppAdminRolesRoute
@@ -207,6 +216,7 @@ export interface FileRouteTypes {
     | '/kanban'
     | '/statistics'
     | '/admin/data-issues'
+    | '/admin/deleted-series'
     | '/admin/lookups'
     | '/admin/outbox'
     | '/admin/roles'
@@ -228,6 +238,7 @@ export interface FileRouteTypes {
     | '/statistics'
     | '/'
     | '/admin/data-issues'
+    | '/admin/deleted-series'
     | '/admin/lookups'
     | '/admin/outbox'
     | '/admin/roles'
@@ -250,6 +261,7 @@ export interface FileRouteTypes {
     | '/_app/statistics'
     | '/_app/'
     | '/_app/admin/data-issues'
+    | '/_app/admin/deleted-series'
     | '/_app/admin/lookups'
     | '/_app/admin/outbox'
     | '/_app/admin/roles'
@@ -339,6 +351,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminDataIssuesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/admin/deleted-series': {
+      id: '/_app/admin/deleted-series'
+      path: '/admin/deleted-series'
+      fullPath: '/admin/deleted-series'
+      preLoaderRoute: typeof AppAdminDeletedSeriesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/admin/lookups': {
       id: '/_app/admin/lookups'
       path: '/admin/lookups'
@@ -421,6 +440,7 @@ interface AppRouteChildren {
   AppStatisticsRoute: typeof AppStatisticsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAdminDataIssuesRoute: typeof AppAdminDataIssuesRoute
+  AppAdminDeletedSeriesRoute: typeof AppAdminDeletedSeriesRoute
   AppAdminLookupsRoute: typeof AppAdminLookupsRoute
   AppAdminOutboxRoute: typeof AppAdminOutboxRoute
   AppAdminRolesRoute: typeof AppAdminRolesRoute
@@ -442,6 +462,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppStatisticsRoute: AppStatisticsRoute,
   AppIndexRoute: AppIndexRoute,
   AppAdminDataIssuesRoute: AppAdminDataIssuesRoute,
+  AppAdminDeletedSeriesRoute: AppAdminDeletedSeriesRoute,
   AppAdminLookupsRoute: AppAdminLookupsRoute,
   AppAdminOutboxRoute: AppAdminOutboxRoute,
   AppAdminRolesRoute: AppAdminRolesRoute,

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using RtCareFlow.App;
 using RtCareFlow.App.Auth;
 using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
@@ -18,7 +19,11 @@ public static class IntakeModule
     public static IServiceCollection AddIntake(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<IntakeOptions>(config.GetSection("Intake"));
-        services.PostConfigure<IntakeOptions>(o => o.Folder = Integrations.LanePaths.Resolve(o.Folder));
+        services.AddOptions<IntakeOptions>().PostConfigure<IHostEnvironment>((o, env) =>
+        {
+            o.Folder = Integrations.LanePaths.Resolve(o.Folder);
+            o.AllowDemoKey = HostingHardening.AllowDemoDefaults(env, config);
+        });
         services.AddScoped<IIntakeService, IntakeService>();
         services.AddScoped<IntakeFolderProcessor>();
         if (!BuildContext.IsOpenApiGeneration && config.GetValue("Intake:WatcherEnabled", true))
@@ -123,7 +128,11 @@ public static class IntakeModule
     {
         var system = IntakeApiKeys.Authenticate(http.Request.Headers["X-Api-Key"], options.Value);
         if (system is null)
+        {
+            if (options.Value.ApiKeys.Count == 0 && !options.Value.AllowDemoKey)
+                IntakeApiKeys.WarnNoKeysOnce(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Intake"));
             return Results.Problem(statusCode: 401, title: "Unauthorized", detail: "Chybí nebo je neplatný API klíč (hlavička X-Api-Key).");
+        }
 
         IntakeRow? row;
         try
@@ -153,10 +162,22 @@ public static class IntakeApiKeys
     public const string DevSystem = "ct-sim";
     public const string DevKey = "demo-ct-key";
 
+    private static int _warned;
+
+    /// <summary>Production without Intake:ApiKeys: the API refuses every call; say so once in the log.</summary>
+    public static void WarnNoKeysOnce(ILogger log)
+    {
+        if (Interlocked.Exchange(ref _warned, 1) == 0)
+            log.LogWarning("The CT intake API is disabled: no Intake:ApiKeys are configured and the demo key is not allowed here. " +
+                           "Set Intake__ApiKeys__<system> (docker-compose.prod.yml: INTAKE_API_KEY).");
+    }
+
     public static string? Authenticate(string? presented, IntakeOptions options)
     {
         if (string.IsNullOrEmpty(presented)) return null;
-        var keys = options.ApiKeys.Count > 0 ? options.ApiKeys : new() { [DevSystem] = DevKey };
+        var keys = options.ApiKeys.Count > 0 ? options.ApiKeys
+            : options.AllowDemoKey ? new() { [DevSystem] = DevKey }
+            : [];
         var given = Encoding.UTF8.GetBytes(presented);
         foreach (var (system, key) in keys)
         {

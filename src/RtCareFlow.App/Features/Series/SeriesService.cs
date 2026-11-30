@@ -4,6 +4,7 @@ using RtCareFlow.App.Domain;
 using RtCareFlow.App.Events;
 using RtCareFlow.App.Features.Patients;
 using RtCareFlow.App.Features.Shared;
+using RtCareFlow.App.Features.Steps;
 using RtCareFlow.App.Integrations;
 using SeriesEntity = RtCareFlow.App.Domain.Series;
 
@@ -19,7 +20,7 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
 {
     public async Task<int> CreateSeriesAsync(int patientId, CreateSeriesRequest req, CancellationToken ct = default)
     {
-        if (!await db.Patients.AnyAsync(p => p.Id == patientId, ct)) throw ErrorCodes.NotFoundError("Pacient");
+        if (!await db.Patients.AnyAsync(p => p.Id == patientId && !p.IsDeleted, ct)) throw ErrorCodes.NotFoundError("Pacient");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var series = await workflow.CreateSeriesAsync(patientId,
             new NewSeries(req.Number, req.CtSimulationDate, req.ContouringDate, req.StartDate, Blank(req.Note)), ct);
@@ -68,11 +69,35 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
     {
         var s = await db.Series.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct) ?? throw ErrorCodes.NotFoundError("Série");
         if (s.IsArchived == req.IsArchived) return;
+        // AC-WF-08: like Access, a series without its physician (Konturace) or planning physicist (Plánování) is not archived.
+        // Only archiving is checked; a series in the archive can always come back.
+        if (req.IsArchived && !await HasContouringAndPlanningAssigneesAsync(s.Id, ct))
+            throw new DomainException(ArchiveMissingPeople, ArchiveMissingPeopleMessage);
         s.IsArchived = req.IsArchived;
         s.UpdatedAt = clock.UtcNow;
         events.Append(req.IsArchived ? EventTypes.SeriesArchived : EventTypes.SeriesUnarchived, nameof(SeriesEntity), s.Id, s.Id,
             s.PatientId, changes: [new FieldChange("isArchived", !req.IsArchived, req.IsArchived)], reason: Blank(req.Reason));
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Soft delete through the workflow service (<c>series.delete</c>); the reason is mandatory.</summary>
+    public Task DeleteAsync(int id, DeleteRequest req, CancellationToken ct = default) =>
+        workflow.DeleteSeriesAsync(id, SeriesService.RequireReason(req.Reason), ct);
+
+    /// <summary>Brings a deleted series back (and its patient, when that was deleted too).</summary>
+    public Task RestoreAsync(int id, CancellationToken ct = default) => workflow.RestoreSeriesAsync(id, ct);
+
+    public const string ArchiveMissingPeople = "ArchiveMissingPeople";
+    /// <summary>The wording of the original Access app (also in web/src/features/detail/SeriesHeader.tsx).</summary>
+    public const string ArchiveMissingPeopleMessage = "Pacienta nelze archivovat, není vyplněný lékař nebo plánující fyzik!";
+
+    private async Task<bool> HasContouringAndPlanningAssigneesAsync(int seriesId, CancellationToken ct)
+    {
+        var assigned = await db.StepStates
+            .Where(x => x.SeriesId == seriesId && x.CourseId == null && x.AssigneeUserId != null
+                        && (x.Step == WorkflowStep.Contouring || x.Step == WorkflowStep.Planning))
+            .Select(x => x.Step).Distinct().ToListAsync(ct);
+        return assigned.Count == 2;
     }
 
     public async Task AddCourseAsync(int seriesId, CreateCourseRequest req, CancellationToken ct = default)
@@ -92,6 +117,12 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
         await ValidateLookupsAsync(req.SiteId, req.TechniqueId, req.MachineId, ct);
         var s = await LoadTrackedAsync(seriesId, ct);
         var c = s.Courses.Single(x => x.Id == courseId);
+
+        // AC-WF-12: "ověřeno" only makes sense for a technique that requires verification. Newly setting it, or
+        // switching to such a technique while it is set, is refused; an old inconsistent row can still be edited otherwise.
+        if (req.IsVerified && (!c.IsVerified || req.TechniqueId != c.TechniqueId)
+            && !(req.TechniqueId is { } tid && await db.Techniques.AnyAsync(t => t.Id == tid && t.RequiresVerification, ct)))
+            throw new DomainException(ErrorCodes.Validation, "Ověření lze označit jen u techniky, která ověření vyžaduje.");
 
         var changes = new List<FieldChange>();
         Set(changes, "siteId", c.SiteId, req.SiteId, v => c.SiteId = v);
@@ -158,6 +189,15 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
             throw new DomainException(ErrorCodes.InvalidReference, "Technika neexistuje.");
         if (machineId is { } mid && !await db.Machines.AnyAsync(x => x.Id == mid, ct))
             throw new DomainException(ErrorCodes.InvalidReference, "Přístroj neexistuje.");
+    }
+
+    /// <summary>Mandatory delete reason: trimmed, 1–500 characters (400 otherwise).</summary>
+    internal static string RequireReason(string? reason)
+    {
+        var r = Blank(reason) ?? throw new DomainException(ErrorCodes.Validation, "Napište důvod smazání.");
+        if (r.Length > StepService.MaxReasonLength)
+            throw new DomainException(ErrorCodes.Validation, $"Důvod může mít nejvýš {StepService.MaxReasonLength} znaků.");
+        return r;
     }
 
     internal static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

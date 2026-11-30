@@ -23,7 +23,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 
 | Entity (table) | Key columns | Legacy source |
 | --- | --- | --- |
-| `Patient` (`Patients`) | `BirthNumber` char(10) **unique**, `LastName`, `FirstName` | `Pacient` (`RodneCislo`, `Prijmeni`, `Jmeno`) |
+| `Patient` (`Patients`) | `BirthNumber` char(10) **unique among live patients**, `LastName`, `FirstName`, `IsDeleted` (default false, added 2026-11-30) | `Pacient` (`RodneCislo`, `Prijmeni`, `Jmeno`) |
 | `Series` (`Series`) | `PatientId` FK, `Number` int ≥ 1, `LegacyCode`, `CtSimulationDate`, `ContouringDate`, `RecordAndVerifyDate` (derived, stored), `StartDate`, `IsArchived` (default false), `IsDeleted` (default false), `Note`, `HasOpenDataIssue` | `Serie` (`Nazev`→`Number`+`LegacyCode`, `CtSimDatum`, `ZakresleniDatum`, `OVSDatum`, `ZahajeniDatum`, `Archivovano`, `Odstraneno`, `Poznamka`) |
 | `Course` (`Courses`) | `SeriesId` FK, `Number` int ≥ 1, `LegacyCode`, `SiteId`, `TechniqueId`, `MachineId` (all nullable FKs), `IsPlanned`, `IsVerified`, `IsActive`, `Note`, `HasOpenDataIssue` | `Kurz` (`Nazev`, `LokalitaID`, `TechnikaID`, `UrychlovacID`, `Naplanovano`, `Overeno`, `Aktivni`) |
 | `Site` (`Sites`) | `Name`, `Note`, `ExternalId`, `IsActive` | `Lokalita` |
@@ -48,9 +48,10 @@ Enums are stored and serialised as their names (`WorkflowStep`, `StepStatus`, `S
 
 ### Constraints
 
-- **Hard (database):** FKs, unique `Patients.BirthNumber`, `Number >= 1` checks, unique `RolePermissions` PK,
+- **Hard (database):** FKs, unique `Patients.BirthNumber` (filtered `WHERE IsDeleted = 0`), `Number >= 1` checks, unique `RolePermissions` PK,
   unique `IntakeRecords.IdempotencyKey`, unique `Users.LegacyKey` (filtered, non-null).
-- **Filtered unique indexes:** `Series (PatientId, Number) WHERE HasOpenDataIssue = 0` and
+- **Filtered unique indexes:** `Series (PatientId, Number) WHERE HasOpenDataIssue = 0 AND IsDeleted = 0` (a deleted series
+  doesn't block its number being entered again) and
   `Courses (SeriesId, Number) WHERE HasOpenDataIssue = 0`. A legacy duplicate gets a `DataIssue` and
   `HasOpenDataIssue = 1`, so it loads. Resolving the issue sets the flag back to 0 only if the row no longer
   collides (otherwise the resolve endpoint returns 409).
@@ -60,7 +61,9 @@ Enums are stored and serialised as their names (`WorkflowStep`, `StepStatus`, `S
 
 - `Series.Number` and `Course.Number` are integers. Display codes are computed: `C{series}` and
   `C{series}.{course}` (e.g. `C1`, `C1.2`). Never store or parse a free-text name except `LegacyCode`.
-- Default: the next free number = `max(existing) + 1` (1 when none).
+- Default: the next free number = `max(existing) + 1` (1 when none). **Deleted series count** in the max, so a default
+  number is never reused (in Access the deleted flag kept the name). An explicit number may re-use a deleted one
+  (`NumberTaken` looks at live series only); the deleted series then can't be restored (409 `NumberTaken`).
 - Override: the user may enter any **unused** number ≥ 1 (higher is the normal case, e.g. a series whose first
   course is `C1.2`). No gaps check. A used number → `DomainException("NumberTaken")` → **409**.
 - Migrated rows keep their Access name in `LegacyCode`; a course whose code doesn't match its series
@@ -128,6 +131,7 @@ Every endpoint checks a permission via `.RequirePermission(Permissions.X)`, neve
 | `step.complete` | complete and reopen steps of one's own role | ✓ | ✓ | ✓ |
 | `step.override` | complete and reopen steps of any role | | | ✓ |
 | `archive.manage` | archive / unarchive series | | ✓ | ✓ |
+| `series.delete` | soft-delete and restore series, soft-delete patients, list deleted series (added 2026-11-30) | | | ✓ |
 | `intake.read` | see the CT intake queue | ✓ | ✓ | ✓ |
 | `intake.confirm` | confirm / reject intake records | | ✓ | ✓ |
 | `dashboard.read` | LU1–LU5 dashboard | ✓ | ✓ | ✓ |
@@ -167,6 +171,10 @@ Nothing is ever updated or deleted; corrections are new events.
 | `SeriesCreated` | Series | `data: { number, ctSimulationDate, contouringDate, startDate, intakeId? }` |
 | `SeriesUpdated` | Series | `changes` (dates, note; R&V change included) |
 | `SeriesArchived` / `SeriesUnarchived` | Series | `reason` |
+| `SeriesDeleted` | Series | `changes` (isDeleted false → true), `data: { number }`, `reason` (**required**, max 500) |
+| `SeriesRestored` | Series | `changes` (isDeleted true → false), `data: { number, patientRestored }` |
+| `PatientDeleted` | Patient | `changes` (isDeleted), `reason` (**required**, max 500) |
+| `PatientRestored` | Patient | `changes` (isDeleted true → false); written together with the `SeriesRestored` that caused it |
 | `CourseAdded` | Course | `data: { number, siteId, techniqueId, machineId }` |
 | `CourseUpdated` | Course | `changes` |
 | `StepAssigned` | WorkflowStepState | `data: { step, courseId?, previousAssigneeUserId, assigneeUserId, assigneeName }` |
@@ -248,6 +256,10 @@ dates are next recalculated.
 | `GET /api/series/{id}` | – | `SeriesDetailDto` | `series.read` |
 | `PUT /api/series/{id}` | `UpdateSeriesRequest` | `SeriesDetailDto` | `series.edit` |
 | `POST /api/series/{id}/archive` | `ArchiveSeriesRequest` | `SeriesDetailDto` | `archive.manage` |
+| `DELETE /api/series/{id}` | `DeleteRequest` (`reason` required) | 204 / 400 no reason / 404 unknown or already deleted | `series.delete` |
+| `POST /api/series/{id}/restore` | – | `SeriesDetailDto` / 409 `NotDeleted`, `NumberTaken`, `BirthNumberExists` | `series.delete` |
+| `GET /api/series/deleted` | – | `DeletedSeriesDto[]` (who, when, why, `patientDeleted`) | `series.delete` |
+| `DELETE /api/patients/{id}` | `DeleteRequest` (`reason` required) | 204 / 400 no reason / 409 `PatientHasSeries` | `series.delete` |
 | `GET /api/series/{id}/history` | – | `EventDto[]` (newest first) | `series.read` |
 | `POST /api/series/{id}/courses` | `CreateCourseRequest` | `SeriesDetailDto` 201 / 409 | `series.edit` |
 | `PUT /api/courses/{id}` | `UpdateCourseRequest` | `SeriesDetailDto`; a changed `machineId` notifies the planning physicist (§ 6) | `series.edit` |
@@ -255,6 +267,24 @@ dates are next recalculated.
 | `POST /api/steps/{id}/complete` | `CompleteStepRequest` | `SeriesDetailDto` / 403 role / 409 not open | `step.complete` |
 | `POST /api/steps/{id}/reopen` | `ReopenStepRequest` (`reason` required) | `SeriesDetailDto` / 400 no reason / 403 role / 409 not the last done step | `step.complete` |
 | `GET /api/statistics?groupBy=Machine\|Site\|Technique\|Physician\|Physicist` | – | `StatisticsRowDto[]` | `series.read` |
+
+#### Soft delete (added 2026-11-30; AC-WF-10/11)
+
+Admin only (`series.delete`), never a hard delete. Series delete/restore go through `IWorkflowService`
+(`DeleteSeriesAsync`, `RestoreSeriesAsync`); a patient delete is `PatientService`.
+
+- **Series:** `Series.IsDeleted = true` + `SeriesDeleted` with the mandatory reason. A deleted series is invisible
+  everywhere (lists, archive, detail → 404, statistics, dashboards, deadline check, intake proposals); FHIR still serves it
+  with `EpisodeOfCare.status = entered-in-error`. Its steps/courses/events stay untouched.
+- **Restore:** `SeriesRestored`; 409 `NumberTaken` when a live series of the patient took the number meanwhile. If the
+  patient was deleted too, it is restored in the same transaction (`PatientRestored`; 409 `BirthNumberExists` when a new
+  patient took the birth number).
+- **Patients:** deletable only without live series (409 `PatientHasSeries`). A deleted patient is hidden from
+  `GET /api/patients`, `GET /api/patients/{id}` (404), the FHIR `Patient` search/read, and the intake proposal; its
+  birth number can be entered again (unique index filtered on `IsDeleted = 0`). There is no standalone patient restore.
+- **Outbox:** messages already sent stay as they are. Pending/failed messages of a deleted series are **not delivered
+  while it is deleted** (the sender skips them) and go out if it is restored; nothing new is created, because a deleted
+  series can't be changed. In-app notifications already created stay (their link shows "not found").
 
 #### Series filters (`SeriesFilter`, the Access toolbar)
 

@@ -10,8 +10,10 @@ public sealed class IntakeOptions
     /// <summary>Folder watched for *.csv batches; processed/ and failed/ are created inside it.</summary>
     public string Folder { get; set; } = "./data/intake";
     public int PollSeconds { get; set; } = 5;
-    /// <summary>System name → API key. Empty → dev default ct-sim = demo-ct-key.</summary>
+    /// <summary>System name → API key. Empty → ct-sim = demo-ct-key only when <see cref="AllowDemoKey"/>, else 401.</summary>
     public Dictionary<string, string> ApiKeys { get; set; } = [];
+    /// <summary>Set from the environment (HostingHardening.AllowDemoDefaults), not from appsettings.</summary>
+    public bool AllowDemoKey { get; set; }
 
     public string ProcessedFolder => Path.Combine(Folder, "processed");
     public string FailedFolder => Path.Combine(Folder, "failed");

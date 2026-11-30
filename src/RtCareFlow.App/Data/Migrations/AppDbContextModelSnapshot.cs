@@ -604,6 +604,11 @@ namespace RtCareFlow.App.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -618,7 +623,8 @@ namespace RtCareFlow.App.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BirthNumber")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("Patients", (string)null);
                 });
@@ -731,7 +737,7 @@ namespace RtCareFlow.App.Data.Migrations
 
                     b.HasIndex("PatientId", "Number")
                         .IsUnique()
-                        .HasFilter("[HasOpenDataIssue] = 0");
+                        .HasFilter("[HasOpenDataIssue] = 0 AND [IsDeleted] = 0");
 
                     b.ToTable("Series", null, t =>
                         {

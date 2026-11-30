@@ -11,6 +11,8 @@ public class Patient
     public string BirthNumber { get; set; } = "";
     public string LastName { get; set; } = "";
     public string FirstName { get; set; } = "";
+    /// <summary>Soft delete (admin only, only without live series). A deleted patient frees its birth number.</summary>
+    public bool IsDeleted { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public int? LegacyId { get; set; }
