@@ -22,6 +22,9 @@ ENV VITE_DEMO_LOGIN=$VITE_DEMO_LOGIN
 # Anything but "on" = no AI assistant in the UI at all (docker-compose.prod.yml sets it from AI_API_KEY)
 ARG VITE_AI=on
 ENV VITE_AI=$VITE_AI
+# Seconds the assistant waits for the model's first output before giving up (default 45; a local model on CPU needs more)
+ARG VITE_AI_IDLE_SECONDS=
+ENV VITE_AI_IDLE_SECONDS=$VITE_AI_IDLE_SECONDS
 # "local" = dictation only through the local Whisper server (/api/ai/transcribe); empty = browser speech service / Gemini
 # (docker-compose.prod.yml sets it from TRANSCRIBE_URL)
 ARG VITE_DICTATION=

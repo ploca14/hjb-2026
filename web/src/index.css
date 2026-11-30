@@ -111,6 +111,11 @@ body,
    (Windows) take a strip of the window that nothing on the page can paint: the assistant's halo has to run to the very
    edge of the screen, and with no gutter at all, switching between a page that scrolls (the table) and one that
    doesn't (the kanban) never moves the content sideways either. Scroll areas inside the page keep their scrollbars. */
+/* Bottom screen space kept free for something docked there (set on <html> at runtime); modal dialogs end above it. */
+:root {
+  --overlay-bottom-reserve: 0px;
+}
+
 html {
   scrollbar-width: none;
 }

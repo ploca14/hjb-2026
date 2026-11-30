@@ -38,7 +38,10 @@ services:
       Security__AllowDemoDefaults: "true"
       ConnectionStrings__Default: Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD:-RtCareFlow!2026};TrustServerCertificate=True;Encrypt=False
       App__Today: ${APP_TODAY:-}
+      # Demo accounts fyzik, lekar (and admin, no forced password change) with the well-known password below.
+      Seed__DemoUsers: "true"
       Seed__DemoPassword: ${DEMO_PASSWORD:-Demo123!}
+      Legacy__DemoNames: "true"
       Auth__KeysPath: /data/keys
       Legacy__ScriptsPath: /pack/2. migrace do mssql
       Intake__Folder: /data/intake

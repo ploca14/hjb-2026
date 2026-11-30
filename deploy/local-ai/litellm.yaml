@@ -1,0 +1,17 @@
+# LiteLLM proxy for docker-compose.local-ai.yml. The app speaks the Gemini API (generateContent / streamGenerateContent
+# with tools); the proxy answers those requests with a local Ollama model. Compose sets LLM_PROXY_MODEL, e.g.
+# ollama_chat/qwen3:30b-a3b-instruct-2507-q4_K_M. The three names on the left are the ones the app asks for.
+model_list:
+  - model_name: gemini-3.8-flash      # assistant (tool calling)
+    litellm_params: &local
+      model: os.environ/LLM_PROXY_MODEL
+      api_base: os.environ/LLM_OLLAMA_URL
+      timeout: 600
+  - model_name: gemini-3.5-flash-lite # quick jobs (dictation clean-up)
+    litellm_params: *local
+  - model_name: gemini-4-hydrogen     # widget builder
+    litellm_params: *local
+
+litellm_settings:
+  drop_params: true   # Gemini-only request fields (thinkingConfig, ...) are dropped instead of failing
+  telemetry: false

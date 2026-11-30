@@ -81,7 +81,7 @@ function DeleteForm({
 
       <div className="mt-5 flex flex-col gap-4">
         <p className="m-0 text-body text-ink-2">
-          Série zmizí ze seznamů a statistik. Nic se nemaže fyzicky, správce ji může obnovit ve Správě → Smazané série.
+          Série zmizí ze seznamů a statistik. Data zůstanou uložená, správce sérii může obnovit ve Správě → Smazané série.
         </p>
         <Field invalid={error ? true : undefined}>
           <FieldLabel>Důvod</FieldLabel>
@@ -90,7 +90,7 @@ function DeleteForm({
             aria-required="true"
             maxLength={MAX_REASON}
             value={reason}
-            placeholder="Např. Série založena omylem"
+            placeholder="Např. série založená omylem"
             onValueChange={(v) => {
               setReason(String(v))
               if (error) setError(null)
@@ -115,7 +115,7 @@ function DeleteForm({
           icon={Trash2}
           onClick={submit}
           pendingAnnouncement="Mažu sérii"
-          data-agent-confirm={`Smaže sérii ${seriesLabel} pacienta ${patientLabel}${deletePatient ? ' i s pacientem' : ''} s uvedeným důvodem; správce ji může obnovit.`}
+          data-agent-confirm={`Smaže sérii ${seriesLabel} (pacient: ${patientLabel})${deletePatient ? ' i s pacientem' : ''} a zapíše důvod do historie; správce ji může obnovit.`}
         >
           Smazat sérii
         </Button>

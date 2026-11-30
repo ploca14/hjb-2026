@@ -32,18 +32,37 @@ export async function unwrap<T>(
   const { data, error, response } = await promise
   if (!response.ok) {
     const detail = (error as { title?: string; detail?: string } | undefined) ?? {}
-    throw new ApiError(response.status, detail.title ?? response.statusText, detail.detail)
+    throw new ApiError(response.status, detail.title ?? response.statusText, detail.detail, error)
   }
   return data as T
 }
 
+/** The `code` the server puts on a refused save when somebody saved the same record first (409). */
+export const CONCURRENCY_CONFLICT = 'ConcurrencyConflict'
+
+/**
+ * A refused request. Besides the status it keeps what the problem details carry: the domain `code` and, for a
+ * `ConcurrencyConflict`, who changed the record (`changedBy`) and when (`changedAt`, ISO UTC).
+ */
 export class ApiError extends Error {
   status: number
   detail?: string
-  constructor(status: number, title: string, detail?: string) {
+  code?: string
+  changedBy?: string | null
+  changedAt?: string | null
+  constructor(status: number, title: string, detail?: string, problem?: unknown) {
     super(title)
     this.status = status
     this.detail = detail
+    const p = (problem && typeof problem === 'object' ? problem : {}) as { code?: unknown; changedBy?: unknown; changedAt?: unknown }
+    if (typeof p.code === 'string') this.code = p.code
+    if (typeof p.changedBy === 'string') this.changedBy = p.changedBy
+    if (typeof p.changedAt === 'string') this.changedAt = p.changedAt
+  }
+
+  /** Somebody saved this record after the form was opened (not just any 409). */
+  get isConflict() {
+    return this.status === 409 && this.code === CONCURRENCY_CONFLICT
   }
 }
 

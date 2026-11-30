@@ -62,7 +62,7 @@ public sealed partial class LegacyImporter(
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var report = await TransformAsync(run, source, ct);
             // Demo names go in with the import, so a fresh database has no rename events (see DemoNames).
-            if (config.GetValue("Legacy:DemoNames", true)) await DemoNames.ApplyAsync(db, time, recordChanges: false, ct);
+            if (config.GetValue("Legacy:DemoNames", false)) await DemoNames.ApplyAsync(db, time, recordChanges: false, ct);
             run.FinishedAt = time.GetUtcNow().UtcDateTime;
             run.Succeeded = true;
             report = report with { FinishedAt = run.FinishedAt, Succeeded = true };
@@ -176,7 +176,8 @@ public sealed partial class LegacyImporter(
         // Users: Lekar + Fyzik → Users without login; the demo logins take over their mapped legacy person.
         var roles = await db.Roles.ToDictionaryAsync(r => r.Name, ct);
         var demoByLegacyKey = new Dictionary<string, User>();
-        foreach (var (login, defaultKey) in DefaultDemoUserMap)
+        // Only when the demo accounts exist (Seed:DemoUsers): a real deployment's Access clinicians stay people without a login.
+        foreach (var (login, defaultKey) in DataModule.DemoUsersEnabled(env, config) ? DefaultDemoUserMap : new Dictionary<string, string>())
         {
             var legacyKey = config[$"Legacy:DemoUsers:{login}"] is { Length: > 0 } configured ? configured : defaultKey;
             var demo = await db.Users.FirstOrDefaultAsync(u => u.UserName == login, ct);

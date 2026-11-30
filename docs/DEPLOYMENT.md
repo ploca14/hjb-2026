@@ -8,7 +8,7 @@ runs a simulated ARIA (`fake-aria`) and Mailpit (SMTP catcher).
 1. Use a checkout that includes the MOÚ challenge pack in `./07-rt-careflow/`. The app reads its legacy scripts
    and `PatientActivity.csv`, and fake ARIA seeds its patients and appointments from it.
 2. `docker compose up --build`
-3. Open http://localhost:8080 and log in as `fyzik`, `lekar` or `admin` (password `Demo123!`).
+3. Open http://localhost:8080 and log in as `fyzik`, `lekar` or `admin` (password `Demo123!`; the demo compose sets `Seed__DemoUsers=true`).
 
 | Service | URL |
 | --- | --- |
@@ -29,22 +29,29 @@ containers use absolute paths (compose does).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `ConnectionStrings__Default` | local SQL Server, db `RtCareFlow` | SQL Server connection string |
+| `ConnectionStrings__Default` | none in Production (the demo compose and `appsettings.Development.json` set one) | SQL Server connection string; the app refuses to start without it. Use `Encrypt=True` against a hospital server |
+| `Database__AutoMigrate` | `true` | `false` = never run EF migrations; the DBA applies `deploy/sql/rtcareflow-migrations.sql` (idempotent, `sqlcmd -I`) and the login needs only `db_datareader` + `db_datawriter` + `EXECUTE`. At startup the app still checks the schema is at the latest migration (else one critical log line and exit) and still seeds reference data, the admin permission grant, accounts and machine ARIA ids. With `true` the login needs `db_owner`. |
 | `App__Today` | (empty = real date) | Fixed "today" for lateness, e.g. `2026-09-14` (the pack data is from September 2026) |
-| `Seed__DemoPassword` | `Demo123!` | Password of the seed users |
-| `Seed__DemoForecast` | `true` | After the legacy demo import, seed 12 unplanned LU4 courses for the machine-group rebalancing demo. Set to `false` before first startup to skip them. |
-| `Legacy__ScriptsPath` | – | Folder with the pack's T-SQL fill scripts (lane A) |
-| `Legacy__DemoNames` | `true` | Demo only: at startup, replace the pack's anonymised surnames (Kowalski, "K-anonym", …) with Czech ones from `src/RtCareFlow.App/Legacy/DemoNames.json`; the pack files stay untouched, names edited in the app are kept |
+| `Seed__DemoPassword` | none | Initial password of `admin` (min. 12 characters; `ADMIN_PASSWORD` in `.env.prod`). Without it the app refuses to start while `admin` does not exist. No built-in default. With `Seed__DemoUsers=true` the same password is given to the demo accounts and the length rule is skipped. |
+| `Seed__DemoUsers` | `false` (`true` in Development and the test host) | Also create `fyzik` and `lekar` (demo accounts, display name "Demo Admin"), and bind them to the legacy people `Fyzik:16` / `Lekar:16` during the import (`Legacy__DemoUsers__<login>` overrides). The demo compose sets it. Without it only `admin` ("Správce") exists and must change its password at the first login. |
+| `Seed__DemoForecast` | `false` | After the legacy demo import, seed 12 unplanned LU4 courses for the machine-group rebalancing demo. On in Development and the demo compose. |
+| `Legacy__ScriptsPath` | – | Folder with the pack's T-SQL fill scripts (lane A). The import creates the `legacy` schema (DDL): run that first start as `db_owner`. |
+| `Legacy__DemoNames` | `false` | Demo only: at startup, replace the pack's anonymised surnames (Kowalski, "K-anonym", …) with Czech ones from `src/RtCareFlow.App/Legacy/DemoNames.json`; the pack files stay untouched, names edited in the app are kept. On in Development and the demo compose. |
 
-### Login / LDAP (lane B, off by default)
+### Login and sessions
 
-| Variable | Meaning |
-| --- | --- |
-| `Auth__Ldap__Enabled` | `true` = try LDAP/AD bind first, then local accounts |
-| `Auth__Ldap__Url` | e.g. `ldaps://dc01.mou.local:636` |
-| `Auth__Ldap__UserDnFormat` | bind DN template, e.g. `{0}@mou.local` |
-| `Auth__Ldap__SearchBase` | e.g. `DC=mou,DC=local` |
-| `Auth__Ldap__GroupRoleMap__<groupDN>` | AD group → role code (`Physician`, `MedicalPhysicist`, `Admin`) |
+Local accounts only. Passwords need at least 12 characters everywhere (admin screens, seed, self-service change). An admin
+setting or resetting a password makes the person change it at the next login (`User.MustChangePassword`): until then the API
+answers 403 `PasswordChangeRequired` to everything except `GET /api/auth/me`, `POST /api/auth/password` and logout.
+Deactivating a user or changing a password rotates the security stamp; the cookie is validated against the database on
+every request, so the next request of a deactivated user or an old session gets 401.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `Auth__IdleTimeoutMinutes` | `30` | Sliding idle timeout of the login cookie |
+| `Auth__KeysPath` | `data/keys` (compose: `/data/keys`) | Data Protection key ring (signs the login cookies). Must be owned by the app user (uid 1654 in the container) and `chmod 700`; plain files unless one of the two options below applies. Defence in depth: the keys protect cookies, not patient data. |
+| `Auth__KeysCertificatePath`, `Auth__KeysCertificatePassword` | – | PKCS#12 file that encrypts the key ring at rest (`KEYS_CERT_PATH`, `KEYS_CERT_PASSWORD` in `.env.prod`). On Windows, DPAPI is used automatically when no certificate is set. |
+| `Auth__Ldap__Enabled` | `false` | **Not implemented yet**: `true` makes the app refuse to start ("LDAP login is not implemented yet"). Active Directory login follows once MOÚ provides a test account. |
 
 ### CT intake (lane D)
 
@@ -139,6 +146,66 @@ A successful upload returns `202 Accepted` with the imported and skipped row cou
 It replaces the active dashboard export. Appointments from the single-row JSON endpoint are still included.
 An unreadable export returns `400 Bad Request` and leaves the active export in place.
 
+### AI assistant (`Features/Ai`)
+
+Off in `docker-compose.prod.yml` unless `AI_API_KEY` is set (that sends page data to Google Gemini). The overlay
+`docker-compose.local-ai.yml` runs it on a **local model** instead, so no data leaves the server.
+
+**What "off" means.** Without `Ai__ApiKey` the server maps none of the assistant: `/api/ai/google/*` (Gemini proxy and
+live relay) and `/api/ai/widgets/*`, `/api/ai/dashboard/*` answer `404`, and the widget setup never runs, so the database
+gets no `ai` or `widgets` schema and no `widget_reader` user. The web build with `VITE_AI` not `on` has no assistant bar,
+no "Moje nástěnka" menu item, and `/ai/dashboard` redirects to the home page. `/api/ai/transcribe` is a separate switch:
+it exists only when `Ai__TranscribeUrl` is set (local dictation works without the assistant).
+
+| Variable | Where | Meaning |
+| --- | --- | --- |
+| `AI_API_KEY` | `.env.prod` → `Ai__ApiKey` + build arg `VITE_AI=on` | Gemini key: turns the assistant on (server and UI) |
+| `VITE_AI` (build arg) | `docker-compose.prod.yml`, overlay | `on` shows the assistant UI; anything else (empty in prod without a key) hides it. Dev server and the demo compose leave it unset = on. The prod file derives it from `AI_API_KEY`; the local-AI overlay forces `on` and sets `Ai__ApiKey` itself, so it needs no `AI_API_KEY` |
+| `TRANSCRIBE_URL` | `.env.prod` → `Ai__TranscribeUrl` + `VITE_DICTATION=local` | Local dictation (below) |
+
+`VITE_*` values are baked into the web bundle at build time, so after changing `AI_API_KEY`, `TRANSCRIBE_URL` or the
+overlay run `docker compose … up -d --build`. A stale `AI_API_KEY` left in `.env.prod` keeps the assistant (and its
+Gemini traffic) on: remove it to switch off, and with the overlay it is ignored (the overlay's own key wins).
+
+If the database **already ran** the widget setup before AI was switched off, drop what it left behind (never done
+automatically; the `ai` tables hold only saved widgets and dashboard layouts, check them first):
+
+```sql
+-- run in the RtCareFlow database
+DECLARE @sql nvarchar(max) = N'';
+SELECT @sql += N'DROP VIEW [widgets].' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('widgets');
+SELECT @sql += N'DROP TABLE [ai].' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('ai');
+EXEC sp_executesql @sql;
+IF SCHEMA_ID('widgets') IS NOT NULL DROP SCHEMA [widgets];
+IF SCHEMA_ID('ai') IS NOT NULL DROP SCHEMA [ai];
+IF EXISTS (SELECT 1 FROM sys.database_principals WHERE name = 'widget_reader') DROP USER [widget_reader];
+```
+
+To switch the assistant on with the local model:
+
+```sh
+docker compose -f docker-compose.prod.yml -f docker-compose.local-ai.yml --env-file .env.prod up -d --build
+# NVIDIA GPU: add  -f docker-compose.local-ai.gpu.yml
+```
+
+It adds three services: `ollama` (model server, models in the `ollama-models` volume), `llm-pull` (one-shot, downloads
+`LLM_MODEL`, needs internet once) and `llm-proxy` ([LiteLLM](https://docs.litellm.ai/), config in
+`deploy/local-ai/litellm.yaml`). The app talks to the proxy through the same `/api/ai/google/...` gateway as with
+Gemini: the proxy accepts Gemini-format `generateContent` / `streamGenerateContent` (tools, SSE) and maps the three
+model names the app asks for (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-4-hydrogen`) to `LLM_MODEL`.
+
+| Variable (`.env.prod`) | Default | Meaning |
+| --- | --- | --- |
+| `LLM_MODEL` | `qwen3:30b-a3b-instruct-2507-q4_K_M` | Ollama model tag, used for all three roles. Needs tool calling. About 19 GB RAM/VRAM. Smaller: `qwen3:4b-instruct-2507-q4_K_M` (about 4 GB, weak). Larger: `gpt-oss:120b` (about 65 GB, one 80 GB GPU). After changing it run `docker compose … up -d` again (the pull step runs once more) |
+| `LLM_CONTEXT` | `32768` | Context window in tokens (`OLLAMA_CONTEXT_LENGTH`). One assistant request is about 15 k tokens, so keep it at 16384 or more; memory use grows with it |
+| `LLM_TIMEOUT_SECONDS` | `300` | Build arg `VITE_AI_IDLE_SECONDS`: how long the assistant waits for the model's first output before giving up (Gemini default: 45). Rebuilds the web bundle |
+| `LLM_OLLAMA_URL` | `http://ollama:11434` | Use an Ollama that already runs elsewhere (then `docker compose … up -d --no-deps` the other services, or ignore the bundled `ollama`) |
+| `LLM_PROXY_KEY` | `sk-rtcareflow-local` | Shared secret between the app (`Ai__ApiKey`) and the proxy. The proxy is not published on the host, so the default is fine |
+
+The overlay sets `Ai__BaseUrl=http://llm-proxy:4000/`, `Ai__ApiKey` and the build args `VITE_AI=on` and
+`VITE_AI_IDLE_SECONDS`, so the assistant appears without `AI_API_KEY`. Dictation is separate (see `docs/NASAZENI.md`).
+Without a GPU the assistant is practically unusable: a CPU processes the ~15 k-token prompt at a few tokens per second.
+
 ### Local dictation (AI, optional)
 
 Dictation in the assistant normally uses the browser's speech service (Chrome, Edge, Safari: audio goes to Google,
@@ -212,7 +279,7 @@ required, and the app bound to `127.0.0.1`. Step-by-step guide: [NASAZENI.md](NA
   with a file. Hosts without a checkout to bind-mount (Coolify, `docker-compose.rpi.yml`) build the `demo` target
   (`target: demo` in compose, or `docker build --target demo`), which bakes in `/pack` and `/demo-data`.
 - **Updating pinned images:** the Dockerfile and `docker-compose.prod.yml` pin patch versions (`dotnet/aspnet`,
-  `dotnet/sdk`, `node`, `mssql/server:2022-CU28-ubuntu-22.04`, `speaches`). To update, pick a newer tag
+  `dotnet/sdk`, `node`, `mssql/server:2022-CU28-ubuntu-22.04` (in `docker-compose.prod.db.yml`), `speaches`). To update, pick a newer tag
   (`curl -s https://mcr.microsoft.com/v2/mssql/server/tags/list`, Docker Hub for node), change it in both files where
   it appears, and rebuild with `up -d --build`. For an immutable pin append `@sha256:<digest>` from
   `docker buildx imagetools inspect <image>:<tag>`. Keep the `dotnet/aspnet` and `sdk` patch versions in step with the

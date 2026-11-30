@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "RT-CareFlow API",
-    "description": "Rozhraní aplikace RT-CareFlow pro řízení konturování a plánování radioterapie (MOÚ).\n\n## Kdo rozhraní používá\n\n| Klient | Ověření | Cesty |\n| --- | --- | --- |\n| **Webová aplikace** (fyzici, lékaři, správci) | přihlášení jménem a heslem (`POST /api/auth/login`) nastaví cookie; každé volání se kontroluje proti oprávněním role | `/api/…` |\n| **Externí systémy** (CT simulace, ARIA) | hlavička `X-Api-Key`, každý systém má vlastní klíč v konfiguraci, bez uživatelského účtu | `/api/v1/…` |\n| **Další nemocniční systémy** | jako webová aplikace, jen čtení | `/fhir/r4/…` |\n\nDo ARIA naopak volá aplikace sama: při přiřazení pracovníka ke kroku Stažení dat, Konturace nebo Plánování\nzapíše zprávu do fronty (skupina **Odchozí zprávy**) a odešle ji přes ARIA Access REST nebo dávkovým CSV souborem.\n\n## Jak vyzkoušet\n\n1. Otevřete `POST /api/auth/login`, klikněte na **Test Request** a pošlete například\n   `{\"userName\": \"fyzik\", \"password\": \"Demo123!\"}` (další účty: `lekar`, `admin`).\n2. Prohlížeč si cookie zapamatuje, takže další požadavky na této stránce už proběhnou přihlášeně.\n3. Endpointy pro externí systémy potřebují místo přihlášení hlavičku `X-Api-Key`.\n\n## Konvence\n\n- JSON, názvy polí anglicky v camelCase (`birthNumber`, `ctSimulationDate`). Výčtové hodnoty se posílají\n  textem (`\"Open\"`, ne `1`).\n- Datum `2026-09-17`, čas v UTC `2026-09-17T08:15:00Z`.\n- Série a kurzy mají číslo; kód `C2` / `C2.1` se z něj skládá. Bez zadání čísla dostane nová série\n  nebo kurz další volné číslo.\n- Každá změna zapíše záznam do neměnného auditního logu ve stejné transakci (historie série:\n  `GET /api/series/{id}/history`).\n\n## Chybové kódy\n\nChyby mají tvar RFC 7807 (`application/problem+json`).\n\n| Kód | Význam |\n| --- | --- |\n| `400` | chybná data; odpověď jmenuje pole a důvod |\n| `401` | nepřihlášen nebo neplatný `X-Api-Key` |\n| `403` | přihlášen, ale chybí oprávnění |\n| `404` | záznam neexistuje |\n| `409` | porušené pracovní pravidlo; odpověď nese kód (`NumberTaken`, `RoleMismatch`, `StepNotOpen` …) a českou hlášku |\n\n## Převod z původní databáze Access\n\n| Access / dbo | Nové schéma |\n| --- | --- |\n| `Pacient` (`RodneCislo`, `Prijmeni`, `Jmeno`) | `Patients` (`BirthNumber`, `LastName`, `FirstName`) |\n| `Serie` (`Nazev`, `CtSimDatum`, `ZakresleniDatum`, `OVSDatum`, `ZahajeniDatum`, `Archivovano`) | `Series` (`Number`, `CtSimulationDate`, `ContouringDate`, `RecordAndVerifyDate`, `StartDate`, `IsArchived`) |\n| `Kurz` (`Nazev`, `LokalitaID`, `TechnikaID`, `UrychlovacID`, `Naplanovano`, `Overeno`) | `Courses` (`Number`, `SiteId`, `TechniqueId`, `MachineId`, `IsPlanned`, `IsVerified`) |\n| `Fyzik` + `Lekar` → `Uzivatel` | `Users` (role s oprávněními, původ v `LegacyKey`) |\n| `Serie.StazeniUzivatelID`, `KonturaceUzivatelID`, `PlanovaniUzivatelID` | `WorkflowStepStates` (řádek pro každý krok: přiřazený, termín, stav) |\n| `Lokalita`, `Technika`, `Urychlovac` | `Sites`, `Techniques`, `Machines` (včetně `ExternalId`) |\n\nPůvodní ID zůstávají ve sloupci `LegacyId`.",
+    "description": "Rozhraní aplikace RT-CareFlow pro řízení konturování a plánování radioterapie (MOÚ).\n\n## Kdo rozhraní používá\n\n| Klient | Ověření | Cesty |\n| --- | --- | --- |\n| **Webová aplikace** (fyzici, lékaři, správci) | přihlášení jménem a heslem (`POST /api/auth/login`) nastaví cookie; každé volání se kontroluje proti oprávněním role | `/api/…` |\n| **Externí systémy** (CT simulace, ARIA) | hlavička `X-Api-Key`, každý systém má vlastní klíč v konfiguraci, bez uživatelského účtu | `/api/v1/…` |\n| **Další nemocniční systémy** | jako webová aplikace, jen čtení | `/fhir/r4/…` |\n\nDo ARIA naopak volá aplikace sama: při přiřazení pracovníka ke kroku Stažení dat, Konturace nebo Plánování\nzapíše zprávu do fronty (skupina **Odchozí zprávy**) a odešle ji přes ARIA Access REST nebo dávkovým CSV souborem.\n\n## Jak vyzkoušet\n\n1. Otevřete `POST /api/auth/login`, klikněte na **Test Request** a pošlete své\n   přihlašovací jméno a heslo.\n2. Prohlížeč si cookie zapamatuje, takže další požadavky na této stránce už proběhnou přihlášeně.\n3. Endpointy pro externí systémy potřebují místo přihlášení hlavičku `X-Api-Key`.\n\n## Konvence\n\n- JSON, názvy polí anglicky v camelCase (`birthNumber`, `ctSimulationDate`). Výčtové hodnoty se posílají\n  textem (`\"Open\"`, ne `1`).\n- Datum `2026-09-17`, čas v UTC `2026-09-17T08:15:00Z`.\n- Série a kurzy mají číslo; kód `C2` / `C2.1` se z něj skládá. Bez zadání čísla dostane nová série\n  nebo kurz další volné číslo.\n- Každá změna zapíše záznam do neměnného auditního logu ve stejné transakci (historie série:\n  `GET /api/series/{id}/history`).\n\n## Chybové kódy\n\nChyby mají tvar RFC 7807 (`application/problem+json`).\n\n| Kód | Význam |\n| --- | --- |\n| `400` | chybná data; odpověď jmenuje pole a důvod |\n| `401` | nepřihlášen nebo neplatný `X-Api-Key` |\n| `403` | přihlášen, ale chybí oprávnění |\n| `404` | záznam neexistuje |\n| `409` | porušené pracovní pravidlo; odpověď nese kód (`NumberTaken`, `RoleMismatch`, `StepNotOpen` …) a českou hlášku |\n\n## Převod z původní databáze Access\n\n| Access / dbo | Nové schéma |\n| --- | --- |\n| `Pacient` (`RodneCislo`, `Prijmeni`, `Jmeno`) | `Patients` (`BirthNumber`, `LastName`, `FirstName`) |\n| `Serie` (`Nazev`, `CtSimDatum`, `ZakresleniDatum`, `OVSDatum`, `ZahajeniDatum`, `Archivovano`) | `Series` (`Number`, `CtSimulationDate`, `ContouringDate`, `RecordAndVerifyDate`, `StartDate`, `IsArchived`) |\n| `Kurz` (`Nazev`, `LokalitaID`, `TechnikaID`, `UrychlovacID`, `Naplanovano`, `Overeno`) | `Courses` (`Number`, `SiteId`, `TechniqueId`, `MachineId`, `IsPlanned`, `IsVerified`) |\n| `Fyzik` + `Lekar` → `Uzivatel` | `Users` (role s oprávněními, původ v `LegacyKey`) |\n| `Serie.StazeniUzivatelID`, `KonturaceUzivatelID`, `PlanovaniUzivatelID` | `WorkflowStepStates` (řádek pro každý krok: přiřazený, termín, stav) |\n| `Lokalita`, `Technika`, `Urychlovac` | `Sites`, `Techniques`, `Machines` (včetně `ExternalId`) |\n\nPůvodní ID zůstávají ve sloupci `LegacyId`.",
     "version": "v1"
   },
   "servers": [
@@ -903,6 +903,40 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/auth/password": {
+      "post": {
+        "tags": [
+          "Přihlášení"
+        ],
+        "summary": "Change my own password (current + new, min. 12 characters)",
+        "description": "Clears the forced-change flag. Other sessions of the user are signed out. 400 when the current password is wrong or the new one breaks the policy (never 401: the UI treats 401 as an expired session).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -5739,7 +5773,8 @@
       "ArchiveSeriesRequest": {
         "required": [
           "isArchived",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -5751,6 +5786,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -5851,6 +5889,22 @@
         },
         "description": "The estimate tested on the export's last days (held out): mean absolute error in patients per machine and day."
       },
+      "ChangePasswordRequest": {
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string"
+          }
+        },
+        "description": "Self-service password change; the new password needs at least 12 characters."
+      },
       "CompleteStepRequest": {
         "required": [
           "nextAssigneeUserId",
@@ -5891,7 +5945,8 @@
           "isVerified",
           "isActive",
           "note",
-          "hasOpenDataIssue"
+          "hasOpenDataIssue",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -5971,6 +6026,9 @@
           },
           "hasOpenDataIssue": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -7768,7 +7826,8 @@
           "roleDisplayName",
           "permissions",
           "preferredView",
-          "today"
+          "today",
+          "mustChangePassword"
         ],
         "type": "object",
         "properties": {
@@ -7813,6 +7872,9 @@
           "today": {
             "type": "string",
             "format": "date"
+          },
+          "mustChangePassword": {
+            "type": "boolean"
           }
         }
       },
@@ -8300,7 +8362,8 @@
           "birthNumber",
           "lastName",
           "firstName",
-          "series"
+          "series",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8322,6 +8385,9 @@
             "items": {
               "$ref": "#/components/schemas/SeriesListItemDto"
             }
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8331,7 +8397,8 @@
           "birthNumber",
           "lastName",
           "firstName",
-          "seriesCount"
+          "seriesCount",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8351,6 +8418,9 @@
           "seriesCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8392,7 +8462,8 @@
           "id",
           "birthNumber",
           "lastName",
-          "firstName"
+          "firstName",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8407,6 +8478,9 @@
             "type": "string"
           },
           "firstName": {
+            "type": "string"
+          },
+          "version": {
             "type": "string"
           }
         }
@@ -8709,7 +8783,8 @@
           "highlights",
           "courses",
           "steps",
-          "dataIssues"
+          "dataIssues",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8807,6 +8882,9 @@
             "items": {
               "$ref": "#/components/schemas/SeriesDataIssueDto"
             }
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8896,7 +8974,8 @@
           "steps",
           "courses",
           "highlights",
-          "hasOpenDataIssue"
+          "hasOpenDataIssue",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9032,6 +9111,9 @@
           },
           "hasOpenDataIssue": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9182,7 +9264,8 @@
           "assigneeName",
           "dueDate",
           "completedAt",
-          "completedByName"
+          "completedByName",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9266,6 +9349,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9430,7 +9516,8 @@
           "isVerified",
           "isActive",
           "note",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9475,6 +9562,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9482,7 +9572,8 @@
         "required": [
           "lastName",
           "firstName",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9497,6 +9588,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9521,7 +9615,8 @@
           "contouringDate",
           "startDate",
           "note",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9557,6 +9652,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         },
         "description": "Start date is editable; RecordAndVerifyDate is always derived. Null fields are cleared."

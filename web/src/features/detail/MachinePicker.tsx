@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import type { Schemas } from '../../app/api'
+import { api, ApiError, unwrap, type Schemas } from '../../app/api'
 import { useMe } from '../../app/auth'
 import { Button, buttonClass } from '../../components/ui/Button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../../components/ui/Dialog'
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Select } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
-import { errorText } from '../../ui/errors'
-import { useLookups, useUpdateCourse, type SeriesDetail } from '../series/queries'
+import { errorText, overwrittenChange } from '../../ui/errors'
+import { useLookups, useSeriesChanged, useUpdateCourse, type SeriesDetail } from '../series/queries'
+import { EditConflict } from './EditConflict'
 
 type Course = Schemas['CourseDto']
 
@@ -32,8 +33,12 @@ export function MachinePicker({ c, s }: { c: Course; s: SeriesDetail }) {
   const { data: me } = useMe()
   const planner = plannerToNotify(s, me)
   const update = useUpdateCourse()
-  const [target, setTarget] = useState<{ id: number; name: string } | null>(null)
+  const changed = useSeriesChanged()
+  // The course as it was when the dialog opened (its fields and `version`); never read live from props at submit.
+  const [target, setTarget] = useState<{ id: number; name: string; base: Course } | null>(null)
   const [reason, setReason] = useState('')
+  const [conflict, setConflict] = useState<ApiError | null>(null)
+  const [busy, setBusy] = useState(false)
 
   // Active machines, plus the current one even if it has since been retired, so the field never shows blank.
   const options = (lookups?.machines ?? [])
@@ -46,32 +51,84 @@ export function MachinePicker({ c, s }: { c: Course; s: SeriesDetail }) {
     const id = value ? Number(value) : null
     if (id === null || id === c.machineId) return
     setReason('')
-    setTarget({ id, name: options.find((o) => o.value === value)?.label ?? '' })
+    setConflict(null)
+    setTarget({ id, name: options.find((o) => o.value === value)?.label ?? '', base: c })
+  }
+
+  const send = (base: Course, machineId: number) =>
+    update.mutateAsync({
+      id: c.id,
+      body: {
+        siteId: base.siteId,
+        techniqueId: base.techniqueId,
+        machineId,
+        isPlanned: base.isPlanned,
+        isVerified: base.isVerified,
+        isActive: base.isActive,
+        note: base.note,
+        reason: reason.trim() || null,
+        version: base.version,
+      },
+    })
+
+  const moved = (name: string) => {
+    toast({ title: `Kurz ${c.code} jde na ${name}`, tone: 'ok' })
+    setTarget(null)
   }
 
   const move = () => {
     if (!target) return
-    update
-      .mutateAsync({
-        id: c.id,
-        body: {
-          siteId: c.siteId,
-          techniqueId: c.techniqueId,
-          machineId: target.id,
-          isPlanned: c.isPlanned,
-          isVerified: c.isVerified,
-          isActive: c.isActive,
-          note: c.note,
-          reason: reason.trim() || null,
-        },
-      })
-      .then(
-        () => {
-          toast({ title: `Kurz ${c.code} jde na ${target.name}`, tone: 'ok' })
-          setTarget(null)
-        },
-        (e) => toast({ title: 'Přístroj se nepodařilo změnit', description: errorText(e), tone: 'warn' }),
-      )
+    setConflict(null)
+    send(target.base, target.id).then(
+      () => moved(target.name),
+      (e) => (e instanceof ApiError && e.isConflict ? setConflict(e) : toast({ title: 'Přístroj se nepodařilo změnit', description: errorText(e), tone: 'warn' })),
+    )
+  }
+
+  /** The course as it is now (the series detail also refreshes the page behind the dialog). */
+  const readFresh = async () => {
+    const detail = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } }))
+    changed(detail)
+    const course = detail.courses.find((x) => x.id === c.id)
+    if (!course) throw new Error('Kurz už v sérii není.')
+    return course
+  }
+
+  // „Načíst znovu“: the dialog continues from the course as it is now (the machine the person picked stays).
+  const reload = async () => {
+    if (!target) return
+    setBusy(true)
+    try {
+      const fresh = await readFresh()
+      setTarget({ ...target, base: fresh })
+      setConflict(null)
+    } catch (e) {
+      toast({ title: 'Kurz se nepodařilo načíst', description: errorText(e), tone: 'warn' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // „Přesto uložit“: only the machine is the person's change, so everything else is the fresh course, sent with its version.
+  const overwrite = async () => {
+    if (!target) return
+    setBusy(true)
+    try {
+      const fresh = await readFresh()
+      try {
+        await send(fresh, target.id)
+        moved(target.name)
+      } catch (e) {
+        if (e instanceof ApiError && e.isConflict) {
+          setTarget({ ...target, base: fresh })
+          setConflict(e)
+        } else toast({ title: 'Přístroj se nepodařilo změnit', description: errorText(e), tone: 'warn' })
+      }
+    } catch (e) {
+      toast({ title: 'Kurz se nepodařilo načíst', description: errorText(e), tone: 'warn' })
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -107,9 +164,18 @@ export function MachinePicker({ c, s }: { c: Course; s: SeriesDetail }) {
               <FieldLabel>Důvod (nepovinné)</FieldLabel>
               <TextInput autoFocus placeholder="např. porucha přístroje, volná kapacita" value={reason} onValueChange={(v) => setReason(String(v))} />
             </Field>
+            {conflict && (
+              <EditConflict
+                error={conflict}
+                busy={busy || update.isPending}
+                onReload={reload}
+                onOverwrite={overwrite}
+                overwriteConfirm={`Přesune kurz ${c.code} na ${target?.name} a přepíše ${overwrittenChange(conflict)}.`}
+              />
+            )}
             <DialogFooter>
               <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-              <Button type="submit" disabled={update.isPending} data-agent-confirm={`Přesune kurz ${c.code} na ${target?.name}.`}>
+              <Button type="submit" disabled={update.isPending || busy || conflict !== null} data-agent-confirm={`Přesune kurz ${c.code} na ${target?.name}.`}>
                 Přesunout na {target?.name}
               </Button>
             </DialogFooter>

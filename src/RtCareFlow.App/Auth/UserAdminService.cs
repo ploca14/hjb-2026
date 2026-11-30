@@ -11,7 +11,7 @@ namespace RtCareFlow.App.Auth;
 public sealed class UserAdminService(
     AppDbContext db,
     IEventLog events,
-    IPasswordHasher<User> hasher,
+    UserManager<User> users,
     IAppClock clock)
 {
     // ---- users ----
@@ -31,7 +31,7 @@ public sealed class UserAdminService(
         var userName = string.IsNullOrWhiteSpace(req.UserName) ? null : req.UserName.Trim();
         if (userName is not null)
         {
-            Require(!string.IsNullOrWhiteSpace(req.Password) && req.Password.Length >= 6, "Uživatel s přihlášením potřebuje heslo (min. 6 znaků).");
+            Require(!string.IsNullOrWhiteSpace(req.Password), $"Uživatel, který se přihlašuje, musí mít heslo (alespoň {AuthModule.MinPasswordLength} znaků).");
             await RequireFreeUserNameAsync(userName, null, ct);
         }
 
@@ -50,7 +50,7 @@ public sealed class UserAdminService(
             SecurityStamp = Guid.NewGuid().ToString("N"),
             CreatedAt = clock.UtcNow,
         };
-        if (userName is not null) user.PasswordHash = hasher.HashPassword(user, req.Password!);
+        if (userName is not null) await SetPasswordAsync(user, req.Password!, mustChange: true); // an admin chose it: the person changes it at the first login
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         db.Users.Add(user);
@@ -79,13 +79,16 @@ public sealed class UserAdminService(
         Set(changes, "roleId", user.RoleId, req.RoleId, v => user.RoleId = v);
         Set(changes, "email", user.Email, Blank(req.Email), v => { user.Email = v; user.NormalizedEmail = v?.ToUpperInvariant(); });
         Set(changes, "externalId", user.ExternalId, Blank(req.ExternalId), v => user.ExternalId = v);
+        var wasActive = user.IsActive;
         Set(changes, "isActive", user.IsActive, req.IsActive, v => user.IsActive = v);
+        // Deactivating signs the person out of every session at once (SessionValidator compares the stamp).
+        if (wasActive && !req.IsActive) user.SecurityStamp = Guid.NewGuid().ToString("N");
         if (!string.IsNullOrEmpty(req.Password))
         {
             Require(user.UserName is not null, "Uživatel bez přihlašovacího jména nemůže mít heslo.");
-            Require(req.Password.Length >= 6, "Heslo musí mít alespoň 6 znaků.");
-            user.PasswordHash = hasher.HashPassword(user, req.Password);
-            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            await SetPasswordAsync(user, req.Password, mustChange: true);
+            user.AccessFailedCount = 0; // a reset also unlocks the account
+            user.LockoutEnd = null;
             changes.Add(new FieldChange("password", null, "(změněno)")); // never the value
         }
         if (changes.Count == 0) return await GetUserAsync(id, ct);
@@ -94,6 +97,47 @@ public sealed class UserAdminService(
         events.Append(EventTypes.UserUpdated, nameof(User), user.Id, changes: changes);
         await db.SaveChangesAsync(ct);
         return await GetUserAsync(id, ct);
+    }
+
+    /// <summary>
+    /// Self-service change (current + new). Clears the forced-change flag and rotates the security stamp, so the
+    /// person's other sessions end. A wrong current password is a 400 (not 401: the UI would take it for an expired session).
+    /// </summary>
+    public async Task ChangeOwnPasswordAsync(int userId, string? current, string? next, CancellationToken ct = default)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, ct) ?? throw ErrorCodes.NotFoundError("Uživatel");
+        Require(user.PasswordHash is not null, "Tento účet nemá nastavené heslo.");
+        if (await users.IsLockedOutAsync(user))
+            throw new DomainException(ErrorCodes.Validation, "Účet je dočasně zamčený kvůli opakovaným chybným pokusům. Zkuste to za pár minut.");
+        if (string.IsNullOrEmpty(current) || !await users.CheckPasswordAsync(user, current))
+        {
+            await users.AccessFailedAsync(user);
+            throw new DomainException(ErrorCodes.Validation, "Současné heslo není správné.");
+        }
+        Require(current != next, "Nové heslo musí být jiné než současné.");
+        await SetPasswordAsync(user, next ?? "", mustChange: false);
+        user.AccessFailedCount = 0;
+        user.UpdatedAt = clock.UtcNow;
+        events.Append(EventTypes.UserUpdated, nameof(User), user.Id, changes: [new FieldChange("password", null, "(změněno)")]);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// The one way to set a password: runs Identity's password validators (min. 12 characters), hashes, rotates the
+    /// security stamp and sets or clears <see cref="User.MustChangePassword"/>. Does not save.
+    /// </summary>
+    private async Task SetPasswordAsync(User user, string password, bool mustChange)
+    {
+        var errors = new List<string>();
+        foreach (var validator in users.PasswordValidators)
+        {
+            var result = await validator.ValidateAsync(users, user, password);
+            if (!result.Succeeded) errors.AddRange(result.Errors.Select(e => e.Description));
+        }
+        if (errors.Count > 0) throw new DomainException(ErrorCodes.Validation, string.Join(" ", errors));
+        user.PasswordHash = users.PasswordHasher.HashPassword(user, password);
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        user.MustChangePassword = mustChange;
     }
 
     // ---- roles ----

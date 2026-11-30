@@ -161,7 +161,7 @@ function CourseRow({ c, s, mapped, onSelect }: { c: Course; s: SeriesDetail; map
           // The row selects its course on click; editing is its own control.
           <span onClick={(e) => e.stopPropagation()} className="contents">
             <IconButton aria-label={`Upravit kurz ${c.code}`} icon={Pencil} size="sm" onClick={() => setEditing(true)} />
-            <CourseEditDialog c={c} seriesCode={s.code} open={editing} onOpenChange={setEditing} />
+            <CourseEditDialog c={c} seriesId={s.id} seriesCode={s.code} open={editing} onOpenChange={setEditing} />
           </span>
         )}
       </div>

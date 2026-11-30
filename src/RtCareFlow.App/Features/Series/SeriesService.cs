@@ -30,7 +30,10 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
 
     public async Task UpdateSeriesAsync(int id, UpdateSeriesRequest req, CancellationToken ct = default)
     {
+        // One transaction with the series row locked: the split-query load and Recalculate see one consistent state.
+        await using var tx = await db.BeginOrJoinAsync(ct);
         var s = await LoadTrackedAsync(id, ct);
+        await RowVersions.RequireAsync(db, s, x => x.RowVersion, req.Version, nameof(SeriesEntity), s.Id, ct); // before the no-op return
         var changes = new List<FieldChange>();
         Set(changes, "ctSimulationDate", s.CtSimulationDate, req.CtSimulationDate, v => s.CtSimulationDate = v);
         Set(changes, "contouringDate", s.ContouringDate, req.ContouringDate, v => s.ContouringDate = v);
@@ -63,11 +66,15 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
                 reason: "Zadáno datum CT simulace");
         }
         await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
     }
 
     public async Task ArchiveAsync(int id, ArchiveSeriesRequest req, CancellationToken ct = default)
     {
+        await using var tx = await db.BeginOrJoinAsync(ct);
+        await LockSeriesAsync(id, ct);
         var s = await db.Series.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct) ?? throw ErrorCodes.NotFoundError("Série");
+        await RowVersions.RequireAsync(db, s, x => x.RowVersion, req.Version, nameof(SeriesEntity), s.Id, ct); // before the no-op return
         if (s.IsArchived == req.IsArchived) return;
         // AC-WF-08: like Access, a series without its physician (Konturace) or planning physicist (Plánování) is not archived.
         // Only archiving is checked; a series in the archive can always come back.
@@ -78,6 +85,7 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
         events.Append(req.IsArchived ? EventTypes.SeriesArchived : EventTypes.SeriesUnarchived, nameof(SeriesEntity), s.Id, s.Id,
             s.PatientId, changes: [new FieldChange("isArchived", !req.IsArchived, req.IsArchived)], reason: Blank(req.Reason));
         await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
     }
 
     /// <summary>Soft delete through the workflow service (<c>series.delete</c>); the reason is mandatory.</summary>
@@ -104,9 +112,10 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
     {
         if (!await db.Series.AnyAsync(s => s.Id == seriesId && !s.IsDeleted, ct)) throw ErrorCodes.NotFoundError("Série");
         await ValidateLookupsAsync(req.SiteId, req.TechniqueId, req.MachineId, ct);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.BeginOrJoinAsync(ct);
+        await LockSeriesAsync(seriesId, ct);
         await workflow.AddCourseAsync(seriesId, new NewCourse(req.Number, req.SiteId, req.TechniqueId, req.MachineId, Blank(req.Note)), ct);
-        await tx.CommitAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
     }
 
     /// <returns>The series id (the endpoint returns the series detail).</returns>
@@ -115,14 +124,16 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
         var seriesId = await db.Courses.Where(c => c.Id == courseId).Select(c => (int?)c.SeriesId).FirstOrDefaultAsync(ct)
                        ?? throw ErrorCodes.NotFoundError("Kurz");
         await ValidateLookupsAsync(req.SiteId, req.TechniqueId, req.MachineId, ct);
+        await using var tx = await db.BeginOrJoinAsync(ct);
         var s = await LoadTrackedAsync(seriesId, ct);
         var c = s.Courses.Single(x => x.Id == courseId);
+        await RowVersions.RequireAsync(db, c, x => x.RowVersion, req.Version, nameof(Course), c.Id, ct); // before the no-op return
 
         // AC-WF-12: "ověřeno" only makes sense for a technique that requires verification. Newly setting it, or
         // switching to such a technique while it is set, is refused; an old inconsistent row can still be edited otherwise.
         if (req.IsVerified && (!c.IsVerified || req.TechniqueId != c.TechniqueId)
             && !(req.TechniqueId is { } tid && await db.Techniques.AnyAsync(t => t.Id == tid && t.RequiresVerification, ct)))
-            throw new DomainException(ErrorCodes.Validation, "Ověření lze označit jen u techniky, která ověření vyžaduje.");
+            throw new DomainException(ErrorCodes.Validation, "Ověření lze označit jen u techniky, která ho vyžaduje.");
 
         var changes = new List<FieldChange>();
         Set(changes, "siteId", c.SiteId, req.SiteId, v => c.SiteId = v);
@@ -138,9 +149,8 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
         Set(changes, "note", c.Note, Blank(req.Note), v => c.Note = v);
         if (changes.Count == 0) return seriesId;
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         await SaveCourseChangesAsync(s, c, changes, Blank(req.Reason), ct);
-        await tx.CommitAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
         return seriesId;
     }
 
@@ -172,14 +182,30 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
         }
     }
 
-    /// <summary>A tracked series with everything <see cref="IWorkflowService.Recalculate"/> needs.</summary>
-    public async Task<SeriesEntity> LoadTrackedAsync(int id, CancellationToken ct = default) =>
-        await db.Series
-            .Include(s => s.Courses).ThenInclude(c => c.Technique)
-            .Include(s => s.Steps)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted, ct)
-        ?? throw ErrorCodes.NotFoundError("Série");
+    /// <summary>
+    /// Takes an update lock on the series row. Every write to a series, its courses or its steps does this first, inside its
+    /// transaction, so those writes run one after another and each re-checks its preconditions on the committed state.
+    /// </summary>
+    public async Task LockSeriesAsync(int id, CancellationToken ct = default)
+    {
+        if (db.Database.CurrentTransaction is null) throw new InvalidOperationException("Locking a series requires a transaction.");
+        await db.Database.SqlQuery<int>($"SELECT [Id] AS [Value] FROM [Series] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {id}").ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// A tracked series with everything <see cref="IWorkflowService.Recalculate"/> needs. Locks the series row first, so the
+    /// caller must be in a transaction (see <see cref="LockSeriesAsync"/>).
+    /// </summary>
+    public async Task<SeriesEntity> LoadTrackedAsync(int id, CancellationToken ct = default)
+    {
+        await LockSeriesAsync(id, ct);
+        return await db.Series
+                   .Include(s => s.Courses).ThenInclude(c => c.Technique)
+                   .Include(s => s.Steps)
+                   .AsSplitQuery()
+                   .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted, ct)
+               ?? throw ErrorCodes.NotFoundError("Série");
+    }
 
     private async Task ValidateLookupsAsync(int? siteId, int? techniqueId, int? machineId, CancellationToken ct)
     {

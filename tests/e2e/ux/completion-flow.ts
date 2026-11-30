@@ -43,7 +43,7 @@ export async function setupKonturace(
   if (opts.techniqueId) {
     const course = (await detailOf(fp, id)).courses[0]!
     const r = await fp.request.put(`/api/courses/${course.id}`, {
-      data: { siteId: null, techniqueId: opts.techniqueId, machineId: null, isPlanned: false, isVerified: false, isActive: true, note: null, reason: null },
+      data: { siteId: null, techniqueId: opts.techniqueId, machineId: null, isPlanned: false, isVerified: false, isActive: true, note: null, reason: null, version: (course as unknown as { version: string }).version },
     })
     expect(r.ok(), await r.text()).toBe(true)
   }
@@ -58,9 +58,9 @@ export async function setupKonturace(
   const page = await ctx.newPage()
   await loginSetup(page, 'lekar')
   if (opts.startDate) {
-    const cur = (await (await page.request.get(`/api/series/${id}`)).json()) as { ctSimulationDate: string | null; note: string | null }
+    const cur = (await (await page.request.get(`/api/series/${id}`)).json()) as { ctSimulationDate: string | null; note: string | null; version: string }
     const r = await page.request.put(`/api/series/${id}`, {
-      data: { ctSimulationDate: cur.ctSimulationDate, contouringDate: null, startDate: opts.startDate, note: cur.note, reason: null },
+      data: { ctSimulationDate: cur.ctSimulationDate, contouringDate: null, startDate: opts.startDate, note: cur.note, reason: null, version: cur.version },
     })
     expect(r.ok(), await r.text()).toBe(true)
   }

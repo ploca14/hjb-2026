@@ -17,15 +17,16 @@ public sealed class PatientService(AppDbContext db, SeriesQueries seriesQueries,
             var term = search.Trim().Replace("/", "");
             q = q.Where(p => p.BirthNumber.Contains(term) || p.LastName.Contains(term) || p.FirstName.Contains(term));
         }
-        return await q.OrderBy(p => p.LastName).ThenBy(p => p.FirstName).Take(200)
-            .Select(p => new PatientDto(p.Id, p.BirthNumber, p.LastName, p.FirstName, p.Series.Count(s => !s.IsDeleted)))
+        var rows = await q.OrderBy(p => p.LastName).ThenBy(p => p.FirstName).Take(200)
+            .Select(p => new { p.Id, p.BirthNumber, p.LastName, p.FirstName, Count = p.Series.Count(s => !s.IsDeleted), p.RowVersion })
             .ToListAsync(ct);
+        return rows.Select(p => new PatientDto(p.Id, p.BirthNumber, p.LastName, p.FirstName, p.Count, RowVersions.Encode(p.RowVersion))).ToList();
     }
 
     public async Task<PatientDetailDto> GetAsync(int id, CancellationToken ct = default)
     {
         var p = await db.Patients.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct) ?? throw ErrorCodes.NotFoundError("Pacient");
-        return new PatientDetailDto(p.Id, p.BirthNumber, p.LastName, p.FirstName, await seriesQueries.ListForPatientAsync(id, ct));
+        return new PatientDetailDto(p.Id, p.BirthNumber, p.LastName, p.FirstName, await seriesQueries.ListForPatientAsync(id, ct), RowVersions.Encode(p.RowVersion));
     }
 
     public async Task<PatientDto> CreateAsync(CreatePatientRequest req, CancellationToken ct = default)
@@ -54,12 +55,14 @@ public sealed class PatientService(AppDbContext db, SeriesQueries seriesQueries,
             data: new { patient.BirthNumber, patient.LastName, patient.FirstName, source = "manual" });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return new PatientDto(patient.Id, patient.BirthNumber, patient.LastName, patient.FirstName, 0);
+        return new PatientDto(patient.Id, patient.BirthNumber, patient.LastName, patient.FirstName, 0, RowVersions.Encode(patient.RowVersion));
     }
 
     public async Task<PatientDto> UpdateAsync(int id, UpdatePatientRequest req, CancellationToken ct = default)
     {
         var p = await db.Patients.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct) ?? throw ErrorCodes.NotFoundError("Pacient");
+        // The version is compared before validation and before the "nothing changed" shortcut below.
+        await RowVersions.RequireAsync(db, p, x => x.RowVersion, req.Version, nameof(Patient), p.Id, ct);
         RequireName(req.LastName, req.FirstName);
         var changes = new List<FieldChange>();
         SeriesService.Set(changes, "lastName", p.LastName, req.LastName.Trim(), v => p.LastName = v);
@@ -71,7 +74,7 @@ public sealed class PatientService(AppDbContext db, SeriesQueries seriesQueries,
             await db.SaveChangesAsync(ct);
         }
         var count = await db.Series.CountAsync(s => s.PatientId == id && !s.IsDeleted, ct);
-        return new PatientDto(p.Id, p.BirthNumber, p.LastName, p.FirstName, count);
+        return new PatientDto(p.Id, p.BirthNumber, p.LastName, p.FirstName, count, RowVersions.Encode(p.RowVersion));
     }
 
     /// <summary>

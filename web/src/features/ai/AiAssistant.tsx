@@ -15,7 +15,7 @@ import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
 import { filled } from './filled'
 import { FilledFields } from './filled-overlay'
-import { aboveModals, popoverReset } from './layer'
+import { aboveModals, popoverReset, refs, reservesBottom } from './layer'
 import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
@@ -172,7 +172,7 @@ const SUMMARY_SYSTEM = `${SYSTEM}
 Teď už nepoužívej žádné nástroje. Jednou až dvěma větami česky řekni uživateli, co jsi udělal, proč jsi skončil (co nešlo nebo chybělo) a jestli se něco uložilo. Prostý text, bez odkazů.`
 
 /** No byte from the model for this long (outside tool runs) and the turn ends with „neodpověděl včas“. */
-const MODEL_IDLE_MS = 45_000
+const MODEL_IDLE_MS = (Number(import.meta.env.VITE_AI_IDLE_SECONDS) || 45) * 1000 // a local model (docker-compose.local-ai.yml) sets more
 
 
 const quote = (v: unknown) => `„${String(v)}“`
@@ -551,6 +551,8 @@ function withMentions(text: string) {
 }
 
 /** Demo-only assistant (AGENTS.md § "AI features"): a floating bar; the agent works in the real UI, the person commits. */
+const barRef = refs(aboveModals, reservesBottom)
+
 export default function AiAssistant() {
   const has = useHasPermission()
   const { data: me } = useMe()
@@ -957,7 +959,7 @@ export default function AiAssistant() {
       <>
         <AgentCursor />
       <FilledFields />
-        <div ref={aboveModals} data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-5 z-40 flex justify-center px-4')}>
+        <div ref={barRef} data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-5 z-40 flex justify-center px-4')}>
           {notice ? (
             <NoticePill key={notice.id} notice={notice} />
           ) : (
@@ -985,7 +987,7 @@ export default function AiAssistant() {
       <GuidePointer />
       <ScreenBeam active={busy} />
       <section
-        ref={aboveModals}
+        ref={barRef}
         data-agent-hidden
         aria-label="Asistent"
         className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-4 z-40 flex justify-center px-4')}

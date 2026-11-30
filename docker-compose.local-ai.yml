@@ -1,0 +1,63 @@
+# AI assistant on a LOCAL model, nothing leaves the server (Ollama + a Gemini-API proxy). Overlay for the prod stack:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.local-ai.yml --env-file .env.prod up -d --build
+# NVIDIA GPU: add -f docker-compose.local-ai.gpu.yml. Settings (all optional, in .env.prod): LLM_MODEL, LLM_CONTEXT.
+# Guide: docs/NASAZENI.md § "AI asistent"; variables: docs/DEPLOYMENT.md.
+
+services:
+  ollama:
+    image: ollama/ollama:0.40.19
+    restart: unless-stopped
+    environment:
+      OLLAMA_CONTEXT_LENGTH: ${LLM_CONTEXT:-32768}   # one assistant request is ~15k tokens (tools + page); Ollama's default of 4096 is far too small
+      OLLAMA_KEEP_ALIVE: 24h                          # keep the model in memory between questions
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot: downloads the model into the volume (needs internet once; seconds if it is already there).
+  llm-pull:
+    image: ollama/ollama:0.40.19
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${LLM_MODEL:-qwen3:30b-a3b-instruct-2507-q4_K_M}"]
+
+  # Turns the Gemini API the app speaks into Ollama calls. Not published to the host.
+  llm-proxy:
+    image: ghcr.io/berriai/litellm:v1.111.1
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      LITELLM_MASTER_KEY: ${LLM_PROXY_KEY:-sk-rtcareflow-local}
+      LLM_PROXY_MODEL: ollama_chat/${LLM_MODEL:-qwen3:30b-a3b-instruct-2507-q4_K_M}
+      LLM_OLLAMA_URL: ${LLM_OLLAMA_URL:-http://ollama:11434}   # point it at an existing Ollama to skip the bundled one
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"   # do not fetch the price list from GitHub at start
+      LITELLM_TELEMETRY: "False"
+      DISABLE_SCHEMA_UPDATE: "True"
+    volumes:
+      - ./deploy/local-ai/litellm.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+
+  app:
+    build:
+      args:
+        VITE_AI: "on"   # shows the assistant even though AI_API_KEY is not set
+        VITE_AI_IDLE_SECONDS: ${LLM_TIMEOUT_SECONDS:-300}   # a local model needs longer than Gemini to start answering
+    depends_on:
+      llm-proxy:
+        condition: service_started
+    environment:
+      Ai__ApiKey: ${LLM_PROXY_KEY:-sk-rtcareflow-local}
+      Ai__BaseUrl: http://llm-proxy:4000/
+
+volumes:
+  ollama-models:

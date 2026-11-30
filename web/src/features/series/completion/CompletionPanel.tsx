@@ -199,7 +199,7 @@ function Body({
     update.mutateAsync({
       id: base.id,
       // PUT clears what it does not get: always the current values of the series, only the date changes.
-      body: { ctSimulationDate: base.ctSimulationDate, contouringDate: value, startDate: base.startDate, note: base.note, reason: DATE_REASON },
+      body: { ctSimulationDate: base.ctSimulationDate, contouringDate: value, startDate: base.startDate, note: base.note, reason: DATE_REASON, version: base.version },
     })
 
   const finish = (after: SeriesDetail, previousDate: string | null, saved: boolean) => {
@@ -232,7 +232,7 @@ function Body({
               await unwrap(
                 api.PUT('/api/series/{id}', {
                   params: { path: { id: s.id } },
-                  body: { ctSimulationDate: fresh.ctSimulationDate, contouringDate: previousDate, startDate: fresh.startDate, note: fresh.note, reason: UNDO_REASON },
+                  body: { ctSimulationDate: fresh.ctSimulationDate, contouringDate: previousDate, startDate: fresh.startDate, note: fresh.note, reason: UNDO_REASON, version: fresh.version },
                 }),
               )
             }
@@ -271,7 +271,9 @@ function Body({
       }
       after = await complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: lastOfStage ? target : null })
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
+      // 409 is the step's state check (StepNotOpen …). A ConcurrencyConflict on the technique save is a different thing:
+      // the course changed meanwhile, the step is untouched, and a retry re-reads the course.
+      if (e instanceof ApiError && e.status === 409 && !e.isConflict) {
         const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } })).catch(() => null)
         if (fresh) {
           changed(fresh)
@@ -279,7 +281,7 @@ function Body({
             const done = fresh.steps.find((x) => x.id === st.id)
             toast({
               title: 'Krok už není otevřený',
-              description: `${s.code}: ${label} ${done?.completedByName ? `dokončil/a ${done.completedByName}` : 'někdo mezitím změnil'}. Nic z vašeho zadání se neuložilo.`,
+              description: `${s.code}: ${done?.completedByName ? `${label}: dokončeno, ${done.completedByName}` : `${label} mezitím změnil někdo jiný`}. Nic z vašeho zadání se neuložilo.`,
               tone: 'warn',
               duration: 20_000,
             })
@@ -385,7 +387,7 @@ function Body({
           <span>
             Krok už není otevřený.{' '}
             {done?.status === 'Done' && (done.completedByName || done.completedAt)
-              ? `${label} dokončil/a ${done.completedByName ?? 'někdo jiný'}${done.completedAt ? ` ${formatDateTime(done.completedAt)}` : ''}.`
+              ? `${label}: dokončeno${done.completedByName ? `, ${done.completedByName}` : ''}${done.completedAt ? `, ${formatDateTime(done.completedAt)}` : ''}.`
               : 'Někdo ho mezitím změnil.'}
             {now && ` Série je nyní u kroku ${now.displayName}${now.assigneeName ? `: ${now.assigneeName}` : ' bez řešitele'}.`}
           </span>

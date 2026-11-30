@@ -65,12 +65,12 @@ public class ApiAuthTests(ApiFactory app)
 
         var userName = "novy" + Guid.NewGuid().ToString("N")[..6];
         var created = await ApiFactory.Read<UserDto>(await admin.PostAsJsonAsync("/api/users",
-            new CreateUserRequest("Jan", "Novák", physicianRole, userName, "Heslo123", "jan@example.test", "DR123")), HttpStatusCode.Created);
+            new CreateUserRequest("Jan", "Novák", physicianRole, userName, ApiFactory.StrongPassword, "jan@example.test", "DR123")), HttpStatusCode.Created);
         Assert.True(created.CanLogin);
         Assert.Equal("Novák Jan", created.DisplayName);
-        await app.LoginAsync(userName, "Heslo123");
+        await app.LoginAsync(userName, ApiFactory.StrongPassword);
 
-        var dup = await admin.PostAsJsonAsync("/api/users", new CreateUserRequest("X", "Y", physicianRole, userName, "Heslo123", null, null));
+        var dup = await admin.PostAsJsonAsync("/api/users", new CreateUserRequest("X", "Y", physicianRole, userName, ApiFactory.StrongPassword, null, null));
         Assert.Equal(HttpStatusCode.Conflict, dup.StatusCode);
 
         var noLogin = await ApiFactory.Read<UserDto>(await admin.PostAsJsonAsync("/api/users",
@@ -81,7 +81,7 @@ public class ApiAuthTests(ApiFactory app)
             new UpdateUserRequest("Jan", "Novák", physicistRole, null, "DR124", false, null)));
         Assert.Equal("MedicalPhysicist", updated.RoleName);
         Assert.False(updated.IsActive);
-        var inactiveLogin = await app.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest(userName, "Heslo123"));
+        var inactiveLogin = await app.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest(userName, ApiFactory.StrongPassword));
         Assert.Equal(HttpStatusCode.Unauthorized, inactiveLogin.StatusCode);
 
         var users = await ApiFactory.Read<List<UserDto>>(await admin.GetAsync("/api/users"));
@@ -89,7 +89,7 @@ public class ApiAuthTests(ApiFactory app)
 
         var events = await app.EventsAsync(q => q.Where(e => e.EntityType == "User" && e.EntityId == created.Id));
         Assert.Equal([EventTypes.UserCreated, EventTypes.UserUpdated], events.Select(e => e.Type));
-        Assert.DoesNotContain("Heslo123", string.Join("", events.Select(e => e.Payload)));
+        Assert.DoesNotContain(ApiFactory.StrongPassword, string.Join("", events.Select(e => e.Payload)));
         Assert.All(events, e => Assert.Equal("Admin Demo", e.Actor));
     }
 
@@ -202,8 +202,9 @@ public class ApiAuthTests(ApiFactory app)
 
         var userName = "view" + Guid.NewGuid().ToString("N")[..6];
         await ApiFactory.Read<UserDto>(await admin.PostAsJsonAsync("/api/users",
-            new CreateUserRequest("Věra", "Čtenářová", role.Id, userName, ApiFactory.Password, null, null)), HttpStatusCode.Created);
-        var viewer = await app.LoginAsync(userName);
+            new CreateUserRequest("Věra", "Čtenářová", role.Id, userName, ApiFactory.StrongPassword, null, null)), HttpStatusCode.Created);
+        await app.ClearMustChangePasswordAsync(userName);
+        var viewer = await app.LoginAsync(userName, ApiFactory.StrongPassword);
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/series")).StatusCode);
         var newPatient = new CreatePatientRequest(ApiFactory.NewBirthNumber(), "Role", "Test");
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync("/api/patients", newPatient)).StatusCode);

@@ -52,6 +52,7 @@ app.UseStatusCodePages();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
+app.UseMustChangePasswordGate();
 app.UseAuthorization();
 
 // API docs: on in Development, off elsewhere unless Docs:Enabled=true; outside Development they need a login.

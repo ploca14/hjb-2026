@@ -22,17 +22,14 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problems) : IE
     {
         if (exception is not DomainException ex) return false;
         http.Response.StatusCode = StatusFor(ex.Code);
-        return await problems.TryWriteAsync(new ProblemDetailsContext
+        var details = new Microsoft.AspNetCore.Mvc.ProblemDetails
         {
-            HttpContext = http,
-            Exception = ex,
-            ProblemDetails =
-            {
-                Status = http.Response.StatusCode,
-                Title = ex.Message,
-                Extensions = { ["code"] = ex.Code },
-            },
-        });
+            Status = http.Response.StatusCode,
+            Title = ex.Message,
+            Extensions = { ["code"] = ex.Code },
+        };
+        if (ex is ConcurrencyConflictException conflict) ConcurrencyExceptionHandler.AddWho(details, conflict.ChangedBy, conflict.ChangedAt);
+        return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = http, Exception = ex, ProblemDetails = details });
     }
 }
 
@@ -60,6 +57,7 @@ public static class ErrorCodes
     public const string StepNotReopenable = "StepNotReopenable";
     public const string PatientHasSeries = "PatientHasSeries";
     public const string NotDeleted = "NotDeleted";
+    public const string ConcurrencyConflict = "ConcurrencyConflict";
 
     public static DomainException NotFoundError(string what) => new(NotFound, $"{what} neexistuje.");
 }
@@ -88,5 +86,58 @@ public sealed class DuplicateKeyExceptionHandler(IProblemDetailsService problems
                 Extensions = { ["code"] = "DuplicateKey" },
             },
         });
+    }
+}
+
+/// <summary>
+/// A write that lost a race on a rowversion (<see cref="Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException"/>) is the
+/// same 409 <c>ConcurrencyConflict</c> as an explicit version mismatch, never a 500. <c>changedBy</c>/<c>changedAt</c> come from
+/// the newest event of the entity that failed. The exception text (it can carry values) is not logged or returned.
+/// </summary>
+public sealed class ConcurrencyExceptionHandler(IProblemDetailsService problems) : IExceptionHandler
+{
+    public static void AddWho(Microsoft.AspNetCore.Mvc.ProblemDetails details, string? changedBy, DateTime? changedAt)
+    {
+        details.Extensions["changedBy"] = changedBy;
+        details.Extensions["changedAt"] = changedAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null;
+    }
+
+    public static bool IsConcurrency(Exception ex) => ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException;
+
+    public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception exception, CancellationToken ct)
+    {
+        if (exception is not Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException ex) return false;
+        string? by = null;
+        DateTime? at = null;
+        try
+        {
+            var db = http.RequestServices.GetRequiredService<Data.AppDbContext>();
+            foreach (var entry in ex.Entries)
+            {
+                var (type, id) = entry.Entity switch
+                {
+                    Patient p => (nameof(Patient), p.Id),
+                    Domain.Series s => (nameof(Domain.Series), s.Id),
+                    Course c => (nameof(Course), c.Id),
+                    WorkflowStepState w => (nameof(WorkflowStepState), w.Id),
+                    _ => (null, 0),
+                };
+                if (type is null) continue;
+                var conflict = await ConcurrencyConflictException.CreateAsync(db, type, id, ct);
+                (by, at) = (conflict.ChangedBy, conflict.ChangedAt);
+                break;
+            }
+        }
+        catch (Exception) { /* the who is a courtesy; the 409 is what matters */ }
+
+        http.Response.StatusCode = StatusCodes.Status409Conflict;
+        var details = new Microsoft.AspNetCore.Mvc.ProblemDetails
+        {
+            Status = StatusCodes.Status409Conflict,
+            Title = "Záznam mezitím upravil někdo jiný.",
+            Extensions = { ["code"] = ErrorCodes.ConcurrencyConflict },
+        };
+        AddWho(details, by, at);
+        return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = http, ProblemDetails = details });
     }
 }

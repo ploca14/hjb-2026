@@ -30,7 +30,10 @@ public class ApiCollection : ICollectionFixture<ApiFactory>;
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public static readonly DateOnly Today = new(2026, 9, 14); // Monday
+    /// <summary>Password of the seeded demo users (short on purpose: the seed skips the policy in demo mode).</summary>
     public const string Password = "Demo123!";
+    /// <summary>A password that meets the policy (12+ characters), for users created through the API.</summary>
+    public const string StrongPassword = "Demo123Demo123!";
     public const string AriaApiKey = "test-aria-ingest-key";
 
     public static string ConnectionString =>
@@ -52,6 +55,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", ConnectionString);
+        builder.UseSetting("Seed:DemoPassword", Password);
         builder.UseSetting("App:Today", Today.ToString("yyyy-MM-dd"));
         builder.UseSetting("Auth:KeysPath", _keysPath);
         builder.UseSetting("Dashboard:UploadFolder", ActivityFolder);
@@ -123,6 +127,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return client;
     }
 
+    /// <summary>An admin-created user must change the password first; tests that only need a working login skip that step.</summary>
+    public async Task ClearMustChangePasswordAsync(string userName)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Users.Where(u => u.UserName == userName).ExecuteUpdateAsync(u => u.SetProperty(x => x.MustChangePassword, false));
+    }
+
     private int _noPermCounter;
 
     /// <summary>A logged-in user whose role has no permissions (for the 403 paths).</summary>
@@ -130,9 +142,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         var admin = await LoginAsync("admin");
         var name = $"noperm{Interlocked.Increment(ref _noPermCounter)}_{Guid.NewGuid():N}"[..20];
-        var res = await admin.PostAsJsonAsync("/api/users", new CreateUserRequest("Bez", "Práv", Ids.NoPermRole, name, Password, null, null));
+        var res = await admin.PostAsJsonAsync("/api/users", new CreateUserRequest("Bez", "Práv", Ids.NoPermRole, name, StrongPassword, null, null));
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
-        return await LoginAsync(name);
+        await ClearMustChangePasswordAsync(name);
+        return await LoginAsync(name, StrongPassword);
     }
 
     private static int _birthSeq = Random.Shared.Next(100_000, 900_000);
