@@ -28,19 +28,19 @@ public sealed class StepService(
     public async Task<int> AssignAsync(int stepId, AssignStepRequest req, CancellationToken ct = default)
     {
         var seriesId = await SeriesIdOfAsync(stepId, ct);
-        var s = await series.LoadTrackedAsync(seriesId, ct);
+        await using var tx = await db.BeginOrJoinAsync(ct);
+        var s = await series.LoadTrackedAsync(seriesId, ct); // locks the series row; the checks below see the committed state
         var state = s.Steps.Single(x => x.Id == stepId);
         if (state.Status is StepStatus.Done or StepStatus.NotApplicable)
             throw new DomainException(ErrorCodes.StepClosed, "Krok je už uzavřený, nelze ho přiřadit.");
         var assignee = req.AssigneeUserId is { } uid ? await RequireAssigneeAsync(uid, state.Step, ct) : null;
         if (state.AssigneeUserId == req.AssigneeUserId) return seriesId;
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var (evt, notice) = Assign(s, state, assignee, SeriesService.Blank(req.Reason));
         await db.SaveChangesAsync(ct);
         await notifier.StepAssignedAsync(notice with { EventId = evt.Id }, ct);
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
         return seriesId;
     }
 
@@ -48,7 +48,8 @@ public sealed class StepService(
     public async Task<int> CompleteAsync(int stepId, CompleteStepRequest req, CancellationToken ct = default)
     {
         var seriesId = await SeriesIdOfAsync(stepId, ct);
-        var s = await series.LoadTrackedAsync(seriesId, ct);
+        await using var tx = await db.BeginOrJoinAsync(ct);
+        var s = await series.LoadTrackedAsync(seriesId, ct); // locks the series row; the state check below is on the committed state
         var state = s.Steps.Single(x => x.Id == stepId);
         var def = WorkflowSteps.Get(state.Step);
 
@@ -57,7 +58,6 @@ public sealed class StepService(
             throw new DomainException(ErrorCodes.StepNotOpen, $"Krok {def.DisplayName} není aktuální (stav {state.Status}).");
 
         var now = clock.UtcNow;
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var assignments = new List<(EventRecord Event, StepAssignmentNotice Notice)>();
 
         // ARIA learns who did Staženo / Lékař / Plánuje only from assignments. Whoever completes such a step without
@@ -125,7 +125,7 @@ public sealed class StepService(
         foreach (var (evt, notice) in assignments)
             await notifier.StepAssignedAsync(notice with { EventId = evt.Id }, ct);
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
         return seriesId;
     }
 
@@ -146,7 +146,8 @@ public sealed class StepService(
             throw new DomainException(ErrorCodes.Validation, $"Důvod může mít nejvýš {MaxReasonLength} znaků.");
 
         var seriesId = await SeriesIdOfAsync(stepId, ct);
-        var s = await series.LoadTrackedAsync(seriesId, ct);
+        await using var tx = await db.BeginOrJoinAsync(ct);
+        var s = await series.LoadTrackedAsync(seriesId, ct); // locks the series row; the checks below see the committed state
         var state = s.Steps.Single(x => x.Id == stepId);
         var def = WorkflowSteps.Get(state.Step);
 
@@ -168,7 +169,6 @@ public sealed class StepService(
         var previousCompletedBy = state.CompletedByUserId;
         var openBefore = s.Steps.Where(x => x.Status == StepStatus.Open).ToList();
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Recalculate decides between Open and Pending (Pending only when odd legacy data has an earlier step unfinished).
         state.Status = StepStatus.Pending;
         state.CompletedAt = null;
@@ -204,7 +204,7 @@ public sealed class StepService(
             reason: reason);
 
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
         return seriesId;
     }
 

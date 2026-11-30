@@ -56,6 +56,13 @@ jobs:
             echo "::error::web/openapi.json is stale. Run 'dotnet build' and commit it (then 'npm run gen:api' in web/)."
             exit 1
           }
+      - name: Migration script is up to date
+        run: |
+          tools/db/gen-migrations-script.sh --no-build --configuration Release
+          git diff --exit-code -- deploy/sql/rtcareflow-migrations.sql || {
+            echo "::error::deploy/sql/rtcareflow-migrations.sql is stale. Run 'tools/db/gen-migrations-script.sh' and commit it."
+            exit 1
+          }
       - name: Test
         run: dotnet test --configuration Release --no-build --logger "trx;LogFileName=results.trx" --logger "console;verbosity=normal"
       - name: Summarize tests (fail on unexpected skips)

@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap, type Schemas } from '../../app/api'
+import { api, ApiError, unwrap, type Schemas } from '../../app/api'
 
 export type SeriesFilter = NonNullable<Schemas['SeriesFilter']>
 export type SeriesListItem = Schemas['SeriesListItemDto']
@@ -137,6 +137,8 @@ export function useUpdateCourse() {
 /**
  * Sets one course's technique. `PUT /api/courses/{id}` writes the whole course, so the course is read again right
  * before the call and only the technique differs: a machine moved or a flag set by somebody else in the meantime stays.
+ * The version comes from that fresh read, so a save is refused (409 ConcurrencyConflict) only if the course changes
+ * between the read and the write.
  */
 export function useSetCourseTechnique() {
   const changed = useSeriesChanged()
@@ -148,7 +150,7 @@ export function useSetCourseTechnique() {
       return unwrap(
         api.PUT('/api/courses/{id}', {
           params: { path: { id: courseId } },
-          body: { siteId: c.siteId, techniqueId, machineId: c.machineId, isPlanned: c.isPlanned, isVerified: c.isVerified, isActive: c.isActive, note: c.note, reason },
+          body: { siteId: c.siteId, techniqueId, machineId: c.machineId, isPlanned: c.isPlanned, isVerified: c.isVerified, isActive: c.isActive, note: c.note, reason, version: c.version },
         }),
       )
     },
@@ -156,12 +158,17 @@ export function useSetCourseTechnique() {
   })
 }
 
+/** `version` is the series' `version` as the person saw it; a colleague's change in between is a 409 ConcurrencyConflict. */
 export function useArchiveSeries() {
   const changed = useSeriesChanged()
   return useMutation({
-    mutationFn: ({ id, isArchived }: { id: number; isArchived: boolean }) =>
-      unwrap(api.POST('/api/series/{id}/archive', { params: { path: { id } }, body: { isArchived, reason: null } })),
+    mutationFn: ({ id, isArchived, version }: { id: number; isArchived: boolean; version: string }) =>
+      unwrap(api.POST('/api/series/{id}/archive', { params: { path: { id } }, body: { isArchived, reason: null, version } })),
     onSuccess: changed,
+    // After a conflict the screen shows the series as it is now, so the next click carries the current version.
+    onError: (e) => {
+      if (e instanceof ApiError && e.isConflict) changed()
+    },
   })
 }
 

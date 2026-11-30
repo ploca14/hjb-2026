@@ -1020,6 +1020,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change my own password (current + new, min. 12 characters)
+         * @description Clears the forced-change flag. Other sessions of the user are signed out. 400 when the current password is wrong or the new one breaks the policy (never 401: the UI treats 401 as an expired session).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChangePasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -5858,6 +5908,7 @@ export interface components {
         ArchiveSeriesRequest: {
             isArchived: boolean;
             reason: null | string;
+            version: string;
         };
         /** @description Every active person (with or without login) who can be assigned to a step. */
         AssignableUserDto: {
@@ -5887,6 +5938,11 @@ export interface components {
             /** Format: double */
             meanActual: number;
         };
+        /** @description Self-service password change; the new password needs at least 12 characters. */
+        ChangePasswordRequest: {
+            currentPassword: string;
+            newPassword: string;
+        };
         /** @description NextAssigneeUserId → also assigns the step that opens next (hand-over; triggers e-mail + ARIA). */
         CompleteStepRequest: {
             /** Format: int32 */
@@ -5915,6 +5971,7 @@ export interface components {
             isActive: boolean;
             note: null | string;
             hasOpenDataIssue: boolean;
+            version: string;
         };
         /** @description Number null → next free number; a higher unused number is allowed. */
         CreateCourseRequest: {
@@ -6542,6 +6599,7 @@ export interface components {
             preferredView: null | string;
             /** Format: date */
             today: string;
+            mustChangePassword: boolean;
         };
         MigrationReportDto: {
             /** Format: int32 */
@@ -6709,6 +6767,7 @@ export interface components {
             lastName: string;
             firstName: string;
             series: components["schemas"]["SeriesListItemDto"][];
+            version: string;
         };
         PatientDto: {
             /** Format: int32 */
@@ -6718,6 +6777,7 @@ export interface components {
             firstName: string;
             /** Format: int32 */
             seriesCount: number;
+            version: string;
         };
         PatientSegmentDto: {
             /** @description Standard | Stereotactic | Paediatric | NonStandard | Tbi (from the patient's activities). */
@@ -6740,6 +6800,7 @@ export interface components {
             birthNumber: string;
             lastName: string;
             firstName: string;
+            version: string;
         };
         PermissionDto: {
             code: string;
@@ -6836,6 +6897,7 @@ export interface components {
             courses: components["schemas"]["CourseDto"][];
             steps: components["schemas"]["StepDto"][];
             dataIssues: components["schemas"]["SeriesDataIssueDto"][];
+            version: string;
         };
         /** @enum {unknown} */
         SeriesFilter: "All" | "Mine" | "StartingWithin3Days" | "ReadyForPlanning" | "IncompleteRecords" | "ContouringOverdue" | "Archived" | null;
@@ -6891,6 +6953,7 @@ export interface components {
             courses: components["schemas"]["CourseDto"][];
             highlights: components["schemas"]["SeriesHighlightsDto"];
             hasOpenDataIssue: boolean;
+            version: string;
         };
         SeriesListResponse: {
             items: components["schemas"]["SeriesListItemDto"][];
@@ -6952,6 +7015,7 @@ export interface components {
             /** Format: date-time */
             completedAt: null | string;
             completedByName: null | string;
+            version: string;
         };
         /** @enum {unknown} */
         StepScope: "Series" | "Course";
@@ -7005,11 +7069,13 @@ export interface components {
             isActive: boolean;
             note: null | string;
             reason: null | string;
+            version: string;
         };
         UpdatePatientRequest: {
             lastName: string;
             firstName: string;
             reason: null | string;
+            version: string;
         };
         UpdatePreferencesRequest: {
             /** @description "overview" | "classic" | "kanban" */
@@ -7025,6 +7091,7 @@ export interface components {
             startDate: null | string;
             note: null | string;
             reason: null | string;
+            version: string;
         };
         /** @description Password null → unchanged. */
         UpdateUserRequest: {

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import type { Schemas } from '../../app/api'
+import { api, ApiError, unwrap, type Schemas } from '../../app/api'
 import { Button, buttonClass } from '../../components/ui/Button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../../components/ui/Dialog'
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
@@ -7,7 +7,9 @@ import { Select } from '../../components/ui/Select'
 import { SwitchRow } from '../../components/ui/SwitchRow'
 import { toast } from '../../components/ui/toast'
 import { errorText } from '../../ui/errors'
-import { useLookups, useUpdateCourse } from '../series/queries'
+import { useLookups, useSeriesChanged, useUpdateCourse } from '../series/queries'
+import { EditConflict } from './EditConflict'
+import { mergeTouched } from './mergeTouched'
 
 type Course = Schemas['CourseDto']
 type Item = { id: number; name: string; isActive: boolean }
@@ -45,15 +47,24 @@ const num = (v: string | null) => (v ? Number(v) : null)
  * Aktivní and the note. Ověřeno is not kept for a technique without QA (AC-WF-12): the switch is off and locked, and
  * picking such a technique turns it off.
  */
-export function CourseEditDialog({ c, seriesCode, open, onOpenChange }: { c: Course; seriesCode: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function CourseEditDialog({ c, seriesId, seriesCode, open, onOpenChange }: { c: Course; seriesId: number; seriesCode: string; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { data: lookups } = useLookups()
   const update = useUpdateCourse()
-  const [f, setF] = useState<Form>(() => fromCourse(c))
+  const changed = useSeriesChanged()
+  // The form and the course's `version` as of the opening; never read live from props at submit.
+  const [snap, setSnap] = useState(() => ({ form: fromCourse(c), version: c.version }))
+  const [f, setF] = useState<Form>(() => snap.form)
+  const [conflict, setConflict] = useState<ApiError | null>(null)
+  const [busy, setBusy] = useState(false)
   const [opened, setOpened] = useState(open)
   // Each opening starts from the course as it is now, not from an abandoned edit.
   if (open !== opened) {
     setOpened(open)
-    if (open) setF(fromCourse(c))
+    if (open) {
+      setSnap({ form: fromCourse(c), version: c.version })
+      setF(fromCourse(c))
+      setConflict(null)
+    }
   }
 
   const technique = lookups?.techniques.find((t) => t.id === num(f.techniqueId))
@@ -66,29 +77,82 @@ export function CourseEditDialog({ c, seriesCode, open, onOpenChange }: { c: Cou
     setF((prev) => ({ ...prev, techniqueId: value, isVerified: next && !next.requiresVerification ? false : prev.isVerified }))
   }
 
+  const send = (form: Form, version: string) => {
+    const tech = lookups?.techniques.find((t) => t.id === num(form.techniqueId))
+    return update.mutateAsync({
+      id: c.id,
+      body: {
+        siteId: num(form.siteId),
+        techniqueId: num(form.techniqueId),
+        machineId: num(form.machineId),
+        isPlanned: form.isPlanned,
+        isVerified: (tech ? tech.requiresVerification : true) && form.isVerified,
+        isActive: form.isActive,
+        note: form.note.trim() || null,
+        reason: form.reason.trim() || null,
+        version,
+      },
+    })
+  }
+
+  const saved = () => {
+    toast({ title: `Kurz ${c.code} uložen`, tone: 'ok' })
+    onOpenChange(false)
+  }
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    update
-      .mutateAsync({
-        id: c.id,
-        body: {
-          siteId: num(f.siteId),
-          techniqueId: num(f.techniqueId),
-          machineId: num(f.machineId),
-          isPlanned: f.isPlanned,
-          isVerified: needsQa && f.isVerified,
-          isActive: f.isActive,
-          note: f.note.trim() || null,
-          reason: f.reason.trim() || null,
-        },
-      })
-      .then(
-        () => {
-          toast({ title: `Kurz ${c.code} uložen`, tone: 'ok' })
-          onOpenChange(false)
-        },
-        (err) => toast({ title: 'Kurz se nepodařilo uložit', description: errorText(err), tone: 'warn' }),
-      )
+    setConflict(null)
+    send(f, snap.version).then(saved, (err) =>
+      err instanceof ApiError && err.isConflict ? setConflict(err) : toast({ title: 'Kurz se nepodařilo uložit', description: errorText(err), tone: 'warn' }),
+    )
+  }
+
+  /** The course as it is now (the series detail also refreshes the page behind the dialog). */
+  const readFresh = async () => {
+    const detail = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: seriesId } } }))
+    changed(detail)
+    const course = detail.courses.find((x) => x.id === c.id)
+    if (!course) throw new Error('Kurz už v sérii není.')
+    return course
+  }
+
+  // „Načíst znovu“: untouched fields follow the colleague's save, the typed ones stay.
+  const reload = async () => {
+    setBusy(true)
+    try {
+      const fresh = await readFresh()
+      setF(mergeTouched(snap.form, f, fromCourse(fresh)))
+      setSnap({ form: fromCourse(fresh), version: fresh.version })
+      setConflict(null)
+    } catch (err) {
+      toast({ title: 'Kurz se nepodařilo načíst', description: errorText(err), tone: 'warn' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // „Přesto uložit“: the same merge, sent at once with the fresh version.
+  const overwrite = async () => {
+    setBusy(true)
+    try {
+      const fresh = await readFresh()
+      const merged = mergeTouched(snap.form, f, fromCourse(fresh))
+      try {
+        await send(merged, fresh.version)
+        saved()
+      } catch (err) {
+        if (err instanceof ApiError && err.isConflict) {
+          setF(merged)
+          setSnap({ form: fromCourse(fresh), version: fresh.version })
+          setConflict(err)
+        } else toast({ title: 'Kurz se nepodařilo uložit', description: errorText(err), tone: 'warn' })
+      }
+    } catch (err) {
+      toast({ title: 'Kurz se nepodařilo načíst', description: errorText(err), tone: 'warn' })
+    } finally {
+      setBusy(false)
+    }
   }
 
   const pick = (key: 'siteId' | 'machineId', label: string, items: Item[] | undefined, current: number | null) => (
@@ -139,9 +203,20 @@ export function CourseEditDialog({ c, seriesCode, open, onOpenChange }: { c: Cou
             <FieldLabel>Důvod změny (nepovinné)</FieldLabel>
             <TextInput placeholder="např. změna techniky po konzultaci" value={f.reason} onValueChange={(v) => set('reason')(String(v))} />
           </Field>
+          {conflict && (
+            <div className="sm:col-span-2">
+              <EditConflict
+                error={conflict}
+                busy={busy || update.isPending}
+                onReload={reload}
+                onOverwrite={overwrite}
+                overwriteConfirm={`Uloží kurz ${c.code} i přesto, že ho mezitím změnil ${conflict.changedBy ?? 'někdo jiný'}.`}
+              />
+            </div>
+          )}
           <DialogFooter className="sm:col-span-2">
             <DialogClose className={buttonClass({ variant: 'secondary' })}>Zrušit</DialogClose>
-            <Button type="submit" disabled={update.isPending} data-agent-confirm={`Uloží změny kurzu ${c.code}.`}>
+            <Button type="submit" disabled={update.isPending || busy || conflict !== null} data-agent-confirm={`Uloží změny kurzu ${c.code}.`}>
               Uložit kurz
             </Button>
           </DialogFooter>

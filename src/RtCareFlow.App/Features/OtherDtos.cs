@@ -3,18 +3,20 @@ using RtCareFlow.App.Features.SeriesFeature;
 
 namespace RtCareFlow.App.Features.Patients
 {
-    public record PatientDto(int Id, string BirthNumber, string LastName, string FirstName, int SeriesCount);
+    public record PatientDto(int Id, string BirthNumber, string LastName, string FirstName, int SeriesCount, string Version);
 
     public record PatientDetailDto(
         int Id,
         string BirthNumber,
         string LastName,
         string FirstName,
-        IReadOnlyList<SeriesListItemDto> Series);
+        IReadOnlyList<SeriesListItemDto> Series,
+        string Version);
 
     public record CreatePatientRequest(string BirthNumber, string LastName, string FirstName);
 
-    public record UpdatePatientRequest(string LastName, string FirstName, string? Reason);
+    /// `Version` = the patient's `version` from when the form was opened (required; 409 ConcurrencyConflict when it changed).
+    public record UpdatePatientRequest(string LastName, string FirstName, string? Reason, string Version);
 
     /// <summary>Number null → next free number; a higher unused number is allowed.</summary>
     public record CreateSeriesRequest(

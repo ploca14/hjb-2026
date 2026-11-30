@@ -52,6 +52,7 @@ app.UseStatusCodePages();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
+app.UseMustChangePasswordGate();
 app.UseAuthorization();
 
 app.MapOpenApi("/openapi/{documentName}.json");

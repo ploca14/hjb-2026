@@ -5,7 +5,7 @@ import { Menu, X } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import { AiMount } from '../../app/ai-mount'
 import { NotificationBell } from '../../app/NotificationBell'
-import { useHasPermission, useMe } from '../../app/auth'
+import { useHasPermission, useMe, type Me } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { useMyTasks } from '../../features/my/myWork'
 import { useSeriesKpis } from '../../features/overview/useSeriesKpis'
@@ -48,15 +48,37 @@ function ToLogin() {
   return <Navigate to="/login" search={{ redirect: here === '/' ? undefined : here }} replace />
 }
 
-/** Fixed 264 px sidebar from 768 px up, a drawer below. Every page gets the same padding and full width. */
 export function AppShell() {
   const { data: me, isLoading } = useMe()
+  if (isLoading) return <div className="p-6 text-muted">Načítám…</div>
+  if (!me) return <ToLogin />
+  if (me.mustChangePassword) return <ForcedPasswordShell me={me} />
+  return <FullShell me={me} />
+}
+
+/** Until the person changes the password the server answers only that page: no menu, no data requests, just the page and "Odhlásit se". */
+function ForcedPasswordShell({ me }: { me: Me }) {
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-full flex-col">
+        <header className="flex h-(--app-bar,57px) items-center justify-between border-b border-line bg-surface px-4 py-2.5 md:px-8">
+          <Logo />
+          <UserBlock me={me} compact />
+        </header>
+        <main className="min-w-0 flex-1 bg-canvas px-4 py-5 md:px-8 md:py-7">
+          <Outlet />
+        </main>
+        <Toaster />
+      </div>
+    </MotionConfig>
+  )
+}
+
+/** Fixed 264 px sidebar from 768 px up, a drawer below. Every page gets the same padding and full width. */
+function FullShell({ me }: { me: Me }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const counts = useNavCounts()
   useSlashToSearch()
-
-  if (isLoading) return <div className="p-6 text-muted">Načítám…</div>
-  if (!me) return <ToLogin />
 
   return (
     <MotionConfig reducedMotion="user">

@@ -199,7 +199,7 @@ function Body({
     update.mutateAsync({
       id: base.id,
       // PUT clears what it does not get: always the current values of the series, only the date changes.
-      body: { ctSimulationDate: base.ctSimulationDate, contouringDate: value, startDate: base.startDate, note: base.note, reason: DATE_REASON },
+      body: { ctSimulationDate: base.ctSimulationDate, contouringDate: value, startDate: base.startDate, note: base.note, reason: DATE_REASON, version: base.version },
     })
 
   const finish = (after: SeriesDetail, previousDate: string | null, saved: boolean) => {
@@ -232,7 +232,7 @@ function Body({
               await unwrap(
                 api.PUT('/api/series/{id}', {
                   params: { path: { id: s.id } },
-                  body: { ctSimulationDate: fresh.ctSimulationDate, contouringDate: previousDate, startDate: fresh.startDate, note: fresh.note, reason: UNDO_REASON },
+                  body: { ctSimulationDate: fresh.ctSimulationDate, contouringDate: previousDate, startDate: fresh.startDate, note: fresh.note, reason: UNDO_REASON, version: fresh.version },
                 }),
               )
             }
@@ -271,7 +271,9 @@ function Body({
       }
       after = await complete.mutateAsync({ stepId: st.id, nextAssigneeUserId: lastOfStage ? target : null })
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
+      // 409 is the step's state check (StepNotOpen …). A ConcurrencyConflict on the technique save is a different thing:
+      // the course changed meanwhile, the step is untouched, and a retry re-reads the course.
+      if (e instanceof ApiError && e.status === 409 && !e.isConflict) {
         const fresh = await unwrap(api.GET('/api/series/{id}', { params: { path: { id: s.id } } })).catch(() => null)
         if (fresh) {
           changed(fresh)

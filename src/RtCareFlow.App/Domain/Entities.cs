@@ -16,6 +16,8 @@ public class Patient
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public int? LegacyId { get; set; }
+    /// <summary>SQL Server <c>rowversion</c>: optimistic concurrency token. The API exposes it as the opaque base64 <c>version</c>.</summary>
+    public byte[] RowVersion { get; set; } = [];
 
     public List<Series> Series { get; set; } = [];
 }
@@ -48,6 +50,8 @@ public class Series
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public int? LegacyId { get; set; }
+    /// <summary>SQL Server <c>rowversion</c>: optimistic concurrency token. The API exposes it as the opaque base64 <c>version</c>.</summary>
+    public byte[] RowVersion { get; set; } = [];
 
     public List<Course> Courses { get; set; } = [];
     public List<WorkflowStepState> Steps { get; set; } = [];
@@ -83,6 +87,8 @@ public class Course
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public int? LegacyId { get; set; }
+    /// <summary>SQL Server <c>rowversion</c>: optimistic concurrency token. The API exposes it as the opaque base64 <c>version</c>.</summary>
+    public byte[] RowVersion { get; set; } = [];
 }
 
 public class Site
@@ -140,6 +146,11 @@ public class User : IdentityUser<int>
     public int RoleId { get; set; }
     public Role Role { get; set; } = null!;
     public bool IsActive { get; set; } = true;
+    /// <summary>
+    /// Set for the seeded admin and whenever an admin sets or resets the password; the API refuses everything except
+    /// the password change and logout until the person has chosen their own password.
+    /// </summary>
+    public bool MustChangePassword { get; set; }
     /// <summary>Preferred series view: "overview" | "classic" | "kanban".</summary>
     public string? PreferredView { get; set; }
     /// <summary>Where hand-overs and missed deadlines go: bell, e-mail or both (default).</summary>
@@ -204,6 +215,8 @@ public class WorkflowStepState
     public int? CompletedByUserId { get; set; }
     public User? CompletedBy { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    /// <summary>SQL Server <c>rowversion</c>: optimistic concurrency token. The API exposes it as the opaque base64 <c>version</c>.</summary>
+    public byte[] RowVersion { get; set; } = [];
 }
 
 public class IntakeRecord

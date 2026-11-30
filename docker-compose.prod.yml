@@ -1,9 +1,14 @@
-# RT-CareFlow for a real hospital server: `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build`
+# RT-CareFlow for a real hospital server. The database is chosen by the files on the command line:
+#   (A) the hospital's own SQL Server (DB_CONNECTION_STRING in .env.prod, no DB_PASSWORD needed):
+#         docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#   (B) a separate SQL container with your licence or Express (adds docker-compose.prod.db.yml, needs DB_PASSWORD):
+#         docker compose -f docker-compose.prod.yml -f docker-compose.prod.db.yml --env-file .env.prod up -d --build
 # Differs from docker-compose.yml (the demo):
 # - no demo data: no pack import, no Czech demo names, no forecast courses, real "today",
 # - no fake ARIA, no Mailpit; no AI assistant unless AI_API_KEY is set (it sends data to Google Gemini),
 #   dictation by the browser's speech service unless TRANSCRIBE_URL points to a local Whisper (profile `whisper`),
 # - every secret comes from .env.prod (copy .env.prod.example); compose refuses to start without them,
+# - only `admin` is created (no demo users), and it must change its password at the first login,
 # - the app listens on 127.0.0.1 only, so the hospital's reverse proxy (TLS) sits in front of it.
 # Step-by-step guide: docs/NASAZENI.md
 name: rtcareflow-prod
@@ -16,25 +21,6 @@ x-logging: &logging
     max-file: "5"
 
 services:
-  db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    platform: linux/amd64
-    restart: unless-stopped
-    logging: *logging
-    environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.prod}
-      # Express is free for production (10 GB per database). Use your licence edition (e.g. Standard) if you have one.
-      MSSQL_PID: ${MSSQL_PID:-Express}
-    volumes:
-      - db-data:/var/opt/mssql
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
-      interval: 5s
-      timeout: 5s
-      retries: 40
-      start_period: 20s
-
   app:
     build:
       context: .
@@ -48,9 +34,6 @@ services:
         VITE_DICTATION: ${TRANSCRIBE_URL:+local}
     restart: unless-stopped
     logging: *logging
-    depends_on:
-      db:
-        condition: service_healthy
     # Readiness: /health/ready answers 200 when the database does. The aspnet image has no curl, so bash opens the
     # socket itself.
     healthcheck:
@@ -65,16 +48,28 @@ services:
       # the reverse proxy's address if it connects from elsewhere (docs/NASAZENI.md).
       ForwardedHeaders__KnownProxies__0: ${PROXY_IP:-127.0.0.1}
       TZ: Europe/Prague
-      # Hospital SQL Server instead of the db container: set DB_CONNECTION_STRING and start only `app` (see the guide).
-      ConnectionStrings__Default: ${DB_CONNECTION_STRING:-Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True;Encrypt=False}
+      # (A) the hospital's SQL Server. Empty = the app refuses to start with a clear message; docker-compose.prod.db.yml
+      # (route B) overrides it with the container's address.
+      ConnectionStrings__Default: ${DB_CONNECTION_STRING:-}
+      # false = the app does not run EF migrations (the DBA applied deploy/sql/rtcareflow-migrations.sql) and needs only
+      # db_datareader + db_datawriter + EXECUTE. It still checks the schema is current and seeds reference data + admin.
+      Database__AutoMigrate: ${DB_AUTO_MIGRATE:-true}
       App__Today: ""
-      # Initial password of the built-in accounts admin, fyzik, lekar (only used when they are created on first start).
+      # Initial password of the one built-in account `admin` (min. 12 characters); the app refuses to start without it
+      # while admin does not exist yet. The first login has to change it. fyzik/lekar are demo accounts: not created here.
       Seed__DemoPassword: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env.prod}
+      Seed__DemoUsers: "false"
       Seed__DemoForecast: "false"
       Legacy__DemoNames: "false"
       # Access data: put the T-SQL fill scripts into ./import and set LEGACY_SCRIPTS_PATH=/import before the first start.
       Legacy__ScriptsPath: ${LEGACY_SCRIPTS_PATH:-/no-legacy-import}
+      # Login-cookie signing keys. The folder must belong to uid 1654 and be chmod 700 (docs/NASAZENI.md). A PKCS#12
+      # certificate encrypts them at rest (KEYS_CERT_PATH inside the container, e.g. /data/keys.pfx).
       Auth__KeysPath: /data/keys
+      Auth__KeysCertificatePath: ${KEYS_CERT_PATH:-}
+      Auth__KeysCertificatePassword: ${KEYS_CERT_PASSWORD:-}
+      # Sign out after this many minutes without a request.
+      Auth__IdleTimeoutMinutes: ${IDLE_TIMEOUT_MINUTES:-30}
       # CT intake
       Intake__Folder: /data/intake
       Intake__ApiKeys__ct-sim: ${INTAKE_API_KEY:?Set INTAKE_API_KEY in .env.prod}
@@ -135,5 +130,4 @@ services:
       start_period: 30s
 
 volumes:
-  db-data:
   whisper-cache:

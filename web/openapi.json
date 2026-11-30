@@ -907,6 +907,40 @@
         }
       }
     },
+    "/api/auth/password": {
+      "post": {
+        "tags": [
+          "Přihlášení"
+        ],
+        "summary": "Change my own password (current + new, min. 12 characters)",
+        "description": "Clears the forced-change flag. Other sessions of the user are signed out. 400 when the current password is wrong or the new one breaks the policy (never 401: the UI treats 401 as an expired session).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/me": {
       "get": {
         "tags": [
@@ -5739,7 +5773,8 @@
       "ArchiveSeriesRequest": {
         "required": [
           "isArchived",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -5751,6 +5786,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -5851,6 +5889,22 @@
         },
         "description": "The estimate tested on the export's last days (held out): mean absolute error in patients per machine and day."
       },
+      "ChangePasswordRequest": {
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string"
+          }
+        },
+        "description": "Self-service password change; the new password needs at least 12 characters."
+      },
       "CompleteStepRequest": {
         "required": [
           "nextAssigneeUserId",
@@ -5891,7 +5945,8 @@
           "isVerified",
           "isActive",
           "note",
-          "hasOpenDataIssue"
+          "hasOpenDataIssue",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -5971,6 +6026,9 @@
           },
           "hasOpenDataIssue": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -7768,7 +7826,8 @@
           "roleDisplayName",
           "permissions",
           "preferredView",
-          "today"
+          "today",
+          "mustChangePassword"
         ],
         "type": "object",
         "properties": {
@@ -7813,6 +7872,9 @@
           "today": {
             "type": "string",
             "format": "date"
+          },
+          "mustChangePassword": {
+            "type": "boolean"
           }
         }
       },
@@ -8300,7 +8362,8 @@
           "birthNumber",
           "lastName",
           "firstName",
-          "series"
+          "series",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8322,6 +8385,9 @@
             "items": {
               "$ref": "#/components/schemas/SeriesListItemDto"
             }
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8331,7 +8397,8 @@
           "birthNumber",
           "lastName",
           "firstName",
-          "seriesCount"
+          "seriesCount",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8351,6 +8418,9 @@
           "seriesCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8392,7 +8462,8 @@
           "id",
           "birthNumber",
           "lastName",
-          "firstName"
+          "firstName",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8407,6 +8478,9 @@
             "type": "string"
           },
           "firstName": {
+            "type": "string"
+          },
+          "version": {
             "type": "string"
           }
         }
@@ -8709,7 +8783,8 @@
           "highlights",
           "courses",
           "steps",
-          "dataIssues"
+          "dataIssues",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8807,6 +8882,9 @@
             "items": {
               "$ref": "#/components/schemas/SeriesDataIssueDto"
             }
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8896,7 +8974,8 @@
           "steps",
           "courses",
           "highlights",
-          "hasOpenDataIssue"
+          "hasOpenDataIssue",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9032,6 +9111,9 @@
           },
           "hasOpenDataIssue": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9182,7 +9264,8 @@
           "assigneeName",
           "dueDate",
           "completedAt",
-          "completedByName"
+          "completedByName",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9266,6 +9349,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9430,7 +9516,8 @@
           "isVerified",
           "isActive",
           "note",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9475,6 +9562,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9482,7 +9572,8 @@
         "required": [
           "lastName",
           "firstName",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9497,6 +9588,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9521,7 +9615,8 @@
           "contouringDate",
           "startDate",
           "note",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9557,6 +9652,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         },
         "description": "Start date is editable; RecordAndVerifyDate is always derived. Null fields are cleared."

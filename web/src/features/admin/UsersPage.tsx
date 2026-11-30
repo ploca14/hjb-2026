@@ -202,6 +202,7 @@ export function UserForm({ user, roles, fixedRole, onDone }: { user: User | null
         <Field>
           <FieldLabel>{user ? 'Nové heslo (nepovinné)' : 'Heslo'}</FieldLabel>
           <TextInput type="password" autoComplete="new-password" value={f.password} onValueChange={set('password')} />
+          <FieldDescription>Alespoň 12 znaků. Člověk si ho při prvním přihlášení změní.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel>E-mail</FieldLabel>
