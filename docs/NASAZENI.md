@@ -249,12 +249,49 @@ Přihlašování přes Active Directory je připravené, ale vypnuté. Nastaven�
 V ostré verzi AI asistent není a v aplikaci ho vůbec neuvidíte. Zapnout ho jde dvěma způsoby (pak znovu krok 4):
 
 - **Google Gemini:** do `.env.prod` přidejte `AI_API_KEY=<klíč ke Gemini>`. Data z obrazovky pak odcházejí do Googlu.
-- **Lokální model**, data neopustí nemocnici: aplikace mluví Gemini API, takže před lokální model (Ollama, vLLM…)
-  postavte proxy, která toto API umí, např. [LiteLLM](https://docs.litellm.ai/). V ní namapujte modely
-  `gemini-3.8-flash` (asistent), `gemini-3.5-flash-lite` (rychlé úlohy) a `gemini-4-hydrogen` (tvorba widgetů na
-  nástěnce) na lokální model. Do `.env.prod` přidejte
-  `AI_BASE_URL=<adresa proxy>` a `AI_API_KEY=<klíč k proxy, nebo cokoli>`. Model musí umět volání nástrojů (tool
-  calling), jinak asistent na stránce nic neudělá. Tuhle variantu jsme zatím nezkoušeli.
+- **Lokální model**, data neopustí nemocnici: viz [Lokální model](#lokální-model) níže.
+
+#### Lokální model
+
+K hotové ostré verzi stačí přidat soubor `docker-compose.local-ai.yml`. Spustí [Ollama](https://ollama.com/) s modelem
+a proxy [LiteLLM](https://docs.litellm.ai/), která aplikaci převede Gemini API na lokální model. `AI_API_KEY` ani
+`AI_BASE_URL` nastavovat nemusíte, asistent se v aplikaci objeví sám.
+
+```sh
+docker compose -f docker-compose.prod.yml -f docker-compose.local-ai.yml --env-file .env.prod up -d --build
+```
+
+S NVIDIA grafikou přidejte `-f docker-compose.local-ai.gpu.yml` (na serveru musí být ovladač NVIDIA a
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/)). Bez grafiky se
+spustí taky, ale pomalu, viz níže.
+
+Poprvé se stáhne model (výchozí má 19 GB, potřebuje to internet), průběh uvidíte přes
+`docker compose -f docker-compose.prod.yml -f docker-compose.local-ai.yml logs -f llm-pull`. Model zůstane v
+Docker volume `ollama-models`, příště už se nestahuje. Aplikace běží hned, asistent začne odpovídat, až je model
+stažený. Po stažení už nic na internet nechodí.
+
+**Hardware.** Výchozí model je `qwen3:30b-a3b-instruct-2507-q4_K_M` (Qwen3 30B, jen 3 miliardy parametrů aktivních
+najednou, z otevřených modelů patří k lepším ve volání nástrojů a česky umí). Potřebuje asi 20 GB paměti grafiky
+(nebo RAM) plus pár GB na kontext. Jedna žádost asistenta má kolem 15 000 tokenů (popis nástrojů a obsah stránky), takže **bez
+grafiky je asistent v praxi nepoužitelný**: procesor je zpracovává rychlostí jednotek tokenů za sekundu, odpověď by
+trvala minuty.
+
+| Velikost | `LLM_MODEL` | Paměť | Poznámka |
+| --- | --- | --- | --- |
+| Menší | `qwen3:4b-instruct-2507-q4_K_M` | asi 4 GB | Jen na vyzkoušení. Volání nástrojů nezvládá spolehlivě, odpovídá zmateně. |
+| Výchozí | `qwen3:30b-a3b-instruct-2507-q4_K_M` | asi 20 GB | Jedna grafika 24 GB (RTX 3090/4090, L4) nebo víc RAM. |
+| Větší | `gpt-oss:120b` | asi 65 GB | Jedna grafika 80 GB (A100/H100). Tuto variantu jsme nezkoušeli. |
+
+**Změna modelu.** Do `.env.prod` přidejte např. `LLM_MODEL=gpt-oss:20b` a spusťte stejný příkaz znovu. Model musí
+umět volání nástrojů (tool calling), jinak asistent na stránce nic neudělá. Stejný model slouží pro asistenta,
+rychlé úlohy i tvorbu widgetů. Další volitelné proměnné (`LLM_CONTEXT`, `LLM_TIMEOUT_SECONDS`, `LLM_OLLAMA_URL`)
+jsou v [DEPLOYMENT.md](DEPLOYMENT.md#ai-assistant-featuresai).
+
+**Buďte realisté: lokální model je slabší než Gemini.** Vyzkoušeno na ukázkové databázi (Mac s Apple GPU, ne s NVIDIA): výchozí model zvládl
+tvorbu widgetu na nástěnce a jednoduchou akci v aplikaci (otevření stránky). Na dotaz „Kdo začíná ozařování do tří
+dnů?“ ale odpověděl špatně: opsal číslo z jiné dlaždice místo toho, aby sérii vyhledal nástrojem. Je pomalejší, občas
+si vymýšlí a česky píše hůř (menší modely občas sklouznou do slovenštiny). Údaje, podle kterých se rozhodujete,
+si vždy ověřte v aplikaci. Pro ostrý provoz asistenta to zatím berte jako pokus.
 
 **Diktování** je součást asistenta. Bez dalšího nastavení přepisuje řeč rozpoznávání vestavěné v prohlížeči (Chrome,
 Edge, Safari), které posílá zvuk výrobci prohlížeče (Google, Microsoft, Apple), ve Firefoxu se zvuk posílá přes

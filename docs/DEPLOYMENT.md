@@ -139,6 +139,34 @@ A successful upload returns `202 Accepted` with the imported and skipped row cou
 It replaces the active dashboard export. Appointments from the single-row JSON endpoint are still included.
 An unreadable export returns `400 Bad Request` and leaves the active export in place.
 
+### AI assistant (`Features/Ai`)
+
+Off in `docker-compose.prod.yml` unless `AI_API_KEY` is set (that sends page data to Google Gemini). The overlay
+`docker-compose.local-ai.yml` runs it on a **local model** instead, so no data leaves the server:
+
+```sh
+docker compose -f docker-compose.prod.yml -f docker-compose.local-ai.yml --env-file .env.prod up -d --build
+# NVIDIA GPU: add  -f docker-compose.local-ai.gpu.yml
+```
+
+It adds three services: `ollama` (model server, models in the `ollama-models` volume), `llm-pull` (one-shot, downloads
+`LLM_MODEL`, needs internet once) and `llm-proxy` ([LiteLLM](https://docs.litellm.ai/), config in
+`deploy/local-ai/litellm.yaml`). The app talks to the proxy through the same `/api/ai/google/...` gateway as with
+Gemini: the proxy accepts Gemini-format `generateContent` / `streamGenerateContent` (tools, SSE) and maps the three
+model names the app asks for (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-4-hydrogen`) to `LLM_MODEL`.
+
+| Variable (`.env.prod`) | Default | Meaning |
+| --- | --- | --- |
+| `LLM_MODEL` | `qwen3:30b-a3b-instruct-2507-q4_K_M` | Ollama model tag, used for all three roles. Needs tool calling. About 19 GB RAM/VRAM. Smaller: `qwen3:4b-instruct-2507-q4_K_M` (about 4 GB, weak). Larger: `gpt-oss:120b` (about 65 GB, one 80 GB GPU). After changing it run `docker compose … up -d` again (the pull step runs once more) |
+| `LLM_CONTEXT` | `32768` | Context window in tokens (`OLLAMA_CONTEXT_LENGTH`). One assistant request is about 15 k tokens, so keep it at 16384 or more; memory use grows with it |
+| `LLM_TIMEOUT_SECONDS` | `300` | Build arg `VITE_AI_IDLE_SECONDS`: how long the assistant waits for the model's first output before giving up (Gemini default: 45). Rebuilds the web bundle |
+| `LLM_OLLAMA_URL` | `http://ollama:11434` | Use an Ollama that already runs elsewhere (then `docker compose … up -d --no-deps` the other services, or ignore the bundled `ollama`) |
+| `LLM_PROXY_KEY` | `sk-rtcareflow-local` | Shared secret between the app (`Ai__ApiKey`) and the proxy. The proxy is not published on the host, so the default is fine |
+
+The overlay sets `Ai__BaseUrl=http://llm-proxy:4000/`, `Ai__ApiKey` and the build args `VITE_AI=on` and
+`VITE_AI_IDLE_SECONDS`, so the assistant appears without `AI_API_KEY`. Dictation is separate (see `docs/NASAZENI.md`).
+Without a GPU the assistant is practically unusable: a CPU processes the ~15 k-token prompt at a few tokens per second.
+
 ### Local dictation (AI, optional)
 
 Dictation in the assistant normally uses the browser's speech service (Chrome, Edge, Safari: audio goes to Google,
