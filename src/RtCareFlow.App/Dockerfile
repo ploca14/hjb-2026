@@ -14,6 +14,9 @@ COPY web/ ./
 # false = production login page without the demo accounts and password (docker-compose.prod.yml)
 ARG VITE_DEMO_LOGIN=true
 ENV VITE_DEMO_LOGIN=$VITE_DEMO_LOGIN
+# Anything but "on" = no AI assistant in the UI at all (docker-compose.prod.yml sets it from AI_API_KEY)
+ARG VITE_AI=on
+ENV VITE_AI=$VITE_AI
 RUN npx vite build --outDir /out/wwwroot --emptyOutDir
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build

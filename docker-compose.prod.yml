@@ -1,7 +1,7 @@
 # RT-CareFlow for a real hospital server: `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build`
 # Differs from docker-compose.yml (the demo):
 # - no demo data: no pack import, no Czech demo names, no forecast courses, real "today",
-# - no fake ARIA, no Mailpit, no AI assistant (it would send data to an external service),
+# - no fake ARIA, no Mailpit; no AI assistant unless AI_API_KEY is set (it sends data to Google Gemini),
 # - every secret comes from .env.prod (copy .env.prod.example); compose refuses to start without them,
 # - the app listens on 127.0.0.1 only, so the hospital's reverse proxy (TLS) sits in front of it.
 # Step-by-step guide: docs/NASAZENI.md
@@ -32,6 +32,8 @@ services:
       dockerfile: src/RtCareFlow.App/Dockerfile
       args:
         VITE_DEMO_LOGIN: "false"
+        # "on" only when AI_API_KEY is set; otherwise the app has no AI assistant at all
+        VITE_AI: ${AI_API_KEY:+on}
     restart: unless-stopped
     depends_on:
       db:
@@ -73,7 +75,8 @@ services:
       Dashboard__IncomingActivityPath: /data/aria-activity/incoming.ndjson
       Dashboard__ApiKeys__aria: ${ARIA_INGEST_API_KEY:?Set ARIA_INGEST_API_KEY in .env.prod}
       Dashboard__Forecast__NewPatientLimit: ${NEW_PATIENTS_PER_DAY:-5}
-      # AI assistant off on purpose: no Ai__ApiKey.
+      # AI assistant: off unless AI_API_KEY is set (it sends page data to Google Gemini).
+      Ai__ApiKey: ${AI_API_KEY:-}
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:

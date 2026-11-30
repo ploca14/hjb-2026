@@ -157,6 +157,8 @@ docker compose exec db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$
 docker compose cp db:/var/opt/mssql/backup/rtcareflow.bak ./backup/
 ```
 
+`docker-compose.prod.yml` runs SQL Server Express, which has no backup compression: drop `, COMPRESSION` there.
+
 Restore with `RESTORE DATABASE RtCareFlow FROM DISK=… WITH REPLACE` while the app is stopped. In production use the
 hospital's SQL Server with its standard backup plan (full daily + log backups) instead of the container.
 

@@ -1,108 +1,115 @@
-# Nasazení RT-CareFlow na server
+# Jak spustit RT-CareFlow na serveru
 
-Návod pro IT MOÚ: jak RT-CareFlow rozběhnout na vlastním serveru. Podrobný seznam všech nastavení je v
-[DEPLOYMENT.md](DEPLOYMENT.md) (anglicky); tady je postup krok za krokem.
+Tento návod vás provede instalací RT-CareFlow na server MOÚ. Stačí kopírovat příkazy do terminálu serveru jeden po
+druhém. Celé to zabere asi hodinu, většinu času se jen čeká.
 
-RT-CareFlow je jeden Docker kontejner (webová aplikace, API a úlohy na pozadí) a databáze SQL Server. Nic dalšího
-nepotřebuje: žádnou frontu, žádný další server.
+RT-CareFlow běží v Dockeru: jedna aplikace a jedna databáze (SQL Server). Docker si všechno stáhne a sestaví sám.
 
-## Co potřebujete
+> **Když si nebudete vědět rady**, zeptejte se ChatGPT. Zkopírujte do něj celý tento návod, napište, ve kterém kroku
+> jste, a vložte chybovou hlášku z terminálu. Třeba takhle:
+>
+> ```text
+> Instaluji aplikaci podle tohoto návodu na Linux server. Jsem v kroku 4 a příkaz skončil touto chybou:
+> <sem vložte chybu>
+> Co mám udělat? Odpovídej česky a po krocích, nejsem zkušený linuxový administrátor.
+>
+> Návod:
+> <sem vložte celý tento návod>
+> ```
+>
+> **Nikdy do ChatGPT nevkládejte** obsah souboru `.env.prod` (jsou v něm hesla) ani nic s údaji pacientů. Hlášky
+> z `docker compose logs` vkládat můžete, aplikace do nich jména ani rodná čísla nepíše.
 
-- Linuxový server **x86_64** (SQL Server v Dockeru na ARM neběží), aspoň 2 jádra, **4 GB RAM** a 20 GB disku.
-- **Docker** s **Compose v2** (`docker compose version` vypíše verzi 2.x).
-- **git**, a při sestavení přístup na internet (stahují se balíčky npm, NuGet a obrazy z `mcr.microsoft.com`).
-- Pro ostrý provoz navíc: reverse proxy s HTTPS (nginx, IIS, Traefik…), SMTP relay a přístupové údaje k bráně ARIA.
+## Co budete potřebovat
+
+- **Server s Linuxem** (např. Ubuntu 24.04) na běžném procesoru Intel/AMD (ne ARM), aspoň **4 GB paměti** a 20 GB
+  volného místa.
+- Na serveru **Docker** a **git**. Jestli tam jsou, zjistíte příkazy `docker compose version` (má vypsat verzi 2 nebo
+  vyšší) a `git --version`. Když chybí, instalace Dockeru je popsaná na
+  https://docs.docker.com/engine/install/ubuntu/ (nebo se zeptejte ChatGPT „jak nainstalovat Docker na Ubuntu“).
+- Server musí při instalaci smět na internet (stahuje se software).
+- Pro ostrý provoz ještě od kolegů z IT: **adresu pro aplikaci** s certifikátem HTTPS (např.
+  `rtcareflow.mou.cz`), **SMTP server** pro odesílání e-mailů a **přístup k bráně ARIA**. Nemáte je hned? Nevadí,
+  aplikace poběží i bez nich a doplníte je později.
+
+## Krok 1: Stáhnout aplikaci
 
 ```sh
 git clone https://github.com/ploca14/hjb-2026.git rtcareflow
 cd rtcareflow
 ```
 
-Jsou dvě varianty. **A** je demo s anonymizovanými daty ze zadání hackathonu, na vyzkoušení. **B** je čistá instalace
-pro skutečný provoz.
+Všechny další příkazy spouštějte ve složce `rtcareflow`.
 
-## A. Vyzkoušení s demo daty (5 minut)
+## Krok 2: Vyzkoušet s ukázkovými daty (nepovinné)
+
+Chcete si aplikaci nejdřív jen proklikat? Spusťte demo verzi s vymyšlenými pacienty ze zadání hackathonu:
 
 ```sh
 docker compose up -d --build
 ```
 
-První sestavení trvá 5–10 minut. Pak otevřete http://SERVER:8080 a přihlaste se jako `lekar`, `fyzik` nebo `admin`,
-heslo `Demo123!`. Běží i simulovaná ARIA (http://SERVER:8090, ukazuje, co aplikace do ARIA posílá) a Mailpit
-(http://SERVER:8025, zachytává odeslané e-maily, nic nejde ven).
+Poprvé to trvá 5–10 minut. Pak v prohlížeči otevřete `http://ADRESA-SERVERU:8080` a přihlaste se jako `lekar`,
+`fyzik` nebo `admin`, heslo `Demo123!`.
 
-Demo má heslo napsané přímo na přihlašovací stránce a databáze má výchozí heslo, takže **nepatří do sítě
-s ostrými daty**. Vypnutí: `docker compose down` (data zůstanou), `docker compose down -v` (smaže i databázi).
+Demo má heslo napsané přímo na přihlašovací stránce, takže **do něj nepatří skuteční pacienti**. Až budete chtít
+přejít na ostrou verzi, demo vypněte a smažte:
 
-## B. Ostrý provoz
+```sh
+docker compose down -v
+```
 
-Používá `docker-compose.prod.yml`. Rozdíly proti demu:
+## Krok 3: Nastavit ostrou verzi
 
-- prázdná databáze: žádná demo data, žádné vymyšlené pacienty, „dnes“ je skutečné datum,
-- bez simulované ARIA a bez Mailpitu: aplikace mluví s vaší ARIA a vaším SMTP,
-- **bez AI asistenta**, protože by posílal data do externí služby (Google Gemini). Pole asistenta dole na stránce
-  zůstává vidět, ale neodpoví. Pozor: diktování do polí používá rozpoznávání řeči prohlížeče, které v Chromu
-  posílá zvuk na servery Googlu. Pokud to nechcete, nediktujte, nebo diktování zakažte politikou prohlížeče,
-- přihlašovací stránka bez demo účtů a hesla,
-- všechna hesla a klíče se berou z `.env.prod`; když některé chybí, compose odmítne start a řekne které,
-- aplikace poslouchá jen na `127.0.0.1:8080`, ven ji vystaví až reverse proxy s HTTPS.
-
-### 1. Konfigurace
+Ostrá verze začíná s prázdnou databází, bez ukázkových dat a bez AI asistenta. Nastavení se píše do souboru
+`.env.prod`. Vytvořte ho ze vzoru a otevřete v editoru:
 
 ```sh
 cp .env.prod.example .env.prod
 chmod 600 .env.prod
+nano .env.prod
 ```
 
-Vyplňte `.env.prod`. Náhodné klíče vygenerujete přes `openssl rand -base64 24`.
+(V editoru `nano` se ukládá klávesami **Ctrl+O** a **Enter**, zavírá **Ctrl+X**.)
 
-| Proměnná | Co do ní patří |
+Vyplňte hodnoty za rovnítkem. Pro hesla a klíče si nechte vygenerovat náhodný řetězec příkazem
+`openssl rand -base64 24` (spusťte ho pro každé heslo znovu a výsledek zkopírujte).
+
+| Řádek | Co vyplnit |
 | --- | --- |
-| `DB_PASSWORD` | Heslo `sa` do SQL Serveru (min. 8 znaků, velká + malá písmena + číslice nebo symbol) |
-| `ADMIN_PASSWORD` | Počáteční heslo účtu `admin` (min. 6 znaků); po prvním přihlášení ho změňte |
-| `PUBLIC_URL` | Adresa, na které budou lidé aplikaci otevírat, např. `https://rtcareflow.mou.cz` (odkazy v e-mailech) |
-| `INTAKE_API_KEY` | Klíč, kterým se CT simulátor prokazuje při posílání pacientů |
-| `ARIA_INGEST_API_KEY` | Klíč, kterým ARIA posílá export objednávek pro přehled Provoz LU1–LU5 |
-| `ARIA_BASE_URL`, `ARIA_API_KEY`, `ARIA_USER`, `ARIA_PASSWORD` | Brána ARIA Access (`https://<host>:55051`) a uživatel Shared Frameworku s právy Import/Export |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SSL`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Nemocniční SMTP relay a adresa odesílatele |
+| `DB_PASSWORD` | Heslo do databáze. Vygenerujte. |
+| `ADMIN_PASSWORD` | Heslo, kterým se poprvé přihlásíte jako `admin`. Vymyslete si ho (aspoň 6 znaků). |
+| `PUBLIC_URL` | Adresa, na které budou lidé aplikaci otevírat, např. `https://rtcareflow.mou.cz`. |
+| `INTAKE_API_KEY` | Klíč pro CT simulátor. Vygenerujte. |
+| `ARIA_INGEST_API_KEY` | Klíč, kterým ARIA posílá objednávky ozařování. Vygenerujte. |
+| `ARIA_BASE_URL`, `ARIA_API_KEY`, `ARIA_USER`, `ARIA_PASSWORD` | Přístup k bráně ARIA. Zatím nemáte? Napište cokoli, např. `zatim`. |
+| `SMTP_HOST`, `SMTP_FROM` a další `SMTP_…` | Server pro e-maily a adresa odesílatele. Zatím nemáte? `SMTP_HOST=localhost`. |
 
-Nemáte zatím přístup do ARIA? Vyplňte do `ARIA_*` cokoli. Aplikace poběží normálně, jen zprávy do ARIA skončí ve
-stavu „Chyba“ (vidět v administraci pod Odchozí zprávy) a po nastavení správných údajů je jde poslat znovu.
+Chcete převzít data ze staré Access aplikace? To se musí udělat **před krokem 4**, viz
+[Data ze staré Access aplikace](#data-ze-staré-access-aplikace) na konci návodu.
 
-### 2. Data z Accessu (volitelné, jen před prvním spuštěním)
-
-Při prvním startu umí aplikace převzít série, kurzy, pacienty a číselníky z původní Access aplikace. Čte je ze
-skriptů T-SQL ve stejném formátu jako složka `07-rt-careflow/2. migrace do mssql` ze zadání (`Návrh databáze.txt`,
-`Naplneni ciselniku.txt`, `Naplneni pacientu.txt`, `Naplneni sérií.txt`, `Naplneni kurzu.txt`).
-
-1. Vygenerujte tyto skripty z ostré Access databáze a dejte je do složky `import/` vedle `docker-compose.prod.yml`.
-2. Do `.env.prod` přidejte `LEGACY_SCRIPTS_PATH=/import`.
-
-Import proběhne jednou, při prvním startu s prázdnou databází. Výsledek a nalezené nesrovnalosti (duplicitní RČ,
-chybějící data…) uvidí admin v aplikaci ve **Správa → Migrace z Accessu**. Po úspěšném importu složku `import/` smažte, obsahuje
-osobní údaje.
-
-### 3. Spuštění
+## Krok 4: Spustit
 
 ```sh
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f app   # čekejte na "Database ready"
-curl http://127.0.0.1:8080/health                                              # → Healthy
 ```
 
-Databázové migrace proběhnou samy při každém startu. Kontejnery mají `restart: unless-stopped`, takže naběhnou
-i po restartu serveru.
-
-Aby se příkazy nemusely psát pořád dlouze:
+Poprvé to trvá 5–10 minut. Hotovo je, když tenhle příkaz vypíše `Healthy`:
 
 ```sh
-export COMPOSE_FILE=docker-compose.prod.yml COMPOSE_ENV_FILES=.env.prod
-docker compose ps
+curl http://127.0.0.1:8080/health
 ```
 
-### 4. Reverse proxy s HTTPS
+Když vypíše chybu, počkejte minutu a zkuste to znovu (databáze se poprvé chvíli rozbíhá). Když to nepomůže,
+podívejte se do části [Když něco nejde](#když-něco-nejde).
 
-Aplikace sama HTTPS neřeší. Příklad pro nginx:
+Aplikace se po restartu serveru spustí sama.
+
+## Krok 5: Zpřístupnit aplikaci lidem (HTTPS)
+
+Aplikace je zatím schválně vidět jen ze samotného serveru. Ven ji vystaví **reverse proxy** s HTTPS certifikátem;
+to obvykle nastavuje správce sítě. Řekněte mu, že aplikace běží na `http://127.0.0.1:8080` a že potřebuje povolit
+nahrávání souborů do 60 MB. Pokud používá nginx, může použít tohle:
 
 ```nginx
 server {
@@ -110,7 +117,7 @@ server {
     server_name rtcareflow.mou.cz;
     ssl_certificate     /etc/ssl/rtcareflow.crt;
     ssl_certificate_key /etc/ssl/rtcareflow.key;
-    client_max_body_size 60m;   # ruční nahrání exportu z ARIA má limit 50 MB
+    client_max_body_size 60m;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -121,98 +128,112 @@ server {
 }
 ```
 
-### 5. První přihlášení a uživatelé
+## Krok 6: První přihlášení a uživatelé
 
-1. Přihlaste se jako `admin` s heslem z `ADMIN_PASSWORD`.
-2. **Správa → Uživatelé:** u účtu admin nastavte nové heslo. Založte skutečné lékaře, fyziky a správce. U každého
-   vyplňte **e-mail** (jinak mu nepřijdou upozornění) a u lékařů **ARIA ID (DoctorId)**, jinak se přiřazení
-   konturace do ARIA nepropíše.
-3. Vestavěné účty `lekar` a `fyzik` (mají stejné počáteční heslo jako admin) přepněte na neaktivní.
-4. **Správa → Číselníky:** zkontrolujte ozařovače a jejich ARIA ID (`MachineId` z ARIA, např. `TrueBeam_LU1`),
-   podle nich se páruje Provoz LU1–LU5.
-5. **Správa → Role a oprávnění:** případně upravte, co která role smí.
+1. Otevřete adresu aplikace a přihlaste se jako `admin` s heslem z `ADMIN_PASSWORD`.
+2. V menu **Správa → Uživatelé** si u účtu admin nastavte nové heslo.
+3. Tamtéž založte skutečné lékaře a fyziky. U každého vyplňte **e-mail** (jinak mu nepřijdou upozornění) a u lékařů
+   **ARIA ID**, aby se jejich úkoly propsaly do ARIA.
+4. Účty `lekar` a `fyzik` (vznikly automaticky) přepněte na **neaktivní**.
+5. V **Správa → Číselníky** zkontrolujte ozařovače a jejich ARIA ID (např. `TrueBeam_LU1`).
 
-Přihlášení přes doménu (AD/LDAP) je připravené, ale vypnuté; nastavení je v
-[DEPLOYMENT.md](DEPLOYMENT.md#login--ldap-lane-b-off-by-default). Proměnné `Auth__Ldap__…` se přidají do sekce
-`environment` služby `app` v `docker-compose.prod.yml`.
+## Krok 7: Napojit CT simulátor a ARIA
 
-### 6. Napojení okolních systémů
+Tohle může počkat, aplikace se dá používat i bez toho. Pošlete kolegům, kteří spravují CT simulátor a ARIA, tyto
+informace (klíče jsou ty, které jste vyplnili v `.env.prod`):
 
-**CT simulátor → RT-CareFlow.** Buď REST API:
+- **CT simulátor** posílá nové pacienty na `https://ADRESA/api/v1/ct-simulations` s hlavičkou
+  `X-Api-Key: <INTAKE_API_KEY>`. Nebo ukládá CSV soubory do složky `data/intake/` v adresáři aplikace. Nic se
+  nezaloží samo: záznam čeká v aplikaci v **Import**, dokud ho někdo nepotvrdí.
+- **ARIA** posílá každou noc export objednávek (`PatientActivity.csv`) na
+  `https://ADRESA/api/v1/dashboard/patient-activities/csv` s hlavičkou `X-Api-Key: <ARIA_INGEST_API_KEY>`. Soubor
+  jde také ručně nahrát v aplikaci v **Import → ARIA**.
+- **RT-CareFlow posílá do ARIA**, kdo dělá konturaci (přes bránu ARIA z kroku 3), a přiřazení fyziků ukládá jako
+  CSV soubory do složky `data/aria-out/`, odkud si je má ARIA brát.
+
+Technické podrobnosti pro ně jsou v [DEPLOYMENT.md](DEPLOYMENT.md) (anglicky).
+
+## Každodenní provoz
+
+Aby se příkazy nemusely psát dlouze, spusťte nejdřív ve složce `rtcareflow` tento řádek (platí do odhlášení
+z terminálu):
 
 ```sh
-curl -X POST https://rtcareflow.mou.cz/api/v1/ct-simulations \
-  -H "X-Api-Key: $INTAKE_API_KEY" -H 'Content-Type: application/json' \
-  -d '{"patientId":"8611156316","lastName":"Novák","firstName":"Jan","courseId":"C2.1","ctSimDate":"2026-12-03"}'
-# → 202 {"intakeId":1,"status":"Pending","proposal":"NewPatientAndSeries",...}
+export COMPOSE_FILE=docker-compose.prod.yml COMPOSE_ENV_FILES=.env.prod
 ```
 
-nebo CSV soubory do složky `data/intake/` na serveru (hlavička `PatientId;LastName;FirstName;CourseId;CtSimDate`,
-datum `dd.MM.yyyy`, UTF-8). Nic se nezaloží samo: záznam čeká v **Import → CT simulace**, dokud ho někdo nepotvrdí.
-
-**ARIA → RT-CareFlow (Provoz LU1–LU5).** Noční export objednávek (`PatientActivity.csv`):
-
-```sh
-curl -X POST https://rtcareflow.mou.cz/api/v1/dashboard/patient-activities/csv \
-  -H "X-Api-Key: $ARIA_INGEST_API_KEY" -H 'Content-Type: text/csv' \
-  --data-binary @PatientActivity.csv
-```
-
-Jde ho i ručně nahrát v **Import → ARIA**, nebo ho noční úloha může přepisovat přímo v
-`data/aria-activity/PatientActivity.csv`.
-
-**RT-CareFlow → ARIA.** Přiřazení lékaře ke konturaci jde přes bránu ARIA (`ARIA_BASE_URL`). Přiřazení fyziků se
-zapisují jako CSV dávky do `data/aria-out/` pro souborový import ARIA; nastavte, ať si je ARIA odtud bere a po
-zpracování maže.
-
-### Vlastní SQL Server místo kontejneru
-
-Pokud chcete databázi na nemocničním SQL Serveru (se zálohami, které už máte):
-
-1. Na serveru založte prázdnou databázi `RtCareFlow` a login s právem `db_owner` na ni.
-2. Do `.env.prod` přidejte
-   `DB_CONNECTION_STRING=Server=sql01.mou.local;Database=RtCareFlow;User Id=rtcareflow;Password=…;TrustServerCertificate=True`
-   (`DB_PASSWORD` vyplňte čímkoli, compose ho vyžaduje).
-3. Spouštějte jen aplikaci: `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --no-deps app`.
-
-Databázový kontejner používá edici **Express** (zdarma i pro produkci, limit 10 GB na databázi, to RT-CareFlow
-s rezervou stačí). Máte-li licenci, nastavte `MSSQL_PID=Standard`.
-
-## Provoz
-
-| Co | Jak |
+| Co chcete | Příkaz |
 | --- | --- |
-| Stav | `docker compose ps`, `curl http://127.0.0.1:8080/health` |
-| Logy | `docker compose logs -f app` (obsahují jen ID, nikdy jména ani rodná čísla) |
-| Aktualizace | `git pull && docker compose up -d --build` (migrace databáze proběhnou samy) |
-| Restart | `docker compose restart app` |
-| Zastavení | `docker compose down` (data zůstanou; **nikdy** `down -v`, to smaže databázi) |
+| Zjistit, jestli běží | `docker compose ps` |
+| Vidět, co aplikace hlásí | `docker compose logs --tail 100 app` |
+| Nainstalovat novou verzi | `git pull` a pak `docker compose up -d --build` |
+| Restartovat | `docker compose restart app` |
+| Zastavit | `docker compose down` |
 
-(Příkazy počítají s `export COMPOSE_FILE=… COMPOSE_ENV_FILES=…` z kroku 3.)
+**Pozor:** nikdy nespouštějte `docker compose down -v`, to smaže celou databázi.
 
 ### Zálohy
 
-Zálohovat je potřeba **databázi** (všechno důležité je v ní: pacienti, série, historie změn) a složku `data/`
-(přijaté CSV dávky, klíče přihlašovacích cookies).
+Všechno důležité je v databázi. Tímhle ji zazálohujete do složky `backup`:
 
 ```sh
+mkdir -p backup
 docker compose exec db mkdir -p /var/opt/mssql/backup
-docker compose exec db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$DB_PASSWORD" \
-  -Q "BACKUP DATABASE RtCareFlow TO DISK='/var/opt/mssql/backup/rtcareflow.bak' WITH INIT, COMPRESSION"
+docker compose exec db sh -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "BACKUP DATABASE RtCareFlow TO DISK=N'"'"'/var/opt/mssql/backup/rtcareflow.bak'"'"' WITH INIT"'
 docker compose cp db:/var/opt/mssql/backup/rtcareflow.bak ./backup/rtcareflow-$(date +%F).bak
 ```
 
-Spouštějte denně z cronu a zálohy kopírujte mimo server. Obnova: zastavit aplikaci (`docker compose stop app`),
-`RESTORE DATABASE RtCareFlow FROM DISK='…' WITH REPLACE`, spustit aplikaci.
+Nechte si to spouštět každý den (ChatGPT vám poradí „jak spouštět skript každý den přes cron“) a zálohy kopírujte
+mimo server. Zálohujte i složku `data/`.
 
 ## Když něco nejde
 
-| Příznak | Příčina a řešení |
+| Co se děje | Co s tím |
 | --- | --- |
-| `required variable … is missing a value` | V `.env.prod` chybí uvedená proměnná. |
-| Aplikace se pořád restartuje, v logu `Database not ready` | SQL Server ještě startuje (první start trvá až minutu), nebo nesedí `DB_PASSWORD` / `DB_CONNECTION_STRING`. Heslo `sa` se nastavuje jen při úplně prvním startu databáze; když ho pak v `.env.prod` změníte, nebude sedět. |
-| SQL Server spadne hned po startu | Málo paměti (potřebuje aspoň 2 GB), nebo heslo nesplňuje pravidla složitosti. `docker compose logs db`. |
-| Nejde se přihlásit adminem | Heslo z `ADMIN_PASSWORD` platí jen při prvním vytvoření účtu. Po 10 chybných pokusech je účet 5 minut zamčený. |
-| Nechodí e-maily | `SMTP_*` v `.env.prod`, a e-mail u uživatele ve Správě → Uživatelé. Stav odeslání je v Odchozích zprávách. |
-| Do ARIA se nic nepropíše | Údaje `ARIA_*`, ARIA ID lékaře u uživatele. Neodeslané zprávy jsou v Odchozích zprávách a jdou poslat znovu. |
-| Provoz LU1–LU5 je prázdný | Ještě nepřišel žádný export z ARIA (krok 6), nebo nesedí ARIA ID ozařovačů v Číselnících. |
+| `required variable … is missing a value` | V `.env.prod` chybí vyplnit řádek, který hláška jmenuje. |
+| `curl` nevypíše `Healthy` ani po pár minutách | Podívejte se do `docker compose logs --tail 100 app`. Hláška `Database not ready` znamená, že nesedí heslo do databáze: `DB_PASSWORD` se nastavuje jen při úplně prvním spuštění, později už ho měnit nejde. |
+| Databáze hned spadne (`docker compose logs db`) | Server má málo paměti (potřeba aspoň 4 GB), nebo `DB_PASSWORD` je moc jednoduché (potřebuje velká i malá písmena a číslice). |
+| Nejde se přihlásit jako admin | Heslo z `ADMIN_PASSWORD` platí jen při prvním spuštění. Po 10 špatných pokusech je účet 5 minut zamčený. |
+| Nechodí e-maily | Zkontrolujte `SMTP_…` v `.env.prod` a e-mail u uživatele. Stav odeslání je v aplikaci ve **Správa → Odchozí zprávy**. |
+| Nic se nepropisuje do ARIA | Zkontrolujte `ARIA_…` v `.env.prod` a ARIA ID u lékaře. V **Správa → Odchozí zprávy** jde neodeslané poslat znovu. |
+| Provoz LU1–LU5 je prázdný | Ještě nepřišel export z ARIA (krok 7), nebo nesedí ARIA ID ozařovačů v Číselnících. |
+
+Po každé změně v `.env.prod` aplikaci znovu spusťte příkazem z kroku 4.
+
+## Pro pokročilé
+
+### Data ze staré Access aplikace
+
+Při **úplně prvním** spuštění umí aplikace převzít pacienty, série, kurzy a číselníky z Accessu. Potřebuje k tomu
+SQL skripty ve stejném tvaru jako složka `07-rt-careflow/2. migrace do mssql` ze zadání (`Návrh databáze.txt`,
+`Naplneni ciselniku.txt`, `Naplneni pacientu.txt`, `Naplneni sérií.txt`, `Naplneni kurzu.txt`).
+
+1. Skripty z ostré Access databáze nahrajte do složky `import/` v adresáři aplikace.
+2. Do `.env.prod` přidejte řádek `LEGACY_SCRIPTS_PATH=/import`.
+3. Pokračujte krokem 4.
+
+Výsledek uvidíte v aplikaci ve **Správa → Migrace z Accessu**. Potom složku `import/` smažte, jsou v ní údaje
+pacientů.
+
+### Databáze na nemocničním SQL Serveru
+
+Místo databáze v Dockeru můžete použít existující SQL Server (i s jeho zálohami):
+
+1. Na SQL Serveru založte prázdnou databázi `RtCareFlow` a uživatele s právem `db_owner`.
+2. Do `.env.prod` přidejte
+   `DB_CONNECTION_STRING=Server=<server>;Database=RtCareFlow;User Id=<uživatel>;Password=<heslo>;TrustServerCertificate=True`.
+3. Místo kroku 4 spusťte jen aplikaci:
+   `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --no-deps app`.
+
+Databáze v Dockeru používá bezplatnou edici SQL Server Express, která aplikaci s rezervou stačí.
+
+### Přihlašování doménovým účtem
+
+Přihlašování přes Active Directory je připravené, ale vypnuté. Nastavení je v
+[DEPLOYMENT.md](DEPLOYMENT.md#login--ldap-lane-b-off-by-default).
+
+### AI asistent
+
+V ostré verzi AI asistent není a v aplikaci ho vůbec neuvidíte, protože by posílal data z obrazovky do Googlu
+(Gemini). Kdyby ho nemocnice přesto chtěla, stačí do `.env.prod` přidat `AI_API_KEY=<klíč ke Gemini>` a spustit
+krok 4 znovu.
