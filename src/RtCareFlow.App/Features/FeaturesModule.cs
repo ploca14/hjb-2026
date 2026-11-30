@@ -18,6 +18,7 @@ public static class FeaturesModule
     {
         services.AddProblemDetails();
         services.AddExceptionHandler<DomainExceptionHandler>();
+        services.AddExceptionHandler<DuplicateKeyExceptionHandler>();
         services.AddScoped<SeriesQueries>();
         services.AddScoped<SeriesService>();
         services.AddScoped<PatientService>();

@@ -69,6 +69,10 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
     {
         var s = await db.Series.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct) ?? throw ErrorCodes.NotFoundError("Série");
         if (s.IsArchived == req.IsArchived) return;
+        // AC-WF-08: like Access, a series without its physician (Konturace) or planning physicist (Plánování) is not archived.
+        // Only archiving is checked; a series in the archive can always come back.
+        if (req.IsArchived && !await HasContouringAndPlanningAssigneesAsync(s.Id, ct))
+            throw new DomainException(ArchiveMissingPeople, ArchiveMissingPeopleMessage);
         s.IsArchived = req.IsArchived;
         s.UpdatedAt = clock.UtcNow;
         events.Append(req.IsArchived ? EventTypes.SeriesArchived : EventTypes.SeriesUnarchived, nameof(SeriesEntity), s.Id, s.Id,
@@ -82,6 +86,19 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
 
     /// <summary>Brings a deleted series back (and its patient, when that was deleted too).</summary>
     public Task RestoreAsync(int id, CancellationToken ct = default) => workflow.RestoreSeriesAsync(id, ct);
+
+    public const string ArchiveMissingPeople = "ArchiveMissingPeople";
+    /// <summary>The wording of the original Access app (also in web/src/features/detail/SeriesHeader.tsx).</summary>
+    public const string ArchiveMissingPeopleMessage = "Pacienta nelze archivovat, není vyplněný lékař nebo plánující fyzik!";
+
+    private async Task<bool> HasContouringAndPlanningAssigneesAsync(int seriesId, CancellationToken ct)
+    {
+        var assigned = await db.StepStates
+            .Where(x => x.SeriesId == seriesId && x.CourseId == null && x.AssigneeUserId != null
+                        && (x.Step == WorkflowStep.Contouring || x.Step == WorkflowStep.Planning))
+            .Select(x => x.Step).Distinct().ToListAsync(ct);
+        return assigned.Count == 2;
+    }
 
     public async Task AddCourseAsync(int seriesId, CreateCourseRequest req, CancellationToken ct = default)
     {
@@ -100,6 +117,12 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
         await ValidateLookupsAsync(req.SiteId, req.TechniqueId, req.MachineId, ct);
         var s = await LoadTrackedAsync(seriesId, ct);
         var c = s.Courses.Single(x => x.Id == courseId);
+
+        // AC-WF-12: "ověřeno" only makes sense for a technique that requires verification. Newly setting it, or
+        // switching to such a technique while it is set, is refused; an old inconsistent row can still be edited otherwise.
+        if (req.IsVerified && (!c.IsVerified || req.TechniqueId != c.TechniqueId)
+            && !(req.TechniqueId is { } tid && await db.Techniques.AnyAsync(t => t.Id == tid && t.RequiresVerification, ct)))
+            throw new DomainException(ErrorCodes.Validation, "Ověření lze označit jen u techniky, která ověření vyžaduje.");
 
         var changes = new List<FieldChange>();
         Set(changes, "siteId", c.SiteId, req.SiteId, v => c.SiteId = v);

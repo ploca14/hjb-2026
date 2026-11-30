@@ -14,7 +14,19 @@ public static class IntegrationsModule
     public static IServiceCollection AddIntegrations(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<AriaOptions>(config.GetSection("Aria"));
-        services.PostConfigure<AriaOptions>(o => o.BatchFolder = LanePaths.Resolve(o.BatchFolder));
+        services.AddOptions<AriaOptions>().PostConfigure<IHostEnvironment, ILoggerFactory>((o, env, logs) =>
+        {
+            o.BatchFolder = LanePaths.Resolve(o.BatchFolder);
+            if (HostingHardening.AllowDemoDefaults(env, config)) return;
+            // Production: the built-in demo credentials are not credentials. Blank them so ARIA calls fail closed.
+            var demo = new AriaOptions();
+            var blanked = false;
+            if (o.ApiKey == demo.ApiKey) { o.ApiKey = ""; blanked = true; }
+            if (o.UserName == demo.UserName) { o.UserName = ""; blanked = true; }
+            if (o.Password == demo.Password) { o.Password = ""; blanked = true; }
+            if (blanked)
+                logs.CreateLogger("Aria").LogWarning("Aria:ApiKey/UserName/Password are not configured; ARIA calls will be refused by ARIA.");
+        });
         services.Configure<SmtpOptions>(config.GetSection("Smtp"));
         services.Configure<EmailOptions>(config.GetSection("Email"));
         services.Configure<OutboxOptions>(config.GetSection("Outbox"));

@@ -44,7 +44,12 @@ public sealed class PatientService(AppDbContext db, SeriesQueries seriesQueries,
         };
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         db.Patients.Add(patient);
-        await db.SaveChangesAsync(ct);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException ex) when (DuplicateKeyExceptionHandler.IsDuplicateKey(ex))
+        {
+            // Lost the race with a parallel request that passed the same check; the message must not carry the value.
+            throw new DomainException(ErrorCodes.BirthNumberExists, "Pacient s tímto rodným číslem už existuje.");
+        }
         events.Append(EventTypes.PatientCreated, nameof(Patient), patient.Id, patientId: patient.Id,
             data: new { patient.BirthNumber, patient.LastName, patient.FirstName, source = "manual" });
         await db.SaveChangesAsync(ct);

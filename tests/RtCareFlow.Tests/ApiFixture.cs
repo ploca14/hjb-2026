@@ -1,7 +1,9 @@
+using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -38,6 +40,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public RecordingNotifier Notifier { get; } = new();
+    /// <summary>Every log line the app wrote (formatted message + exception text), for "no birth number in the logs" checks.</summary>
+    public CapturingLoggerProvider Logs { get; } = new();
     public Lookups Ids { get; private set; } = null!;
 
     private readonly string _keysPath = Path.Combine(Path.GetTempPath(), "rtcf-test-keys-" + Guid.NewGuid().ToString("N"));
@@ -53,8 +57,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Dashboard:UploadFolder", ActivityFolder);
         builder.UseSetting("Dashboard:IncomingActivityPath", Path.Combine(ActivityFolder, "incoming.ndjson"));
         builder.UseSetting("Dashboard:ApiKeys:aria", AriaApiKey);
+        builder.ConfigureLogging(l => l.AddProvider(Logs));
         builder.ConfigureTestServices(s =>
         {
+            // TestServer has no client IP: pretend the request comes from the local proxy, so forwarded headers apply.
+            s.AddSingleton<IStartupFilter, LocalProxyStartupFilter>();
             s.AddScoped<ILegacyImporter, NoLegacyImport>();
             s.AddSingleton(Notifier);
             s.AddScoped<IWorkflowNotifier>(sp => sp.GetRequiredService<RecordingNotifier>());
@@ -194,5 +201,34 @@ public sealed class RecordingNotifier : IWorkflowNotifier
     {
         MachineChanged.Enqueue(notice);
         return Task.CompletedTask;
+    }
+}
+
+public sealed class LocalProxyStartupFilter : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use((ctx, n) =>
+        {
+            ctx.Connection.RemoteIpAddress ??= System.Net.IPAddress.Loopback;
+            return n();
+        });
+        next(app);
+    };
+}
+
+public sealed class CapturingLoggerProvider : Microsoft.Extensions.Logging.ILoggerProvider
+{
+    public ConcurrentQueue<string> Lines { get; } = new();
+    public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new CaptureLogger(categoryName, Lines);
+    public void Dispose() { }
+
+    private sealed class CaptureLogger(string category, ConcurrentQueue<string> lines) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) =>
+            lines.Enqueue($"{logLevel} {category}: {formatter(state, exception)} {exception}");
     }
 }

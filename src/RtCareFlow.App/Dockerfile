@@ -39,4 +39,8 @@ COPY --from=web /out/wwwroot ./wwwroot
 COPY ["07-rt-careflow/2. migrace do mssql", "/pack/2. migrace do mssql"]
 COPY ["07-rt-careflow/6. pacienti LU", "/pack/6. pacienti LU"]
 COPY demo-data/ /demo-data/
+# Not root: the aspnet image's built-in user `app` (uid 1654). /data (intake, keys, aria-out) is created for it; a bind
+# mount over it must be writable for uid 1654: `mkdir -p data && chown 1654:1654 data` (docs/NASAZENI.md).
+RUN mkdir -p /data && chown 1654:1654 /data
+USER app
 ENTRYPOINT ["dotnet", "RtCareFlow.App.dll"]

@@ -44,6 +44,14 @@ public static class DataModule
                 await db.Database.MigrateAsync();
                 break;
             }
+            catch (Exception ex) when (IsFatalDatabaseError(ex))
+            {
+                // Wrong login/password or no rights: retrying 30 times only hides it. One clear line, then fail fast.
+                log.LogCritical("Database login failed or the account lacks the rights to create/alter the schema " +
+                                "(db_owner is needed on the RtCareFlow database; SQL error {Number}). Check ConnectionStrings__Default / DB_CONNECTION_STRING.",
+                    (ex as Microsoft.Data.SqlClient.SqlException)?.Number);
+                throw new InvalidOperationException("Database login failed or insufficient rights (see the log line above).");
+            }
             catch (Exception ex) when (attempt < 30)
             {
                 log.LogWarning("Database not ready (attempt {Attempt}): {Message}", attempt, ex.Message);
@@ -70,6 +78,10 @@ public static class DataModule
         if (filled > 0) log.LogInformation("Filled the ARIA id of {Count} machines", filled);
         log.LogInformation("Database ready");
     }
+
+    /// <summary>SQL errors that retrying cannot fix: login failed, permission denied, no access to the database.</summary>
+    public static bool IsFatalDatabaseError(Exception ex) =>
+        ex is Microsoft.Data.SqlClient.SqlException { Number: 18456 or 18452 or 229 or 230 or 262 or 297 or 300 or 916 or 15247 };
 
     private static async Task SeedReferenceDataAsync(AppDbContext db)
     {
