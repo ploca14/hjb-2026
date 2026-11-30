@@ -2,6 +2,7 @@
 # Differs from docker-compose.yml (the demo):
 # - no demo data: no pack import, no Czech demo names, no forecast courses, real "today",
 # - no fake ARIA, no Mailpit; no AI assistant unless AI_API_KEY is set (it sends data to Google Gemini),
+#   dictation by the browser's speech service unless TRANSCRIBE_URL points to a local Whisper (profile `whisper`),
 # - every secret comes from .env.prod (copy .env.prod.example); compose refuses to start without them,
 # - the app listens on 127.0.0.1 only, so the hospital's reverse proxy (TLS) sits in front of it.
 # Step-by-step guide: docs/NASAZENI.md
@@ -34,6 +35,9 @@ services:
         VITE_DEMO_LOGIN: "false"
         # "on" only when AI_API_KEY is set; otherwise the app has no AI assistant at all
         VITE_AI: ${AI_API_KEY:+on}
+        # "local" only when TRANSCRIBE_URL is set: dictation then uses only the local Whisper server (no browser speech
+        # service, no Gemini). Baked in at build time, so change TRANSCRIBE_URL and rebuild (up -d --build).
+        VITE_DICTATION: ${TRANSCRIBE_URL:+local}
     restart: unless-stopped
     depends_on:
       db:
@@ -79,11 +83,34 @@ services:
       Ai__ApiKey: ${AI_API_KEY:-}
       # A local model instead of Google: a proxy that speaks the Gemini API (e.g. LiteLLM), see docs/NASAZENI.md.
       Ai__BaseUrl: ${AI_BASE_URL:-https://generativelanguage.googleapis.com/}
+      # Local dictation: an OpenAI-compatible speech-to-text server (Whisper) on the hospital's network, e.g. the
+      # optional `whisper` service below (TRANSCRIBE_URL=http://whisper:8000). Empty = browser/Gemini dictation.
+      Ai__TranscribeUrl: ${TRANSCRIBE_URL:-}
+      Ai__TranscribeModel: ${TRANSCRIBE_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:
       - ./data:/data
       - ./import:/import:ro
 
+  # Optional local speech-to-text for dictation: `docker compose -f docker-compose.prod.yml --profile whisper ...`
+  # (see docs/NASAZENI.md). CPU only; the model is downloaded on the first start (~1.6 GB for large-v3-turbo) and kept
+  # in the whisper-cache volume. Not published on the host: only the app reaches it, at http://whisper:8000.
+  whisper:
+    profiles: [whisper]
+    image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
+    restart: unless-stopped
+    environment:
+      PRELOAD_MODELS: '["${TRANSCRIBE_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"]'
+    volumes:
+      - whisper-cache:/home/ubuntu/.cache/huggingface/hub
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
 volumes:
   db-data:
+  whisper-cache:
