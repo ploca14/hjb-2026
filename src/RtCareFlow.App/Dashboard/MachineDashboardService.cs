@@ -225,16 +225,26 @@ public sealed class MachineDashboardService(
                 }
             }
             if (rows.Count == 0 && !File.Exists(path)) log.LogWarning("PatientActivity.csv not found at {Path}", path);
-            // The activity list stays with the configured file (the pack); an uploaded export comes without one.
+            // The activity list: a configured file, else ActivityNameENU.csv next to the export, else the list built into
+            // the app (the pack's file). An uploaded export comes without one.
             var lookupPath = options.Value.ActivityLookupPath
                 ?? Path.Combine(Path.GetDirectoryName(options.Value.PatientActivityPath) ?? ".", "ActivityNameENU.csv");
-            HashSet<string>? known = File.Exists(lookupPath)
-                ? File.ReadLines(lookupPath, Encoding.UTF8).Skip(1).Select(l => l.TrimStart('﻿').Trim()).Where(l => l.Length > 0).ToHashSet()
-                : null;
+            HashSet<string>? known = ParseLookup(File.Exists(lookupPath) ? File.ReadLines(lookupPath, Encoding.UTF8) : ReadEmbeddedLookup());
             _cache = (path, stamp, rows, known);
             log.LogInformation("Loaded {Count} machine activities", rows.Count);
             return (rows, known);
         }
+    }
+
+    private static HashSet<string> ParseLookup(IEnumerable<string> lines) =>
+        lines.Skip(1).Select(l => l.TrimStart('\uFEFF').Trim()).Where(l => l.Length > 0).ToHashSet();
+
+    private static IEnumerable<string> ReadEmbeddedLookup()
+    {
+        using var stream = typeof(MachineDashboardService).Assembly.GetManifestResourceStream("ActivityNameENU.csv")
+            ?? throw new InvalidOperationException("ActivityNameENU.csv resource missing");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r'));
     }
 
     private static string Stamp(string path) => File.Exists(path)

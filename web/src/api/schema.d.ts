@@ -952,8 +952,8 @@ export interface paths {
                 content: {
                     /**
                      * @example {
-                     *       "userName": "fyzik",
-                     *       "password": "Demo123!"
+                     *       "userName": "jan.novak",
+                     *       "password": "<password>"
                      *     }
                      */
                     "application/json": components["schemas"]["LoginRequest"];

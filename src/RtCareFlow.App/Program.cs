@@ -55,8 +55,18 @@ app.UseAuthentication();
 app.UseMustChangePasswordGate();
 app.UseAuthorization();
 
-app.MapOpenApi("/openapi/{documentName}.json");
-app.MapScalarApiReference("/api/docs", o => o.WithOpenApiRoutePattern("/openapi/{documentName}.json"));
+// API docs: on in Development, off elsewhere unless Docs:Enabled=true; outside Development they need a login.
+// (`dotnet build` writes web/openapi.json from the services, it does not need these routes.)
+if (builder.Configuration.GetValue("Docs:Enabled", app.Environment.IsDevelopment()))
+{
+    var docs = new IEndpointConventionBuilder[]
+    {
+        app.MapOpenApi("/openapi/{documentName}.json"),
+        app.MapScalarApiReference("/api/docs", o => o.WithOpenApiRoutePattern("/openapi/{documentName}.json")),
+    };
+    if (!app.Environment.IsDevelopment())
+        foreach (var d in docs) d.RequireAuthorization();
+}
 app.MapHealthChecks("/health", new() { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new() { Predicate = r => r.Tags.Contains("ready") });
 

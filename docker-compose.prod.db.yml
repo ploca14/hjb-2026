@@ -6,7 +6,7 @@ name: rtcareflow-prod
 
 services:
   db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
     platform: linux/amd64
     restart: unless-stopped
     logging:

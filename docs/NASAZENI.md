@@ -346,6 +346,25 @@ Lidé z Accessu vzniknou jako osoby bez přihlášení; žádný demo účet se 
 Výsledek uvidíte v aplikaci ve **Správa → Migrace z Accessu**. Potom složku `import/` smažte, jsou v ní údaje
 pacientů.
 
+### Interní certifikační autorita nemocnice (ARIA, SMTP, SQL přes TLS)
+
+Brána ARIA (`https://<aria>:55051`), SMTP relay se STARTTLS a SQL Server s `Encrypt=True` často používají certifikát
+od interní CA nemocnice, kterou kontejner nezná. Bez ní skončí volání chybou `The remote certificate is invalid`.
+
+1. Ve složce aplikace vytvořte `certs/` a vložte do ní certifikát(y) CA ve formátu PEM, přípona `.crt` nebo `.pem`
+   (kořenová i případná mezilehlá CA): `mkdir -p certs && cp mou-root-ca.crt certs/`.
+2. Znovu spusťte aplikaci příkazem z kroku 4. Složka se do kontejneru připojuje jen pro čtení jako `/certs`.
+
+Aplikace důvěřuje certifikátům v `certs/` navíc ke standardním veřejným kořenovým CA, nic se neinstaluje a nic
+nevyžaduje root. Prázdná nebo chybějící složka nic nemění. U SQL Serveru pak v `DB_CONNECTION_STRING` nastavte
+`Encrypt=True` a smažte `TrustServerCertificate=True`.
+
+### Dokumentace API
+
+Ostrá verze nemá veřejný `/api/docs` ani `/openapi/v1.json` (vrací 404). Potřebujete-li je, přidejte do `.env.prod`
+`DOCS_ENABLED=true`: pak jsou dostupné jen přihlášenému uživateli. Stav `/fhir/r4/metadata` se nemění (FHIR ho
+očekává bez přihlášení).
+
 ### Přihlašování doménovým účtem
 
 **Zatím jen místní účty** (vytváří je admin v aplikaci). Přihlášení přes Active Directory zatím není hotové: když zapnete

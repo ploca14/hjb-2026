@@ -27,8 +27,8 @@ internal static class AuthEndpoints
         })
         .AllowAnonymous()
         .WithSummary("Log in (sets the rtcf.auth cookie)")
-        .WithDescription("Local accounts (LDAP is not implemented yet). Demo compose logins: fyzik, lekar, admin – password Demo123!.")
-        .WithRequestExample(new { userName = "fyzik", password = "Demo123!" })
+        .WithDescription("Local accounts (LDAP is not implemented yet).")
+        .WithRequestExample(new { userName = "jan.novak", password = "<password>" })
         .WithDescription("today is the app's clinical today (IAppClock, App:Today in config for the demo data); the UI uses it instead of the browser's date.")
         .Produces<MeDto>()
         .ProducesProblem(401);

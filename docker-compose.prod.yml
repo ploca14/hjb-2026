@@ -44,6 +44,8 @@ services:
       start_period: 90s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      # /api/docs and /openapi/v1.json: off in production; true = on, for logged-in users only.
+      Docs__Enabled: ${DOCS_ENABLED:-false}
       # Trusted TLS proxy (X-Forwarded-Proto/-For): loopback and the Docker bridge range are trusted by default; add
       # the reverse proxy's address if it connects from elsewhere (docs/NASAZENI.md).
       ForwardedHeaders__KnownProxies__0: ${PROXY_IP:-127.0.0.1}
@@ -89,7 +91,7 @@ services:
       Email__LinkBaseUrl: ${PUBLIC_URL:?Set PUBLIC_URL in .env.prod}
       # LU dashboard: the ARIA export arrives by upload (Import → ARIA), by the API, or as a file overwritten nightly.
       Dashboard__PatientActivityPath: /data/aria-activity/PatientActivity.csv
-      Dashboard__ActivityLookupPath: /pack/6. pacienti LU/ActivityNameENU.csv
+      # The activity code list is built into the app; set Dashboard__ActivityLookupPath only to override it with a file.
       Dashboard__UploadFolder: /data/aria-activity/upload
       Dashboard__IncomingActivityPath: /data/aria-activity/incoming.ndjson
       Dashboard__ApiKeys__aria: ${ARIA_INGEST_API_KEY:?Set ARIA_INGEST_API_KEY in .env.prod}
@@ -107,6 +109,8 @@ services:
     volumes:
       - ./data:/data
       - ./import:/import:ro
+      # Optional hospital CA(s) as *.crt / *.pem: trusted for ARIA https, SMTP TLS and SQL Encrypt=True (docs/NASAZENI.md).
+      - ./certs:/certs:ro
 
   # Optional local speech-to-text for dictation: `docker compose -f docker-compose.prod.yml --profile whisper ...`
   # (see docs/NASAZENI.md). CPU only; the model is downloaded on the first start (~1.6 GB for large-v3-turbo) and kept

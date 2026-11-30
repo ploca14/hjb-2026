@@ -77,8 +77,8 @@ public static class CzechApiDocs
 
         ## Jak vyzkoušet
 
-        1. Otevřete `POST /api/auth/login`, klikněte na **Test Request** a pošlete například
-           `{"userName": "fyzik", "password": "Demo123!"}` (další účty: `lekar`, `admin`).
+        1. Otevřete `POST /api/auth/login`, klikněte na **Test Request** a pošlete své
+           přihlašovací jméno a heslo.
         2. Prohlížeč si cookie zapamatuje, takže další požadavky na této stránce už proběhnou přihlášeně.
         3. Endpointy pro externí systémy potřebují místo přihlášení hlavičku `X-Api-Key`.
 

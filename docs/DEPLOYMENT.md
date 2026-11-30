@@ -238,7 +238,8 @@ transcribes the whole recording on stop.
 | `/data/intake/processed`, `/data/intake/failed` | received CSV batches (failed ones wait for retry) | yes (audit), rotate after N days |
 | `/data/aria-out` | batch files for ARIA (ARIA's import should move/delete them) | no |
 | `/data/aria-activity` | uploaded ARIA appointment export + `archive/` | yes |
-| `/pack` | read-only challenge pack | no |
+| `/pack` | read-only challenge pack (demo only; the production image does not contain it) | no |
+| `/certs` | optional hospital CA bundle(s), `*.crt` / `*.pem`, mounted read-only | no |
 
 Database backup (from the host, compose):
 
@@ -265,3 +266,21 @@ required, and the app bound to `127.0.0.1`. Step-by-step guide: [NASAZENI.md](NA
 - Run a single app instance (background jobs are in-process); a second instance needs `Intake__WatcherEnabled=false`,
   `Outbox__Enabled=false`, `Jobs__Enabled=false`.
 - Logs contain IDs only, never patient names or birth numbers.
+- **API docs:** `/openapi/{doc}.json` and `/api/docs` (Scalar) are mapped only when `Docs__Enabled` is true (default:
+  true in Development, false otherwise; compose: `DOCS_ENABLED=true`). Outside Development they require a login.
+  `/fhir/r4/metadata` stays anonymous, as FHIR expects. `dotnet build` still writes `web/openapi.json` (CI checks
+  it); that does not need the routes.
+- **Hospital CA:** the image sets `SSL_CERT_DIR=/etc/ssl/certs:/certs` and compose mounts `./certs:/certs:ro`, so every
+  `*.crt` / `*.pem` there is trusted in addition to the system roots (ARIA `https://<host>:55051`, `Smtp__EnableSsl`,
+  SQL `Encrypt=True`). .NET reads the folder itself, so the non-root user (uid 1654) needs no `update-ca-certificates`.
+  Restart the app after changing the files. Files must be PEM or DER certificates, not keys.
+- **Images:** the production image (default target) contains no pack and no demo data. The activity code list of the LU
+  dashboard is embedded in the assembly (`Dashboard/ActivityNameENU.csv`); `Dashboard__ActivityLookupPath` overrides it
+  with a file. Hosts without a checkout to bind-mount (Coolify, `docker-compose.rpi.yml`) build the `demo` target
+  (`target: demo` in compose, or `docker build --target demo`), which bakes in `/pack` and `/demo-data`.
+- **Updating pinned images:** the Dockerfile and `docker-compose.prod.yml` pin patch versions (`dotnet/aspnet`,
+  `dotnet/sdk`, `node`, `mssql/server:2022-CU28-ubuntu-22.04` (in `docker-compose.prod.db.yml`), `speaches`). To update, pick a newer tag
+  (`curl -s https://mcr.microsoft.com/v2/mssql/server/tags/list`, Docker Hub for node), change it in both files where
+  it appears, and rebuild with `up -d --build`. For an immutable pin append `@sha256:<digest>` from
+  `docker buildx imagetools inspect <image>:<tag>`. Keep the `dotnet/aspnet` and `sdk` patch versions in step with the
+  `Microsoft.*` 10.0.x package versions and `global.json`. A SQL Server CU upgrade runs on start; back up first.
