@@ -32,6 +32,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       # Demo: the built-in demo keys and ARIA login are allowed (a real deployment uses docker-compose.prod.yml).
       Security__AllowDemoDefaults: "true"
+      # The API explorer (/api/docs) is off outside Development unless enabled; the demo shows it (login required).
+      Docs__Enabled: "true"
       ConnectionStrings__Default: Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD:-RtCareFlow!2026};TrustServerCertificate=True;Encrypt=False
       App__Today: ${APP_TODAY:-}
       # Demo accounts fyzik, lekar (and admin, no forced password change) with the well-known password below.

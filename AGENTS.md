@@ -23,21 +23,24 @@ export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
 | Build | `dotnet build` (also writes `web/openapi.json`) · `cd web && npm run build` |
 | Regenerate the TS client | `dotnet build src/RtCareFlow.App && cd web && npm run gen:api` |
 | Tests | `dotnet test` · `cd web && npm run lint` |
-| New migration (lane A) | `dotnet tool restore && dotnet ef migrations add <Name> -p src/RtCareFlow.App -o Data/Migrations` |
-| API explorer | http://localhost:5080/api/docs |
+| New migration (lane A) | `dotnet tool restore && dotnet ef migrations add <Name> -p src/RtCareFlow.App -o Data/Migrations`, then `tools/db/gen-migrations-script.sh` and commit `deploy/sql/rtcareflow-migrations.sql` (CI fails when it is stale) |
+| API explorer | http://localhost:5080/api/docs (dev) · http://localhost:8080/api/docs (demo compose); off in `docker-compose.prod.yml` unless `DOCS_ENABLED=true` |
 | Demo-path e2e test | `cd tests/e2e && npm ci && npx playwright install chromium && ./run-fresh.sh` (resets the compose DB, runs twice); against a running stack: `npx playwright test` |
+| UX e2e specs (`tests/e2e/ux`) | Need the demo stack with the pack's date pinned: `APP_TODAY=2026-09-11 docker compose up -d --build`, then `cd tests/e2e && npx playwright test ux --workers=1` (`APP_URL=…` for another port). Without the pin, several specs fail (the pack data is from September 2026). Last run with the pin: 21 passed, 3 failed (`ux/honest-tiles.spec.ts`, one per login: the personal tile count comes out as NaN, probably a stale spec; not investigated) |
+| Production-style stack | `cp .env.prod.example .env.prod`, then `docker compose -f docker-compose.prod.yml [-f docker-compose.prod.db.yml] --env-file .env.prod up -d --build`; guide for hospital IT: `docs/NASAZENI.md`. Overlays: `docker-compose.local-ai.yml` (+ `.gpu.yml`) for a local LLM, profile `whisper` for local dictation; `docker-compose.rpi.yml` is the arm64 demo (Raspberry Pi via Coolify) |
 | Enable the git hooks (once per clone) | `git config core.hooksPath .githooks` |
 | AI boundary guard | `node tools/guards/check-ai-boundary.mjs` (also runs in `npm run lint`, `dotnet test` and pre-commit) |
 
 AI assistant in Docker: put `AI_API_KEY=<Gemini key>` in a git-ignored `.env` next to `docker-compose.yml` (or run
 `AI_API_KEY=… docker compose up --build`); it is passed to the app as `Ai__ApiKey`. Without it everything works except
-the assistant (`/api/ai/*` returns 503).
+the assistant (its `/api/ai/*` endpoints answer 404 and no `ai`/`widgets` schema is created).
 
 Seed logins (password `Demo123!`): `fyzik` (radiologický fyzik), `lekar` (lékař), `admin`.
 
 **Several worktrees at once:** share one SQL Server and give each checkout its own database and ports:
 `ConnectionStrings__Default="Server=localhost,1433;Database=RtCareFlow_<lane>;User Id=sa;Password=RtCareFlow!2026;TrustServerCertificate=True;Encrypt=False"`,
 `ASPNETCORE_URLS=http://localhost:51<NN>` and `VITE_PORT=51<NN+50> VITE_API_TARGET=http://localhost:51<NN>`.
+Two compose projects at once need distinct host ports (`APP_PORT`, `DB_PORT`, `ARIA_PORT`, `MAILPIT_PORT`, `MAILPIT_SMTP_PORT`) and a free subnet (`COMPOSE_SUBNET`, default `10.213.7.0/24`, e.g. `10.213.77.0/24`), plus `docker compose -p <name>`.
 Lane ports: A 5110, B 5120, C 5130 (Vite 5180), D 5140 (fake ARIA 5145). Shared dev services from `docker compose up -d db mailpit`: SQL Server localhost:1433, Mailpit UI localhost:8025, SMTP localhost:1026.
 The MOÚ challenge pack is committed in `07-rt-careflow/`, so every worktree has it.
 
