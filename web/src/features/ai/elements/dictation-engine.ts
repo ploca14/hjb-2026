@@ -34,3 +34,29 @@ export type Engine = {
   /** Drop everything; no more host calls. */
   close: () => void
 }
+
+/** 16 kHz mono PCM16 chunks as one WAV file. */
+export function pcmToWav(chunks: Int16Array[]): Uint8Array {
+  const samples = chunks.reduce((n, c) => n + c.length, 0)
+  const out = new Uint8Array(44 + samples * 2)
+  const v = new DataView(out.buffer)
+  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
+  str(0, 'RIFF')
+  v.setUint32(4, 36 + samples * 2, true)
+  str(8, 'WAVEfmt ')
+  v.setUint32(16, 16, true)
+  v.setUint16(20, 1, true) // PCM
+  v.setUint16(22, 1, true) // mono
+  v.setUint32(24, SAMPLE_RATE, true)
+  v.setUint32(28, SAMPLE_RATE * 2, true)
+  v.setUint16(32, 2, true)
+  v.setUint16(34, 16, true)
+  str(36, 'data')
+  v.setUint32(40, samples * 2, true)
+  let o = 44
+  for (const c of chunks) {
+    out.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), o)
+    o += c.byteLength
+  }
+  return out
+}
