@@ -2,13 +2,22 @@ import { api } from '../../../app/api'
 import { normalizeDictation, setKnownPeople } from './dictation-text'
 import { CHUNK_SAMPLES, SAMPLE_RATE, SILENCE_LEVEL, type Engine, type EngineHost, type Vocabulary } from './dictation-engine'
 import { startGeminiEngine } from './gemini-dictation'
+import { startLocalEngine } from './local-dictation'
 import { speechApiUsable, startSpeechEngine } from './speech-api-dictation'
 
 // Live dictation in every browser. The session here owns the mic: an AudioWorklet records 16 kHz PCM16 the whole
-// time (level meter, silence-stop, and the audio a fallback needs). The words come from one of two engines:
+// time (level meter, silence-stop, and the audio a fallback needs). The words come from one of these engines:
+// - local-dictation.ts: only when built with VITE_DICTATION=local, a Whisper server on the hospital's network;
 // - speech-api-dictation.ts: the browser's Web Speech API (Chrome, Edge, Safari), live and free;
 // - gemini-dictation.ts: Gemini Live over our /api/ai relay, or one transcription of the recording on stop.
 // If the Speech API fails mid-way, Gemini carries on without losing what was said.
+
+/**
+ * Built with VITE_DICTATION=local (docker-compose.prod.yml sets it from TRANSCRIBE_URL), dictation uses only
+ * local-dictation.ts: a Whisper server on the hospital's network behind /api/ai/transcribe. Anything else (unset =
+ * demo and dev server) keeps the engines below.
+ */
+const LOCAL_ONLY = import.meta.env.VITE_DICTATION === 'local'
 
 const MAX_SECONDS = 120
 const SILENCE_STOP_MS = 2_500
@@ -269,7 +278,9 @@ export function startDictation(h: DictationHandlers): Dictation {
   // Without it (Firefox), after a hard failure earlier on this page, or when it fails now, Gemini through /api/ai
   // transcribes. The Speech API starts once the mic is on, on the same track; Gemini connects while the permission
   // prompt is open.
-  if (speechApiUsable())
+  // With VITE_DICTATION=local none of that applies: the audio goes only to the local Whisper server.
+  if (LOCAL_ONLY) engine = startLocalEngine(hostFor())
+  else if (speechApiUsable())
     void mic.then((ok) => {
       if (ok && !ended && !engine) engine = startSpeechEngine(hostFor(), loadedVocabulary, stream?.getAudioTracks()[0] ?? null)
       if (stopping) engine?.stop()

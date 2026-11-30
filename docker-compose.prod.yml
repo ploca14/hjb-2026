@@ -1,0 +1,118 @@
+# RT-CareFlow for a real hospital server: `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build`
+# Differs from docker-compose.yml (the demo):
+# - no demo data: no pack import, no Czech demo names, no forecast courses, real "today",
+# - no fake ARIA, no Mailpit; no AI assistant unless AI_API_KEY is set (it sends data to Google Gemini),
+#   dictation by the browser's speech service unless TRANSCRIBE_URL points to a local Whisper (profile `whisper`),
+# - every secret comes from .env.prod (copy .env.prod.example); compose refuses to start without them,
+# - the app listens on 127.0.0.1 only, so the hospital's reverse proxy (TLS) sits in front of it.
+# Step-by-step guide: docs/NASAZENI.md
+name: rtcareflow-prod
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.prod}
+      # Express is free for production (10 GB per database). Use your licence edition (e.g. Standard) if you have one.
+      MSSQL_PID: ${MSSQL_PID:-Express}
+    volumes:
+      - db-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      dockerfile: src/RtCareFlow.App/Dockerfile
+      args:
+        VITE_DEMO_LOGIN: "false"
+        # "on" only when AI_API_KEY is set; otherwise the app has no AI assistant at all
+        VITE_AI: ${AI_API_KEY:+on}
+        # "local" only when TRANSCRIBE_URL is set: dictation then uses only the local Whisper server (no browser speech
+        # service, no Gemini). Baked in at build time, so change TRANSCRIBE_URL and rebuild (up -d --build).
+        VITE_DICTATION: ${TRANSCRIBE_URL:+local}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      TZ: Europe/Prague
+      # Hospital SQL Server instead of the db container: set DB_CONNECTION_STRING and start only `app` (see the guide).
+      ConnectionStrings__Default: ${DB_CONNECTION_STRING:-Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True;Encrypt=False}
+      App__Today: ""
+      # Initial password of the built-in accounts admin, fyzik, lekar (only used when they are created on first start).
+      Seed__DemoPassword: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env.prod}
+      Seed__DemoForecast: "false"
+      Legacy__DemoNames: "false"
+      # Access data: put the T-SQL fill scripts into ./import and set LEGACY_SCRIPTS_PATH=/import before the first start.
+      Legacy__ScriptsPath: ${LEGACY_SCRIPTS_PATH:-/no-legacy-import}
+      Auth__KeysPath: /data/keys
+      # CT intake
+      Intake__Folder: /data/intake
+      Intake__ApiKeys__ct-sim: ${INTAKE_API_KEY:?Set INTAKE_API_KEY in .env.prod}
+      # ARIA
+      Aria__BaseUrl: ${ARIA_BASE_URL:?Set ARIA_BASE_URL in .env.prod}
+      Aria__ApiKey: ${ARIA_API_KEY:?Set ARIA_API_KEY in .env.prod}
+      Aria__UserName: ${ARIA_USER:?Set ARIA_USER in .env.prod}
+      Aria__Password: ${ARIA_PASSWORD:?Set ARIA_PASSWORD in .env.prod}
+      Aria__BatchFolder: /data/aria-out
+      # E-mail
+      Smtp__Host: ${SMTP_HOST:?Set SMTP_HOST in .env.prod}
+      Smtp__Port: ${SMTP_PORT:-25}
+      Smtp__EnableSsl: ${SMTP_SSL:-false}
+      Smtp__UserName: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__From: ${SMTP_FROM:?Set SMTP_FROM in .env.prod}
+      Email__LinkBaseUrl: ${PUBLIC_URL:?Set PUBLIC_URL in .env.prod}
+      # LU dashboard: the ARIA export arrives by upload (Import → ARIA), by the API, or as a file overwritten nightly.
+      Dashboard__PatientActivityPath: /data/aria-activity/PatientActivity.csv
+      Dashboard__ActivityLookupPath: /pack/6. pacienti LU/ActivityNameENU.csv
+      Dashboard__UploadFolder: /data/aria-activity/upload
+      Dashboard__IncomingActivityPath: /data/aria-activity/incoming.ndjson
+      Dashboard__ApiKeys__aria: ${ARIA_INGEST_API_KEY:?Set ARIA_INGEST_API_KEY in .env.prod}
+      Dashboard__Forecast__NewPatientLimit: ${NEW_PATIENTS_PER_DAY:-5}
+      # AI assistant: off unless AI_API_KEY is set (it sends page data to Google Gemini).
+      Ai__ApiKey: ${AI_API_KEY:-}
+      # A local model instead of Google: a proxy that speaks the Gemini API (e.g. LiteLLM), see docs/NASAZENI.md.
+      Ai__BaseUrl: ${AI_BASE_URL:-https://generativelanguage.googleapis.com/}
+      # Local dictation: an OpenAI-compatible speech-to-text server (Whisper) on the hospital's network, e.g. the
+      # optional `whisper` service below (TRANSCRIBE_URL=http://whisper:8000). Empty = browser/Gemini dictation.
+      Ai__TranscribeUrl: ${TRANSCRIBE_URL:-}
+      Ai__TranscribeModel: ${TRANSCRIBE_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    volumes:
+      - ./data:/data
+      - ./import:/import:ro
+
+  # Optional local speech-to-text for dictation: `docker compose -f docker-compose.prod.yml --profile whisper ...`
+  # (see docs/NASAZENI.md). CPU only; the model is downloaded on the first start (~1.6 GB for large-v3-turbo) and kept
+  # in the whisper-cache volume. Not published on the host: only the app reaches it, at http://whisper:8000.
+  whisper:
+    profiles: [whisper]
+    image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
+    restart: unless-stopped
+    environment:
+      # int8 on a CPU: about 2.5x faster than the default (measured on a 10-core Docker VM), same quality in practice
+      WHISPER__COMPUTE_TYPE: int8
+      PRELOAD_MODELS: '["${TRANSCRIBE_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"]'
+    volumes:
+      - whisper-cache:/home/ubuntu/.cache/huggingface/hub
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+volumes:
+  db-data:
+  whisper-cache:

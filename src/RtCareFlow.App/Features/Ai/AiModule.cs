@@ -18,6 +18,9 @@ namespace RtCareFlow.App.Features.Ai;
 public static partial class AiModule
 {
     private const string HttpClientName = "ai-google";
+    private const string TranscribeClientName = "ai-transcribe";
+    private const int MaxAudioBytes = 16 * 1024 * 1024; // ~8 min of 16 kHz PCM16; the browser stops at 2 min
+    private const int MaxPromptChars = 1000;
 
     [GeneratedRegex(@"^v1beta/models/(?<model>[A-Za-z0-9.\-]+):(generateContent|streamGenerateContent)$")]
     private static partial Regex AllowedPath();
@@ -29,6 +32,9 @@ public static partial class AiModule
             client.BaseAddress = new Uri(configuration["Ai:BaseUrl"] ?? "https://generativelanguage.googleapis.com/");
             client.Timeout = TimeSpan.FromMinutes(5);
         });
+
+        // Local speech-to-text (Whisper) for dictation, optional: Ai:TranscribeUrl is the server's base address.
+        services.AddHttpClient(TranscribeClientName, client => client.Timeout = TimeSpan.FromMinutes(3));
 
         // Widget builder: own tables (schema "ai") and the read-only "widgets" views.
         services.AddDbContext<AiDbContext>(o => o.UseSqlServer(configuration.GetConnectionString("Default"),
@@ -45,6 +51,9 @@ public static partial class AiModule
         app.MapPost("/api/ai/google/{**path}", ForwardAsync)
             .RequirePermission(Permissions.SeriesRead)
             .ExcludeFromDescription(); // not part of the REST contract / generated client
+        app.MapPost("/api/ai/transcribe", TranscribeAsync)
+            .RequirePermission(Permissions.SeriesRead)
+            .ExcludeFromDescription();
         app.MapLiveRelay(); // GET /api/ai/google/live: WebSocket relay for live dictation
         WidgetEndpoints.Map(app);
         return app;
@@ -99,5 +108,65 @@ public static partial class AiModule
         log.LogInformation("AI {Model} for user {UserId}: {Status} in {Elapsed} ms",
             match.Groups["model"].Value, context.User.FindFirstValue(ClaimTypes.NameIdentifier),
             (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
+    }
+
+    /// <summary>
+    /// Local dictation: a WAV body goes to an OpenAI-compatible speech-to-text server on the hospital's own network
+    /// (<c>Ai:TranscribeUrl</c> + <c>/v1/audio/transcriptions</c>: speaches, whisper.cpp server, LocalAI, vLLM) and
+    /// <c>{ text }</c> comes back. Optional <c>?prompt=</c> is the vocabulary (step and staff names) for the model.
+    /// Neither the audio nor the text is logged.
+    /// </summary>
+    private static async Task<IResult> TranscribeAsync(
+        HttpContext context, IHttpClientFactory httpClients, IConfiguration configuration,
+        ILoggerFactory loggerFactory, CancellationToken ct)
+    {
+        var baseUrl = configuration["Ai:TranscribeUrl"];
+        if (string.IsNullOrWhiteSpace(baseUrl))
+            return Results.Problem("Lokální diktování není nastavené: chybí proměnná prostředí Ai__TranscribeUrl.", statusCode: 503);
+
+        if (context.Request.ContentLength > MaxAudioBytes)
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        using var audio = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await context.Request.Body.ReadAsync(buffer, ct)) > 0)
+        {
+            if (audio.Length + read > MaxAudioBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            audio.Write(buffer, 0, read);
+        }
+        if (audio.Length == 0) return Results.BadRequest();
+        audio.Position = 0;
+
+        using var form = new MultipartFormDataContent();
+        var file = new StreamContent(audio);
+        file.Headers.ContentType = MediaTypeHeaderValue.Parse("audio/wav");
+        form.Add(file, "file", "audio.wav");
+        form.Add(new StringContent(configuration["Ai:TranscribeModel"] ?? "Systran/faster-whisper-small"), "model");
+        form.Add(new StringContent("cs"), "language");
+        form.Add(new StringContent("json"), "response_format");
+        var prompt = context.Request.Query["prompt"].ToString();
+        if (!string.IsNullOrWhiteSpace(prompt))
+            form.Add(new StringContent(prompt.Length > MaxPromptChars ? prompt[..MaxPromptChars] : prompt), "prompt");
+
+        var url = baseUrl.TrimEnd('/') + "/v1/audio/transcriptions";
+        var log = loggerFactory.CreateLogger("RtCareFlow.Ai");
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            using var response = await httpClients.CreateClient(TranscribeClientName).PostAsync(url, form, ct);
+            // Metadata only: never the audio or the text.
+            log.LogInformation("Transcribe for user {UserId}: {Status} in {Elapsed} ms",
+                context.User.FindFirstValue(ClaimTypes.NameIdentifier), (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
+            if (!response.IsSuccessStatusCode)
+                return Results.Problem("Server pro přepis řeči odpověděl chybou.", statusCode: 502);
+            using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            var text = json.RootElement.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "";
+            return Results.Json(new { text = text.Trim() });
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException && !ct.IsCancellationRequested)
+        {
+            log.LogWarning("Transcribe server unreachable or invalid answer: {Type}", e.GetType().Name);
+            return Results.Problem("Server pro přepis řeči neodpovídá.", statusCode: 502);
+        }
     }
 }

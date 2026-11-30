@@ -31,3 +31,7 @@ tests/e2e/node_modules/
 tests/ai-eval/out/
 tests/ai-eval/node_modules/
 tests/ai-eval/test-results/
+
+# Production env and Access import scripts (docker-compose.prod.yml)
+.env.prod
+/import/

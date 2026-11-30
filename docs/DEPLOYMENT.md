@@ -139,6 +139,30 @@ A successful upload returns `202 Accepted` with the imported and skipped row cou
 It replaces the active dashboard export. Appointments from the single-row JSON endpoint are still included.
 An unreadable export returns `400 Bad Request` and leaves the active export in place.
 
+### Local dictation (AI, optional)
+
+Dictation in the assistant normally uses the browser's speech service (Chrome, Edge, Safari: audio goes to Google,
+Microsoft or Apple) or Gemini Live (Firefox). To keep all audio inside the hospital, point the app at a
+speech-to-text server with the OpenAI API (`POST {TranscribeUrl}/v1/audio/transcriptions`: speaches /
+faster-whisper-server, whisper.cpp server with `--inference-path /v1/audio/transcriptions`, LocalAI, vLLM). The
+browser sends WAV to `POST /api/ai/transcribe` (permission `series.read`), the app forwards it as multipart
+(`file`, `model`, `language=cs`, `response_format=json`, optional `prompt` with the step and staff names) and returns
+`{ "text": … }`. `503` when `Ai__TranscribeUrl` is empty, `502` when the server fails. Audio and text are never logged.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `Ai__TranscribeUrl` | (empty) | Base address of the speech-to-text server, e.g. `http://whisper:8000` (no `/v1`). Empty = endpoint answers 503. |
+| `Ai__TranscribeModel` | `Systran/faster-whisper-small` (prod compose: `deepdml/faster-whisper-large-v3-turbo-ct2`) | Model name sent to the server |
+| `VITE_DICTATION` (build arg) | (empty) | `local` = the UI dictates **only** through `/api/ai/transcribe` (no Web Speech API, no Gemini). Empty = browser speech service / Gemini. Baked in at build time. |
+
+In `docker-compose.prod.yml` set `TRANSCRIBE_URL` (and optionally `TRANSCRIBE_MODEL`) in `.env.prod`; it feeds all
+three (`VITE_DICTATION=local` is set whenever `TRANSCRIBE_URL` is non-empty, so changing it needs `up --build`). The
+optional `whisper` service (compose profile `whisper`, image `ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu`, model
+cache in volume `whisper-cache`, not published on the host) is a ready server for `TRANSCRIBE_URL=http://whisper:8000`:
+`docker compose -f docker-compose.prod.yml --env-file .env.prod --profile whisper up -d --build`. While speaking the
+UI re-transcribes the audio so far every ~2.5 s (up to 60 s of audio, one request at a time) for interim text and
+transcribes the whole recording on stop.
+
 ## Folders and backups
 
 | Path (container) | Content | Back up? |
@@ -157,10 +181,16 @@ docker compose exec db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$
 docker compose cp db:/var/opt/mssql/backup/rtcareflow.bak ./backup/
 ```
 
+`docker-compose.prod.yml` runs SQL Server Express, which has no backup compression: drop `, COMPRESSION` there.
+
 Restore with `RESTORE DATABASE RtCareFlow FROM DISK=… WITH REPLACE` while the app is stopped. In production use the
 hospital's SQL Server with its standard backup plan (full daily + log backups) instead of the container.
 
 ## Production notes
+
+`docker-compose.prod.yml` (with `.env.prod` from `.env.prod.example`) applies the points below: no demo data, fake
+ARIA, Mailpit or AI key, a login page without the demo accounts (`VITE_DEMO_LOGIN=false` build arg), every secret
+required, and the app bound to `127.0.0.1`. Step-by-step guide: [NASAZENI.md](NASAZENI.md) (Czech).
 
 - Put the app behind the hospital's reverse proxy with TLS; set `Email__LinkBaseUrl` to the public URL.
 - Replace the demo API key and ARIA credentials (env vars or secrets), point `Aria__BaseUrl` at the real ARIA Access
