@@ -1,7 +1,8 @@
 # RT-CareFlow on an arm64 host (Raspberry Pi 5 via Coolify): same stack as docker-compose.yml, but
 # - SQL Server is azure-sql-edge (the arm64 build of the SQL Server engine; mssql/server is x64-only),
 # - no host ports (the reverse proxy routes by domain), named volumes instead of ./data,
-# - no pack bind mount: Coolify resolves ./07-rt-careflow outside the checkout (empty), so the images bake it in.
+# - no pack bind mount: Coolify resolves ./07-rt-careflow outside the checkout (empty), so the app image is built with
+#   `target: demo`, which bakes the pack in (the production image does not contain it).
 # Local test: docker compose -f docker-compose.rpi.yml -p rtcareflow-rpi up --build
 name: rtcareflow-rpi
 
@@ -27,6 +28,7 @@ services:
     build:
       context: .
       dockerfile: src/RtCareFlow.App/Dockerfile
+      target: demo   # the stage with the pack and the ARIA export baked in; the default target (production) has neither
     depends_on:
       db:
         condition: service_healthy

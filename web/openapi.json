@@ -863,8 +863,8 @@
                 "$ref": "#/components/schemas/LoginRequest"
               },
               "example": {
-                "userName": "fyzik",
-                "password": "Demo123!"
+                "userName": "jan.novak",
+                "password": "<password>"
               }
             }
           },

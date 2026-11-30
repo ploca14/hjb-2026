@@ -1,12 +1,17 @@
 # Build context: repository root (see docker-compose.yml).
 # The runtime stage comes FIRST: Rider's fast mode (debugging from the IDE) builds only the first stage and runs the
 # locally built bin/Debug DLL in it, so that stage must contain the .NET runtime.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+# Base images are pinned to patch versions (update: docs/DEPLOYMENT.md "Updating pinned images").
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS base
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080
+# Hospital CA: trust every certificate file (*.crt/*.pem) in /certs on top of the system roots, so ARIA over https,
+# SMTP TLS and SQL Server with Encrypt=True work against an internal CA. Mount a folder there (docker-compose.prod.yml
+# mounts ./certs); an empty or missing /certs changes nothing. Needs no root: .NET reads the folder itself.
+ENV SSL_CERT_DIR=/etc/ssl/certs:/certs
 EXPOSE 8080
 
-FROM node:22-alpine AS web
+FROM node:22.23.5-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -23,7 +28,7 @@ ARG VITE_DICTATION=
 ENV VITE_DICTATION=$VITE_DICTATION
 RUN npx vite build --outDir /out/wwwroot --emptyOutDir
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
 COPY global.json RtCareFlow.sln ./
 COPY src/RtCareFlow.App/RtCareFlow.App.csproj src/RtCareFlow.App/
@@ -31,16 +36,24 @@ RUN dotnet restore src/RtCareFlow.App/RtCareFlow.App.csproj
 COPY src/RtCareFlow.App/ src/RtCareFlow.App/
 RUN dotnet publish src/RtCareFlow.App/RtCareFlow.App.csproj -c Release -o /out/app --no-restore -p:OpenApiGenerateDocuments=false
 
-FROM base AS final
+# The app without any demo data: the stage `docker compose -f docker-compose.prod.yml` builds (the default target).
+FROM base AS runtime
 COPY --from=build /out/app ./
 COPY --from=web /out/wwwroot ./wwwroot
-# Seed data in the image, so a host without the repo checkout (Coolify) still imports the pack. Compose mounts
-# ./07-rt-careflow over /pack locally, which wins.
+RUN mkdir -p /data && chown 1654:1654 /data
+
+# Demo image for hosts without a repo checkout to bind-mount (Coolify, docker-compose.rpi.yml): the MOÚ pack and the
+# full ARIA export baked in. Build with `--target demo`. Never use it for a real hospital.
+FROM runtime AS demo
 COPY ["07-rt-careflow/2. migrace do mssql", "/pack/2. migrace do mssql"]
 COPY ["07-rt-careflow/6. pacienti LU", "/pack/6. pacienti LU"]
 COPY demo-data/ /demo-data/
+USER app
+ENTRYPOINT ["dotnet", "RtCareFlow.App.dll"]
+
 # Not root: the aspnet image's built-in user `app` (uid 1654). /data (intake, keys, aria-out) is created for it; a bind
 # mount over it must be writable for uid 1654: `mkdir -p data && chown 1654:1654 data` (docs/NASAZENI.md).
-RUN mkdir -p /data && chown 1654:1654 /data
+# Last stage = default target: the production image has no pack and no demo data.
+FROM runtime AS final
 USER app
 ENTRYPOINT ["dotnet", "RtCareFlow.App.dll"]
