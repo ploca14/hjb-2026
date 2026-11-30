@@ -64,6 +64,9 @@ public sealed partial class PilotMirrorTests
             Assert.Contains("PilotReadOnly", await blocked.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/v1/ct-simulations", new { })).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync("/api/admin/jobs/deadline-check", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await admin.PostAsJsonAsync("/api/v1/dashboard/patient-activities", new { appointmentDateTime = DateTime.UtcNow,
+                    activityNameENU = "Test", dimPatientID = "test", machineId = "LU1" })).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await staff.PostAsync("/api/pilot/sync", null)).StatusCode);
 
             var identical = await SyncAsync(host, pack);

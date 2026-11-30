@@ -93,7 +93,8 @@ public static class PilotModule
         || path.StartsWithSegments("/api/auth/login")
         || path.StartsWithSegments("/api/auth/logout")
         || path.StartsWithSegments("/api/auth/password")
-        || path.StartsWithSegments("/api/auth/me/preferences");
+        || path.StartsWithSegments("/api/auth/me/preferences")
+        || path.StartsWithSegments("/api/v1/dashboard/patient-activities");
 }
 
 public sealed record PilotStatusDto(bool IsMirror, DateTimeOffset? LastSync);
