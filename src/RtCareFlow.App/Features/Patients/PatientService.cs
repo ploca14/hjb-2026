@@ -11,7 +11,7 @@ public sealed class PatientService(AppDbContext db, SeriesQueries seriesQueries,
 {
     public async Task<List<PatientDto>> SearchAsync(string? search, CancellationToken ct = default)
     {
-        var q = db.Patients.AsNoTracking();
+        var q = db.Patients.AsNoTracking().Where(p => !p.IsDeleted);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim().Replace("/", "");
@@ -24,7 +24,7 @@ public sealed class PatientService(AppDbContext db, SeriesQueries seriesQueries,
 
     public async Task<PatientDetailDto> GetAsync(int id, CancellationToken ct = default)
     {
-        var p = await db.Patients.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw ErrorCodes.NotFoundError("Pacient");
+        var p = await db.Patients.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct) ?? throw ErrorCodes.NotFoundError("Pacient");
         return new PatientDetailDto(p.Id, p.BirthNumber, p.LastName, p.FirstName, await seriesQueries.ListForPatientAsync(id, ct));
     }
 
@@ -32,7 +32,7 @@ public sealed class PatientService(AppDbContext db, SeriesQueries seriesQueries,
     {
         var birthNumber = NormalizeBirthNumber(req.BirthNumber);
         RequireName(req.LastName, req.FirstName);
-        if (await db.Patients.AnyAsync(p => p.BirthNumber == birthNumber, ct))
+        if (await db.Patients.AnyAsync(p => p.BirthNumber == birthNumber && !p.IsDeleted, ct))
             throw new DomainException(ErrorCodes.BirthNumberExists, "Pacient s tímto rodným číslem už existuje.");
 
         var patient = new Patient
@@ -54,7 +54,7 @@ public sealed class PatientService(AppDbContext db, SeriesQueries seriesQueries,
 
     public async Task<PatientDto> UpdateAsync(int id, UpdatePatientRequest req, CancellationToken ct = default)
     {
-        var p = await db.Patients.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw ErrorCodes.NotFoundError("Pacient");
+        var p = await db.Patients.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct) ?? throw ErrorCodes.NotFoundError("Pacient");
         RequireName(req.LastName, req.FirstName);
         var changes = new List<FieldChange>();
         SeriesService.Set(changes, "lastName", p.LastName, req.LastName.Trim(), v => p.LastName = v);
@@ -67,6 +67,23 @@ public sealed class PatientService(AppDbContext db, SeriesQueries seriesQueries,
         }
         var count = await db.Series.CountAsync(s => s.PatientId == id && !s.IsDeleted, ct);
         return new PatientDto(p.Id, p.BirthNumber, p.LastName, p.FirstName, count);
+    }
+
+    /// <summary>
+    /// Soft delete (<c>series.delete</c>): only a patient without live series (409 <c>PatientHasSeries</c> otherwise).
+    /// A reason is mandatory and goes to the event log; the birth number is free for a new patient afterwards.
+    /// </summary>
+    public async Task DeleteAsync(int id, DeleteRequest req, CancellationToken ct = default)
+    {
+        var reason = SeriesService.RequireReason(req.Reason);
+        var p = await db.Patients.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct) ?? throw ErrorCodes.NotFoundError("Pacient");
+        if (await db.Series.AnyAsync(s => s.PatientId == id && !s.IsDeleted, ct))
+            throw new DomainException(ErrorCodes.PatientHasSeries, "Pacient má aktivní série. Nejdřív smažte všechny jeho série.");
+        p.IsDeleted = true;
+        p.UpdatedAt = clock.UtcNow;
+        events.Append(EventTypes.PatientDeleted, nameof(Patient), p.Id, patientId: p.Id,
+            changes: [new FieldChange("isDeleted", false, true)], reason: reason);
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>9–10 digits, slash and spaces ignored ("861115/6316" → "8611156316").</summary>

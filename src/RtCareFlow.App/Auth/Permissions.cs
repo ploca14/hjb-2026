@@ -14,6 +14,7 @@ public static class Permissions
     public const string StepComplete = "step.complete";
     public const string StepOverride = "step.override";
     public const string ArchiveManage = "archive.manage";
+    public const string SeriesDelete = "series.delete";
     public const string IntakeRead = "intake.read";
     public const string IntakeConfirm = "intake.confirm";
     public const string DashboardRead = "dashboard.read";
@@ -36,6 +37,7 @@ public static class Permissions
         new(StepComplete, "Série", "Dokončovat a vracet kroky své role"),
         new(StepOverride, "Série", "Dokončovat a vracet kroky jakékoli role"),
         new(ArchiveManage, "Série", "Archivovat série"),
+        new(SeriesDelete, "Série", "Mazat a obnovovat série a pacienty"),
         new(IntakeRead, "Import", "Zobrazit import z CT"),
         new(IntakeConfirm, "Import", "Potvrzovat a zamítat import"),
         new(DashboardRead, "Provoz", "Zobrazit provoz LU1–LU5"),

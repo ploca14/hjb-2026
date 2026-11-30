@@ -46,6 +46,19 @@ public interface IWorkflowService
     /// </summary>
     void Recalculate(Series series);
 
+    /// <summary>
+    /// Soft delete (<c>IsDeleted = true</c>, never a physical delete). A reason is required (400 <c>Validation</c>); writes
+    /// <c>SeriesDeleted</c>. Already deleted or unknown → 404. Its number stays reserved for the default numbering.
+    /// </summary>
+    Task DeleteSeriesAsync(int seriesId, string reason, CancellationToken ct = default);
+
+    /// <summary>
+    /// Brings a deleted series back and writes <c>SeriesRestored</c>. Not deleted → 409 <c>NotDeleted</c>; a live series
+    /// of the patient meanwhile took the number → 409 <c>NumberTaken</c>. A deleted patient is restored with it (409
+    /// <c>BirthNumberExists</c> when a new patient took the birth number).
+    /// </summary>
+    Task RestoreSeriesAsync(int seriesId, CancellationToken ct = default);
+
     Task<int> NextSeriesNumberAsync(int patientId, CancellationToken ct = default);
     Task<int> NextCourseNumberAsync(int seriesId, CancellationToken ct = default);
 }
@@ -53,6 +66,7 @@ public interface IWorkflowService
 public sealed class WorkflowService(AppDbContext db, IEventLog events, IWorkingCalendar calendar, IAppClock clock) : IWorkflowService
 {
     public async Task<int> NextSeriesNumberAsync(int patientId, CancellationToken ct = default) =>
+        // Deleted series count too: their numbers are not reused by default (as in Access, where the flag kept the name).
         (await db.Series.Where(s => s.PatientId == patientId).MaxAsync(s => (int?)s.Number, ct) ?? 0) + 1;
 
     public async Task<int> NextCourseNumberAsync(int seriesId, CancellationToken ct = default) =>
@@ -63,7 +77,7 @@ public sealed class WorkflowService(AppDbContext db, IEventLog events, IWorkingC
         var next = await NextSeriesNumberAsync(patientId, ct);
         var number = data.Number ?? next;
         if (number < 1) throw new DomainException("InvalidNumber", "Číslo série musí být alespoň 1.");
-        if (await db.Series.AnyAsync(s => s.PatientId == patientId && s.Number == number && !s.HasOpenDataIssue, ct))
+        if (await db.Series.AnyAsync(s => s.PatientId == patientId && s.Number == number && !s.HasOpenDataIssue && !s.IsDeleted, ct))
             throw new DomainException("NumberTaken", $"Série C{number} u pacienta už existuje.");
 
         var series = new Series
@@ -94,6 +108,45 @@ public sealed class WorkflowService(AppDbContext db, IEventLog events, IWorkingC
             data: new { series.Number, series.CtSimulationDate, series.ContouringDate, series.StartDate });
         await db.SaveChangesAsync(ct);
         return series;
+    }
+
+    public async Task DeleteSeriesAsync(int seriesId, string reason, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new DomainException("Validation", "Napište důvod smazání.");
+        var series = await db.Series.FirstOrDefaultAsync(s => s.Id == seriesId && !s.IsDeleted, ct)
+            ?? throw new DomainException("NotFound", "Série neexistuje.");
+        series.IsDeleted = true;
+        series.UpdatedAt = clock.UtcNow;
+        events.Append(EventTypes.SeriesDeleted, nameof(Series), series.Id, series.Id, series.PatientId,
+            changes: [new FieldChange("isDeleted", false, true)], data: new { series.Number }, reason: reason.Trim());
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task RestoreSeriesAsync(int seriesId, CancellationToken ct = default)
+    {
+        var series = await db.Series.Include(s => s.Patient).FirstOrDefaultAsync(s => s.Id == seriesId, ct)
+            ?? throw new DomainException("NotFound", "Série neexistuje.");
+        if (!series.IsDeleted) throw new DomainException("NotDeleted", "Série není smazaná.");
+        if (!series.HasOpenDataIssue && await db.Series.AnyAsync(s => s.PatientId == series.PatientId && s.Number == series.Number
+                                                                      && !s.IsDeleted && !s.HasOpenDataIssue, ct))
+            throw new DomainException("NumberTaken", $"Číslo C{series.Number} už u pacienta používá jiná série, obnovení není možné.");
+
+        var patient = series.Patient;
+        var patientRestored = patient.IsDeleted;
+        if (patientRestored)
+        {
+            if (await db.Patients.AnyAsync(p => p.BirthNumber == patient.BirthNumber && !p.IsDeleted, ct))
+                throw new DomainException("BirthNumberExists", "Rodné číslo mezitím převzal jiný pacient, obnovení není možné.");
+            patient.IsDeleted = false;
+            patient.UpdatedAt = clock.UtcNow;
+            events.Append(EventTypes.PatientRestored, nameof(Patient), patient.Id, patientId: patient.Id,
+                changes: [new FieldChange("isDeleted", true, false)]);
+        }
+        series.IsDeleted = false;
+        series.UpdatedAt = clock.UtcNow;
+        events.Append(EventTypes.SeriesRestored, nameof(Series), series.Id, series.Id, series.PatientId,
+            changes: [new FieldChange("isDeleted", true, false)], data: new { series.Number, patientRestored });
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<Course> AddCourseAsync(int seriesId, NewCourse data, CancellationToken ct = default)

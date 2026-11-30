@@ -6,6 +6,7 @@ export const P = {
   stepComplete: 'step.complete',
   stepOverride: 'step.override',
   archiveManage: 'archive.manage',
+  seriesDelete: 'series.delete',
   intakeRead: 'intake.read',
   intakeConfirm: 'intake.confirm',
   dashboardRead: 'dashboard.read',

@@ -36,7 +36,7 @@ public static class FhirModule
 
     private static async Task<IResult> SearchPatients(HttpContext http, AppDbContext db, string? identifier, string? name, int? _count, int? offset, CancellationToken ct)
     {
-        var q = db.Patients.AsNoTracking();
+        var q = db.Patients.AsNoTracking().Where(p => !p.IsDeleted);
         if (!string.IsNullOrWhiteSpace(identifier))
         {
             var value = identifier[(identifier.LastIndexOf('|') + 1)..];
@@ -52,7 +52,7 @@ public static class FhirModule
     private static async Task<IResult> ReadPatient(string id, AppDbContext db, CancellationToken ct)
     {
         if (!int.TryParse(id, out var key)) return NotFound("Patient", id);
-        var row = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == key, ct);
+        var row = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == key && !p.IsDeleted, ct);
         return row is null ? NotFound("Patient", id) : Json(PatientResource(row));
     }
 

@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import { Menu, MenuContent, MenuItem, MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@ui-sdk/react/menu'
-import { Archive, ArchiveRestore, Check, ChevronDown, Ellipsis } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, ChevronDown, Ellipsis, Trash2 } from 'lucide-react'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { buttonClass } from '../../components/ui/Button'
@@ -9,7 +10,8 @@ import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { ageOn, birthFacts, birthNumberDigits, formatBirthNumber } from '../intake-manual/birthNumber'
-import { useArchiveSeries, useLookups, type SeriesDetail, type SeriesListItem } from '../series/queries'
+import { useArchiveSeries, useDeleteSeries, useLookups, useRestoreSeries, type SeriesDetail, type SeriesListItem } from '../series/queries'
+import { DeleteSeriesDialog } from './DeleteSeriesDialog'
 import { menuContent, menuItem, seriesToday, usePatientSeries } from './shared'
 import { STEP_LABELS } from '../series/steps'
 
@@ -107,10 +109,43 @@ function missingArchivePeople(s: Pick<SeriesDetail, 'steps'>): boolean {
   return !assigned('Contouring') || !assigned('Planning')
 }
 
-/** The rare series actions (archive) behind ⋯. Dates are edited under the step strip, next to them. */
+/** The rare series actions (archive, delete) behind ⋯. Dates are edited under the step strip, next to them. */
 export function SeriesActions({ s }: { s: SeriesDetail }) {
   const has = useHasPermission()
   const archive = useArchiveSeries()
+  const del = useDeleteSeries()
+  const restore = useRestoreSeries()
+  const navigate = useNavigate()
+  const [deleting, setDeleting] = useState(false)
+  const patientSeries = usePatientSeries(s.patient.id)
+  const patientName = `${s.patient.lastName} ${s.patient.firstName}`
+  // Only when this is the patient's last live series may the patient go with it (the API refuses otherwise).
+  const lastSeries = patientSeries.every((x) => x.id === s.id)
+
+  const undoDelete = () =>
+    restore.mutateAsync(s.id).then(
+      (d) => toast({ title: 'Série obnovena', description: `Série ${d.code} · ${patientName}`, tone: 'ok' }),
+      (e) => toast({ title: 'Obnovení se nezdařilo', description: errorText(e), tone: 'warn' }),
+    )
+
+  const deleteSeries = (reason: string, deletePatient: boolean) =>
+    del.mutateAsync({ id: s.id, reason, patientId: deletePatient ? s.patient.id : undefined }).then(
+      () => {
+        setDeleting(false)
+        toast({
+          title: deletePatient ? 'Série a pacient smazáni' : 'Série smazána',
+          description: `Série ${s.code} · ${patientName}`,
+          tone: 'ok',
+          // Restoring the series also brings the patient back.
+          action: { label: 'Obnovit', onAction: undoDelete },
+        })
+        void navigate({ to: '/' })
+      },
+      (e) => {
+        setDeleting(false)
+        toast({ title: 'Smazání se nezdařilo', description: errorText(e), tone: 'warn' })
+      },
+    )
 
   const setArchived = (isArchived: boolean, undo: boolean): Promise<unknown> => {
     // Only archiving is checked; a series already in the archive can always come back.
@@ -133,23 +168,46 @@ export function SeriesActions({ s }: { s: SeriesDetail }) {
 
   return (
     <>
-      {has(P.archiveManage) && (
+      {(has(P.archiveManage) || has(P.seriesDelete)) && (
         <Menu>
           <MenuTrigger aria-label="Další akce série" className={cn(buttonClass({ variant: 'secondary' }), 'w-10 px-0')}>
             <Ellipsis aria-hidden size={18} />
           </MenuTrigger>
           <MenuContent sideOffset={4} align="end" className={cn(menuContent, 'min-w-48')}>
-            <MenuItem
-              value="archive"
-              onSelect={() => void setArchived(!s.isArchived, true)}
-              className={menuItem}
-              data-agent-confirm={s.isArchived ? `Vrátí sérii ${s.code} z archivu.` : `Archivuje sérii ${s.code}.`}
-            >
-              {s.isArchived ? <ArchiveRestore aria-hidden size={16} /> : <Archive aria-hidden size={16} />}
-              {s.isArchived ? 'Vrátit z archivu' : 'Archivovat'}
-            </MenuItem>
+            {has(P.archiveManage) && (
+              <MenuItem
+                value="archive"
+                onSelect={() => void setArchived(!s.isArchived, true)}
+                className={menuItem}
+                data-agent-confirm={s.isArchived ? `Vrátí sérii ${s.code} z archivu.` : `Archivuje sérii ${s.code}.`}
+              >
+                {s.isArchived ? <ArchiveRestore aria-hidden size={16} /> : <Archive aria-hidden size={16} />}
+                {s.isArchived ? 'Vrátit z archivu' : 'Archivovat'}
+              </MenuItem>
+            )}
+            {has(P.seriesDelete) && (
+              <MenuItem
+                value="delete"
+                onSelect={() => setDeleting(true)}
+                className={menuItem}
+                // agent-confirm-ok: only opens the dialog whose confirm button carries the data-agent-confirm sentence
+              >
+                <Trash2 aria-hidden size={16} />
+                Smazat sérii…
+              </MenuItem>
+            )}
           </MenuContent>
         </Menu>
+      )}
+      {has(P.seriesDelete) && (
+        <DeleteSeriesDialog
+          open={deleting}
+          onOpenChange={setDeleting}
+          seriesLabel={s.code}
+          patientLabel={patientName}
+          canDeletePatient={lastSeries}
+          onConfirm={deleteSeries}
+        />
       )}
     </>
   )

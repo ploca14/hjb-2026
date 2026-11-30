@@ -4,6 +4,7 @@ using RtCareFlow.App.Domain;
 using RtCareFlow.App.Events;
 using RtCareFlow.App.Features.Patients;
 using RtCareFlow.App.Features.Shared;
+using RtCareFlow.App.Features.Steps;
 using RtCareFlow.App.Integrations;
 using SeriesEntity = RtCareFlow.App.Domain.Series;
 
@@ -19,7 +20,7 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
 {
     public async Task<int> CreateSeriesAsync(int patientId, CreateSeriesRequest req, CancellationToken ct = default)
     {
-        if (!await db.Patients.AnyAsync(p => p.Id == patientId, ct)) throw ErrorCodes.NotFoundError("Pacient");
+        if (!await db.Patients.AnyAsync(p => p.Id == patientId && !p.IsDeleted, ct)) throw ErrorCodes.NotFoundError("Pacient");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var series = await workflow.CreateSeriesAsync(patientId,
             new NewSeries(req.Number, req.CtSimulationDate, req.ContouringDate, req.StartDate, Blank(req.Note)), ct);
@@ -74,6 +75,13 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
             s.PatientId, changes: [new FieldChange("isArchived", !req.IsArchived, req.IsArchived)], reason: Blank(req.Reason));
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>Soft delete through the workflow service (<c>series.delete</c>); the reason is mandatory.</summary>
+    public Task DeleteAsync(int id, DeleteRequest req, CancellationToken ct = default) =>
+        workflow.DeleteSeriesAsync(id, SeriesService.RequireReason(req.Reason), ct);
+
+    /// <summary>Brings a deleted series back (and its patient, when that was deleted too).</summary>
+    public Task RestoreAsync(int id, CancellationToken ct = default) => workflow.RestoreSeriesAsync(id, ct);
 
     public async Task AddCourseAsync(int seriesId, CreateCourseRequest req, CancellationToken ct = default)
     {
@@ -158,6 +166,15 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
             throw new DomainException(ErrorCodes.InvalidReference, "Technika neexistuje.");
         if (machineId is { } mid && !await db.Machines.AnyAsync(x => x.Id == mid, ct))
             throw new DomainException(ErrorCodes.InvalidReference, "Přístroj neexistuje.");
+    }
+
+    /// <summary>Mandatory delete reason: trimmed, 1–500 characters (400 otherwise).</summary>
+    internal static string RequireReason(string? reason)
+    {
+        var r = Blank(reason) ?? throw new DomainException(ErrorCodes.Validation, "Napište důvod smazání.");
+        if (r.Length > StepService.MaxReasonLength)
+            throw new DomainException(ErrorCodes.Validation, $"Důvod může mít nejvýš {StepService.MaxReasonLength} znaků.");
+        return r;
     }
 
     internal static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

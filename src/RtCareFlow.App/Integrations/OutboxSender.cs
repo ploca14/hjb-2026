@@ -97,6 +97,8 @@ public sealed class OutboxProcessor(AppDbContext db, OutboxDispatcher dispatcher
         var now = time.GetUtcNow().UtcDateTime;
         var due = await db.OutboxMessages
             .Where(m => (m.Status == OutboxStatus.Pending || m.Status == OutboxStatus.Failed) && (m.NextAttemptAt == null || m.NextAttemptAt <= now))
+            // A soft-deleted series sends nothing: its unsent messages wait (and go out if the series is restored).
+            .Where(m => m.SeriesId == null || !db.Series.Any(s => s.Id == m.SeriesId && s.IsDeleted))
             .OrderBy(m => m.Id).Take(max).ToListAsync(ct);
         foreach (var m in due)
         {
