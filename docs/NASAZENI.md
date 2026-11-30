@@ -227,5 +227,10 @@ V ostré verzi AI asistent není a v aplikaci ho vůbec neuvidíte. Zapnout ho j
   `gemini-3.8-flash` (asistent), `gemini-3.5-flash-lite` (rychlé úlohy) a `gemini-4-hydrogen` (tvorba widgetů na
   nástěnce) na lokální model. Do `.env.prod` přidejte
   `AI_BASE_URL=<adresa proxy>` a `AI_API_KEY=<klíč k proxy, nebo cokoli>`. Model musí umět volání nástrojů (tool
-  calling), jinak asistent na stránce nic neudělá. Diktování přes Gemini Live tím nepojede, diktování přes
-  prohlížeč ano. Tuhle variantu jsme zatím nezkoušeli.
+  calling), jinak asistent na stránce nic neudělá. Tuhle variantu jsme zatím nezkoušeli.
+
+**Diktování** je součást asistenta a s lokálním modelem lokální není. V Chromu, Edgi a Safari přepisuje řeč
+rozpoznávání vestavěné v prohlížeči, které posílá zvuk výrobci prohlížeče (Google, Microsoft, Apple), nezávisle na
+nastavení aplikace. Ve Firefoxu se zvuk posílá přes aplikaci do Gemini; s lokálním modelem by to fungovalo, jen
+pokud model rozumí zvuku. Lokálně dělaný je jen úklid přepsaného textu. Plně lokální diktování (např. přes Whisper)
+by vyžadovalo úpravu aplikace.
