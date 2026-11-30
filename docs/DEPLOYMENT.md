@@ -214,11 +214,11 @@ speech-to-text server with the OpenAI API (`POST {TranscribeUrl}/v1/audio/transc
 faster-whisper-server, whisper.cpp server with `--inference-path /v1/audio/transcriptions`, LocalAI, vLLM). The
 browser sends WAV to `POST /api/ai/transcribe` (permission `series.read`), the app forwards it as multipart
 (`file`, `model`, `language=cs`, `response_format=json`, optional `prompt` with the step and staff names) and returns
-`{ "text": … }`. `503` when `Ai__TranscribeUrl` is empty, `502` when the server fails. Audio and text are never logged.
+`{ "text": … }`. `404` when `Ai__TranscribeUrl` is empty (not mapped), `502` when the server fails. Audio and text are never logged.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `Ai__TranscribeUrl` | (empty) | Base address of the speech-to-text server, e.g. `http://whisper:8000` (no `/v1`). Empty = endpoint answers 503. |
+| `Ai__TranscribeUrl` | (empty) | Base address of the speech-to-text server, e.g. `http://whisper:8000` (no `/v1`). Empty = `/api/ai/transcribe` is not mapped (404). |
 | `Ai__TranscribeModel` | `Systran/faster-whisper-small` (prod compose: `deepdml/faster-whisper-large-v3-turbo-ct2`) | Model name sent to the server |
 | `VITE_DICTATION` (build arg) | (empty) | `local` = the UI dictates **only** through `/api/ai/transcribe` (no Web Speech API, no Gemini). Empty = browser speech service / Gemini. Baked in at build time. |
 
