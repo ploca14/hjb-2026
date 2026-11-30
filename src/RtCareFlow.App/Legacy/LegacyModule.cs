@@ -11,7 +11,8 @@ public static class LegacyModule
 {
     public static IServiceCollection AddLegacy(this IServiceCollection services)
     {
-        services.AddScoped<ILegacyImporter, LegacyImporter>();
+        services.AddScoped<LegacyImporter>();
+        services.AddScoped<ILegacyImporter>(sp => sp.GetRequiredService<LegacyImporter>());
         services.AddScoped<IDataIssueService, DataIssueService>();
         return services;
     }
@@ -30,6 +31,7 @@ public static class DataIssueRules
     public const string CourseSeriesMismatch = "CourseSeriesMismatch";
     public const string DuplicateSeriesNumber = "DuplicateSeriesNumber";
     public const string UnparsableCode = "UnparsableCode";
+    public const string InvalidAccessPatient = "InvalidAccessPatient";
     public const string MissingReference = "MissingReference";
 }
 
@@ -43,6 +45,7 @@ public static class DataIssueRuleInfo
         (DataIssueRules.DuplicateSeriesNumber, "Duplicitní číslo série u pacienta"),
         (DataIssueRules.UnparsableCode, "Nečitelný kód série nebo kurzu"),
         (DataIssueRules.MissingReference, "Odkaz na neexistující záznam"),
+        (DataIssueRules.InvalidAccessPatient, "Neplatné údaje o pacientovi v Accessu"),
     ];
 
     public static string DisplayName(string rule) => All.FirstOrDefault(r => r.Rule == rule).DisplayName ?? rule;

@@ -45,7 +45,11 @@ RUN dotnet publish src/RtCareFlow.App/RtCareFlow.App.csproj -c Release -o /out/a
 FROM base AS runtime
 COPY --from=build /out/app ./
 COPY --from=web /out/wwwroot ./wwwroot
-RUN mkdir -p /data && chown 1654:1654 /data
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends mdbtools \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /data/access \
+    && chown -R 1654:1654 /data
 
 # Demo image for hosts without a repo checkout to bind-mount (Coolify, docker-compose.rpi.yml): the MOÚ pack and the
 # full ARIA export baked in. Build with `--target demo`. Never use it for a real hospital.

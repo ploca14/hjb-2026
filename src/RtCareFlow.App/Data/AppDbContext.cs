@@ -27,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityUser
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<DataIssue> DataIssues => Set<DataIssue>();
+    public DbSet<PilotSyncRun> PilotSyncRuns => Set<PilotSyncRun>();
     public DbSet<LegacyImportRun> LegacyImportRuns => Set<LegacyImportRun>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)

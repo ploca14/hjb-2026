@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
 using RtCareFlow.App.Features.Shared;
+using RtCareFlow.App.Legacy;
 
 namespace RtCareFlow.App.Auth;
 
@@ -13,7 +14,7 @@ internal static class AuthEndpoints
         var auth = app.MapGroup("/api/auth").WithTags("Auth");
 
         auth.MapPost("/login", async (LoginRequest req, IEnumerable<ILoginProvider> providers, SignInManager<User> signIn,
-                AppDbContext db, IPermissionService perms, IAppClock clock, CancellationToken ct) =>
+                AppDbContext db, IPermissionService perms, IAppClock clock, PilotMode pilot, CancellationToken ct) =>
         {
             User? user = null;
             foreach (var provider in providers.Where(p => p.IsEnabled))
@@ -23,7 +24,7 @@ internal static class AuthEndpoints
             }
             if (user is null) return Results.Problem(statusCode: 401, title: "Neplatné přihlašovací údaje");
             await signIn.SignInAsync(user, isPersistent: true);
-            return Results.Ok(await LoadMe(db, perms, clock, user.Id));
+            return Results.Ok(await LoadMe(db, perms, clock, pilot, user.Id));
         })
         .AllowAnonymous()
         .WithSummary("Log in (sets the rtcf.auth cookie)")
@@ -56,8 +57,8 @@ internal static class AuthEndpoints
                          "or the new one breaks the policy (never 401: the UI treats 401 as an expired session).")
         .Produces(204).ProducesProblem(400);
 
-        auth.MapGet("/me", async (HttpContext http, AppDbContext db, IPermissionService perms, IAppClock clock) =>
-            http.User.GetUserId() is { } id ? Results.Ok(await LoadMe(db, perms, clock, id)) : Results.Unauthorized())
+        auth.MapGet("/me", async (HttpContext http, AppDbContext db, IPermissionService perms, IAppClock clock, PilotMode pilot) =>
+            http.User.GetUserId() is { } id ? Results.Ok(await LoadMe(db, perms, clock, pilot, id)) : Results.Unauthorized())
         .RequireAuthorization()
         .Produces<MeDto>()
         .ProducesProblem(401);
@@ -121,11 +122,11 @@ internal static class AuthEndpoints
             .Produces<List<PermissionDto>>();
     }
 
-    private static async Task<MeDto> LoadMe(AppDbContext db, IPermissionService perms, IAppClock clock, int userId)
+    private static async Task<MeDto> LoadMe(AppDbContext db, IPermissionService perms, IAppClock clock, PilotMode pilot, int userId)
     {
         var u = await db.Users.Include(x => x.Role).SingleAsync(x => x.Id == userId);
         var p = await perms.GetAsync(userId);
         return new MeDto(u.Id, u.UserName ?? "", u.DisplayName, u.FirstName, u.LastName, u.RoleId, u.Role.Name,
-            u.Role.DisplayName, p.Order().ToList(), u.PreferredView, clock.Today, u.MustChangePassword);
+            u.Role.DisplayName, p.Where(code => !pilot.IsMirror || !PilotMode.ReadOnlyPermissions.Contains(code)).Order().ToList(), u.PreferredView, clock.Today, u.MustChangePassword);
     }
 }

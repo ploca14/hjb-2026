@@ -36,6 +36,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 // First handler: a request the client aborted is logged at Debug and answered 499, never a logged 500.
 builder.Services.AddExceptionHandler<RtCareFlow.App.ClientAbortedExceptionHandler>();
 
+builder.Services.AddPilot(builder.Configuration);
 builder.Services.AddData(builder.Configuration);           // lane A (incl. legacy import)
 builder.Services.AddAuth(builder.Configuration);           // lane B
 builder.Services.AddFeatures();                            // lane B
@@ -60,6 +61,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseMustChangePasswordGate();
 app.UseAuthorization();
+app.UsePilotWriteGate();
 
 // API docs: on in Development, off elsewhere unless Docs:Enabled=true; outside Development they need a login.
 // (`dotnet build` writes web/openapi.json from the services, it does not need these routes.)
@@ -78,6 +80,7 @@ app.MapHealthChecks("/health/ready", new() { Predicate = r => r.Tags.Contains("r
 
 app.MapAuthEndpoints();          // lane B
 app.MapFeatureEndpoints();       // lane B
+app.MapPilotEndpoints();
 app.MapLegacyEndpoints();        // lane A
 app.MapIntakeEndpoints();        // lane D
 app.MapIntegrationEndpoints();   // lane D

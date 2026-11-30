@@ -52,7 +52,7 @@ Enums are stored and serialised as their names (`WorkflowStep`, `StepStatus`, `S
   unique `IntakeRecords.IdempotencyKey`, unique `Users.LegacyKey` (filtered, non-null).
 - **Filtered unique indexes:** `Series (PatientId, Number) WHERE HasOpenDataIssue = 0 AND IsDeleted = 0` (a deleted series
   doesn't block its number being entered again) and
-  `Courses (SeriesId, Number) WHERE HasOpenDataIssue = 0`. A legacy duplicate gets a `DataIssue` and
+  `Courses (SeriesId, Number) WHERE HasOpenDataIssue = 0 AND IsActive = 1`. A legacy duplicate gets a `DataIssue` and
   `HasOpenDataIssue = 1`, so it loads. Resolving the issue sets the flag back to 0 only if the row no longer
   collides (otherwise the resolve endpoint returns 409).
 - **Soft (app validation, highlights, data issues):** dates in order, planner after contouring, a course per series.
@@ -545,3 +545,12 @@ series detail. Neither channel contains a birth number or a patient name.
 `UpdateDoctorAssignedToPatientRequest`, `GetDoctorsAssignedToPatientRequest`,
 `GetPatientCoursesAndPlanSetupsRequest`, `GetMachineAppointmentsRequest`; validation and error texts as in the
 reference guide; `GET/POST /api/fail-mode` toggles failures; `/` is the live request console.
+
+## 7. Access-led pilot
+
+- `Pilot__Mode=mirror` reads one complete `.accdb` copy from `Pilot__AccessFolder` (default `/data/access`) using `mdb-export`. The watcher checks for new/changed files and polls again after `Pilot__SyncMinutes` (default 60).
+- The patient/series Access table is split into `Patient` and `Series`, with the same source row ID in each table's `LegacyId`. Courses use their own Access IDs. Repeated sync preserves RT-CareFlow IDs. Absent Access series/patients are soft-deleted, and absent courses become inactive. Core-only rows stay outside the source ID mapping. Clinicians and lookups are imported when missing, and administrators own existing RT-CareFlow clinician and lookup settings.
+- Unmappable patients and courses with missing parents appear in `DataIssues` under `AccessSeries` or `AccessCourse` with the source row ID. Existing data issue rules and the workflow recalculation apply to mapped records.
+- Each successful run writes `PilotSyncRun` in the same transaction as the update, including snapshot hash, timestamps and counts. A byte-identical copy records another successful check with zero changes and no events. Changed snapshots append `PilotSynced` and the entity change events as `system:migration`. Derived step changes use `PilotStepUpdated`.
+- `GET /api/pilot/status` (`series.read`) returns `isMirror` and `lastSync`. `POST /api/pilot/sync` (`dataissues.manage`) synchronously reads the current snapshot and returns `finishedAt`, input series/course counts, change totals and unmapped row count. A failed read rolls back the run and returns 409 for manual requests.
+- Clinical mutations return 409 `PilotReadOnly`. Users, roles, lookups, authentication, personal view preferences and manual pilot sync retain their normal policies. CT intake and its watcher are paused. The outbox dispatcher, deadline scheduler and workflow notifications are paused, including in-app notifications.

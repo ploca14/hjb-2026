@@ -105,7 +105,10 @@ public sealed partial class LegacyImporter(
     private sealed record LPatient(int Id, string BirthNumber, string LastName, string FirstName, DateTime CreatedAt, DateTime? UpdatedAt);
     private sealed record LSeries(int Id, int PatientId, string Name, int? DownloadPhysicistId, int? ContouringPhysicianId,
         DateOnly? StartDate, DateOnly? ContouringDate, int? PlanningPhysicistId, bool Archived, bool Deleted, string? Note,
-        DateTime CreatedAt, DateTime? UpdatedAt);
+        DateTime CreatedAt, DateTime? UpdatedAt)
+    {
+        public DateOnly? CtSimulationDate { get; init; }
+    }
     private sealed record LCourse(int Id, int SeriesId, string Name, int? SiteId, int? TechniqueId, int? MachineId,
         bool Planned, bool Verified, bool Active, DateTime CreatedAt, DateTime? UpdatedAt);
 
@@ -168,10 +171,11 @@ public sealed partial class LegacyImporter(
 
     private sealed record PendingIssue(object Entity, string Rule, string Detail);
 
-    private async Task<MigrationReportDto> TransformAsync(LegacyImportRun run, LegacyData src, CancellationToken ct)
+    private async Task<MigrationReportDto> TransformAsync(LegacyImportRun run, LegacyData src, CancellationToken ct, MirrorChanges? mirror = null)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var issues = new List<PendingIssue>();
+        var existing = mirror?.Existing;
 
         // Users: Lekar + Fyzik → Users without login; the demo logins take over their mapped legacy person.
         var roles = await db.Roles.ToDictionaryAsync(r => r.Name, ct);
@@ -190,6 +194,7 @@ public sealed partial class LegacyImporter(
         User MapPerson(LPerson p, string table, string externalPrefix, Role role)
         {
             var key = $"{table}:{p.Id}";
+            if (existing?.Users.GetValueOrDefault(key) is { } saved) return saved;
             var user = demoByLegacyKey.GetValueOrDefault(key);
             if (user is null)
             {
@@ -215,24 +220,30 @@ public sealed partial class LegacyImporter(
         }
 
         // Lookups.
-        var sites = src.Sites.ToDictionary(x => x.Id, x => Add(new Site { Name = x.Name, Note = x.Note, IsActive = x.IsActive, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, LegacyId = x.Id }));
-        var techniques = src.Techniques.ToDictionary(x => x.Id, x => Add(new Technique
+        var sites = src.Sites.ToDictionary(x => x.Id, x => existing?.Sites.GetValueOrDefault(x.Id) ?? Add(new Site { Name = x.Name, Note = x.Note, IsActive = x.IsActive, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, LegacyId = x.Id }));
+        var techniques = src.Techniques.ToDictionary(x => x.Id, x => existing?.Techniques.GetValueOrDefault(x.Id) ?? Add(new Technique
         {
             Name = x.Name, Note = x.Note, IsActive = x.IsActive, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, LegacyId = x.Id,
             PlanningDays = x.PlanningDays, RequiresVerification = x.RequiresVerification,
         }));
-        var machines = src.Machines.ToDictionary(x => x.Id, x => Add(new Machine
+        var machines = src.Machines.ToDictionary(x => x.Id, x => existing?.Machines.GetValueOrDefault(x.Id) ?? Add(new Machine
         {
             Name = x.Name, Note = x.Note, IsActive = x.IsActive, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, LegacyId = x.Id,
             ExternalId = MachineExternalIds.ByLegacyId.GetValueOrDefault(x.Id), // ARIA id (the pack seeds none)
         }));
 
         // Patients.
-        var patients = src.Patients.ToDictionary(x => x.Id, x => Add(new Patient
+        var patients = src.Patients.ToDictionary(x => x.Id, x =>
         {
-            BirthNumber = x.BirthNumber, LastName = x.LastName, FirstName = x.FirstName,
-            CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, LegacyId = x.Id,
-        }));
+            var patient = existing?.Patients.GetValueOrDefault(x.Id)
+                ?? Add(new Patient { CreatedAt = x.CreatedAt, LegacyId = x.Id });
+            patient.BirthNumber = x.BirthNumber;
+            patient.LastName = x.LastName;
+            patient.FirstName = x.FirstName;
+            patient.IsDeleted = false;
+            if (mirror is null) patient.UpdatedAt = x.UpdatedAt;
+            return patient;
+        });
 
         // Series: Nazev "C2" → Number 2 + LegacyCode.
         var series = new Dictionary<int, Series>();
@@ -243,19 +254,17 @@ public sealed partial class LegacyImporter(
             var nextFree = parsedNumbers + 1;
             foreach (var l in group.OrderBy(s => s.Id))
             {
-                var entity = new Series
-                {
-                    Patient = patients[l.PatientId],
-                    LegacyCode = l.Name,
-                    ContouringDate = l.ContouringDate,
-                    StartDate = l.StartDate,
-                    IsArchived = l.Archived,
-                    IsDeleted = l.Deleted,
-                    Note = l.Note,
-                    CreatedAt = l.CreatedAt,
-                    UpdatedAt = l.UpdatedAt,
-                    LegacyId = l.Id,
-                };
+                var entity = existing?.Series.GetValueOrDefault(l.Id)
+                    ?? Add(new Series { CreatedAt = l.CreatedAt, LegacyId = l.Id });
+                entity.Patient = patients[l.PatientId];
+                entity.LegacyCode = l.Name;
+                entity.ContouringDate = l.ContouringDate;
+                entity.CtSimulationDate = l.CtSimulationDate;
+                entity.StartDate = l.StartDate;
+                entity.IsArchived = l.Archived;
+                entity.IsDeleted = l.Deleted;
+                entity.Note = l.Note;
+                if (mirror is null) entity.UpdatedAt = l.UpdatedAt;
                 if (ParseSeriesCode(l.Name) is { } number)
                 {
                     entity.Number = number;
@@ -273,7 +282,7 @@ public sealed partial class LegacyImporter(
                     issues.Add(new(entity, DataIssueRules.UnparsableCode,
                         $"Název série \"{l.Name}\" neodpovídá tvaru C{{n}}; dočasně přiděleno číslo {entity.Number} (Access SerieID {l.Id})."));
                 }
-                series[l.Id] = Add(entity);
+                series[l.Id] = entity;
             }
         }
 
@@ -286,18 +295,15 @@ public sealed partial class LegacyImporter(
             var nextFree = group.Select(c => ParseCourseCode(c.Name)?.Course ?? 0).DefaultIfEmpty(0).Max() + 1;
             foreach (var l in group.OrderBy(c => c.Id))
             {
-                var entity = new Course
-                {
-                    Series = parent,
-                    LegacyCode = l.Name,
-                    IsPlanned = l.Planned,
-                    IsVerified = l.Verified,
-                    IsActive = l.Active,
-                    CreatedAt = l.CreatedAt,
-                    UpdatedAt = l.UpdatedAt,
-                    LegacyId = l.Id,
-                };
-                parent.Courses.Add(entity);
+                var entity = existing?.Courses.GetValueOrDefault(l.Id)
+                    ?? Add(new Course { CreatedAt = l.CreatedAt, LegacyId = l.Id });
+                entity.Series = parent;
+                entity.LegacyCode = l.Name;
+                entity.IsPlanned = l.Planned;
+                entity.IsVerified = l.Verified;
+                entity.IsActive = l.Active;
+                if (mirror is null) entity.UpdatedAt = l.UpdatedAt;
+                if (!parent.Courses.Contains(entity)) parent.Courses.Add(entity);
                 courses[l.Id] = entity;
                 entity.Site = Ref(sites, l.SiteId, "LokalitaID", l, entity);
                 entity.Technique = Ref(techniques, l.TechniqueId, "TechnikaID", l, entity);
@@ -312,7 +318,7 @@ public sealed partial class LegacyImporter(
                         issues.Add(new(entity, DataIssueRules.CourseSeriesMismatch,
                             $"Kurz {l.Name} je zařazen pod sérií {parent.LegacyCode}; číslo kurzu převzato jako {code.Course} (Access KurzID {l.Id})."));
                     }
-                    else if (!used.Add(code.Course))
+                    if (!used.Add(code.Course))
                     {
                         entity.HasOpenDataIssue = true;
                         issues.Add(new(entity, DataIssueRules.DuplicateCourseNumber,
@@ -340,6 +346,7 @@ public sealed partial class LegacyImporter(
 
         // Step states from the assignee columns (the scripts fill *DatumCas with SYSDATETIME() even when nobody is
         // assigned, so only the assignee columns count). CompletedAt stays null: Access never stored real times.
+        db.ChangeTracker.DetectChanges(); // Fix up relationship changes before deriving the workflow.
         var stepStates = 0;
         foreach (var l in src.Series)
         {
@@ -353,7 +360,11 @@ public sealed partial class LegacyImporter(
 
             foreach (var def in WorkflowSteps.Definitions.Where(d => d.Scope == StepScope.Series))
             {
-                var state = new WorkflowStepState { Step = def.Step, Status = StepStatus.Pending };
+                var state = s.Steps.SingleOrDefault(x => x.Step == def.Step) ?? new WorkflowStepState { Step = def.Step };
+                state.Status = StepStatus.Pending;
+                state.Assignee = null;
+                state.CompletedBy = null;
+                state.CompletedAt = null;
                 switch (def.Step)
                 {
                     case WorkflowStep.CtSimulation:
@@ -381,13 +392,28 @@ public sealed partial class LegacyImporter(
                         if (l.Archived && planned) state.Status = StepStatus.Done;
                         break;
                 }
-                s.Steps.Add(state);
+                if (!s.Steps.Contains(state)) s.Steps.Add(state);
             }
-            foreach (var course in s.Courses)
+            foreach (var course in mirror is null ? s.Courses : activeCourses)
             {
-                var verification = new WorkflowStepState { Step = WorkflowStep.Verification, Course = course, Status = StepStatus.Pending };
-                if (course.IsVerified) verification.Status = StepStatus.Done;
-                s.Steps.Add(verification);
+                var verification = s.Steps.SingleOrDefault(x => x.Step == WorkflowStep.Verification && x.Course == course)
+                    ?? new WorkflowStepState { Step = WorkflowStep.Verification, Course = course };
+                verification.Status = course.IsVerified ? StepStatus.Done : StepStatus.Pending;
+                if (mirror is not null)
+                {
+                    verification.Assignee = null;
+                    verification.CompletedBy = null;
+                    verification.CompletedAt = null;
+                }
+                if (!s.Steps.Contains(verification)) s.Steps.Add(verification);
+            }
+            if (mirror is not null)
+            {
+                foreach (var state in s.Steps.Where(x => x.Course is { } course && (!course.IsActive || course.Series != s)).ToList())
+                {
+                    s.Steps.Remove(state);
+                    db.Remove(state);
+                }
             }
             workflow.Recalculate(s);
             stepStates += s.Steps.Count;
@@ -401,10 +427,14 @@ public sealed partial class LegacyImporter(
             return null;
         }
 
+        if (mirror is not null) mirror.CaptureChanges(db, now);
         await db.SaveChangesAsync(ct);
 
         // Data issues + one SeriesCreated event per migrated series (so the history is not empty).
         var events = new EventLog(db, new SystemActor(Actor), time);
+        var openIssues = mirror is null ? null : (await db.DataIssues.AsNoTracking()
+            .Where(i => i.Status == DataIssueStatus.Open).ToListAsync(ct))
+            .Select(i => (i.EntityType, i.EntityId, i.Rule, i.Detail)).ToHashSet();
         foreach (var issue in issues)
         {
             var (entityType, entityId) = issue.Entity switch
@@ -413,17 +443,19 @@ public sealed partial class LegacyImporter(
                 Course c => (nameof(Course), c.Id),
                 _ => ("Unknown", 0),
             };
+            if (openIssues is not null && !openIssues.Add((entityType, entityId, issue.Rule, issue.Detail))) continue;
             db.DataIssues.Add(new DataIssue
             {
                 EntityType = entityType, EntityId = entityId, Rule = issue.Rule, Detail = issue.Detail,
                 Status = DataIssueStatus.Open, CreatedAt = now,
             });
         }
-        foreach (var s in series.Values)
+        foreach (var s in mirror is null ? series.Values.AsEnumerable() : [])
         {
             events.Append(EventTypes.SeriesCreated, nameof(Series), s.Id, s.Id, s.PatientId,
                 data: new { s.Number, s.CtSimulationDate, s.ContouringDate, s.StartDate, legacyCode = s.LegacyCode, source = "legacy" });
         }
+        mirror?.AppendEvents(events);
         await db.SaveChangesAsync(ct);
 
         // Report.

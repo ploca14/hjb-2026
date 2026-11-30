@@ -63,6 +63,8 @@ jobs:
             echo "::error::deploy/sql/rtcareflow-migrations.sql is stale. Run 'tools/db/gen-migrations-script.sh' and commit it."
             exit 1
           }
+      - name: Install Access reader for pilot tests
+        run: sudo apt-get update && sudo apt-get install -y mdbtools
       - name: Test
         run: dotnet test --configuration Release --no-build --logger "trx;LogFileName=results.trx" --logger "console;verbosity=normal"
       - name: Summarize tests (fail on unexpected skips)

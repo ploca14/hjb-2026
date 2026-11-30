@@ -4114,6 +4114,54 @@
         }
       }
     },
+    "/api/pilot/status": {
+      "get": {
+        "tags": [
+          "Pilot"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pilot/sync": {
+      "post": {
+        "tags": [
+          "Pilot"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotSyncResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/data-issues": {
       "get": {
         "tags": [
@@ -8504,6 +8552,67 @@
           }
         }
       },
+      "PilotStatusDto": {
+        "required": [
+          "isMirror",
+          "lastSync"
+        ],
+        "type": "object",
+        "properties": {
+          "isMirror": {
+            "type": "boolean"
+          },
+          "lastSync": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PilotSyncResult": {
+        "required": [
+          "finishedAt",
+          "seriesRead",
+          "coursesRead",
+          "created",
+          "updated",
+          "deleted",
+          "issues"
+        ],
+        "type": "object",
+        "properties": {
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seriesRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "coursesRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deleted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issues": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ProblemDetails": {
         "type": "object",
         "properties": {
@@ -9859,6 +9968,9 @@
     {
       "name": "FHIR R4",
       "description": "Jen čtení: pacienti (`Patient`), série (`EpisodeOfCare`) a pracovní kroky (`Task`) ve formátu HL7 FHIR R4."
+    },
+    {
+      "name": "Pilot"
     }
   ]
 }

@@ -357,3 +357,17 @@ public class LegacyImportRun
     /// <summary>JSON of MigrationReportDto.</summary>
     public string Report { get; set; } = "{}";
 }
+
+public class PilotSyncRun
+{
+    public int Id { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime FinishedAt { get; set; }
+    public string SourceHash { get; set; } = "";
+    public int SeriesRead { get; set; }
+    public int CoursesRead { get; set; }
+    public int Created { get; set; }
+    public int Updated { get; set; }
+    public int Deleted { get; set; }
+    public int Issues { get; set; }
+}
