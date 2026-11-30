@@ -1,5 +1,10 @@
 # Nasazení RT-CareFlow na server
 
+> **Změna postupu.** Instalace je teď jeden soubor `compose.yml` (obraz se stáhne z GHCR) a jeden soubor `.env` podle `.env.example`;
+> povinné jsou jen databáze, `ADMIN_PASSWORD` a `PUBLIC_URL`. Postup níže popisuje předchozí tři soubory a bude přepsán;
+> příkazy `docker compose -f docker-compose.prod*.yml …` nahradí `docker compose up -d`, volby `-f docker-compose.prod.db.yml`,
+> `--profile whisper` a `-f docker-compose.local-ai.yml` nahradí `COMPOSE_PROFILES=db`, `whisper`, `local-ai` v `.env`.
+
 Návod pro IT MOÚ: jak RT-CareFlow rozběhnout na vlastním serveru. Podrobný seznam všech nastavení je v
 [DEPLOYMENT.md](DEPLOYMENT.md) (anglicky); tady je postup krok za krokem.
 

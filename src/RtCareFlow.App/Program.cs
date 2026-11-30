@@ -13,6 +13,11 @@ using Scalar.AspNetCore;
 // Composition root only. Each lane registers itself through its own extension methods.
 var builder = WebApplication.CreateBuilder(args);
 
+// Production: one clear line (Czech + English) per missing required setting, then exit; then generated API keys.
+try { StartupChecks.RequireSettings(builder.Configuration, builder.Environment); }
+catch (StartupConfigException e) when (StartupChecks.IsRealProcess) { Console.Error.WriteLine(e.Message); return 1; }
+StartupChecks.EnsureApiKeys(builder.Configuration, builder.Environment);
+
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 {
     doc.Info.Version = "v1";
@@ -41,7 +46,8 @@ builder.Services.AddAi(builder.Configuration);             // demo-only AI (dele
 
 var app = builder.Build();
 
-await app.InitializeDatabaseAsync();
+try { await app.InitializeDatabaseAsync(); }
+catch (StartupConfigException e) when (StartupChecks.IsRealProcess) { Console.Error.WriteLine(e.Message); return 1; }
 
 // First: behind the hospital's TLS proxy the scheme and client IP come from X-Forwarded-*, and the auth cookie's
 // Secure flag (SameAsRequest) depends on them. Only the configured proxies/networks are trusted.
@@ -84,5 +90,6 @@ app.MapFallback("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 
 app.Run();
+return 0;
 
 public partial class Program;

@@ -90,12 +90,18 @@ public sealed class OutboxDispatcher(IAriaGateway aria, AriaBatchFileWriter batc
 
 /// <summary>Processes due outbox messages (one batch).</summary>
 public sealed class OutboxProcessor(AppDbContext db, OutboxDispatcher dispatcher, IOptions<OutboxOptions> options,
-    TimeProvider time, ILogger<OutboxProcessor> log)
+    TimeProvider time, ILogger<OutboxProcessor> log, IOptions<AriaOptions> aria, IOptions<SmtpOptions> smtp)
 {
     public async Task<int> ProcessDueAsync(int max = 20, CancellationToken ct = default)
     {
         var now = time.GetUtcNow().UtcDateTime;
+        // A channel without settings is skipped: its messages stay Pending with a note, nothing counts as a failed attempt.
+        var ariaOff = !ChannelAvailability.AriaConfigured(aria.Value);
+        var emailOff = !ChannelAvailability.EmailConfigured(smtp.Value);
+        if (ariaOff) await MarkWaitingAsync(OutboxChannel.AriaApi, ChannelAvailability.AriaWaiting, ct);
+        if (emailOff) await MarkWaitingAsync(OutboxChannel.Email, ChannelAvailability.EmailWaiting, ct);
         var due = await db.OutboxMessages
+            .Where(m => !(ariaOff && m.Channel == OutboxChannel.AriaApi) && !(emailOff && m.Channel == OutboxChannel.Email))
             .Where(m => (m.Status == OutboxStatus.Pending || m.Status == OutboxStatus.Failed) && (m.NextAttemptAt == null || m.NextAttemptAt <= now))
             // A soft-deleted series sends nothing: its unsent messages wait (and go out if the series is restored).
             .Where(m => m.SeriesId == null || !db.Series.Any(s => s.Id == m.SeriesId && s.IsDeleted))
@@ -126,6 +132,11 @@ public sealed class OutboxProcessor(AppDbContext db, OutboxDispatcher dispatcher
         }
         return due.Count;
     }
+
+    private Task MarkWaitingAsync(OutboxChannel channel, string note, CancellationToken ct) =>
+        db.OutboxMessages
+            .Where(m => m.Channel == channel && m.Status == OutboxStatus.Pending && (m.LastError == null || m.LastError != note))
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.LastError, note), ct);
 }
 
 public sealed class OutboxSenderService(IServiceScopeFactory scopes, IOptions<OutboxOptions> options, ILogger<OutboxSenderService> log)

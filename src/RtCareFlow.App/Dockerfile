@@ -6,7 +6,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS base
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080
 # Hospital CA: trust every certificate file (*.crt/*.pem) in /certs on top of the system roots, so ARIA over https,
-# SMTP TLS and SQL Server with Encrypt=True work against an internal CA. Mount a folder there (docker-compose.prod.yml
+# SMTP TLS and SQL Server with Encrypt=True work against an internal CA. Mount a folder there (compose.yml
 # mounts ./certs); an empty or missing /certs changes nothing. Needs no root: .NET reads the folder itself.
 ENV SSL_CERT_DIR=/etc/ssl/certs:/certs
 EXPOSE 8080
@@ -18,17 +18,17 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
-# false = production login page without the demo accounts and password (docker-compose.prod.yml)
+# false = production login page without the demo accounts and password (release image, .github/workflows/release.yml)
 ARG VITE_DEMO_LOGIN=true
 ENV VITE_DEMO_LOGIN=$VITE_DEMO_LOGIN
-# Anything but "on" = no AI assistant in the UI at all (docker-compose.prod.yml sets it from AI_API_KEY)
+# Anything but "on" = no AI assistant in the UI at all (the release workflow sets it per image variant)
 ARG VITE_AI=on
 ENV VITE_AI=$VITE_AI
 # Seconds the assistant waits for the model's first output before giving up (default 45; a local model on CPU needs more)
 ARG VITE_AI_IDLE_SECONDS=
 ENV VITE_AI_IDLE_SECONDS=$VITE_AI_IDLE_SECONDS
 # "local" = dictation only through the local Whisper server (/api/ai/transcribe); empty = browser speech service / Gemini
-# (docker-compose.prod.yml sets it from TRANSCRIBE_URL)
+# (the -ai-local image)
 ARG VITE_DICTATION=
 ENV VITE_DICTATION=$VITE_DICTATION
 RUN npx vite build --outDir /out/wwwroot --emptyOutDir
@@ -41,7 +41,7 @@ RUN dotnet restore src/RtCareFlow.App/RtCareFlow.App.csproj
 COPY src/RtCareFlow.App/ src/RtCareFlow.App/
 RUN dotnet publish src/RtCareFlow.App/RtCareFlow.App.csproj -c Release -o /out/app --no-restore -p:OpenApiGenerateDocuments=false
 
-# The app without any demo data: the stage `docker compose -f docker-compose.prod.yml` builds (the default target).
+# The app without any demo data: the stage compose.yml (--build) and the release workflow build (the default target).
 FROM base AS runtime
 COPY --from=build /out/app ./
 COPY --from=web /out/wwwroot ./wwwroot

@@ -169,7 +169,7 @@ public static class IntakeApiKeys
     {
         if (Interlocked.Exchange(ref _warned, 1) == 0)
             log.LogWarning("The CT intake API is disabled: no Intake:ApiKeys are configured and the demo key is not allowed here. " +
-                           "Set Intake__ApiKeys__<system> (docker-compose.prod.yml: INTAKE_API_KEY).");
+                           "Set Intake__ApiKeys__<system> (compose.yml: INTAKE_API_KEY; without it the production container generates one).");
     }
 
     public static string? Authenticate(string? presented, IntakeOptions options)

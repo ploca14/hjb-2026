@@ -1,6 +1,6 @@
 # Test harness for the hospital CA (docs/NASAZENI.md): the app talks to ARIA, SMTP and SQL Server over TLS with
 # certificates signed by a throwaway CA. Combine with the production files, see tools/ca-test/run.sh:
-#   docker compose -f docker-compose.prod.yml -f docker-compose.prod.db.yml -f tools/ca-test/docker-compose.ca-test.yml ...
+#   COMPOSE_PROFILES=db docker compose -f compose.yml -f tools/ca-test/docker-compose.ca-test.yml up --build ...
 # Test only: it opens ports on 127.0.0.1 and enables demo users.
 services:
   db:

@@ -1,4 +1,4 @@
-# RT-CareFlow: `docker compose up --build` → app on http://localhost:8080
+# RT-CareFlow: `docker compose -f docker-compose.yml up --build` (plain `docker compose` picks compose.yml, the production file) → app on http://localhost:8080
 # Host ports are overridable (APP_PORT, ARIA_PORT, MAILPIT_PORT, DB_PORT) so several checkouts can coexist.
 name: rtcareflow
 
@@ -30,7 +30,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      # Demo: the built-in demo keys and ARIA login are allowed (a real deployment uses docker-compose.prod.yml).
+      # Demo: the built-in demo keys and ARIA login are allowed (a real deployment uses compose.yml).
       Security__AllowDemoDefaults: "true"
       # The API explorer (/api/docs) is off outside Development unless enabled; the demo shows it (login required).
       Docs__Enabled: "true"
