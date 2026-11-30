@@ -147,20 +147,20 @@ export function SeriesActions({ s }: { s: SeriesDetail }) {
       },
     )
 
-  const setArchived = (isArchived: boolean, undo: boolean): Promise<unknown> => {
+  const setArchived = (isArchived: boolean, undo: boolean, version = s.version): Promise<unknown> => {
     // Only archiving is checked; a series already in the archive can always come back.
     if (isArchived && missingArchivePeople(s)) {
       toast({ title: 'Archivace se nezdařila', description: ARCHIVE_MISSING_PEOPLE, tone: 'warn' })
       return Promise.resolve()
     }
-    return archive.mutateAsync({ id: s.id, isArchived }).then(
+    return archive.mutateAsync({ id: s.id, isArchived, version }).then(
       (d) =>
         toast({
           title: d.isArchived ? 'Série archivována' : 'Série vrácena z archivu',
           description: `Série ${d.code}`,
           tone: 'ok',
           // A misclick on ⋯ → Archivovat is one press away from being undone; the undo itself offers no undo.
-          action: undo ? { label: 'Vrátit', onAction: () => setArchived(!isArchived, false) } : undefined,
+          action: undo ? { label: 'Vrátit', onAction: () => setArchived(!isArchived, false, d.version) } : undefined,
         }),
       (e) => toast({ title: 'Archivace se nezdařila', description: errorText(e), tone: 'warn' }),
     )

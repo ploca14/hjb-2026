@@ -5908,6 +5908,7 @@ export interface components {
         ArchiveSeriesRequest: {
             isArchived: boolean;
             reason: null | string;
+            version: string;
         };
         /** @description Every active person (with or without login) who can be assigned to a step. */
         AssignableUserDto: {
@@ -5970,6 +5971,7 @@ export interface components {
             isActive: boolean;
             note: null | string;
             hasOpenDataIssue: boolean;
+            version: string;
         };
         /** @description Number null → next free number; a higher unused number is allowed. */
         CreateCourseRequest: {
@@ -6765,6 +6767,7 @@ export interface components {
             lastName: string;
             firstName: string;
             series: components["schemas"]["SeriesListItemDto"][];
+            version: string;
         };
         PatientDto: {
             /** Format: int32 */
@@ -6774,6 +6777,7 @@ export interface components {
             firstName: string;
             /** Format: int32 */
             seriesCount: number;
+            version: string;
         };
         PatientSegmentDto: {
             /** @description Standard | Stereotactic | Paediatric | NonStandard | Tbi (from the patient's activities). */
@@ -6796,6 +6800,7 @@ export interface components {
             birthNumber: string;
             lastName: string;
             firstName: string;
+            version: string;
         };
         PermissionDto: {
             code: string;
@@ -6892,6 +6897,7 @@ export interface components {
             courses: components["schemas"]["CourseDto"][];
             steps: components["schemas"]["StepDto"][];
             dataIssues: components["schemas"]["SeriesDataIssueDto"][];
+            version: string;
         };
         /** @enum {unknown} */
         SeriesFilter: "All" | "Mine" | "StartingWithin3Days" | "ReadyForPlanning" | "IncompleteRecords" | "ContouringOverdue" | "Archived" | null;
@@ -6947,6 +6953,7 @@ export interface components {
             courses: components["schemas"]["CourseDto"][];
             highlights: components["schemas"]["SeriesHighlightsDto"];
             hasOpenDataIssue: boolean;
+            version: string;
         };
         SeriesListResponse: {
             items: components["schemas"]["SeriesListItemDto"][];
@@ -7008,6 +7015,7 @@ export interface components {
             /** Format: date-time */
             completedAt: null | string;
             completedByName: null | string;
+            version: string;
         };
         /** @enum {unknown} */
         StepScope: "Series" | "Course";
@@ -7061,11 +7069,13 @@ export interface components {
             isActive: boolean;
             note: null | string;
             reason: null | string;
+            version: string;
         };
         UpdatePatientRequest: {
             lastName: string;
             firstName: string;
             reason: null | string;
+            version: string;
         };
         UpdatePreferencesRequest: {
             /** @description "overview" | "classic" | "kanban" */
@@ -7081,6 +7091,7 @@ export interface components {
             startDate: null | string;
             note: null | string;
             reason: null | string;
+            version: string;
         };
         /** @description Password null → unchanged. */
         UpdateUserRequest: {

@@ -10,9 +10,9 @@ async function otherSessionMovesMachine(browser: Browser, page: Page, seriesId: 
   const machineId = lookups.machines[0]!.id
   const other = await browser.newContext({ baseURL: test.info().project.use.baseURL })
   await other.request.post('/api/auth/login', { data: { userName: 'fyzik', password: 'Demo123!' } })
-  const c = (await detailOf(page, seriesId)).courses[0]! as unknown as { id: number; siteId: number | null; techniqueId: number | null; isPlanned: boolean; isVerified: boolean; isActive: boolean; note: string | null }
+  const c = (await detailOf(page, seriesId)).courses[0]! as unknown as { id: number; siteId: number | null; techniqueId: number | null; isPlanned: boolean; isVerified: boolean; isActive: boolean; note: string | null; version: string }
   const r = await other.request.put(`/api/courses/${c.id}`, {
-    data: { siteId: c.siteId, techniqueId: c.techniqueId, machineId, isPlanned: c.isPlanned, isVerified: c.isVerified, isActive: c.isActive, note: c.note, reason: 'Přesun při poruše' },
+    data: { siteId: c.siteId, techniqueId: c.techniqueId, machineId, isPlanned: c.isPlanned, isVerified: c.isVerified, isActive: c.isActive, note: c.note, reason: 'Přesun při poruše', version: c.version },
   })
   expect(r.ok(), await r.text()).toBe(true)
   await other.close()

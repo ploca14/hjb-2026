@@ -14,6 +14,7 @@ public class PatientConfiguration : IEntityTypeConfiguration<Patient>
         e.ToTable("Patients");
         e.Property(x => x.BirthNumber).HasMaxLength(10).IsUnicode(false).IsRequired();
         e.Property(x => x.IsDeleted).HasDefaultValue(false);
+        e.Property(x => x.RowVersion).IsRowVersion();
         e.HasIndex(x => x.BirthNumber).IsUnique().HasFilter("[IsDeleted] = 0");
         e.Property(x => x.LastName).HasMaxLength(100).IsRequired();
         e.Property(x => x.FirstName).HasMaxLength(100).IsRequired();
@@ -27,6 +28,7 @@ public class SeriesConfiguration : IEntityTypeConfiguration<Series>
         e.ToTable("Series", t => t.HasCheckConstraint("CK_Series_Number", "[Number] >= 1"));
         e.HasOne(x => x.Patient).WithMany(p => p.Series).HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
         e.Property(x => x.LegacyCode).HasMaxLength(255);
+        e.Property(x => x.RowVersion).IsRowVersion();
         e.Property(x => x.IsArchived).HasDefaultValue(false);
         e.Property(x => x.IsDeleted).HasDefaultValue(false);
         e.HasIndex(x => new { x.PatientId, x.Number }).IsUnique().HasFilter("[HasOpenDataIssue] = 0 AND [IsDeleted] = 0");
@@ -45,6 +47,7 @@ public class CourseConfiguration : IEntityTypeConfiguration<Course>
         e.HasOne(x => x.Technique).WithMany().HasForeignKey(x => x.TechniqueId).OnDelete(DeleteBehavior.Restrict);
         e.HasOne(x => x.Machine).WithMany().HasForeignKey(x => x.MachineId).OnDelete(DeleteBehavior.Restrict);
         e.Property(x => x.LegacyCode).HasMaxLength(255);
+        e.Property(x => x.RowVersion).IsRowVersion();
         e.HasIndex(x => new { x.SeriesId, x.Number }).IsUnique().HasFilter("[HasOpenDataIssue] = 0");
     }
 }
@@ -135,6 +138,7 @@ public class WorkflowStepStateConfiguration : IEntityTypeConfiguration<WorkflowS
     public void Configure(EntityTypeBuilder<WorkflowStepState> e)
     {
         e.ToTable("WorkflowStepStates");
+        e.Property(x => x.RowVersion).IsRowVersion();
         e.HasOne(x => x.Series).WithMany(s => s.Steps).HasForeignKey(x => x.SeriesId).OnDelete(DeleteBehavior.Restrict);
         e.HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Restrict);
         e.HasOne(x => x.Assignee).WithMany().HasForeignKey(x => x.AssigneeUserId).OnDelete(DeleteBehavior.Restrict);

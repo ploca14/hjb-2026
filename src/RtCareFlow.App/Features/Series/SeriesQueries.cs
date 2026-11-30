@@ -105,14 +105,14 @@ public sealed class SeriesQueries(AppDbContext db, IAppClock clock)
                 return new StepDto(x.State.Id, x.State.Step, x.Def.DisplayName, x.Def.ShortCode, x.Def.Order, x.Def.Scope,
                     x.State.CourseId, course is null ? null : CourseCode(s, course), x.State.Status, IsLate(x.State),
                     x.Def.ResponsibleRole, x.Def.IsReportedToAria, x.State.AssigneeUserId, x.State.Assignee?.DisplayName,
-                    x.State.DueDate, x.State.CompletedAt, x.State.CompletedBy?.DisplayName);
+                    x.State.DueDate, x.State.CompletedAt, x.State.CompletedBy?.DisplayName, RowVersions.Encode(x.State.RowVersion));
             })
             .ToList();
 
         return new SeriesDetailDto(s.Id, s.Number, s.Code, s.LegacyCode,
-            new PatientSummaryDto(s.Patient.Id, s.Patient.BirthNumber, s.Patient.LastName, s.Patient.FirstName),
+            new PatientSummaryDto(s.Patient.Id, s.Patient.BirthNumber, s.Patient.LastName, s.Patient.FirstName, RowVersions.Encode(s.Patient.RowVersion)),
             s.CtSimulationDate, s.ContouringDate, s.RecordAndVerifyDate, s.StartDate, DaysToStart(s), s.IsArchived, s.Note,
-            CurrentState(s)?.Step, Highlights(s), courses.Select(c => ToCourseDto(s, c)).ToList(), steps, issues);
+            CurrentState(s)?.Step, Highlights(s), courses.Select(c => ToCourseDto(s, c)).ToList(), steps, issues, RowVersions.Encode(s.RowVersion));
     }
 
     // ---------- CSV ----------
@@ -214,7 +214,7 @@ public sealed class SeriesQueries(AppDbContext db, IAppClock clock)
             current?.Step, current?.AssigneeUserId, current?.Assignee?.DisplayName,
             StepStrip(s),
             s.Courses.OrderBy(c => c.Number).Select(c => ToCourseDto(s, c)).ToList(),
-            Highlights(s), s.HasOpenDataIssue || s.Courses.Any(c => c.HasOpenDataIssue));
+            Highlights(s), s.HasOpenDataIssue || s.Courses.Any(c => c.HasOpenDataIssue), RowVersions.Encode(s.RowVersion));
 
         static string? PersonOf(WorkflowStepState? st) => (st?.Assignee ?? st?.CompletedBy)?.DisplayName;
     }
@@ -239,7 +239,7 @@ public sealed class SeriesQueries(AppDbContext db, IAppClock clock)
 
     private static CourseDto ToCourseDto(SeriesEntity s, Course c) => new(c.Id, c.Number, CourseCode(s, c), c.LegacyCode,
         c.SiteId, c.Site?.Name, c.TechniqueId, c.Technique?.Name, c.Technique?.RequiresVerification ?? false,
-        c.MachineId, c.Machine?.Name, c.IsPlanned, c.IsVerified, c.IsActive, c.Note, c.HasOpenDataIssue);
+        c.MachineId, c.Machine?.Name, c.IsPlanned, c.IsVerified, c.IsActive, c.Note, c.HasOpenDataIssue, RowVersions.Encode(c.RowVersion));
 
     private static List<SeriesEntity> Sort(List<SeriesEntity> rows, SeriesSort sort) => (sort switch
     {

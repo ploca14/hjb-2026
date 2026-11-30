@@ -72,7 +72,9 @@ public record SeriesListItemDto(
     IReadOnlyList<StepSummaryDto> Steps,
     IReadOnlyList<CourseDto> Courses,
     SeriesHighlightsDto Highlights,
-    bool HasOpenDataIssue);
+    bool HasOpenDataIssue,
+    /// Opaque base64 rowversion; send it back with the form save (409 ConcurrencyConflict when the row changed meanwhile).
+    string Version);
 
 /// <summary>The orange highlights from Popis funkci.txt plus overdue steps.</summary>
 public record SeriesHighlightsDto(
@@ -109,7 +111,9 @@ public record CourseDto(
     bool IsVerified,
     bool IsActive,
     string? Note,
-    bool HasOpenDataIssue);
+    bool HasOpenDataIssue,
+    /// Opaque base64 rowversion; send it back with the form save (409 ConcurrencyConflict when the row changed meanwhile).
+    string Version);
 
 public record StepDto(
     int Id,
@@ -129,9 +133,11 @@ public record StepDto(
     string? AssigneeName,
     DateOnly? DueDate,
     DateTime? CompletedAt,
-    string? CompletedByName);
+    string? CompletedByName,
+    /// Opaque base64 rowversion; send it back with the form save (409 ConcurrencyConflict when the row changed meanwhile).
+    string Version);
 
-public record PatientSummaryDto(int Id, string BirthNumber, string LastName, string FirstName);
+public record PatientSummaryDto(int Id, string BirthNumber, string LastName, string FirstName, string Version);
 
 public record SeriesDetailDto(
     int Id,
@@ -150,7 +156,9 @@ public record SeriesDetailDto(
     SeriesHighlightsDto Highlights,
     IReadOnlyList<CourseDto> Courses,
     IReadOnlyList<StepDto> Steps,
-    IReadOnlyList<SeriesDataIssueDto> DataIssues);
+    IReadOnlyList<SeriesDataIssueDto> DataIssues,
+    /// Opaque base64 rowversion; send it back with the form save (409 ConcurrencyConflict when the row changed meanwhile).
+    string Version);
 
 public record SeriesDataIssueDto(int Id, string EntityType, int EntityId, string Rule, string Detail, DataIssueStatus Status);
 
@@ -160,9 +168,11 @@ public record UpdateSeriesRequest(
     DateOnly? ContouringDate,
     DateOnly? StartDate,
     string? Note,
-    string? Reason);
+    string? Reason,
+    /// The series' `version` from when the form was opened (required; 409 ConcurrencyConflict when it changed).
+    string Version);
 
-public record ArchiveSeriesRequest(bool IsArchived, string? Reason);
+public record ArchiveSeriesRequest(bool IsArchived, string? Reason, string Version);
 
 /// <summary>Body of the soft-delete endpoints; <c>reason</c> is mandatory (1–500 characters).</summary>
 public record DeleteRequest(string? Reason);
@@ -191,7 +201,9 @@ public record UpdateCourseRequest(
     bool IsVerified,
     bool IsActive,
     string? Note,
-    string? Reason);
+    string? Reason,
+    /// The course's `version` from when the form was opened (required; 409 ConcurrencyConflict when it changed).
+    string Version);
 
 public record EventDto(
     long Id,

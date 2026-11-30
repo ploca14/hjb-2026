@@ -99,7 +99,7 @@ public sealed class MachineForecastService(
             await tx.CommitAsync(ct);
             return new ApplyMachineRebalanceDto(preview.Moves.Count);
         }
-        catch (Exception error) when (error.GetBaseException() is SqlException { Number: 1205 })
+        catch (Exception error) when (error.GetBaseException() is SqlException { Number: 1205 } || error is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
         {
             throw StalePreview();
         }

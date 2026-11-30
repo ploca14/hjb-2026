@@ -21,8 +21,8 @@ public class ApiCourseMachineChangeTests(ApiFactory app)
         var s = await app.CreateSeriesAsync(client, machineId: app.Ids.Machines[0]);
         var c = Assert.Single(s.Courses);
 
-        await ApiFactory.Read<SeriesDetailDto>(await client.PutAsJsonAsync($"/api/courses/{c.Id}",
-            new UpdateCourseRequest(c.SiteId, c.TechniqueId, app.Ids.Machines[2], c.IsPlanned, c.IsVerified, c.IsActive, c.Note, "Porucha LU1")));
+        var moved = await ApiFactory.Read<SeriesDetailDto>(await client.PutAsJsonAsync($"/api/courses/{c.Id}",
+            new UpdateCourseRequest(c.SiteId, c.TechniqueId, app.Ids.Machines[2], c.IsPlanned, c.IsVerified, c.IsActive, c.Note, "Porucha LU1", c.Version)));
         var notice = Assert.Single(app.Notifier.MachineChanged, n => n.CourseId == c.Id);
         var evt = Assert.Single(await app.EventsAsync(q => q.Where(e => e.Type == EventTypes.CourseUpdated && e.EntityId == c.Id)));
         Assert.Equal(evt.Id, notice.EventId);
@@ -33,11 +33,11 @@ public class ApiCourseMachineChangeTests(ApiFactory app)
         Assert.Equal("Porucha LU1", notice.Reason);
 
         // Only a note → no notice; the machine cleared → a notice with MachineId null.
-        await ApiFactory.Read<SeriesDetailDto>(await client.PutAsJsonAsync($"/api/courses/{c.Id}",
-            new UpdateCourseRequest(c.SiteId, c.TechniqueId, app.Ids.Machines[2], c.IsPlanned, c.IsVerified, c.IsActive, "jen poznámka", null)));
+        var noted = await ApiFactory.Read<SeriesDetailDto>(await client.PutAsJsonAsync($"/api/courses/{c.Id}",
+            new UpdateCourseRequest(c.SiteId, c.TechniqueId, app.Ids.Machines[2], c.IsPlanned, c.IsVerified, c.IsActive, "jen poznámka", null, moved.Courses.Single().Version)));
         Assert.Single(app.Notifier.MachineChanged, n => n.CourseId == c.Id);
         await ApiFactory.Read<SeriesDetailDto>(await client.PutAsJsonAsync($"/api/courses/{c.Id}",
-            new UpdateCourseRequest(c.SiteId, c.TechniqueId, null, c.IsPlanned, c.IsVerified, c.IsActive, "jen poznámka", null)));
+            new UpdateCourseRequest(c.SiteId, c.TechniqueId, null, c.IsPlanned, c.IsVerified, c.IsActive, "jen poznámka", null, noted.Courses.Single().Version)));
         var cleared = app.Notifier.MachineChanged.Where(n => n.CourseId == c.Id).Last();
         Assert.Equal(app.Ids.Machines[2], cleared.PreviousMachineId);
         Assert.Null(cleared.MachineId);
@@ -108,7 +108,7 @@ public class CourseMachineChangeSqlTests
         using var scope = sp.CreateScope();
         var c = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Courses.AsNoTracking().SingleAsync(c => c.Id == x.CourseId);
         await scope.ServiceProvider.GetRequiredService<SeriesService>().UpdateCourseAsync(x.CourseId,
-            new UpdateCourseRequest(c.SiteId, c.TechniqueId, machineId, c.IsPlanned, c.IsVerified, c.IsActive, note ?? c.Note, reason));
+            new UpdateCourseRequest(c.SiteId, c.TechniqueId, machineId, c.IsPlanned, c.IsVerified, c.IsActive, note ?? c.Note, reason, RtCareFlow.App.Features.Shared.RowVersions.Encode(c.RowVersion)));
     }
 
     private static async Task<(List<Notification> Notes, List<OutboxMessage> Outbox, List<EventRecord> Events)> StateAsync(Setup x)
