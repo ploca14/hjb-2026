@@ -10,6 +10,7 @@ using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
 using RtCareFlow.App.Events;
 using RtCareFlow.App.Features.Shared;
+using RtCareFlow.App.Legacy;
 
 namespace RtCareFlow.App.Intake;
 
@@ -26,7 +27,7 @@ public static class IntakeModule
         });
         services.AddScoped<IIntakeService, IntakeService>();
         services.AddScoped<IntakeFolderProcessor>();
-        if (!BuildContext.IsOpenApiGeneration && config.GetValue("Intake:WatcherEnabled", true))
+        if (!BuildContext.IsOpenApiGeneration && !PilotMode.IsEnabled(config) && config.GetValue("Intake:WatcherEnabled", true))
             services.AddHostedService<IntakeFolderWatcher>();
         return services;
     }

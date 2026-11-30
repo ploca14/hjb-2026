@@ -86,6 +86,7 @@ public static class DataModule
 
         await SeedReferenceDataAsync(db);
         await SeedAccountsAsync(scope.ServiceProvider, db, app.Configuration, app.Environment, log);
+        if (PilotMode.IsEnabled(app.Configuration)) return;
         await scope.ServiceProvider.GetRequiredService<ILegacyImporter>().ImportIfEmptyAsync();
         if (app.Configuration.GetValue("Legacy:DemoNames", false))
         {

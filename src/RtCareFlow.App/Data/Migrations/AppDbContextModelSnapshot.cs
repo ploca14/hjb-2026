@@ -153,7 +153,7 @@ namespace RtCareFlow.App.Data.Migrations
 
                     b.HasIndex("SeriesId", "Number")
                         .IsUnique()
-                        .HasFilter("[HasOpenDataIssue] = 0");
+                        .HasFilter("[HasOpenDataIssue] = 0 AND [IsActive] = 1");
 
                     b.ToTable("Courses", null, t =>
                         {
@@ -639,6 +639,49 @@ namespace RtCareFlow.App.Data.Migrations
                         .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("Patients", (string)null);
+                });
+
+            modelBuilder.Entity("RtCareFlow.App.Domain.PilotSyncRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CoursesRead")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Created")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Deleted")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FinishedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Issues")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SeriesRead")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Updated")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PilotSyncRuns", (string)null);
                 });
 
             modelBuilder.Entity("RtCareFlow.App.Domain.Role", b =>

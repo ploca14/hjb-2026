@@ -887,3 +887,52 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130172018_PilotSync'
+)
+BEGIN
+    DROP INDEX [IX_Courses_SeriesId_Number] ON [Courses];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130172018_PilotSync'
+)
+BEGIN
+    CREATE TABLE [PilotSyncRuns] (
+        [Id] int NOT NULL IDENTITY,
+        [StartedAt] datetime2 NOT NULL,
+        [FinishedAt] datetime2 NOT NULL,
+        [SourceHash] varchar(64) NOT NULL,
+        [SeriesRead] int NOT NULL,
+        [CoursesRead] int NOT NULL,
+        [Created] int NOT NULL,
+        [Updated] int NOT NULL,
+        [Deleted] int NOT NULL,
+        [Issues] int NOT NULL,
+        CONSTRAINT [PK_PilotSyncRuns] PRIMARY KEY ([Id])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130172018_PilotSync'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_Courses_SeriesId_Number] ON [Courses] ([SeriesId], [Number]) WHERE [HasOpenDataIssue] = 0 AND [IsActive] = 1');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130172018_PilotSync'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130172018_PilotSync', N'10.0.15');
+END;
+
+COMMIT;
+GO
+

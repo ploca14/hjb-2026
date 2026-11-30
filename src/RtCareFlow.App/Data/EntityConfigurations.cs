@@ -48,7 +48,7 @@ public class CourseConfiguration : IEntityTypeConfiguration<Course>
         e.HasOne(x => x.Machine).WithMany().HasForeignKey(x => x.MachineId).OnDelete(DeleteBehavior.Restrict);
         e.Property(x => x.LegacyCode).HasMaxLength(255);
         e.Property(x => x.RowVersion).IsRowVersion();
-        e.HasIndex(x => new { x.SeriesId, x.Number }).IsUnique().HasFilter("[HasOpenDataIssue] = 0");
+        e.HasIndex(x => new { x.SeriesId, x.Number }).IsUnique().HasFilter("[HasOpenDataIssue] = 0 AND [IsActive] = 1");
     }
 }
 
@@ -225,6 +225,15 @@ public class DataIssueConfiguration : IEntityTypeConfiguration<DataIssue>
         e.Property(x => x.Rule).HasMaxLength(80).IsUnicode(false);
         e.HasIndex(x => new { x.EntityType, x.EntityId });
         e.HasIndex(x => x.Status);
+    }
+}
+
+public class PilotSyncRunConfiguration : IEntityTypeConfiguration<PilotSyncRun>
+{
+    public void Configure(EntityTypeBuilder<PilotSyncRun> e)
+    {
+        e.ToTable("PilotSyncRuns");
+        e.Property(x => x.SourceHash).HasMaxLength(64).IsUnicode(false);
     }
 }
 

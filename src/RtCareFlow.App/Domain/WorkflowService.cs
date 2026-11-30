@@ -229,7 +229,7 @@ public sealed class WorkflowService(AppDbContext db, IEventLog events, IWorkingC
     private DateOnly? PlanningDue(Series series)
     {
         if (series.ContouringDate is not { } contouring) return series.RecordAndVerifyDate;
-        var days = series.Courses.Select(c => c.Technique?.PlanningDays ?? 0).DefaultIfEmpty(0).Max();
+        var days = series.Courses.Where(c => c.IsActive).Select(c => c.Technique?.PlanningDays ?? 0).DefaultIfEmpty(0).Max();
         var due = calendar.AddWorkingDays(contouring, days);
         return series.RecordAndVerifyDate is { } rv && rv < due ? rv : due;
     }

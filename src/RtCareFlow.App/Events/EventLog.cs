@@ -99,6 +99,8 @@ public static class EventTypes
     /// <summary>A site, technique or machine added in Správa → Číselníky (EntityType = Site | Technique | Machine).</summary>
     public const string LookupCreated = "LookupCreated";
     public const string LookupUpdated = "LookupUpdated";
+    public const string PilotSynced = "PilotSynced";
+    public const string PilotStepUpdated = "PilotStepUpdated";
     public const string LegacyImported = "LegacyImported";
     /// <summary>An ARIA appointment export uploaded in Import → ARIA (EntityType = PatientActivity, EntityId = 0).</summary>
     public const string PatientActivityImported = "PatientActivityImported";

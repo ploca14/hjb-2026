@@ -5,6 +5,7 @@ using RtCareFlow.App.Data;
 using RtCareFlow.App.Domain;
 using RtCareFlow.App.Features.Shared;
 using RtCareFlow.App.Integrations.Aria;
+using RtCareFlow.App.Legacy;
 
 namespace RtCareFlow.App.Integrations;
 
@@ -34,7 +35,10 @@ public static class IntegrationsModule
         services.Configure<JobsOptions>(config.GetSection("Jobs"));
 
         services.AddScoped<WorkflowNotifier>();
-        services.AddScoped<IWorkflowNotifier>(sp => sp.GetRequiredService<WorkflowNotifier>());
+        if (PilotMode.IsEnabled(config))
+            services.AddScoped<IWorkflowNotifier, NoOpWorkflowNotifier>();
+        else
+            services.AddScoped<IWorkflowNotifier>(sp => sp.GetRequiredService<WorkflowNotifier>());
         services.AddHttpClient<IAriaGateway, AriaHttpGateway>((sp, http) =>
             http.Timeout = TimeSpan.FromSeconds(Math.Max(1, sp.GetRequiredService<IOptions<AriaOptions>>().Value.TimeoutSeconds)));
         services.AddSingleton<AriaBatchFileWriter>();
@@ -43,7 +47,7 @@ public static class IntegrationsModule
         services.AddScoped<OutboxProcessor>();
         services.AddScoped<DeadlineCheckJob>();
 
-        if (!BuildContext.IsOpenApiGeneration)
+        if (!BuildContext.IsOpenApiGeneration && !PilotMode.IsEnabled(config))
         {
             if (config.GetValue("Outbox:Enabled", true)) services.AddHostedService<OutboxSenderService>();
             if (config.GetValue("Jobs:Enabled", true)) services.AddHostedService<DeadlineCheckScheduler>();
