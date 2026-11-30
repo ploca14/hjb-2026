@@ -1,9 +1,10 @@
-# Jak spustit RT-CareFlow na serveru
+# Nasazení RT-CareFlow na server
 
-Tento návod vás provede instalací RT-CareFlow na server MOÚ. Stačí kopírovat příkazy do terminálu serveru jeden po
-druhém. Celé to zabere asi hodinu, většinu času se jen čeká.
+Návod pro IT MOÚ: jak RT-CareFlow rozběhnout na vlastním serveru. Podrobný seznam všech nastavení je v
+[DEPLOYMENT.md](DEPLOYMENT.md) (anglicky); tady je postup krok za krokem.
 
-RT-CareFlow běží v Dockeru: jedna aplikace a jedna databáze (SQL Server). Docker si všechno stáhne a sestaví sám.
+RT-CareFlow je jeden Docker kontejner (webová aplikace, API a úlohy na pozadí) a databáze SQL Server. Nic dalšího
+nepotřebuje: žádnou frontu, žádný další server.
 
 > **Když si nebudete vědět rady**, zeptejte se ChatGPT. Zkopírujte do něj celý tento návod, napište, ve kterém kroku
 > jste, a vložte chybovou hlášku z terminálu. Třeba takhle:
