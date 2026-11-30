@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { PencilLine } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
-import { api, ApiError, type Schemas } from '../../app/api'
+import { api, ApiError, unwrap, type Schemas } from '../../app/api'
 import { useHasPermission } from '../../app/auth'
 import { P } from '../../app/permissions'
 import { Button, buttonClass } from '../../components/ui/Button'
@@ -15,6 +15,7 @@ import { cn } from '../../lib/cn'
 import { errorText } from '../../ui/errors'
 import { birthNumberDigits, formatBirthNumber } from '../intake-manual/birthNumber'
 import type { SeriesDetail } from '../series/queries'
+import { EditConflict } from './EditConflict'
 
 type Patient = SeriesDetail['patient']
 type Values = { lastName: string; firstName: string; reason: string }
@@ -26,12 +27,10 @@ const schema = z.object({ lastName: name('Zadejte příjmení.'), firstName: nam
 
 /** A refused save with what the API said: the DomainException code or ASP.NET's per-field errors. */
 class PatientSaveError extends ApiError {
-  code?: string
   errors?: Record<string, string[]>
   constructor(status: number, problem: unknown, statusText: string) {
-    const p = (problem && typeof problem === 'object' ? problem : {}) as { title?: string; detail?: string; code?: string; errors?: Record<string, string[]> }
-    super(status, p.title ?? statusText, p.detail)
-    this.code = p.code
+    const p = (problem && typeof problem === 'object' ? problem : {}) as { title?: string; detail?: string; errors?: Record<string, string[]> }
+    super(status, p.title ?? statusText, p.detail, problem)
     this.errors = p.errors
   }
 }
@@ -63,7 +62,7 @@ function useUpdatePatient(seriesId: number) {
     },
     onSuccess: (p) => {
       qc.setQueryData<SeriesDetail>(['series', 'detail', seriesId], (old) =>
-        old ? { ...old, patient: { ...old.patient, lastName: p.lastName, firstName: p.firstName } } : old,
+        old ? { ...old, patient: { ...old.patient, lastName: p.lastName, firstName: p.firstName, version: p.version } } : old,
       )
       void qc.invalidateQueries({ queryKey: ['series'] })
       void qc.invalidateQueries({ queryKey: ['patients'] })
@@ -126,6 +125,10 @@ function PatientForm({
 }) {
   const [serverErrors, setServerErrors] = useState<Partial<Record<FieldName, string>>>({})
   const [formError, setFormError] = useState<string | null>(null)
+  // The patient as of the opening (names and `version`); the form is fresh per opening, so this is never read live from props.
+  const [snap, setSnap] = useState({ lastName: patient.lastName, firstName: patient.firstName, version: patient.version })
+  const [conflict, setConflict] = useState<ApiError | null>(null)
+  const [busy, setBusy] = useState(false)
   const form = useForm({
     defaultValues: { lastName: patient.lastName, firstName: patient.firstName, reason: '' } as Values,
     validators: { onChange: schema, onSubmit: schema },
@@ -134,11 +137,13 @@ function PatientForm({
       setFormError(null)
       const lastName = value.lastName.trim()
       const firstName = value.firstName.trim()
+      setConflict(null)
       try {
-        await update.mutateAsync({ id: patient.id, body: { lastName, firstName, reason: value.reason.trim() || null } })
+        await update.mutateAsync({ id: patient.id, body: { lastName, firstName, reason: value.reason.trim() || null, version: snap.version } })
         toast({ title: 'Pacient upraven', description: `${lastName} ${firstName}`, tone: 'ok' })
         onDone()
       } catch (e) {
+        if (e instanceof ApiError && e.isConflict) return setConflict(e)
         const mapped = mapError(e)
         setServerErrors(mapped.fields)
         setFormError(mapped.form)
@@ -149,8 +154,57 @@ function PatientForm({
   const attempted = useStore(form.store, (st) => st.submissionAttempts > 0)
   const lastName = values.lastName.trim()
   const firstName = values.firstName.trim()
-  const dirty = lastName !== patient.lastName || firstName !== patient.firstName
+  const dirty = lastName !== snap.lastName || firstName !== snap.firstName
   const digits = birthNumberDigits(patient.birthNumber)
+
+  /** The patient as it is now, with what to show for each name: the colleague's value unless the person typed their own. */
+  const readFresh = async () => {
+    const fresh = await unwrap(api.GET('/api/patients/{id}', { params: { path: { id: patient.id } } }))
+    const merged = {
+      lastName: lastName !== snap.lastName ? lastName : fresh.lastName,
+      firstName: firstName !== snap.firstName ? firstName : fresh.firstName,
+    }
+    return { fresh, merged }
+  }
+
+  // „Načíst znovu“: untouched names follow the colleague's save, the typed ones stay; the next save carries the fresh version.
+  const reload = async () => {
+    setBusy(true)
+    try {
+      const { fresh, merged } = await readFresh()
+      form.setFieldValue('lastName', merged.lastName)
+      form.setFieldValue('firstName', merged.firstName)
+      setSnap({ lastName: fresh.lastName, firstName: fresh.firstName, version: fresh.version })
+      setConflict(null)
+    } catch (e) {
+      setFormError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // „Přesto uložit“: the same merge, sent at once with the fresh version.
+  const overwrite = async () => {
+    setBusy(true)
+    try {
+      const { fresh, merged } = await readFresh()
+      try {
+        await update.mutateAsync({ id: patient.id, body: { ...merged, reason: values.reason.trim() || null, version: fresh.version } })
+        toast({ title: 'Pacient upraven', description: `${merged.lastName} ${merged.firstName}`, tone: 'ok' })
+        onDone()
+      } catch (e) {
+        form.setFieldValue('lastName', merged.lastName)
+        form.setFieldValue('firstName', merged.firstName)
+        setSnap({ lastName: fresh.lastName, firstName: fresh.firstName, version: fresh.version })
+        if (e instanceof ApiError && e.isConflict) setConflict(e)
+        else setFormError(mapError(e).form)
+      }
+    } catch (e) {
+      setFormError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const errorOf = (name: FieldName, meta: { isBlurred: boolean; errors: unknown[] }) =>
     serverErrors[name] ?? (meta.isBlurred || attempted ? firstMessage(meta.errors) : undefined)
@@ -219,13 +273,22 @@ function PatientForm({
           {formError}
         </div>
       )}
+      {conflict && (
+        <EditConflict
+          error={conflict}
+          busy={busy || update.isPending}
+          onReload={reload}
+          onOverwrite={overwrite}
+          overwriteConfirm={`Uloží pacienta ${patient.lastName} ${patient.firstName} i přesto, že ho mezitím změnil ${conflict.changedBy ?? 'někdo jiný'}.`}
+        />
+      )}
       <DialogFooter className="mt-2">
         <DialogClose className={buttonClass({ variant: 'secondary' })} disabled={update.isPending}>
           Zrušit
         </DialogClose>
         <Button
           type="submit"
-          disabled={!dirty || update.isPending}
+          disabled={!dirty || update.isPending || busy || conflict !== null}
           onClick={() => form.handleSubmit()}
           data-agent-confirm={`Přejmenuje pacienta ${patient.lastName} ${patient.firstName} na ${lastName} ${firstName}.`}
         >

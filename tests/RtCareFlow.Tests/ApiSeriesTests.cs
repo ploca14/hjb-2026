@@ -34,17 +34,17 @@ public class ApiSeriesTests(ApiFactory app)
     {
         var client = await app.NoPermissionClientAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/patients", new CreatePatientRequest("9001011234", "A", "B"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/patients/1", new UpdatePatientRequest("A", "B", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/patients/1", new UpdatePatientRequest("A", "B", null, "v"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/patients/1/series", new CreateSeriesRequest(null, null, null, null, null))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/series/1", new UpdateSeriesRequest(null, null, null, null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/series/1", new UpdateSeriesRequest(null, null, null, null, null, "v"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/series/1/courses", new CreateCourseRequest(null, null, null, null, null))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/courses/1", new UpdateCourseRequest(null, null, null, false, false, true, null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/courses/1", new UpdateCourseRequest(null, null, null, false, false, true, null, null, "v"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/steps/1/assign", new AssignStepRequest(null, null))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/steps/1/complete", new CompleteStepRequest(null, null))).StatusCode);
 
         // The physician has series.edit but not archive.manage.
         var lekar = await app.LoginAsync("lekar");
-        Assert.Equal(HttpStatusCode.Forbidden, (await lekar.PostAsJsonAsync("/api/series/1/archive", new ArchiveSeriesRequest(true, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lekar.PostAsJsonAsync("/api/series/1/archive", new ArchiveSeriesRequest(true, null, "v"))).StatusCode);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class ApiSeriesTests(ApiFactory app)
         Assert.Single(found);
 
         var updated = await ApiFactory.Read<PatientDto>(await client.PutAsJsonAsync($"/api/patients/{created.Id}",
-            new UpdatePatientRequest("Zelená-Nová", "Marta", "Sňatek")));
+            new UpdatePatientRequest("Zelená-Nová", "Marta", "Sňatek", created.Version)));
         Assert.Equal("Zelená-Nová", updated.LastName);
 
         await ApiFactory.Read<SeriesDetailDto>(await client.PostAsJsonAsync($"/api/patients/{created.Id}/series",
@@ -129,7 +129,7 @@ public class ApiSeriesTests(ApiFactory app)
         var s = await app.CreateSeriesAsync(client);
         // New start Tue 29. 9. 2026 → Mon 28. 9. is a holiday → R&V Fri 25. 9.
         var updated = await ApiFactory.Read<SeriesDetailDto>(await client.PutAsJsonAsync($"/api/series/{s.Id}",
-            new UpdateSeriesRequest(s.CtSimulationDate, s.ContouringDate, new DateOnly(2026, 9, 29), "Posun", "Pacient požádal")));
+            new UpdateSeriesRequest(s.CtSimulationDate, s.ContouringDate, new DateOnly(2026, 9, 29), "Posun", "Pacient požádal", s.Version)));
         Assert.Equal(new DateOnly(2026, 9, 25), updated.RecordAndVerifyDate);
         Assert.Equal(new DateOnly(2026, 9, 25), updated.Steps.Single(x => x.Step == WorkflowStep.RecordAndVerify).DueDate);
         Assert.Equal("Posun", updated.Note);
@@ -154,7 +154,7 @@ public class ApiSeriesTests(ApiFactory app)
             new CreateSeriesRequest(null, null, null, null, null)), HttpStatusCode.Created);
         Assert.Equal(WorkflowStep.CtSimulation, s.CurrentStep);
         var updated = await ApiFactory.Read<SeriesDetailDto>(await client.PutAsJsonAsync($"/api/series/{s.Id}",
-            new UpdateSeriesRequest(Today, null, null, null, null)));
+            new UpdateSeriesRequest(Today, null, null, null, null, s.Version)));
         Assert.Equal(WorkflowStep.DataDownload, updated.CurrentStep);
         Assert.Contains(await app.EventsAsync(q => q.Where(e => e.SeriesId == s.Id)), e => e.Type == EventTypes.StepCompleted);
     }
@@ -168,14 +168,14 @@ public class ApiSeriesTests(ApiFactory app)
         foreach (var (step, user) in new[] { (WorkflowStep.Contouring, app.Ids.Lekar), (WorkflowStep.Planning, app.Ids.Fyzik) })
             await ApiFactory.Read<SeriesDetailDto>(await client.PostAsJsonAsync(
                 $"/api/steps/{s.Steps.First(x => x.Step == step && x.CourseId == null).Id}/assign", new AssignStepRequest(user, null)));
-        var archived = await ApiFactory.Read<SeriesDetailDto>(await client.PostAsJsonAsync($"/api/series/{s.Id}/archive", new ArchiveSeriesRequest(true, "Ukončeno")));
+        var archived = await ApiFactory.Read<SeriesDetailDto>(await client.PostAsJsonAsync($"/api/series/{s.Id}/archive", new ArchiveSeriesRequest(true, "Ukončeno", s.Version)));
         Assert.True(archived.IsArchived);
 
         var search = s.Patient.BirthNumber;
         Assert.Equal(0, (await ApiFactory.Read<SeriesListResponse>(await client.GetAsync($"/api/series?search={search}"))).Total);
         Assert.Equal(1, (await ApiFactory.Read<SeriesListResponse>(await client.GetAsync($"/api/series?filter=Archived&search={search}"))).Total);
 
-        await ApiFactory.Read<SeriesDetailDto>(await client.PostAsJsonAsync($"/api/series/{s.Id}/archive", new ArchiveSeriesRequest(false, null)));
+        await ApiFactory.Read<SeriesDetailDto>(await client.PostAsJsonAsync($"/api/series/{s.Id}/archive", new ArchiveSeriesRequest(false, null, archived.Version)));
         var types = (await app.EventsAsync(q => q.Where(e => e.SeriesId == s.Id))).Select(e => e.Type).ToList();
         Assert.Contains(EventTypes.SeriesArchived, types);
         Assert.Contains(EventTypes.SeriesUnarchived, types);
@@ -197,13 +197,13 @@ public class ApiSeriesTests(ApiFactory app)
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"/api/series/{s.Id}/courses", new CreateCourseRequest(null, 999999, null, null, null))).StatusCode);
 
         var updated = await ApiFactory.Read<SeriesDetailDto>(await client.PutAsJsonAsync($"/api/courses/{c5.Id}",
-            new UpdateCourseRequest(app.Ids.SiteHead, app.Ids.TechImrt, app.Ids.Machines[3], false, false, true, "boost", "Změna techniky")));
+            new UpdateCourseRequest(app.Ids.SiteHead, app.Ids.TechImrt, app.Ids.Machines[3], false, false, true, "boost", "Změna techniky", c5.Version)));
         var c5u = updated.Courses.Single(c => c.Id == c5.Id);
         Assert.Equal("IMRT", c5u.TechniqueName);
         Assert.Equal("LU4", c5u.MachineName);
         Assert.Equal(StepStatus.Pending, updated.Steps.Single(x => x.Step == WorkflowStep.Verification && x.CourseId == c5.Id).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/courses/999999",
-            new UpdateCourseRequest(null, null, null, false, false, true, null, null))).StatusCode);
+            new UpdateCourseRequest(null, null, null, false, false, true, null, null, "v"))).StatusCode);
 
         var history = await ApiFactory.Read<List<EventDto>>(await client.GetAsync($"/api/series/{s.Id}/history"));
         Assert.Contains(history, h => h.Type == EventTypes.CourseUpdated && h.Summary.Contains("technika 3D-CRT → IMRT"));

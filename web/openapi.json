@@ -5773,7 +5773,8 @@
       "ArchiveSeriesRequest": {
         "required": [
           "isArchived",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -5785,6 +5786,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -5941,7 +5945,8 @@
           "isVerified",
           "isActive",
           "note",
-          "hasOpenDataIssue"
+          "hasOpenDataIssue",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -6021,6 +6026,9 @@
           },
           "hasOpenDataIssue": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8354,7 +8362,8 @@
           "birthNumber",
           "lastName",
           "firstName",
-          "series"
+          "series",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8376,6 +8385,9 @@
             "items": {
               "$ref": "#/components/schemas/SeriesListItemDto"
             }
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8385,7 +8397,8 @@
           "birthNumber",
           "lastName",
           "firstName",
-          "seriesCount"
+          "seriesCount",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8405,6 +8418,9 @@
           "seriesCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8446,7 +8462,8 @@
           "id",
           "birthNumber",
           "lastName",
-          "firstName"
+          "firstName",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8461,6 +8478,9 @@
             "type": "string"
           },
           "firstName": {
+            "type": "string"
+          },
+          "version": {
             "type": "string"
           }
         }
@@ -8763,7 +8783,8 @@
           "highlights",
           "courses",
           "steps",
-          "dataIssues"
+          "dataIssues",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8861,6 +8882,9 @@
             "items": {
               "$ref": "#/components/schemas/SeriesDataIssueDto"
             }
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8950,7 +8974,8 @@
           "steps",
           "courses",
           "highlights",
-          "hasOpenDataIssue"
+          "hasOpenDataIssue",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9086,6 +9111,9 @@
           },
           "hasOpenDataIssue": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9236,7 +9264,8 @@
           "assigneeName",
           "dueDate",
           "completedAt",
-          "completedByName"
+          "completedByName",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9320,6 +9349,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9484,7 +9516,8 @@
           "isVerified",
           "isActive",
           "note",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9529,6 +9562,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9536,7 +9572,8 @@
         "required": [
           "lastName",
           "firstName",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9551,6 +9588,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -9575,7 +9615,8 @@
           "contouringDate",
           "startDate",
           "note",
-          "reason"
+          "reason",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9611,6 +9652,9 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": "string"
           }
         },
         "description": "Start date is editable; RecordAndVerifyDate is always derived. Null fields are cleared."

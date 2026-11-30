@@ -23,9 +23,9 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 
 | Entity (table) | Key columns | Legacy source |
 | --- | --- | --- |
-| `Patient` (`Patients`) | `BirthNumber` char(10) **unique among live patients**, `LastName`, `FirstName`, `IsDeleted` (default false, added 2026-11-30) | `Pacient` (`RodneCislo`, `Prijmeni`, `Jmeno`) |
-| `Series` (`Series`) | `PatientId` FK, `Number` int ≥ 1, `LegacyCode`, `CtSimulationDate`, `ContouringDate`, `RecordAndVerifyDate` (derived, stored), `StartDate`, `IsArchived` (default false), `IsDeleted` (default false), `Note`, `HasOpenDataIssue` | `Serie` (`Nazev`→`Number`+`LegacyCode`, `CtSimDatum`, `ZakresleniDatum`, `OVSDatum`, `ZahajeniDatum`, `Archivovano`, `Odstraneno`, `Poznamka`) |
-| `Course` (`Courses`) | `SeriesId` FK, `Number` int ≥ 1, `LegacyCode`, `SiteId`, `TechniqueId`, `MachineId` (all nullable FKs), `IsPlanned`, `IsVerified`, `IsActive`, `Note`, `HasOpenDataIssue` | `Kurz` (`Nazev`, `LokalitaID`, `TechnikaID`, `UrychlovacID`, `Naplanovano`, `Overeno`, `Aktivni`) |
+| `Patient` (`Patients`) | `BirthNumber` char(10) **unique among live patients**, `LastName`, `FirstName`, `IsDeleted` (default false, added 2026-11-30), `RowVersion` | `Pacient` (`RodneCislo`, `Prijmeni`, `Jmeno`) |
+| `Series` (`Series`) | `PatientId` FK, `Number` int ≥ 1, `LegacyCode`, `CtSimulationDate`, `ContouringDate`, `RecordAndVerifyDate` (derived, stored), `StartDate`, `IsArchived` (default false), `IsDeleted` (default false), `Note`, `HasOpenDataIssue`, `RowVersion` | `Serie` (`Nazev`→`Number`+`LegacyCode`, `CtSimDatum`, `ZakresleniDatum`, `OVSDatum`, `ZahajeniDatum`, `Archivovano`, `Odstraneno`, `Poznamka`) |
+| `Course` (`Courses`) | `SeriesId` FK, `Number` int ≥ 1, `LegacyCode`, `SiteId`, `TechniqueId`, `MachineId` (all nullable FKs), `IsPlanned`, `IsVerified`, `IsActive`, `Note`, `HasOpenDataIssue`, `RowVersion` | `Kurz` (`Nazev`, `LokalitaID`, `TechnikaID`, `UrychlovacID`, `Naplanovano`, `Overeno`, `Aktivni`) |
 | `Site` (`Sites`) | `Name`, `Note`, `ExternalId`, `IsActive` | `Lokalita` |
 | `Technique` (`Techniques`) | `Name`, `Note`, `ExternalId`, `PlanningDays`, `RequiresVerification`, `IsActive` | `Technika` (`PocetDnuPlanovani`, `VyzadujeOvereni`) |
 | `Machine` (`Machines`) | `Name` (e.g. `LU1`, not unique: two `LU2`), `Note`, `ExternalId` (ARIA machine id, e.g. `TrueBeam_LU1`), `IsActive` | `Urychlovac` (the pack seeds no `ExternalID`; the import sets `TrueBeam_LU1…5` on the active TrueBeams, ids from `PatientActivity.csv`) |
@@ -33,7 +33,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `Role` (`Roles`) | `Name` (code, unique ignoring case; letters and single hyphens `^[A-Za-z]+(-[A-Za-z]+)*$`, max 50, case kept as typed; fixed for system roles), `DisplayName` (Czech), `Description`, `IsSystem` | – |
 | `RolePermission` (`RolePermissions`) | PK (`RoleId`, `Permission`) | – |
 | `WorkflowStepDefinition` | PK `Step`, `Order`, `DisplayName`, `ShortCode`, `ResponsibleRole`, `Scope`, `IsReportedToAria`, `DeadlineRule` | – |
-| `WorkflowStepState` | `SeriesId`, `CourseId` (course-scoped steps only), `Step`, `Status`, `AssigneeUserId`, `DueDate`, `CompletedAt`, `CompletedByUserId` | `FyzikStazeniID`/`StazenoDatumCas`, `LekarKonturaceID`/`KonturaceDatumCas`, `FyzikPlanovaniID`/`PlanovaniDatumCas`, `Kurz.Overeno` |
+| `WorkflowStepState` | `SeriesId`, `CourseId` (course-scoped steps only), `Step`, `Status`, `AssigneeUserId`, `DueDate`, `CompletedAt`, `CompletedByUserId`, `RowVersion` | `FyzikStazeniID`/`StazenoDatumCas`, `LekarKonturaceID`/`KonturaceDatumCas`, `FyzikPlanovaniID`/`PlanovaniDatumCas`, `Kurz.Overeno` |
 | `IntakeRecord` | `Source`, `SourceSystem`, `RequestId`, `BatchId`, `IdempotencyKey` (**unique**), `ReceivedAt`, `BirthNumber`, `LastName`, `FirstName`, `CourseCode`, `CtSimulationDate`, `Status`, `Proposal`, `Error`, `ResolvedAt`, `ResolvedByUserId`, `PatientId`, `SeriesId` | `5. pacienti z externich systemu/` |
 | `IntakeBatch` | `FileName` (original name), `Source` (`CsvFolder` \| `Upload`), `UploadedByUserId` (upload only), `ReceivedAt`, `Status`, `RowsRead`, `RowsAccepted`, `Error` | CSV folder files, manual uploads |
 | `EventRecord` (`Events`) | `OccurredAt`, `UserId`, `Actor`, `Type`, `EntityType`, `EntityId`, `SeriesId`, `PatientId`, `Payload` (JSON), `Reason` | – |
@@ -229,6 +229,36 @@ Errors are RFC 7807 problem details (`400` validation, `401` not logged in, `403
 `404`, `409` business-rule conflict, `501` stub). The OpenAPI document is at `/openapi/v1.json` and the explorer
 at **`/api/docs`** (Scalar). DTO field lists: see `web/openapi.json` or the C# records named below.
 
+### Concurrent edits (added 2026-11-30)
+
+Until now the last write silently won. Now a **form save is refused when the record it edits changed after the form was
+read**, and only then: a colleague changing a *different* record (assigning a step while you edit the dates) does not
+block your save.
+
+- **Optimistic concurrency per record.** `Patient`, `Series`, `Course` and `WorkflowStepState` have a SQL Server
+  `rowversion` (`RowVersion`), exposed as the opaque base64 string **`version`** on `PatientDto`, `PatientDetailDto`,
+  `PatientSummaryDto`, `SeriesDetailDto`, `SeriesListItemDto`, `CourseDto` and `StepDto`. Treat it as opaque; compare nothing.
+- **Form endpoints require `version`** (400 `Validation` when missing or not base64): `PUT /api/patients/{id}`,
+  `PUT /api/series/{id}` (dates and note), `PUT /api/courses/{id}` (also the machine picker and the technique save) and
+  `POST /api/series/{id}/archive`. It is the `version` **of the target row only** (the series' for series and archive, the
+  course's for a course, never the series' for a course save). The client takes it when the form opens (or from a fresh read),
+  never live from props at submit.
+- **The server compares explicitly, before any "nothing changed" early return** (an unchanged save with a stale version is still
+  a conflict), then pins it as the EF original value of the target entity, so a write that races between the check and the
+  commit fails as well.
+- **Conflict = `409` problem details** with `code: "ConcurrencyConflict"` and the extensions `changedBy` (the actor of the
+  newest event of that entity, or null) and `changedAt` (its `occurredAt`, UTC, or null). A `DbUpdateConcurrencyException`
+  is mapped to the same response, never a 500. The client shows *„Mezitím to změnil {jméno} v {HH:MM}.“* inside the dialog with
+  **Načíst znovu** (re-read, keep what was typed) and **Přesto uložit** (resend with the fresh `version`; there is no force flag).
+- **Single-click actions** (assign, complete, reopen, kanban drop, hand-over) send no version. Their state checks stay
+  (`StepNotOpen`, `StepClosed`, `StepNotLastDone` …) and are evaluated on the committed state.
+- **Writes to one series are serialised.** Every transaction that changes a series, its courses or its steps first takes a
+  row lock on the series (`SELECT … FROM Series WITH (UPDLOCK, ROWLOCK)`, in `SeriesService.LoadTrackedAsync` /
+  `LockSeriesAsync`) and re-checks its preconditions after it. This is why two parallel "Hotovo" on one step complete it
+  once (the other gets 409 `StepNotOpen`, one `StepCompleted`, one e-mail/ARIA message) and why two parallel QA completions
+  on two courses of one series still open the next step.
+- `POST /api/dashboard/machines/rebalance-apply` maps a lost race to its existing 409 `StaleRebalancePreview`.
+
 ### Auth, users, roles (lane B)
 
 | Verb + path | Request | Response | Permission |
@@ -279,20 +309,20 @@ dates are next recalculated.
 | `GET /api/patients?search=` | – | `PatientDto[]` | `series.read` |
 | `GET /api/patients/{id}` | – | `PatientDetailDto` | `series.read` |
 | `POST /api/patients` | `CreatePatientRequest` | `PatientDto` 201 / 409 birth number exists | `series.edit` |
-| `PUT /api/patients/{id}` | `UpdatePatientRequest` | `PatientDto` | `series.edit` |
+| `PUT /api/patients/{id}` | `UpdatePatientRequest` (`version` required) | `PatientDto` / 409 `ConcurrencyConflict` | `series.edit` |
 | `POST /api/patients/{id}/series` | `CreateSeriesRequest` | `SeriesDetailDto` 201 / 409 number taken | `series.edit` |
 | `GET /api/series?filter=&machineId=&search=&sort=&page=&pageSize=` | – | `SeriesListResponse` (items + total + `kpis`) | `series.read` |
 | `GET /api/series/export.csv?…same…` | – | `text/csv` (UTF-8 BOM, `;`, Czech headers = classic table columns) | `series.read` |
 | `GET /api/series/{id}` | – | `SeriesDetailDto` | `series.read` |
-| `PUT /api/series/{id}` | `UpdateSeriesRequest` | `SeriesDetailDto` | `series.edit` |
-| `POST /api/series/{id}/archive` | `ArchiveSeriesRequest` | `SeriesDetailDto` | `archive.manage` |
+| `PUT /api/series/{id}` | `UpdateSeriesRequest` (`version` required) | `SeriesDetailDto` / 409 `ConcurrencyConflict` | `series.edit` |
+| `POST /api/series/{id}/archive` | `ArchiveSeriesRequest` (`version` required) | `SeriesDetailDto` / 409 `ConcurrencyConflict` | `archive.manage` |
 | `DELETE /api/series/{id}` | `DeleteRequest` (`reason` required) | 204 / 400 no reason / 404 unknown or already deleted | `series.delete` |
 | `POST /api/series/{id}/restore` | – | `SeriesDetailDto` / 409 `NotDeleted`, `NumberTaken`, `BirthNumberExists` | `series.delete` |
 | `GET /api/series/deleted` | – | `DeletedSeriesDto[]` (who, when, why, `patientDeleted`) | `series.delete` |
 | `DELETE /api/patients/{id}` | `DeleteRequest` (`reason` required) | 204 / 400 no reason / 409 `PatientHasSeries` | `series.delete` |
 | `GET /api/series/{id}/history` | – | `EventDto[]` (newest first) | `series.read` |
 | `POST /api/series/{id}/courses` | `CreateCourseRequest` | `SeriesDetailDto` 201 / 409 | `series.edit` |
-| `PUT /api/courses/{id}` | `UpdateCourseRequest` | `SeriesDetailDto`; a changed `machineId` notifies the planning physicist (§ 6) | `series.edit` |
+| `PUT /api/courses/{id}` | `UpdateCourseRequest` (`version` required) | `SeriesDetailDto` / 409 `ConcurrencyConflict`; a changed `machineId` notifies the planning physicist (§ 6) | `series.edit` |
 | `POST /api/steps/{id}/assign` | `AssignStepRequest` | `SeriesDetailDto` / 409 role mismatch | `series.assign` |
 | `POST /api/steps/{id}/complete` | `CompleteStepRequest` | `SeriesDetailDto` / 403 role / 409 not open | `step.complete` |
 | `POST /api/steps/{id}/reopen` | `ReopenStepRequest` (`reason` required) | `SeriesDetailDto` / 400 no reason / 403 role / 409 not the last done step | `step.complete` |
