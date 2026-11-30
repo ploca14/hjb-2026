@@ -53,7 +53,9 @@ public class IntakeRulesTests
         Assert.Equal("other", IntakeApiKeys.Authenticate("k2", options));
         Assert.Null(IntakeApiKeys.Authenticate("wrong", options));
         Assert.Null(IntakeApiKeys.Authenticate(null, options));
-        Assert.Equal("ct-sim", IntakeApiKeys.Authenticate("demo-ct-key", new IntakeOptions()));
+        Assert.Equal("ct-sim", IntakeApiKeys.Authenticate("demo-ct-key", new IntakeOptions { AllowDemoKey = true }));
+        // Production without keys: the demo key is not accepted.
+        Assert.Null(IntakeApiKeys.Authenticate("demo-ct-key", new IntakeOptions()));
     }
 
     [Fact]

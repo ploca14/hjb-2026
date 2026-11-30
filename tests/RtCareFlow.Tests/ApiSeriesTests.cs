@@ -164,6 +164,10 @@ public class ApiSeriesTests(ApiFactory app)
     {
         var client = await app.LoginAsync("fyzik");
         var s = await app.CreateSeriesAsync(client);
+        // AC-WF-08: archiving needs the contouring physician and the planning physicist (see ProductionHardeningTests).
+        foreach (var (step, user) in new[] { (WorkflowStep.Contouring, app.Ids.Lekar), (WorkflowStep.Planning, app.Ids.Fyzik) })
+            await ApiFactory.Read<SeriesDetailDto>(await client.PostAsJsonAsync(
+                $"/api/steps/{s.Steps.First(x => x.Step == step && x.CourseId == null).Id}/assign", new AssignStepRequest(user, null)));
         var archived = await ApiFactory.Read<SeriesDetailDto>(await client.PostAsJsonAsync($"/api/series/{s.Id}/archive", new ArchiveSeriesRequest(true, "Ukončeno")));
         Assert.True(archived.IsArchived);
 

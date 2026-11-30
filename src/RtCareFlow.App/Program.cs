@@ -1,3 +1,4 @@
+using RtCareFlow.App;
 using RtCareFlow.App.Auth;
 using RtCareFlow.App.Dashboard;
 using RtCareFlow.App.Data;
@@ -20,7 +21,9 @@ builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
     RtCareFlow.App.CzechApiDocs.Apply(doc);   // Czech texts for /api/docs (the hospital's IT reads it)
     return Task.CompletedTask;
 }));
-builder.Services.AddHealthChecks();
+// /health = liveness (no checks); /health/ready = readiness (the database answers).
+builder.Services.AddHealthChecks().AddCheck<RtCareFlow.App.DatabaseHealthCheck>("database", tags: ["ready"]);
+builder.Services.AddRtCareFlowForwardedHeaders(builder.Configuration);
 // Strict numbers so the OpenAPI schema says `integer`, not `integer | string`.
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
@@ -40,6 +43,10 @@ var app = builder.Build();
 
 await app.InitializeDatabaseAsync();
 
+// First: behind the hospital's TLS proxy the scheme and client IP come from X-Forwarded-*, and the auth cookie's
+// Secure flag (SameAsRequest) depends on them. Only the configured proxies/networks are trusted.
+app.UseForwardedHeaders();
+app.UseSecurityHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseDefaultFiles();
@@ -49,7 +56,8 @@ app.UseAuthorization();
 
 app.MapOpenApi("/openapi/{documentName}.json");
 app.MapScalarApiReference("/api/docs", o => o.WithOpenApiRoutePattern("/openapi/{documentName}.json"));
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health", new() { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new() { Predicate = r => r.Tags.Contains("ready") });
 
 app.MapAuthEndpoints();          // lane B
 app.MapFeatureEndpoints();       // lane B

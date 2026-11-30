@@ -100,6 +100,13 @@ public sealed class DeadlineCheckScheduler(IServiceScopeFactory scopes, IOptions
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var at = TimeOnly.TryParse(options.Value.DeadlineCheckTime, out var t) ? t : new TimeOnly(7, 0);
+        // The app was down (or restarting) at 07:00: catch up once now. The job is idempotent per step/user and day
+        // (dedupe keys on notifications and e-mails), so a restart after a normal 07:00 run adds nothing.
+        if (TimeOnly.FromTimeSpan(time.GetLocalNow().TimeOfDay) >= at)
+        {
+            log.LogInformation("Deadline check: catching up on startup (after {At})", at);
+            await RunOnceAsync(stoppingToken);
+        }
         while (!stoppingToken.IsCancellationRequested)
         {
             var now = time.GetLocalNow();
@@ -107,15 +114,20 @@ public sealed class DeadlineCheckScheduler(IServiceScopeFactory scopes, IOptions
             if (next <= now) next = next.AddDays(1);
             log.LogInformation("Next deadline check at {Next}", next);
             await Task.Delay(next - now, stoppingToken);
-            try
-            {
-                using var scope = scopes.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<DeadlineCheckJob>().RunAsync(stoppingToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogWarning("Deadline check failed: {Error}", ex.GetType().Name);
-            }
+            await RunOnceAsync(stoppingToken);
+        }
+    }
+
+    private async Task RunOnceAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<DeadlineCheckJob>().RunAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning("Deadline check failed: {Error}", ex.GetType().Name);
         }
     }
 }

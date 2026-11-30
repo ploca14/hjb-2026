@@ -8,11 +8,19 @@
 # Step-by-step guide: docs/NASAZENI.md
 name: rtcareflow-prod
 
+# Rotate the container logs (json-file) so a long-running server never fills its disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
 services:
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
     platform: linux/amd64
     restart: unless-stopped
+    logging: *logging
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.prod}
@@ -39,11 +47,23 @@ services:
         # service, no Gemini). Baked in at build time, so change TRANSCRIBE_URL and rebuild (up -d --build).
         VITE_DICTATION: ${TRANSCRIBE_URL:+local}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
+    # Readiness: /health/ready answers 200 when the database does. The aspnet image has no curl, so bash opens the
+    # socket itself.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      # Trusted TLS proxy (X-Forwarded-Proto/-For): loopback and the Docker bridge range are trusted by default; add
+      # the reverse proxy's address if it connects from elsewhere (docs/NASAZENI.md).
+      ForwardedHeaders__KnownProxies__0: ${PROXY_IP:-127.0.0.1}
       TZ: Europe/Prague
       # Hospital SQL Server instead of the db container: set DB_CONNECTION_STRING and start only `app` (see the guide).
       ConnectionStrings__Default: ${DB_CONNECTION_STRING:-Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True;Encrypt=False}
@@ -100,6 +120,7 @@ services:
     profiles: [whisper]
     image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
     restart: unless-stopped
+    logging: *logging
     environment:
       # int8 on a CPU: about 2.5x faster than the default (measured on a 10-core Docker VM), same quality in practice
       WHISPER__COMPUTE_TYPE: int8

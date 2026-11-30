@@ -63,3 +63,30 @@ public static class ErrorCodes
 
     public static DomainException NotFoundError(string what) => new(NotFound, $"{what} neexistuje.");
 }
+
+/// <summary>
+/// A unique-index violation (SQL error 2601/2627), e.g. two parallel requests creating the same patient, is a 409,
+/// never a 500. The SqlException text carries the duplicate value (a birth number), so it is not logged: the EF
+/// "Update" and "Database.Command" log categories are off in appsettings.json and this handler writes no message.
+/// </summary>
+public sealed class DuplicateKeyExceptionHandler(IProblemDetailsService problems) : IExceptionHandler
+{
+    public static bool IsDuplicateKey(Exception ex) =>
+        ex is Microsoft.EntityFrameworkCore.DbUpdateException { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 } };
+
+    public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception exception, CancellationToken ct)
+    {
+        if (!IsDuplicateKey(exception)) return false;
+        http.Response.StatusCode = StatusCodes.Status409Conflict;
+        return await problems.TryWriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = http,
+            ProblemDetails =
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Záznam se stejnou hodnotou už existuje.",
+                Extensions = { ["code"] = "DuplicateKey" },
+            },
+        });
+    }
+}

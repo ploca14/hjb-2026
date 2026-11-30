@@ -50,7 +50,7 @@ containers use absolute paths (compose does).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `Intake__ApiKeys__<system>` | `ct-sim` = `demo-ct-key` when none is set | API key per calling system; the key name is stored as `SourceSystem` |
+| `Intake__ApiKeys__<system>` | none; `ct-sim` = `demo-ct-key` only in Development or with `Security__AllowDemoDefaults=true` (the demo compose sets it). Production with no key answers 401 | API key per calling system; the key name is stored as `SourceSystem` |
 | `Intake__Folder` | `./data/intake` | Watched folder for `*.csv` batches; creates `processed/` and `failed/` inside |
 | `Intake__PollSeconds` | `5` | Folder scan interval |
 | `Intake__WatcherEnabled` | `true` | Turn the folder watcher off (e.g. on a second instance) |
@@ -73,8 +73,8 @@ course code and CT date).
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `Aria__BaseUrl` | `http://localhost:5090` | ARIA Access host; requests go to `{BaseUrl}/Gateway/Service.svc/interop/rest/Process` |
-| `Aria__ApiKey` | `demo-aria-key` | `ApiKey` header |
-| `Aria__UserName`, `Aria__Password` | `rtcareflow` | Basic authentication (Shared Framework user with Import/Export rights) |
+| `Aria__ApiKey` | `demo-aria-key` (Development / `Security__AllowDemoDefaults=true` only; otherwise empty) | `ApiKey` header |
+| `Aria__UserName`, `Aria__Password` | `rtcareflow` (same rule as the key) | Basic authentication (Shared Framework user with Import/Export rights) |
 | `Aria__AreaName` | `RT-CareFlow` | `AreaName` sent with each update (tracking in ARIA) |
 | `Aria__TimeoutSeconds` | `15` | HTTP timeout |
 | `Aria__BatchFolder` | `./data/aria-out` | Physicist assignments as CSV, one file per message |
