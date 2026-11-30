@@ -2,6 +2,9 @@ namespace RtCareFlow.App.Auth;
 
 public record LoginRequest(string UserName, string Password);
 
+/// <summary>Self-service password change; the new password needs at least 12 characters.</summary>
+public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
 public record MeDto(
     int Id,
     string UserName,
@@ -13,7 +16,8 @@ public record MeDto(
     string RoleDisplayName,
     IReadOnlyList<string> Permissions,
     string? PreferredView,
-    DateOnly Today);
+    DateOnly Today,
+    bool MustChangePassword);
 
 /// <param name="PreferredView">"overview" | "classic" | "kanban"</param>
 public record UpdatePreferencesRequest(string? PreferredView);

@@ -140,6 +140,11 @@ public class User : IdentityUser<int>
     public int RoleId { get; set; }
     public Role Role { get; set; } = null!;
     public bool IsActive { get; set; } = true;
+    /// <summary>
+    /// Set for the seeded admin and whenever an admin sets or resets the password; the API refuses everything except
+    /// the password change and logout until the person has chosen their own password.
+    /// </summary>
+    public bool MustChangePassword { get; set; }
     /// <summary>Preferred series view: "overview" | "classic" | "kanban".</summary>
     public string? PreferredView { get; set; }
     /// <summary>Where hand-overs and missed deadlines go: bell, e-mail or both (default).</summary>

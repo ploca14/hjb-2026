@@ -29,7 +29,7 @@ All names English. Legacy (Czech) names appear only in the mapping column. Every
 | `Site` (`Sites`) | `Name`, `Note`, `ExternalId`, `IsActive` | `Lokalita` |
 | `Technique` (`Techniques`) | `Name`, `Note`, `ExternalId`, `PlanningDays`, `RequiresVerification`, `IsActive` | `Technika` (`PocetDnuPlanovani`, `VyzadujeOvereni`) |
 | `Machine` (`Machines`) | `Name` (e.g. `LU1`, not unique: two `LU2`), `Note`, `ExternalId` (ARIA machine id, e.g. `TrueBeam_LU1`), `IsActive` | `Urychlovac` (the pack seeds no `ExternalID`; the import sets `TrueBeam_LU1…5` on the active TrueBeams, ids from `PatientActivity.csv`) |
-| `User` (`Users`, ASP.NET Identity) | `UserName`/`PasswordHash` (null = no login), `FirstName`, `LastName`, `ExternalId` (ARIA DoctorId), `RoleId` FK, `IsActive`, `PreferredView`, `NotificationChannel` (`Both` \| `InApp` \| `Email`, default `Both`), `LegacyKey` (`"Lekar:7"`, `"Fyzik:30"`) | `Lekar` + `Fyzik` → `Uzivatel` |
+| `User` (`Users`, ASP.NET Identity) | `UserName`/`PasswordHash` (null = no login), `FirstName`, `LastName`, `ExternalId` (ARIA DoctorId), `RoleId` FK, `IsActive`, `MustChangePassword` (set for the seeded admin and when an admin sets/resets the password; see Seed users), `PreferredView`, `NotificationChannel` (`Both` \| `InApp` \| `Email`, default `Both`), `LegacyKey` (`"Lekar:7"`, `"Fyzik:30"`) | `Lekar` + `Fyzik` → `Uzivatel` |
 | `Role` (`Roles`) | `Name` (code, unique ignoring case; letters and single hyphens `^[A-Za-z]+(-[A-Za-z]+)*$`, max 50, case kept as typed; fixed for system roles), `DisplayName` (Czech), `Description`, `IsSystem` | – |
 | `RolePermission` (`RolePermissions`) | PK (`RoleId`, `Permission`) | – |
 | `WorkflowStepDefinition` | PK `Step`, `Order`, `DisplayName`, `ShortCode`, `ResponsibleRole`, `Scope`, `IsReportedToAria`, `DeadlineRule` | – |
@@ -148,13 +148,42 @@ the next start (one `RoleUpdated` event by `system:migration`).
 
 ### Seed users
 
-Password for all: `Demo123!` (`Seed:DemoPassword`).
+Only `admin` exists in Production (display name "Správce"). Its initial password is `Seed:DemoPassword` (`ADMIN_PASSWORD`,
+min. 12 characters); there is **no built-in default**: the app refuses to start while `admin` does not exist and the setting
+is missing. `admin` is created with `MustChangePassword = true`.
 
-| Login | Role | Lane A maps to legacy person |
+`fyzik` and `lekar` (demo accounts) are created only when `Seed:DemoUsers=true` (default `true` in Development and the test
+host, `false` otherwise; the demo compose sets it). In that mode all three share `Seed:DemoPassword` (e.g. `Demo123!`), the
+password length rule is skipped for them and nobody must change it.
+
+| Login | Role | Lane A maps to legacy person (only when the demo users exist) |
 | --- | --- | --- |
 | `fyzik` | MedicalPhysicist | a legacy physicist (`Fyzik:*`) – the demo user takes over that person's row |
 | `lekar` | Physician | a legacy physician (`Lekar:*`) |
 | `admin` | Admin | – |
+
+Demo-only defaults (`Legacy:DemoNames`, `Legacy:DemoUsers`, `Seed:DemoForecast`, the `sa` connection string) are off or absent
+in `appsettings.json`; `appsettings.Development.json` and the demo compose turn them on.
+
+### Passwords and sessions
+
+- Policy: at least 12 characters, enforced by Identity's validators on every path that sets a password (seed outside demo
+  mode, `POST/PUT /api/users`, `POST /api/auth/password`).
+- `MustChangePassword`: set when an admin creates a login or sets/resets a password; cleared by `POST /api/auth/password`.
+  While set, every `/api/*` call except `GET /api/auth/me`, `POST /api/auth/password`, `POST /api/auth/logout` and
+  `POST /api/auth/login` answers **403** with problem `code: "PasswordChangeRequired"`. `MeDto.mustChangePassword` tells the SPA.
+- The cookie is validated against the database on every request: a missing or inactive user, or a changed security stamp
+  (password set/changed, deactivation) gives **401**. Self-service change keeps the current browser signed in, ends the others.
+- Idle timeout: `Auth:IdleTimeoutMinutes` (default 30), sliding.
+- Local accounts only: `Auth:Ldap:Enabled=true` makes the app refuse to start ("LDAP login is not implemented yet").
+
+### Database
+
+`Database:AutoMigrate` (default `true`): `false` skips only `MigrateAsync`; the app checks the schema is at the latest migration
+(critical log line + exit if not) and still seeds reference data, the admin permission grant, accounts and machine ARIA ids.
+`deploy/sql/rtcareflow-migrations.sql` is the idempotent script of all `AppDbContext` migrations
+(`tools/db/gen-migrations-script.sh`; CI fails when it is stale). Runtime rights with `AutoMigrate=false`: `db_datareader`,
+`db_datawriter`, `EXECUTE`.
 
 Machine clients (CT simulation system) authenticate with `X-Api-Key` (config `Intake:ApiKeys:<system>`), never a user login.
 
@@ -206,6 +235,7 @@ at **`/api/docs`** (Scalar). DTO field lists: see `web/openapi.json` or the C# r
 | --- | --- | --- | --- |
 | `POST /api/auth/login` | `LoginRequest` | `MeDto` (sets cookie) | anonymous |
 | `POST /api/auth/logout` | – | 204 | anonymous |
+| `POST /api/auth/password` | `ChangePasswordRequest` (`currentPassword`, `newPassword`) | 204; 400 wrong current / policy | logged in (also while `mustChangePassword`) |
 | `GET /api/auth/me` | – | `MeDto` (incl. `permissions[]`, `preferredView`, `today` = the app's clinical today) | logged in |
 | `PUT /api/auth/me/preferences` | `UpdatePreferencesRequest` | 204 | logged in |
 | `GET /api/users` | – | `UserDto[]` | `users.manage` |

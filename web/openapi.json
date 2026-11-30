@@ -907,6 +907,40 @@
         }
       }
     },
+    "/api/auth/password": {
+      "post": {
+        "tags": [
+          "Přihlášení"
+        ],
+        "summary": "Change my own password (current + new, min. 12 characters)",
+        "description": "Clears the forced-change flag. Other sessions of the user are signed out. 400 when the current password is wrong or the new one breaks the policy (never 401: the UI treats 401 as an expired session).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/me": {
       "get": {
         "tags": [
@@ -5851,6 +5885,22 @@
         },
         "description": "The estimate tested on the export's last days (held out): mean absolute error in patients per machine and day."
       },
+      "ChangePasswordRequest": {
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string"
+          }
+        },
+        "description": "Self-service password change; the new password needs at least 12 characters."
+      },
       "CompleteStepRequest": {
         "required": [
           "nextAssigneeUserId",
@@ -7768,7 +7818,8 @@
           "roleDisplayName",
           "permissions",
           "preferredView",
-          "today"
+          "today",
+          "mustChangePassword"
         ],
         "type": "object",
         "properties": {
@@ -7813,6 +7864,9 @@
           "today": {
             "type": "string",
             "format": "date"
+          },
+          "mustChangePassword": {
+            "type": "boolean"
           }
         }
       },
