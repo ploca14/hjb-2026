@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: RtCareFlow!2026
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'RtCareFlow!2026' -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      RTCF_TEST_SQL: Server=localhost,1433;User Id=sa;Password=RtCareFlow!2026;TrustServerCertificate=True;Encrypt=False
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # the AI boundary guard test shells out to node
+      - name: Build
+        run: dotnet build --configuration Release
+      - name: OpenAPI document is up to date
+        run: |
+          git diff --exit-code -- web/openapi.json || {
+            echo "::error::web/openapi.json is stale. Run 'dotnet build' and commit it (then 'npm run gen:api' in web/)."
+            exit 1
+          }
+      - name: Test
+        run: dotnet test --configuration Release --no-build --logger "trx;LogFileName=results.trx" --logger "console;verbosity=normal"
+      - name: Summarize tests (fail on unexpected skips)
+        if: always()
+        run: |
+          f=$(find . -name results.trx | head -1)
+          [ -n "$f" ] || { echo "no trx"; exit 1; }
+          python3 - "$f" <<'PY'
+          import sys, re
+          t = open(sys.argv[1], encoding="utf-8").read()
+          c = re.search(r'<Counters ([^>]*)/>', t).group(1)
+          print("Counters:", c)
+          skipped = re.findall(r'<UnitTestResult[^>]*testName="([^"]*)"[^>]*outcome="NotExecuted"', t)
+          # The dev-only simulation tool skips by design; any other skip means SQL tests did not run.
+          unexpected = [n for n in skipped if "DevSimulation" not in n]
+          print("skipped:", len(skipped), "unexpected:", unexpected)
+          sys.exit(1 if unexpected else 0)
+          PY
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
