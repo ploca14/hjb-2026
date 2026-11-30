@@ -5,12 +5,12 @@
 RT-CareFlow is a workflow app for radiotherapy teams at Masarykův onkologický ústav. It replaces the Access-based
 tracking of treatment series with a shared view of each patient's path from CT simulation through treatment start.
 
-![RT-CareFlow series overview showing workflow status, deadlines, and treatment planning](docs/screenshots/readme-series-overview.png)
+![Přehled sérií in table view, showing workflow status, deadlines, and treatment planning](docs/screenshots/readme-series-overview.png)
 
 ## What it does
 
 - Tracks radiotherapy series and courses through CT, data download, contouring, planning, QA, R&V, and treatment start.
-- Shows team work in an overview, Kanban board, and classic table, with assignments, due dates, history, and data issues.
+- Shows team work in the series overview (Přehled sérií), with table and Kanban views, assignments, due dates, history, and data issues.
 - Receives CT simulation records through a REST API or CSV intake, then lets staff review and confirm them.
 - Imports ARIA appointment data for the LU1–LU5 operations dashboard, including individual appointment rows through a REST API.
 - Sends workflow updates to ARIA, with an outbox for delivery status and retries; handovers can also notify staff in-app or by email.
