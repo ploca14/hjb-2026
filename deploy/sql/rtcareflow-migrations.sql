@@ -842,3 +842,48 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130131852_RowVersionConcurrency'
+)
+BEGIN
+    ALTER TABLE [WorkflowStepStates] ADD [RowVersion] rowversion NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130131852_RowVersionConcurrency'
+)
+BEGIN
+    ALTER TABLE [Series] ADD [RowVersion] rowversion NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130131852_RowVersionConcurrency'
+)
+BEGIN
+    ALTER TABLE [Patients] ADD [RowVersion] rowversion NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130131852_RowVersionConcurrency'
+)
+BEGIN
+    ALTER TABLE [Courses] ADD [RowVersion] rowversion NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130131852_RowVersionConcurrency'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130131852_RowVersionConcurrency', N'10.0.15');
+END;
+
+COMMIT;
+GO
+
