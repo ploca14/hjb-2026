@@ -11,14 +11,11 @@ RT-CareFlow běží v Dockeru: jedna aplikace a jedna databáze (SQL Server). Do
 > ```text
 > Instaluji aplikaci podle tohoto návodu na Linux server. Jsem v kroku 4 a příkaz skončil touto chybou:
 > <sem vložte chybu>
-> Co mám udělat? Odpovídej česky a po krocích, nejsem zkušený linuxový administrátor.
+> Co mám udělat? Odpovídej česky a po krocích.
 >
 > Návod:
 > <sem vložte celý tento návod>
 > ```
->
-> **Nikdy do ChatGPT nevkládejte** obsah souboru `.env.prod` (jsou v něm hesla) ani nic s údaji pacientů. Hlášky
-> z `docker compose logs` vkládat můžete, aplikace do nich jména ani rodná čísla nepíše.
 
 ## Co budete potřebovat
 
