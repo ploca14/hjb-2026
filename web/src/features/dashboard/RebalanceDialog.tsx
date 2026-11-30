@@ -47,7 +47,7 @@ export function RebalanceDialog({ group, from, days }: { group: string; from: st
       >
         Vyrovnat vytížení
       </DialogTrigger>
-      <DialogContent size="lg" className="z-60 max-h-[calc(100dvh-8rem)]">
+      <DialogContent size="lg" className="z-60">
         <DialogTitle>Návrh vyrovnání · {group}</DialogTitle>
         <DialogDescription>
           {canEdit ? 'Potvrzením uložíte přiřazení přístrojů pro všechny navržené kurzy. ' : 'Náhled přesunů nenaplánovaných kurzů. '}
@@ -61,7 +61,7 @@ export function RebalanceDialog({ group, from, days }: { group: string; from: st
             {preview.isFetching ? <BlockSkeleton className="h-24" label="Počítám návrh…" /> : preview.error ? <ErrorNotice error={preview.error} /> : data && <Preview data={data} />}
           </div>
         )}
-        <DialogFooter className="sticky -bottom-6 border-t border-line bg-surface py-3">
+        <DialogFooter className="border-t border-line">
           <DialogClose className={buttonClass({ variant: 'secondary' })} disabled={apply.isPending}>Zavřít</DialogClose>
           {!apply.data && canConfirm && (
             <Button

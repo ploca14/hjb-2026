@@ -21,8 +21,11 @@ export type DialogContentProps = Omit<ComponentProps<typeof UiDialogContent>, 'c
 }
 
 const widths = { sm: 'w-[min(420px,calc(100vw-2rem))]', md: 'w-[min(560px,calc(100vw-2rem))]', lg: 'w-[min(760px,calc(100vw-2rem))]' }
-
-/** Backdrop + centered panel. Put a DialogTitle inside; it names the dialog. */
+/**
+ * Backdrop + centered panel. It ends above `--overlay-bottom-reserve` (bottom space kept free by something else,
+ * 0px by default) and scrolls inside when taller; DialogTitle and DialogFooter stay in view.
+ * Put a DialogTitle inside; it names the dialog.
+ */
 export function DialogContent({ size = 'md', showClose = true, className, children, ...props }: DialogContentProps) {
   return (
     <>
@@ -35,7 +38,7 @@ export function DialogContent({ size = 'md', showClose = true, className, childr
       <UiDialogContent
         {...props}
         className={cn(
-          'fixed inset-0 z-50 m-auto h-fit max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-lg border-0 bg-surface p-6 text-ink shadow-pop',
+          'fixed inset-x-0 top-4 bottom-[max(1rem,var(--overlay-bottom-reserve))] z-50 m-auto h-fit max-h-[calc(100dvh-1rem-max(1rem,var(--overlay-bottom-reserve)))] overflow-y-auto rounded-lg border-0 bg-surface p-6 text-ink shadow-pop',
           'transition-[opacity,scale] duration-200 ease-out',
           'data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 data-ending-style:duration-150',
           'motion-reduce:transition-opacity',
@@ -58,7 +61,7 @@ export function DialogContent({ size = 'md', showClose = true, className, childr
 }
 
 export function DialogTitle({ className, ...props }: Omit<ComponentProps<typeof UiDialogTitle>, 'className'> & { className?: string }) {
-  return <UiDialogTitle {...props} className={cn('m-0 pr-10 text-h2 font-semibold text-ink', className)} />
+  return <UiDialogTitle {...props} className={cn('sticky -top-6 z-10 m-0 -mx-6 -mt-6 bg-surface px-6 pt-6 pr-16 pb-2 text-h2 font-semibold text-ink', className)} />
 }
 
 export function DialogDescription({
@@ -70,5 +73,5 @@ export function DialogDescription({
 
 /** Right-aligned action row at the bottom of a dialog. */
 export function DialogFooter({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('mt-6 flex flex-wrap items-center justify-end gap-2', className)}>{children}</div>
+  return <div className={cn('sticky -bottom-6 z-10 mt-3 -mb-3 flex flex-wrap items-center justify-end gap-2 bg-surface py-3', className)}>{children}</div>
 }
