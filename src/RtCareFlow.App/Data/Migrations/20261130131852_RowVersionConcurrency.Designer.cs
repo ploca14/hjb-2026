@@ -12,7 +12,7 @@ using RtCareFlow.App.Data;
 namespace RtCareFlow.App.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261130124636_RowVersionConcurrency")]
+    [Migration("20261130131852_RowVersionConcurrency")]
     partial class RowVersionConcurrency
     {
         /// <inheritdoc />
@@ -897,6 +897,9 @@ namespace RtCareFlow.App.Data.Migrations
 
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("bit");
 
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
