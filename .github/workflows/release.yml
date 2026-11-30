@@ -1,0 +1,72 @@
+name: Release images
+
+# Publishes ready-made images of the app to GitHub Container Registry, so a hospital pulls them instead of building.
+#   ghcr.io/ploca14/rtcareflow:<ver>           production build, no AI assistant in the UI (the default for hospitals)
+#   ghcr.io/ploca14/rtcareflow:<ver>-ai        AI assistant UI on (Google Gemini or any Gemini-API proxy)
+#   ghcr.io/ploca14/rtcareflow:<ver>-ai-local  AI UI on, tuned for the bundled local model + local dictation (Whisper)
+# AI and dictation switches are build-time (AGENTS.md), hence one image per variant. Fake ARIA and the demo pack are
+# never published. Trigger: push a tag v1.2.3 (or run it by hand: images are tagged `edge`).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: image (${{ matrix.variant.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - { name: default, suffix: "", ai: "", idle: "", dictation: "" }
+          - { name: ai, suffix: "-ai", ai: "on", idle: "", dictation: "" }
+          - { name: ai-local, suffix: "-ai-local", ai: "on", idle: "300", dictation: "local" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/ploca14/rtcareflow
+          flavor: |
+            latest=false
+            suffix=${{ matrix.variant.suffix }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+            type=raw,value=edge,enable=${{ !startsWith(github.ref, 'refs/tags/v') }}
+          labels: |
+            org.opencontainers.image.title=RT-CareFlow
+            org.opencontainers.image.description=RT-CareFlow, radiotherapy series tracking for MOÚ (${{ matrix.variant.name }})
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/RtCareFlow.App/Dockerfile
+          target: final
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VITE_DEMO_LOGIN=false
+            VITE_AI=${{ matrix.variant.ai }}
+            VITE_AI_IDLE_SECONDS=${{ matrix.variant.idle }}
+            VITE_DICTATION=${{ matrix.variant.dictation }}
+          cache-from: type=gha,scope=${{ matrix.variant.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.variant.name }}

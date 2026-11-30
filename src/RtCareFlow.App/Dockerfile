@@ -11,7 +11,9 @@ ENV ASPNETCORE_URLS=http://+:8080
 ENV SSL_CERT_DIR=/etc/ssl/certs:/certs
 EXPOSE 8080
 
-FROM node:22.23.5-alpine AS web
+# The web and .NET build stages always run on the build machine's own architecture (--platform=$BUILDPLATFORM): the
+# published app is architecture-independent, so a multi-arch release build (amd64 + arm64) does not emulate them.
+FROM --platform=$BUILDPLATFORM node:22.23.5-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -31,7 +33,7 @@ ARG VITE_DICTATION=
 ENV VITE_DICTATION=$VITE_DICTATION
 RUN npx vite build --outDir /out/wwwroot --emptyOutDir
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
 COPY global.json RtCareFlow.sln ./
 COPY src/RtCareFlow.App/RtCareFlow.App.csproj src/RtCareFlow.App/
