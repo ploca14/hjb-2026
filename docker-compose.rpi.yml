@@ -34,7 +34,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      # Demo: the built-in demo keys and ARIA login are allowed (a real deployment uses docker-compose.prod.yml).
+      # Demo: the built-in demo keys and ARIA login are allowed (a real deployment uses compose.yml).
       Security__AllowDemoDefaults: "true"
       ConnectionStrings__Default: Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD:-RtCareFlow!2026};TrustServerCertificate=True;Encrypt=False
       App__Today: ${APP_TODAY:-}

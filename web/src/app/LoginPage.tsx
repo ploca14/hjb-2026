@@ -26,7 +26,7 @@ const DEMO_ACCOUNTS = [
   { userName: 'admin', label: 'Admin' },
 ] as const
 
-/** Production builds pass VITE_DEMO_LOGIN=false (docker-compose.prod.yml), so the page shows only the login form. */
+/** Production builds pass VITE_DEMO_LOGIN=false (the release image, .github/workflows/release.yml), so the page shows only the login form. */
 const SHOW_DEMO_LOGIN = import.meta.env.VITE_DEMO_LOGIN !== 'false'
 
 /** A wrong name or password is a 401; anything else (server down, 5xx, no network) is not the person's fault. */

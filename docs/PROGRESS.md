@@ -7,18 +7,18 @@ The hackathon phases below are done; since then the app was hardened for a hospi
 
 **Done for production**
 
-- Production compose (`docker-compose.prod.yml`): empty database, only the `admin` account, every secret required, app bound to
+- Production compose (`compose.yml`, image from GHCR): empty database, only the `admin` account, three required settings (database, admin password, public URL; the rest optional, API keys generated), app bound to
   `127.0.0.1`, no demo data, no pack in the image, pinned images, API docs off (`DOCS_ENABLED`), AI really off without a key.
 - Database, two routes: the hospital's SQL Server via `DB_CONNECTION_STRING` (optionally least privilege with
   `Database__AutoMigrate=false` and the idempotent `deploy/sql/rtcareflow-migrations.sql`, kept current by CI), or a SQL container
-  (`docker-compose.prod.db.yml`, Express by default).
+  (profile `db`, Express by default).
 - Hardening: non-root uid 1654, `/health/ready`, forwarded headers from known proxies only, `Secure` cookie, fail-closed keys and
   demo defaults (`Security__AllowDemoDefaults`), hospital CA from `./certs`, log rotation, no patient data in logs.
 - Accounts: forced password change on first login and after an admin reset, 12-character minimum, session revocation (deactivation,
   password change), idle timeout (`IDLE_TIMEOUT_MINUTES`). LDAP is not implemented and refuses to start if enabled.
 - Data safety: soft delete and restore with `series.delete` (reason in the event log), edit-conflict protection (`rowversion`, 409),
   append-only event log.
-- Optional AI: Gemini key, or a local model (`docker-compose.local-ai.yml`, `.gpu.yml`), local Whisper dictation (profile `whisper`).
+- Optional AI: Gemini key, or a local model (profile `local-ai`), local Whisper dictation (profile `whisper`).
 - CI: build, tests, lint, OpenAPI and migration-script freshness on every pull request.
 
 **Verified** (30 Nov 2026, fresh clone of `main`, commands copied from NASAZENI.md)

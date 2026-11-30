@@ -42,6 +42,7 @@ public class SeedAndDatabaseTests
             builder.UseSetting("Dashboard:IncomingActivityPath", Path.Combine(_tmp, "aria", "incoming.ndjson"));
             builder.UseSetting("Intake:Folder", Path.Combine(_tmp, "intake"));
             builder.UseSetting("App:Today", "2026-09-14");
+            builder.UseSetting("Email:LinkBaseUrl", "https://rtcareflow.test");
             foreach (var (k, v) in settings) builder.UseSetting(k, v);
             if (!realImport) builder.ConfigureTestServices(s => s.AddScoped<ILegacyImporter, NoLegacyImport>());
         }
@@ -118,7 +119,7 @@ public class SeedAndDatabaseTests
         var host = new Host("Production", new Dictionary<string, string?>());
         var ex = await Record.ExceptionAsync(() => WithHost(host, async h => { _ = h.Services; return 0; }));
         Assert.NotNull(ex);
-        Assert.Contains("Seed:DemoPassword", ex.ToString());
+        Assert.Contains("ADMIN_PASSWORD", ex.ToString());
     }
 
     [Fact]

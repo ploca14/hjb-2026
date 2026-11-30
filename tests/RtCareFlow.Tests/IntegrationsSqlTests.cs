@@ -56,6 +56,50 @@ public class IntegrationsSqlTests
     private static string RandomBirthNumber() => Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString();
 
     [SqlFact]
+    public async Task Without_ARIA_settings_messages_wait_as_Pending_and_other_channels_still_go_out()
+    {
+        var aria = new FakeAria();
+        var mail = new FakeMail();
+        await using (var setup = LaneDServices.Build(Cs, new SystemActor("system:test")))
+        {
+            using var scope = setup.CreateScope();
+            await LaneDServices.PrepareAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        }
+        await using var sp = LaneDServices.Build(Cs, new TestActor(null, "test-boss"), s =>
+        {
+            s.AddSingleton<IAriaGateway>(aria);
+            s.AddSingleton<IEmailSender>(mail);
+            s.AddSingleton(new AriaBatchFileWriter(Options.Create(new AriaOptions { BatchFolder = Path.GetTempPath() })));
+            s.Configure<AriaOptions>(o => { o.BaseUrl = ""; o.ApiKey = ""; });
+            s.AddScoped<OutboxDispatcher>();
+            s.AddScoped<OutboxProcessor>();
+        });
+        long ariaId, mailId;
+        using (var scope = sp.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTime.UtcNow;
+            var a = new OutboxMessage { Channel = OutboxChannel.AriaApi, MessageType = OutboxMessageTypes.AssignmentNotice, Payload = "{}", Status = OutboxStatus.Pending, CreatedAt = now, NextAttemptAt = now };
+            var m = new OutboxMessage { Channel = OutboxChannel.Email, MessageType = OutboxMessageTypes.StepHandover, Status = OutboxStatus.Pending, CreatedAt = now, NextAttemptAt = now,
+                Payload = OutboxJson.Serialize(new EmailMessage("x@rtcareflow.local", "X", "RT-CareFlow: test", "body", null, null, null, "k-" + Guid.NewGuid())) };
+            db.OutboxMessages.AddRange(a, m);
+            await db.SaveChangesAsync();
+            (ariaId, mailId) = (a.Id, m.Id);
+            await scope.ServiceProvider.GetRequiredService<OutboxProcessor>().ProcessDueAsync(1000);
+        }
+        using (var scope = sp.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var a = await db.OutboxMessages.AsNoTracking().SingleAsync(x => x.Id == ariaId);
+            Assert.Equal(OutboxStatus.Pending, a.Status);
+            Assert.Equal(0, a.Attempts);
+            Assert.Equal(ChannelAvailability.AriaWaiting, a.LastError);
+            Assert.Empty(aria.Calls);
+            Assert.Equal(OutboxStatus.Sent, (await db.OutboxMessages.AsNoTracking().SingleAsync(x => x.Id == mailId)).Status);
+        }
+    }
+
+    [SqlFact]
     public async Task Intake_confirm_then_assignments_reach_aria_batch_file_email_and_bell_with_retries()
     {
         int seriesId, physician, physicist;

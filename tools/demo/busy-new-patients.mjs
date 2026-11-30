@@ -5,7 +5,7 @@
 //   node tools/demo/busy-new-patients.mjs            → data/demo/PatientActivity.csv (+ ActivityNameENU.csv)
 //
 // Then point the app at it:
-//   docker compose: PATIENT_ACTIVITY_CSV=/data/demo/PatientActivity.csv in .env, then `docker compose up -d app`
+//   docker compose: PATIENT_ACTIVITY_CSV=/data/demo/PatientActivity.csv in .env, then `docker compose -f docker-compose.yml up -d app`
 //   dotnet run:     Dashboard__PatientActivityPath=data/demo/PatientActivity.csv
 //
 // The pack stays untouched. Added patients are synthetic: ids from 990001, first name "DEMO", no real person. Each one

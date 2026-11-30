@@ -32,7 +32,7 @@ tests/ai-eval/out/
 tests/ai-eval/node_modules/
 tests/ai-eval/test-results/
 
-# Production env and Access import scripts (docker-compose.prod.yml)
+# Production env and Access import scripts (compose.yml)
 .env.prod
 /import/
 

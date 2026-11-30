@@ -17,6 +17,22 @@ public sealed class AriaOptions
     public int TimeoutSeconds { get; set; } = 15;
 }
 
+/// <summary>
+/// Which outbox channels have settings. ARIA over HTTP needs address, key, user and password; e-mail needs a host. Empty =
+/// "not configured": ARIA messages wait as Pending (nothing is attempted or failed) and no e-mails are queued.
+/// </summary>
+public static class ChannelAvailability
+{
+    public static bool AriaConfigured(AriaOptions o) =>
+        !string.IsNullOrWhiteSpace(o.BaseUrl) && !string.IsNullOrWhiteSpace(o.ApiKey) &&
+        !string.IsNullOrWhiteSpace(o.UserName) && !string.IsNullOrWhiteSpace(o.Password);
+
+    public static bool EmailConfigured(SmtpOptions o) => !string.IsNullOrWhiteSpace(o.Host);
+
+    public const string AriaWaiting = "ARIA není nastavena (ARIA_BASE_URL, ARIA_API_KEY, ARIA_USER, ARIA_PASSWORD), zpráva čeká na nastavení.";
+    public const string EmailWaiting = "E-mail není nastaven (SMTP_HOST), zpráva čeká na nastavení.";
+}
+
 public sealed class SmtpOptions
 {
     public string Host { get; set; } = "localhost";

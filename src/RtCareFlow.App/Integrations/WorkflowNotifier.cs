@@ -11,7 +11,7 @@ namespace RtCareFlow.App.Integrations;
 /// planning physicist: an in-app Notification row and/or an e-mail (OutboxChannel.Email), as the recipient's
 /// User.NotificationChannel says.
 /// </summary>
-public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<EmailOptions> email) : IWorkflowNotifier
+public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<EmailOptions> email, IOptions<SmtpOptions> smtp) : IWorkflowNotifier
 {
     public async Task StepAssignedAsync(StepAssignmentNotice notice, CancellationToken ct = default)
     {
@@ -202,7 +202,10 @@ public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<
         db.Notifications.Add(n);
     }
 
-    internal void AddEmail(EmailMessage mail, string type, int? seriesId, long? eventId) =>
+    /// <summary>No SMTP host configured = e-mail is off: nothing is queued, the in-app notification is the only channel.</summary>
+    internal void AddEmail(EmailMessage mail, string type, int? seriesId, long? eventId)
+    {
+        if (!ChannelAvailability.EmailConfigured(smtp.Value)) return;
         db.OutboxMessages.Add(new OutboxMessage
         {
             Channel = OutboxChannel.Email,
@@ -214,6 +217,7 @@ public sealed class WorkflowNotifier(AppDbContext db, IAppClock clock, IOptions<
             SeriesId = seriesId,
             EventId = eventId,
         });
+    }
 
     public static string EmailAddress(User u) =>
         !string.IsNullOrWhiteSpace(u.Email) ? u.Email! : $"{(string.IsNullOrWhiteSpace(u.UserName) ? "user" + u.Id : u.UserName)}@rtcareflow.local";

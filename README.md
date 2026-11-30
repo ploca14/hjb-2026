@@ -24,7 +24,7 @@ tracking of treatment series with a shared view of each patient's path from CT s
   a user ends their session, and idle sessions time out. Active Directory login is not implemented yet.
 - Includes a Fake ARIA service and Mailpit so the integration path can be demonstrated locally (demo only).
 - Optional AI assistant that can work the app for you. Off by default and then really absent (no endpoints, no UI, no database
-  schema). Switch it on with a Gemini key (page data goes to Google) or with a local model in `docker-compose.local-ai.yml`
+  schema). Switch it on with a Gemini key (page data goes to Google) or with a local model (profile `local-ai` of `compose.yml`)
   (nothing leaves the server, but the model is weak and needs a GPU); dictation can run on a local Whisper. See
   [docs/NASAZENI.md](docs/NASAZENI.md#ai-asistent).
 
@@ -33,12 +33,12 @@ tracking of treatment series with a shared view of each patient's path from CT s
 **Requirements:** Docker Compose and the MOÚ challenge pack extracted into `07-rt-careflow/`.
 
 ```sh
-docker compose up --build
+docker compose -f docker-compose.yml up --build   # plain `docker compose` would pick compose.yml, the production file
 ```
 
 Open [http://localhost:8080](http://localhost:8080) and sign in with `fyzik`, `lekar`, or `admin`. The demo password is
 `Demo123!` (never use the demo with real patients). To see the series as the pack's September 2026 snapshot, start it with
-`APP_TODAY=2026-09-11 docker compose up --build`; otherwise "today" is the real date.
+`APP_TODAY=2026-09-11 docker compose -f docker-compose.yml up --build`; otherwise "today" is the real date.
 
 | Service | Address |
 | --- | --- |
@@ -52,17 +52,14 @@ demo runs without it (and without the key the assistant is absent).
 
 ## Nasazení v nemocnici (deploying at the hospital)
 
-A real installation (empty database, your ARIA and SMTP, no demo accounts, no AI unless you switch it on) uses
-`docker-compose.prod.yml`. The database is either the hospital's own SQL Server (route A, `DB_CONNECTION_STRING`; the DBA can
-apply `deploy/sql/rtcareflow-migrations.sql` and give the app least-privilege rights) or a SQL container added by
-`docker-compose.prod.db.yml` (route B):
+A real installation (empty database, your ARIA and SMTP, no demo accounts, no AI unless you switch it on) uses `compose.yml`
+and a ready-made image from `ghcr.io/ploca14/rtcareflow`; nothing is built. Only three settings are required: the database
+(the hospital's own SQL Server in `DB_CONNECTION_STRING`, or `COMPOSE_PROFILES=db` + `DB_PASSWORD` for a SQL container),
+`ADMIN_PASSWORD` and `PUBLIC_URL`. ARIA, SMTP and the AI assistant are optional; the CT intake and ARIA ingest keys are generated.
 
 ```sh
-cp .env.prod.example .env.prod   # fill in passwords, API keys, ARIA and SMTP
-# A: own SQL Server
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-# B: SQL container
-docker compose -f docker-compose.prod.yml -f docker-compose.prod.db.yml --env-file .env.prod up -d --build
+cp .env.example .env   # fill in the three lines on top
+docker compose pull && docker compose up -d
 ```
 
 Step-by-step guide in Czech, with reverse proxy (HTTPS), first login and users, Access import, connecting the CT simulator and ARIA,
@@ -75,7 +72,7 @@ The app is a .NET 10 ASP.NET Core monolith with SQL Server and a React + TypeScr
 the database and Mailpit, then run the backend and frontend separately:
 
 ```sh
-docker compose up -d db mailpit
+docker compose -f docker-compose.yml up -d db mailpit
 
 # In one terminal (the .NET 10 SDK is in ~/.dotnet)
 export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"
@@ -98,7 +95,7 @@ The app runs at [localhost:5080](http://localhost:5080); the Vite frontend runs 
 | `web/` | React application |
 | `tests/` | .NET tests and Playwright (demo path, `ux/` specs; see [AGENTS.md](AGENTS.md)) |
 | `deploy/` | `sql/` idempotent migration script for a DBA, `local-ai/` proxy config |
-| `docker-compose*.yml` | demo, production (`.prod.yml`, `.prod.db.yml`), local AI overlay, arm64 demo |
+| `docker-compose.yml`, `compose.yml` | demo (`docker compose -f docker-compose.yml up --build`), production (image from GHCR, profiles db / whisper / local-ai); `docker-compose.rpi.yml` arm64 demo |
 | `docs/FHIR.md` | Read-only FHIR R4 facade |
 | `docs/PROGRESS.md` | Current status, what is verified, known limits |
 | `docs/ARCHITECTURE.md` | System layout and request flow |

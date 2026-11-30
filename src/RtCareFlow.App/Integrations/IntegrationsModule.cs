@@ -21,11 +21,12 @@ public static class IntegrationsModule
             // Production: the built-in demo credentials are not credentials. Blank them so ARIA calls fail closed.
             var demo = new AriaOptions();
             var blanked = false;
+            if (o.BaseUrl == demo.BaseUrl) { o.BaseUrl = ""; blanked = true; }
             if (o.ApiKey == demo.ApiKey) { o.ApiKey = ""; blanked = true; }
             if (o.UserName == demo.UserName) { o.UserName = ""; blanked = true; }
             if (o.Password == demo.Password) { o.Password = ""; blanked = true; }
             if (blanked)
-                logs.CreateLogger("Aria").LogWarning("Aria:ApiKey/UserName/Password are not configured; ARIA calls will be refused by ARIA.");
+                logs.CreateLogger("Aria").LogInformation("ARIA is not configured (Aria:BaseUrl/ApiKey/UserName/Password): ARIA messages wait as Pending until it is.");
         });
         services.Configure<SmtpOptions>(config.GetSection("Smtp"));
         services.Configure<EmailOptions>(config.GetSection("Email"));

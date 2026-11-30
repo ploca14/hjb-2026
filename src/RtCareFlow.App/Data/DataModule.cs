@@ -37,8 +37,8 @@ public static class DataModule
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         if (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("Default")))
-            throw new InvalidOperationException("ConnectionStrings:Default is not set. Set ConnectionStrings__Default " +
-                                                "(DB_CONNECTION_STRING in docker-compose.prod.yml), see docs/NASAZENI.md.");
+            throw new StartupConfigException(StartupChecks.Missing("DB_CONNECTION_STRING",
+                "adresa databáze", "database connection string"));
 
         // Database:AutoMigrate=false (the hospital's DBA applies deploy/sql/rtcareflow-migrations.sql): the app only
         // checks that the schema is current. Seeding below runs either way and needs data rights only.
@@ -196,8 +196,9 @@ public static class DataModule
         if (wanted.Count == 0) return;
 
         if (string.IsNullOrEmpty(password))
-            throw new InvalidOperationException("The initial password of the admin account is not set: set Seed:DemoPassword " +
-                                                "(ADMIN_PASSWORD in .env.prod, at least 12 characters). There is no default password.");
+            throw new StartupConfigException(StartupChecks.Missing("ADMIN_PASSWORD",
+                "počáteční heslo účtu admin, nejméně 12 znaků (žádné výchozí heslo neexistuje)",
+                "initial password of the admin account, at least 12 characters (there is no default)"));
 
         foreach (var (userName, first, last, roleName) in wanted)
         {

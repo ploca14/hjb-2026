@@ -75,7 +75,7 @@ public class ProductionHardeningTests(ApiFactory app)
     [Fact]
     public async Task Intake_api_without_configured_keys_in_production_is_401_even_with_the_demo_key()
     {
-        using var prod = app.WithWebHostBuilder(b => b.UseEnvironment("Production"));
+        using var prod = app.WithWebHostBuilder(b => b.UseEnvironment("Production").UseSetting("Email:LinkBaseUrl", "https://rtcareflow.test"));
         var client = prod.CreateClient();
         var res = await client.SendAsync(Intake("demo-ct-key"));
         Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
