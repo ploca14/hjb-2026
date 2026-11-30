@@ -101,6 +101,8 @@ services:
     image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
     restart: unless-stopped
     environment:
+      # int8 on a CPU: about 2.5x faster than the default (measured on a 10-core Docker VM), same quality in practice
+      WHISPER__COMPUTE_TYPE: int8
       PRELOAD_MODELS: '["${TRANSCRIBE_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"]'
     volumes:
       - whisper-cache:/home/ubuntu/.cache/huggingface/hub

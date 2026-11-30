@@ -229,8 +229,24 @@ V ostré verzi AI asistent není a v aplikaci ho vůbec neuvidíte. Zapnout ho j
   `AI_BASE_URL=<adresa proxy>` a `AI_API_KEY=<klíč k proxy, nebo cokoli>`. Model musí umět volání nástrojů (tool
   calling), jinak asistent na stránce nic neudělá. Tuhle variantu jsme zatím nezkoušeli.
 
-**Diktování** je součást asistenta a s lokálním modelem lokální není. V Chromu, Edgi a Safari přepisuje řeč
-rozpoznávání vestavěné v prohlížeči, které posílá zvuk výrobci prohlížeče (Google, Microsoft, Apple), nezávisle na
-nastavení aplikace. Ve Firefoxu se zvuk posílá přes aplikaci do Gemini; s lokálním modelem by to fungovalo, jen
-pokud model rozumí zvuku. Lokálně dělaný je jen úklid přepsaného textu. Plně lokální diktování (např. přes Whisper)
-by vyžadovalo úpravu aplikace.
+**Diktování** je součást asistenta. Bez dalšího nastavení přepisuje řeč rozpoznávání vestavěné v prohlížeči (Chrome,
+Edge, Safari), které posílá zvuk výrobci prohlížeče (Google, Microsoft, Apple), ve Firefoxu se zvuk posílá přes
+aplikaci do Gemini. Nemocnice, kde zvuk nesmí ven, může zapnout **lokální diktování**: přepis dělá Whisper na vašem
+serveru a prohlížeč ani aplikace neposílají zvuk nikam jinam.
+
+1. Spusťte přepisovací server. Nejjednodušší je kontejner `whisper` z `docker-compose.prod.yml` (CPU, model
+   `large-v3-turbo`, při prvním startu se stáhne asi 1,6 GB do volume `whisper-cache`). V `.env.prod` nastavte
+   `TRANSCRIBE_URL=http://whisper:8000` a přidejte profil: `docker compose -f docker-compose.prod.yml --env-file .env.prod --profile whisper up -d --build`.
+2. Máte už vlastní server? Stačí jakýkoli s OpenAI API pro přepis (`POST /v1/audio/transcriptions`: speaches,
+   whisper.cpp server, LocalAI, vLLM). Do `.env.prod` dejte jeho adresu bez `/v1` jako `TRANSCRIBE_URL` a název
+   modelu jako `TRANSCRIBE_MODEL`.
+3. `TRANSCRIBE_URL` se zapéká do webu při sestavení, takže po jeho změně vždy znovu `up -d --build`. Když je
+   nastavená, diktování používá **jen** tenhle server: žádné rozpoznávání v prohlížeči, žádný Gemini, a když server
+   neodpovídá, diktování ohlásí chybu místo odeslání zvuku jinam.
+
+Rychlost: na CPU trvá přepis několik sekund, během mluvení se text průběžně aktualizuje po 2–3 s, po skončení se
+přepíše celá nahrávka. Je-li to pomalé, nastavte menší `TRANSCRIBE_MODEL=Systran/faster-whisper-small` (rychlejší,
+méně přesný), nebo server s GPU. Port Whisperu se ven nepublikuje, volá ho jen aplikace.
+
+Co dál odchází ven: stejně jako dřív úklid přepsaného textu (běží přes model asistenta, tedy lokální, pokud jste
+nastavili `AI_BASE_URL`). Do logů se zvuk ani přepis nezapisují.
