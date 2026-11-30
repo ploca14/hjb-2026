@@ -14,6 +14,11 @@ namespace RtCareFlow.App.Features.Ai;
 /// <c>/api/ai/google/…</c>; this endpoint checks the login, adds the Gemini API key from the environment
 /// (<c>Ai__ApiKey</c>) and streams the provider's response back unchanged. The key never reaches the browser.
 /// Only the generateContent calls are forwarded, so it is not an open proxy.
+/// <para>
+/// "AI off" is real, decided by presence of configuration (no flag): without <c>Ai:ApiKey</c> the Gemini proxy, the live
+/// relay and the widget endpoints are not mapped (404) and the widget database setup never runs (no <c>ai</c> /
+/// <c>widgets</c> schema). <c>/api/ai/transcribe</c> follows <c>Ai:TranscribeUrl</c> on its own.
+/// </para>
 /// </summary>
 public static partial class AiModule
 {
@@ -25,16 +30,25 @@ public static partial class AiModule
     [GeneratedRegex(@"^v1beta/models/(?<model>[A-Za-z0-9.\-]+):(generateContent|streamGenerateContent)$")]
     private static partial Regex AllowedPath();
 
+    /// <summary>The assistant (Gemini proxy, live relay, widget builder) is on only with a key.</summary>
+    private static bool AssistantOn(IConfiguration configuration) => !string.IsNullOrWhiteSpace(configuration["Ai:ApiKey"]);
+
+    /// <summary>Local dictation is on only with a speech-to-text server.</summary>
+    private static bool TranscribeOn(IConfiguration configuration) => !string.IsNullOrWhiteSpace(configuration["Ai:TranscribeUrl"]);
+
     public static IServiceCollection AddAi(this IServiceCollection services, IConfiguration configuration)
     {
+        // Local speech-to-text (Whisper) for dictation, optional: Ai:TranscribeUrl is the server's base address.
+        if (TranscribeOn(configuration))
+            services.AddHttpClient(TranscribeClientName, client => client.Timeout = TimeSpan.FromMinutes(3));
+
+        if (!AssistantOn(configuration)) return services; // nothing else: no HTTP client, no AiDbContext, no initializer
+
         services.AddHttpClient(HttpClientName, client =>
         {
             client.BaseAddress = new Uri(configuration["Ai:BaseUrl"] ?? "https://generativelanguage.googleapis.com/");
             client.Timeout = TimeSpan.FromMinutes(5);
         });
-
-        // Local speech-to-text (Whisper) for dictation, optional: Ai:TranscribeUrl is the server's base address.
-        services.AddHttpClient(TranscribeClientName, client => client.Timeout = TimeSpan.FromMinutes(3));
 
         // Widget builder: own tables (schema "ai") and the read-only "widgets" views.
         services.AddDbContext<AiDbContext>(o => o.UseSqlServer(configuration.GetConnectionString("Default"),
@@ -48,12 +62,18 @@ public static partial class AiModule
 
     public static IEndpointRouteBuilder MapAi(this IEndpointRouteBuilder app)
     {
+        var configuration = app.ServiceProvider.GetRequiredService<IConfiguration>();
+
+        if (TranscribeOn(configuration))
+            app.MapPost("/api/ai/transcribe", TranscribeAsync)
+                .RequirePermission(Permissions.SeriesRead)
+                .ExcludeFromDescription();
+
+        if (!AssistantOn(configuration)) return app;
+
         app.MapPost("/api/ai/google/{**path}", ForwardAsync)
             .RequirePermission(Permissions.SeriesRead)
             .ExcludeFromDescription(); // not part of the REST contract / generated client
-        app.MapPost("/api/ai/transcribe", TranscribeAsync)
-            .RequirePermission(Permissions.SeriesRead)
-            .ExcludeFromDescription();
         app.MapLiveRelay(); // GET /api/ai/google/live: WebSocket relay for live dictation
         WidgetEndpoints.Map(app);
         return app;
