@@ -43,7 +43,7 @@ Open [http://localhost:8080](http://localhost:8080) and sign in with `fyzik`, `l
 | Service | Address |
 | --- | --- |
 | RT-CareFlow app and API | [localhost:8080](http://localhost:8080) |
-| API explorer | [localhost:8080/api/docs](http://localhost:8080/api/docs) |
+| API explorer (after login) | [localhost:8080/api/docs](http://localhost:8080/api/docs) |
 | Fake ARIA request console | [localhost:8090](http://localhost:8090) |
 | Mailpit | [localhost:8025](http://localhost:8025) |
 
