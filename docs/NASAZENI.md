@@ -20,15 +20,10 @@ nepotřebuje: žádnou frontu, žádný další server.
 
 ## Co budete potřebovat
 
-- **Server s Linuxem** (např. Ubuntu 24.04) na běžném procesoru Intel/AMD (ne ARM), aspoň **4 GB paměti** a 20 GB
-  volného místa.
-- Na serveru **Docker** a **git**. Jestli tam jsou, zjistíte příkazy `docker compose version` (má vypsat verzi 2 nebo
-  vyšší) a `git --version`. Když chybí, instalace Dockeru je popsaná na
-  https://docs.docker.com/engine/install/ubuntu/ (nebo se zeptejte ChatGPT „jak nainstalovat Docker na Ubuntu“).
-- Server musí při instalaci smět na internet (stahuje se software).
-- Pro ostrý provoz ještě od kolegů z IT: **adresu pro aplikaci** s certifikátem HTTPS (např.
-  `rtcareflow.mou.cz`), **SMTP server** pro odesílání e-mailů a **přístup k bráně ARIA**. Nemáte je hned? Nevadí,
-  aplikace poběží i bez nich a doplníte je později.
+- Linux server **x86_64** (SQL Server v Dockeru na ARM neběží), **4 GB RAM**, 20 GB disku.
+- Docker s Compose v2 a git; při sestavení přístup na internet (npm, NuGet, `mcr.microsoft.com`).
+- Pro ostrý provoz: doménu s HTTPS certifikátem, SMTP relay a přístup k bráně ARIA. Nemáte je hned? Aplikace
+  poběží i bez nich, doplníte je později.
 
 ## Krok 1: Stáhnout aplikaci
 
@@ -59,19 +54,15 @@ docker compose down -v
 
 ## Krok 3: Nastavit ostrou verzi
 
-Ostrá verze začíná s prázdnou databází, bez ukázkových dat a bez AI asistenta. Nastavení se píše do souboru
-`.env.prod`. Vytvořte ho ze vzoru a otevřete v editoru:
+Ostrá verze (`docker-compose.prod.yml`) začíná s prázdnou databází, bez ukázkových dat a bez AI asistenta.
+Všechna nastavení jsou v `.env.prod`:
 
 ```sh
 cp .env.prod.example .env.prod
 chmod 600 .env.prod
-nano .env.prod
 ```
 
-(V editoru `nano` se ukládá klávesami **Ctrl+O** a **Enter**, zavírá **Ctrl+X**.)
-
-Vyplňte hodnoty za rovnítkem. Pro hesla a klíče si nechte vygenerovat náhodný řetězec příkazem
-`openssl rand -base64 24` (spusťte ho pro každé heslo znovu a výsledek zkopírujte).
+Hesla a klíče vygenerujte třeba přes `openssl rand -base64 24`.
 
 | Řádek | Co vyplnit |
 | --- | --- |
@@ -92,22 +83,19 @@ Chcete převzít data ze staré Access aplikace? To se musí udělat **před kro
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-Poprvé to trvá 5–10 minut. Hotovo je, když tenhle příkaz vypíše `Healthy`:
+Poprvé to trvá 5–10 minut. Hotovo je, když health check vrátí `Healthy`:
 
 ```sh
 curl http://127.0.0.1:8080/health
 ```
 
-Když vypíše chybu, počkejte minutu a zkuste to znovu (databáze se poprvé chvíli rozbíhá). Když to nepomůže,
-podívejte se do části [Když něco nejde](#když-něco-nejde).
+Databáze se poprvé chvíli rozbíhá, takže první minutu může vracet chybu. Kontejnery mají
+`restart: unless-stopped`, po restartu serveru naběhnou samy. Databázové migrace proběhnou při každém startu.
 
-Aplikace se po restartu serveru spustí sama.
+## Krok 5: HTTPS
 
-## Krok 5: Zpřístupnit aplikaci lidem (HTTPS)
-
-Aplikace je zatím schválně vidět jen ze samotného serveru. Ven ji vystaví **reverse proxy** s HTTPS certifikátem;
-to obvykle nastavuje správce sítě. Řekněte mu, že aplikace běží na `http://127.0.0.1:8080` a že potřebuje povolit
-nahrávání souborů do 60 MB. Pokud používá nginx, může použít tohle:
+Aplikace poslouchá jen na `127.0.0.1:8080` a HTTPS neřeší; postavte před ni reverse proxy (nahrávání souborů až
+60 MB). Příklad pro nginx:
 
 ```nginx
 server {
@@ -153,8 +141,7 @@ Technické podrobnosti pro ně jsou v [DEPLOYMENT.md](DEPLOYMENT.md) (anglicky).
 
 ## Každodenní provoz
 
-Aby se příkazy nemusely psát dlouze, spusťte nejdřív ve složce `rtcareflow` tento řádek (platí do odhlášení
-z terminálu):
+Příkazy níže počítají s tím, že máte nastavené:
 
 ```sh
 export COMPOSE_FILE=docker-compose.prod.yml COMPOSE_ENV_FILES=.env.prod
@@ -181,8 +168,8 @@ docker compose exec db sh -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U s
 docker compose cp db:/var/opt/mssql/backup/rtcareflow.bak ./backup/rtcareflow-$(date +%F).bak
 ```
 
-Nechte si to spouštět každý den (ChatGPT vám poradí „jak spouštět skript každý den přes cron“) a zálohy kopírujte
-mimo server. Zálohujte i složku `data/`.
+Pouštějte to denně z cronu a zálohy kopírujte mimo server. Zálohujte i složku `data/` (přijaté CSV dávky,
+klíče přihlašovacích cookies).
 
 ## Když něco nejde
 
