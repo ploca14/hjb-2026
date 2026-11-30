@@ -12,7 +12,7 @@ import { Field, FieldDescription, FieldError, FieldLabel, TextInput } from '../.
 import { toast } from '../../components/ui/toast'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { cn } from '../../lib/cn'
-import { errorText } from '../../ui/errors'
+import { errorText, overwrittenChange } from '../../ui/errors'
 import { birthNumberDigits, formatBirthNumber } from '../intake-manual/birthNumber'
 import type { SeriesDetail } from '../series/queries'
 import { EditConflict } from './EditConflict'
@@ -279,7 +279,7 @@ function PatientForm({
           busy={busy || update.isPending}
           onReload={reload}
           onOverwrite={overwrite}
-          overwriteConfirm={`Uloží pacienta ${patient.lastName} ${patient.firstName} i přesto, že ho mezitím změnil ${conflict.changedBy ?? 'někdo jiný'}.`}
+          overwriteConfirm={`Uloží údaje pacienta (${patient.firstName} ${patient.lastName}) a přepíše ${overwrittenChange(conflict)}.`}
         />
       )}
       <DialogFooter className="mt-2">

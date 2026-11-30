@@ -132,7 +132,7 @@ public class ProductionHardeningTests(ApiFactory app)
         var bad = await client.PutAsJsonAsync($"/api/courses/{course.Id}",
             new UpdateCourseRequest(app.Ids.SiteBreast, app.Ids.TechConformal, app.Ids.Machines[0], false, true, true, null, null, course.Version));
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
-        Assert.Contains("Ověření lze označit jen u techniky, která ověření vyžaduje.", await bad.Content.ReadAsStringAsync());
+        Assert.Contains("Ověření lze označit jen u techniky, která ho vyžaduje.", await bad.Content.ReadAsStringAsync());
 
         // Switching to a technique that requires verification, in the same update, is fine.
         var ok = await client.PutAsJsonAsync($"/api/courses/{course.Id}",

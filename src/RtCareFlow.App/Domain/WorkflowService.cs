@@ -136,7 +136,7 @@ public sealed class WorkflowService(AppDbContext db, IEventLog events, IWorkingC
         if (patientRestored)
         {
             if (await db.Patients.AnyAsync(p => p.BirthNumber == patient.BirthNumber && !p.IsDeleted, ct))
-                throw new DomainException("BirthNumberExists", "Rodné číslo mezitím převzal jiný pacient, obnovení není možné.");
+                throw new DomainException("BirthNumberExists", "Rodné číslo už má jiný pacient, obnovení není možné.");
             patient.IsDeleted = false;
             patient.UpdatedAt = clock.UtcNow;
             events.Append(EventTypes.PatientRestored, nameof(Patient), patient.Id, patientId: patient.Id,

@@ -134,7 +134,7 @@ public sealed class ConcurrencyExceptionHandler(IProblemDetailsService problems)
         var details = new Microsoft.AspNetCore.Mvc.ProblemDetails
         {
             Status = StatusCodes.Status409Conflict,
-            Title = "Záznam mezitím někdo změnil.",
+            Title = "Záznam mezitím upravil někdo jiný.",
             Extensions = { ["code"] = ErrorCodes.ConcurrencyConflict },
         };
         AddWho(details, by, at);

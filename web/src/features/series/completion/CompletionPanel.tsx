@@ -281,7 +281,7 @@ function Body({
             const done = fresh.steps.find((x) => x.id === st.id)
             toast({
               title: 'Krok už není otevřený',
-              description: `${s.code}: ${label} ${done?.completedByName ? `dokončil/a ${done.completedByName}` : 'někdo mezitím změnil'}. Nic z vašeho zadání se neuložilo.`,
+              description: `${s.code}: ${done?.completedByName ? `${label}: dokončeno, ${done.completedByName}` : `${label} mezitím změnil někdo jiný`}. Nic z vašeho zadání se neuložilo.`,
               tone: 'warn',
               duration: 20_000,
             })
@@ -387,7 +387,7 @@ function Body({
           <span>
             Krok už není otevřený.{' '}
             {done?.status === 'Done' && (done.completedByName || done.completedAt)
-              ? `${label} dokončil/a ${done.completedByName ?? 'někdo jiný'}${done.completedAt ? ` ${formatDateTime(done.completedAt)}` : ''}.`
+              ? `${label}: dokončeno${done.completedByName ? `, ${done.completedByName}` : ''}${done.completedAt ? `, ${formatDateTime(done.completedAt)}` : ''}.`
               : 'Někdo ho mezitím změnil.'}
             {now && ` Série je nyní u kroku ${now.displayName}${now.assigneeName ? `: ${now.assigneeName}` : ' bez řešitele'}.`}
           </span>

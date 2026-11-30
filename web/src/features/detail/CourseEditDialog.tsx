@@ -6,7 +6,7 @@ import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Select } from '../../components/ui/Select'
 import { SwitchRow } from '../../components/ui/SwitchRow'
 import { toast } from '../../components/ui/toast'
-import { errorText } from '../../ui/errors'
+import { errorText, overwrittenChange } from '../../ui/errors'
 import { useLookups, useSeriesChanged, useUpdateCourse } from '../series/queries'
 import { EditConflict } from './EditConflict'
 import { mergeTouched } from './mergeTouched'
@@ -210,7 +210,7 @@ export function CourseEditDialog({ c, seriesId, seriesCode, open, onOpenChange }
                 busy={busy || update.isPending}
                 onReload={reload}
                 onOverwrite={overwrite}
-                overwriteConfirm={`Uloží kurz ${c.code} i přesto, že ho mezitím změnil ${conflict.changedBy ?? 'někdo jiný'}.`}
+                overwriteConfirm={`Uloží kurz ${c.code} a přepíše ${overwrittenChange(conflict)}.`}
               />
             </div>
           )}

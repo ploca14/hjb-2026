@@ -1,7 +1,7 @@
 import { TriangleAlert } from 'lucide-react'
 import type { ApiError } from '../../app/api'
 import { Button } from '../../components/ui/Button'
-import { conflictText } from '../../ui/errors'
+import { lastChangeText } from '../../ui/errors'
 
 /**
  * Shown inside the edit dialog when the save was refused because a colleague saved the same record first: who and when,
@@ -21,12 +21,14 @@ export function EditConflict({
   onReload: () => void
   onOverwrite: () => void
 }) {
+  const last = lastChangeText(error)
   return (
     <div role="alert" className="flex flex-col gap-3 rounded-md border border-warn bg-warn-bg px-4 py-3 text-small text-ink">
       <p className="m-0 flex items-start gap-2">
         <TriangleAlert aria-hidden size={16} className="mt-0.5 shrink-0 text-warn" />
         <span>
-          <strong className="font-semibold">{conflictText(error)}</strong> Vaše změny se zatím neuložily.
+          <strong className="font-semibold">Záznam mezitím upravil někdo jiný.</strong>
+          {last && <> Poslední změna: {last}.</>} Vaše úpravy zatím nejsou uložené.
         </span>
       </p>
       <div className="flex flex-wrap gap-2">

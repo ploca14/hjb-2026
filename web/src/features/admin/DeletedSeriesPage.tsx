@@ -84,7 +84,7 @@ export function DeletedSeriesPage() {
           icon={ArchiveRestore}
           disabled={restoreOne.isPending}
           onClick={() => restoreOne.mutateAsync(d).catch(() => undefined)}
-          data-agent-confirm={`Obnoví smazanou sérii ${d.code} pacienta ${d.lastName} ${d.firstName}${d.patientDeleted ? ' i s pacientem' : ''}.`}
+          data-agent-confirm={`Obnoví smazanou sérii ${d.code} (pacient: ${d.firstName} ${d.lastName})${d.patientDeleted ? ' i s pacientem' : ''}.`}
         >
           Obnovit
         </Button>
@@ -94,7 +94,7 @@ export function DeletedSeriesPage() {
 
   return (
     <>
-      <PageHeader title="Smazané série" subtitle="Série označené jako smazané; nic se nemaže fyzicky a správce je může obnovit" />
+      <PageHeader title="Smazané série" subtitle="Smazané série zůstávají uložené a správce je může obnovit" />
       <div className="flex flex-col gap-4">
         {list.error && <ErrorNotice error={list.error} />}
         {list.isLoading && <TableSkeleton cols={5} />}

@@ -31,7 +31,7 @@ public sealed class UserAdminService(
         var userName = string.IsNullOrWhiteSpace(req.UserName) ? null : req.UserName.Trim();
         if (userName is not null)
         {
-            Require(!string.IsNullOrWhiteSpace(req.Password), $"Uživatel s přihlášením potřebuje heslo (min. {AuthModule.MinPasswordLength} znaků).");
+            Require(!string.IsNullOrWhiteSpace(req.Password), $"Uživatel, který se přihlašuje, musí mít heslo (alespoň {AuthModule.MinPasswordLength} znaků).");
             await RequireFreeUserNameAsync(userName, null, ct);
         }
 
@@ -106,9 +106,9 @@ public sealed class UserAdminService(
     public async Task ChangeOwnPasswordAsync(int userId, string? current, string? next, CancellationToken ct = default)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, ct) ?? throw ErrorCodes.NotFoundError("Uživatel");
-        Require(user.PasswordHash is not null, "Tento účet nemá heslo.");
+        Require(user.PasswordHash is not null, "Tento účet nemá nastavené heslo.");
         if (await users.IsLockedOutAsync(user))
-            throw new DomainException(ErrorCodes.Validation, "Účet je dočasně zamčený po opakovaných chybách. Zkuste to za pár minut.");
+            throw new DomainException(ErrorCodes.Validation, "Účet je dočasně zamčený kvůli opakovaným chybným pokusům. Zkuste to za pár minut.");
         if (string.IsNullOrEmpty(current) || !await users.CheckPasswordAsync(user, current))
         {
             await users.AccessFailedAsync(user);

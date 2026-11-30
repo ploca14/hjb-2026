@@ -133,7 +133,7 @@ public sealed class SeriesService(AppDbContext db, IWorkflowService workflow, IE
         // switching to such a technique while it is set, is refused; an old inconsistent row can still be edited otherwise.
         if (req.IsVerified && (!c.IsVerified || req.TechniqueId != c.TechniqueId)
             && !(req.TechniqueId is { } tid && await db.Techniques.AnyAsync(t => t.Id == tid && t.RequiresVerification, ct)))
-            throw new DomainException(ErrorCodes.Validation, "Ověření lze označit jen u techniky, která ověření vyžaduje.");
+            throw new DomainException(ErrorCodes.Validation, "Ověření lze označit jen u techniky, která ho vyžaduje.");
 
         var changes = new List<FieldChange>();
         Set(changes, "siteId", c.SiteId, req.SiteId, v => c.SiteId = v);

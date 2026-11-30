@@ -37,7 +37,7 @@ export function ChangePasswordPage() {
       { currentPassword: current, newPassword: next },
       {
         onSuccess: (updated) => {
-          toast({ title: 'Heslo je změněné.', tone: 'ok' })
+          toast({ title: 'Heslo bylo změněno.', tone: 'ok' })
           void navigate({ to: updated ? landingPath(updated) : '/', replace: true })
         },
       },
@@ -48,13 +48,13 @@ export function ChangePasswordPage() {
     <>
       <PageHeader
         title="Změna hesla"
-        subtitle={forced ? 'Než budete pokračovat, zvolte si vlastní heslo.' : 'Ostatní přihlášení tohoto účtu se odhlásí.'}
+        subtitle={forced ? 'Než budete pokračovat, zvolte si vlastní heslo.' : 'Na ostatních zařízeních vás aplikace odhlásí.'}
       />
       <form onSubmit={submit} className="flex max-w-md flex-col gap-4 rounded-lg border border-line bg-surface p-5 shadow-card">
         {forced && (
           <div role="note" className="flex items-start gap-2 rounded-md bg-warn-bg px-3 py-2.5 text-small text-ink">
             <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-warn" />
-            Heslo vám nastavil správce nebo je to první přihlášení. Do aplikace se dostanete po jeho změně.
+            Heslo vám nastavil správce, nebo se přihlašujete poprvé. Do aplikace se dostanete po změně hesla.
           </div>
         )}
         <Field>
@@ -86,7 +86,7 @@ export function ChangePasswordPage() {
             type="submit"
             icon={KeyRound}
             disabled={change.isPending}
-            data-agent-confirm={`Změní heslo uživatele ${me?.displayName ?? ''} a odhlásí ostatní přihlášení.`}
+            data-agent-confirm={'Změní vaše heslo a odhlásí vás na ostatních zařízeních.'}
           >
             Změnit heslo
           </Button>
