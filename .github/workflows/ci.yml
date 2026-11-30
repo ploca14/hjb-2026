@@ -101,3 +101,34 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  release-dry-run:
+    name: release dry run
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preview the next release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          TARGET: ${{ github.base_ref }}
+        run: |
+          if [[ -n "$(git diff --name-only "$BASE...$HEAD_SHA" -- \
+            .github/workflows/release.yml .github/workflows/release-images.yml \
+            .github/workflows/ci.yml scripts/release/)" ]]; then
+            if [[ "$TARGET" == hotfix/* ]]; then
+              python3 scripts/release/release.py hotfix --branch "$TARGET" --dry-run --preview-pr "$PR"
+            else
+              python3 scripts/release/release.py normal --branch main --dry-run --preview-pr "$PR"
+            fi
+          fi
