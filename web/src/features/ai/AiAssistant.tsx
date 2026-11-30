@@ -172,7 +172,7 @@ const SUMMARY_SYSTEM = `${SYSTEM}
 Teď už nepoužívej žádné nástroje. Jednou až dvěma větami česky řekni uživateli, co jsi udělal, proč jsi skončil (co nešlo nebo chybělo) a jestli se něco uložilo. Prostý text, bez odkazů.`
 
 /** No byte from the model for this long (outside tool runs) and the turn ends with „neodpověděl včas“. */
-const MODEL_IDLE_MS = 45_000
+const MODEL_IDLE_MS = (Number(import.meta.env.VITE_AI_IDLE_SECONDS) || 45) * 1000 // a local model (docker-compose.local-ai.yml) sets more
 
 
 const quote = (v: unknown) => `„${String(v)}“`
