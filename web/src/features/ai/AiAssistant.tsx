@@ -15,7 +15,7 @@ import { elementOf } from '@ui-sdk/react/observe'
 import { AgentCursor, cursor, mention, targetOf } from './cursor'
 import { filled } from './filled'
 import { FilledFields } from './filled-overlay'
-import { aboveModals, popoverReset } from './layer'
+import { aboveModals, popoverReset, refs, reservesBottom } from './layer'
 import { Conversation } from './elements/conversation'
 import { Message, MessageContent } from './elements/message'
 import { PromptInputSubmit, PromptInputTextarea } from './elements/prompt-input'
@@ -551,6 +551,8 @@ function withMentions(text: string) {
 }
 
 /** Demo-only assistant (AGENTS.md § "AI features"): a floating bar; the agent works in the real UI, the person commits. */
+const barRef = refs(aboveModals, reservesBottom)
+
 export default function AiAssistant() {
   const has = useHasPermission()
   const { data: me } = useMe()
@@ -957,7 +959,7 @@ export default function AiAssistant() {
       <>
         <AgentCursor />
       <FilledFields />
-        <div ref={aboveModals} data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-5 z-40 flex justify-center px-4')}>
+        <div ref={barRef} data-agent-hidden className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-5 z-40 flex justify-center px-4')}>
           {notice ? (
             <NoticePill key={notice.id} notice={notice} />
           ) : (
@@ -985,7 +987,7 @@ export default function AiAssistant() {
       <GuidePointer />
       <ScreenBeam active={busy} />
       <section
-        ref={aboveModals}
+        ref={barRef}
         data-agent-hidden
         aria-label="Asistent"
         className={cn(popoverReset, 'pointer-events-none fixed inset-x-0 top-auto bottom-4 z-40 flex justify-center px-4')}
