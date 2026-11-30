@@ -3,6 +3,7 @@ import { ArrowRight, CircleCheck, Database } from 'lucide-react'
 import { useState } from 'react'
 import { useUrlState } from '../../lib/useUrlState'
 import { api, unwrap, type Schemas } from '../../app/api'
+import { usePilotStatus } from '../../app/pilot'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { DataTable, type DataTableColumn } from '../../components/table/DataTable'
 import { Button } from '../../components/ui/Button'
@@ -63,6 +64,7 @@ const columns: DataTableColumn<Issue>[] = [
 ]
 
 export function DataIssuesPage() {
+  const { data: pilot } = usePilotStatus()
   const [filter, setFilter] = useUrlState<StatusFilter>('f', 'Open', ['Open', 'Resolved', 'all'])
   const [expanded, setExpanded] = useState<string[]>([])
   const status = filter === 'all' ? undefined : filter
@@ -78,15 +80,17 @@ export function DataIssuesPage() {
         title="Datové chyby"
         subtitle={
           <>
-            Řádky z Accessu, které porušují pravidla nové databáze{' '}
+            {pilot?.isMirror ? 'Údaje z Accessu, které vyžadují opravu' : 'Řádky z Accessu, které porušují pravidla nové databáze'}{' '}
             <InfoHint label="Datová chyba" side="bottom" align="start">
-              Datová chyba = řádek z Accessu, který porušuje pravidlo nové databáze. Série je dál vidět, ale chyba se musí vyřešit.
+              {pilot?.isMirror
+                ? 'Některé údaje se nedají převzít. Opravte je v Accessu a načtěte soubor znovu.'
+                : 'Datová chyba = řádek z Accessu, který porušuje pravidlo nové databáze. Série je dál vidět, ale chyba se musí vyřešit.'}
             </InfoHint>
           </>
         }
       />
       <div className="flex flex-col gap-5">
-        <MigrationReport />
+        {!pilot?.isMirror && <MigrationReport />}
         <div className="flex flex-col gap-3">
           <FilterChips
             label="Stav chyb"
@@ -113,8 +117,8 @@ export function DataIssuesPage() {
               expanded={expanded}
               onExpandedChange={(ids) => setExpanded(ids)}
               onOpenRow={(d) => toggle(String(d.id))}
-              expandLabel={(d, open) => (open ? `Sbalit ${d.entityLabel}` : d.status === 'Open' ? `Vyřešit ${d.entityLabel}` : `Detail ${d.entityLabel}`)}
-              renderExpanded={(d) => <IssueDetail d={d} onResolved={() => setExpanded((cur) => cur.filter((x) => x !== String(d.id)))} />}
+              expandLabel={(d, open) => (open ? `Sbalit ${d.entityLabel}` : !pilot?.isMirror && d.status === 'Open' ? `Vyřešit ${d.entityLabel}` : `Detail ${d.entityLabel}`)}
+              renderExpanded={(d) => <IssueDetail d={d} readOnly={!!pilot?.isMirror} onResolved={() => setExpanded((cur) => cur.filter((x) => x !== String(d.id)))} />}
               empty={
                 <EmptyState
                   icon={CircleCheck}
@@ -124,14 +128,14 @@ export function DataIssuesPage() {
               }
             />
           )}
-          {!!issues.data?.length && <p className="m-0 text-caption text-muted">Kliknutím na řádek zobrazíte detail a chybu vyřešíte.</p>}
+          {!!issues.data?.length && <p className="m-0 text-caption text-muted">{pilot?.isMirror ? 'Chyby opravujte v Accessu.' : 'Kliknutím na řádek zobrazíte detail a chybu vyřešíte.'}</p>}
         </div>
       </div>
     </>
   )
 }
 
-function IssueDetail({ d, onResolved }: { d: Issue; onResolved: () => void }) {
+function IssueDetail({ d, readOnly, onResolved }: { d: Issue; readOnly: boolean; onResolved: () => void }) {
   const qc = useQueryClient()
   const [note, setNote] = useState('')
   const resolve = useMutation({
@@ -155,7 +159,7 @@ function IssueDetail({ d, onResolved }: { d: Issue; onResolved: () => void }) {
         </p>
       )}
       <div className="flex flex-wrap items-end gap-3">
-        {d.status === 'Open' && (
+        {!readOnly && d.status === 'Open' && (
           <form
             className="flex min-w-0 flex-1 flex-wrap items-end gap-2"
             onSubmit={(e) => {

@@ -307,3 +307,9 @@ notifications only. Empty `INTAKE_API_KEY` / `ARIA_INGEST_API_KEY` = random keys
   it appears, and rebuild with `up -d --build`. For an immutable pin append `@sha256:<digest>` from
   `docker buildx imagetools inspect <image>:<tag>`. Keep the `dotnet/aspnet` and `sdk` patch versions in step with the
   `Microsoft.*` 10.0.x package versions and `global.json`. A SQL Server CU upgrade runs on start; back up first.
+
+## Access-led pilot
+
+Set `Pilot__Mode=mirror` in `.env` and publish one complete Access `.accdb` snapshot to `Pilot__AccessFolder` (default `/data/access`). The app checks for replacements and refreshes every `Pilot__SyncMinutes` (default 60). The production image includes `mdb-export`.
+
+For cut-over, stop writing in Access, publish the final snapshot, use **Načíst z Accessu teď**, check the result and data issues, and back up SQL Server. Review previously queued outbox messages before continuing. Remove `Pilot__Mode=mirror` and run `docker compose up -d app` to restore writes and resume integrations. See the [Czech pilot runbook](nasazeni/pilotni-provoz.md).

@@ -69,6 +69,8 @@ uživatel po 30 minutách odhlásí (`IDLE_TIMEOUT_MINUTES`).
 
 ## Podrobnosti
 
+- [Pilotní provoz vedle Accessu a přechod na RT-CareFlow](nasazeni/pilotni-provoz.md)
+
 | Téma | Stránka |
 | --- | --- |
 | Vlastní SQL Server, nejmenší práva, skript pro DBA, SQL kontejner a jeho edice | [Databáze](nasazeni/databaze.md) |

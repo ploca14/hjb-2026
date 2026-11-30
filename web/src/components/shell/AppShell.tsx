@@ -7,6 +7,8 @@ import { AiMount } from '../../app/ai-mount'
 import { NotificationBell } from '../../app/NotificationBell'
 import { useHasPermission, useMe, type Me } from '../../app/auth'
 import { P } from '../../app/permissions'
+import { usePilotStatus } from '../../app/pilot'
+import { PilotBanner } from './PilotBanner'
 import { useMyTasks } from '../../features/my/myWork'
 import { useSeriesKpis } from '../../features/overview/useSeriesKpis'
 import { Logo } from '../brand/Logo'
@@ -78,6 +80,7 @@ function ForcedPasswordShell({ me }: { me: Me }) {
 function FullShell({ me }: { me: Me }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const counts = useNavCounts()
+  const { data: pilot } = usePilotStatus()
   useSlashToSearch()
 
   return (
@@ -86,7 +89,7 @@ function FullShell({ me }: { me: Me }) {
         <header className="sticky top-0 z-30 flex h-(--app-bar) items-center justify-between border-b border-line bg-surface px-4 py-2.5 md:hidden">
           <Logo showOrg={false} />
           <div className="flex items-center gap-1">
-            <NotificationBell />
+            {!pilot?.isMirror && <NotificationBell />}
             <Drawer side="left" open={drawerOpen} onOpenChange={setDrawerOpen}>
               <DrawerTrigger aria-label="Otevřít menu" className={iconButton}>
                 <Menu size={20} strokeWidth={1.75} aria-hidden />
@@ -118,15 +121,14 @@ function FullShell({ me }: { me: Me }) {
           </div>
           {/* Upozornění sits in the footer right above the profile (Milan, 28. 11.), styled as a menu row with its count. */}
           <div className="flex flex-col gap-3">
-            <div className="px-3">
-              <NotificationBell variant="nav" />
-            </div>
+            {!pilot?.isMirror && <div className="px-3"><NotificationBell variant="nav" /></div>}
             <UserBlock me={me} />
           </div>
         </aside>
 
         {/* --sticky-top: where page-sticky heads (table header row, board column headers) stop, below the mobile app bar. */}
         <main className="min-w-0 flex-1 bg-canvas px-4 py-5 [--sticky-top:var(--app-bar)] md:px-8 md:py-7 md:[--sticky-top:0px]">
+          <PilotBanner />
           <Outlet />
         </main>
         <Toaster />
