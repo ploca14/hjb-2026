@@ -77,6 +77,8 @@ services:
       Dashboard__Forecast__NewPatientLimit: ${NEW_PATIENTS_PER_DAY:-5}
       # AI assistant: off unless AI_API_KEY is set (it sends page data to Google Gemini).
       Ai__ApiKey: ${AI_API_KEY:-}
+      # A local model instead of Google: a proxy that speaks the Gemini API (e.g. LiteLLM), see docs/NASAZENI.md.
+      Ai__BaseUrl: ${AI_BASE_URL:-https://generativelanguage.googleapis.com/}
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:

@@ -12,7 +12,7 @@ nepotřebuje: žádnou frontu, žádný další server.
 > ```text
 > Instaluji aplikaci podle tohoto návodu na Linux server. Jsem v kroku 4 a příkaz skončil touto chybou:
 > <sem vložte chybu>
-> Co mám udělat? Odpovídej česky a po krocích.
+> Co mám udělat?
 >
 > Návod:
 > <sem vložte celý tento návod>
@@ -219,6 +219,13 @@ Přihlašování přes Active Directory je připravené, ale vypnuté. Nastaven�
 
 ### AI asistent
 
-V ostré verzi AI asistent není a v aplikaci ho vůbec neuvidíte, protože by posílal data z obrazovky do Googlu
-(Gemini). Kdyby ho nemocnice přesto chtěla, stačí do `.env.prod` přidat `AI_API_KEY=<klíč ke Gemini>` a spustit
-krok 4 znovu.
+V ostré verzi AI asistent není a v aplikaci ho vůbec neuvidíte. Zapnout ho jde dvěma způsoby (pak znovu krok 4):
+
+- **Google Gemini:** do `.env.prod` přidejte `AI_API_KEY=<klíč ke Gemini>`. Data z obrazovky pak odcházejí do Googlu.
+- **Lokální model**, data neopustí nemocnici: aplikace mluví Gemini API, takže před lokální model (Ollama, vLLM…)
+  postavte proxy, která toto API umí, např. [LiteLLM](https://docs.litellm.ai/). V ní namapujte modely
+  `gemini-3.8-flash` (asistent), `gemini-3.5-flash-lite` (rychlé úlohy) a `gemini-4-hydrogen` (tvorba widgetů na
+  nástěnce) na lokální model. Do `.env.prod` přidejte
+  `AI_BASE_URL=<adresa proxy>` a `AI_API_KEY=<klíč k proxy, nebo cokoli>`. Model musí umět volání nástrojů (tool
+  calling), jinak asistent na stránce nic neudělá. Diktování přes Gemini Live tím nepojede, diktování přes
+  prohlížeč ano. Tuhle variantu jsme zatím nezkoušeli.
