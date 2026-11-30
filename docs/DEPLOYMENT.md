@@ -149,7 +149,39 @@ An unreadable export returns `400 Bad Request` and leaves the active export in p
 ### AI assistant (`Features/Ai`)
 
 Off in `docker-compose.prod.yml` unless `AI_API_KEY` is set (that sends page data to Google Gemini). The overlay
-`docker-compose.local-ai.yml` runs it on a **local model** instead, so no data leaves the server:
+`docker-compose.local-ai.yml` runs it on a **local model** instead, so no data leaves the server.
+
+**What "off" means.** Without `Ai__ApiKey` the server maps none of the assistant: `/api/ai/google/*` (Gemini proxy and
+live relay) and `/api/ai/widgets/*`, `/api/ai/dashboard/*` answer `404`, and the widget setup never runs, so the database
+gets no `ai` or `widgets` schema and no `widget_reader` user. The web build with `VITE_AI` not `on` has no assistant bar,
+no "Moje nástěnka" menu item, and `/ai/dashboard` redirects to the home page. `/api/ai/transcribe` is a separate switch:
+it exists only when `Ai__TranscribeUrl` is set (local dictation works without the assistant).
+
+| Variable | Where | Meaning |
+| --- | --- | --- |
+| `AI_API_KEY` | `.env.prod` → `Ai__ApiKey` + build arg `VITE_AI=on` | Gemini key: turns the assistant on (server and UI) |
+| `VITE_AI` (build arg) | `docker-compose.prod.yml`, overlay | `on` shows the assistant UI; anything else (empty in prod without a key) hides it. Dev server and the demo compose leave it unset = on. The prod file derives it from `AI_API_KEY`; the local-AI overlay forces `on` and sets `Ai__ApiKey` itself, so it needs no `AI_API_KEY` |
+| `TRANSCRIBE_URL` | `.env.prod` → `Ai__TranscribeUrl` + `VITE_DICTATION=local` | Local dictation (below) |
+
+`VITE_*` values are baked into the web bundle at build time, so after changing `AI_API_KEY`, `TRANSCRIBE_URL` or the
+overlay run `docker compose … up -d --build`. A stale `AI_API_KEY` left in `.env.prod` keeps the assistant (and its
+Gemini traffic) on: remove it to switch off, and with the overlay it is ignored (the overlay's own key wins).
+
+If the database **already ran** the widget setup before AI was switched off, drop what it left behind (never done
+automatically; the `ai` tables hold only saved widgets and dashboard layouts, check them first):
+
+```sql
+-- run in the RtCareFlow database
+DECLARE @sql nvarchar(max) = N'';
+SELECT @sql += N'DROP VIEW [widgets].' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('widgets');
+SELECT @sql += N'DROP TABLE [ai].' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('ai');
+EXEC sp_executesql @sql;
+IF SCHEMA_ID('widgets') IS NOT NULL DROP SCHEMA [widgets];
+IF SCHEMA_ID('ai') IS NOT NULL DROP SCHEMA [ai];
+IF EXISTS (SELECT 1 FROM sys.database_principals WHERE name = 'widget_reader') DROP USER [widget_reader];
+```
+
+To switch the assistant on with the local model:
 
 ```sh
 docker compose -f docker-compose.prod.yml -f docker-compose.local-ai.yml --env-file .env.prod up -d --build

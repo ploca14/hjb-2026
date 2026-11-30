@@ -357,6 +357,8 @@ funguje. Doděláme ho, jakmile MOÚ poskytne zkušební účet AD.
 V ostré verzi AI asistent není a v aplikaci ho vůbec neuvidíte. Zapnout ho jde dvěma způsoby (pak znovu krok 4):
 
 - **Google Gemini:** do `.env.prod` přidejte `AI_API_KEY=<klíč ke Gemini>`. Data z obrazovky pak odcházejí do Googlu.
+
+Bez klíče a bez lokálního modelu je AI vypnuté úplně: server nemá žádné AI adresy (404), v databázi nevznikne schéma `ai`/`widgets` a v aplikaci žádný asistent. Přepínače se zapékají při sestavení webu, takže po změně `AI_API_KEY` v `.env.prod` spusťte `up -d --build`. Zapomenutý starý `AI_API_KEY` asistenta nechává zapnutý. Podrobnosti a skript pro úklid schémat: [DEPLOYMENT.md](DEPLOYMENT.md#ai-assistant-featuresai).
 - **Lokální model**, data neopustí nemocnici: viz [Lokální model](#lokální-model) níže.
 
 #### Lokální model

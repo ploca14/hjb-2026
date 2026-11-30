@@ -109,8 +109,13 @@ by the hook in `.claude/hooks/guard.mjs`.
   only while a turn runs). A save goes out only inside a step the person approved on the card, or once the person
   has the page (takeover, guide mode); anything else is blocked in the browser and reported to the agent and the
   bar. Card names and `data-agent-confirm` marks decide what the card says, not whether a save is possible.
-- **No feature flag.** AI is always on in this codebase; shipping the core means deleting the two AI folders and the
-  `AddAi()`/`MapAi()` lines, nothing else. Keep it that way.
+- **No runtime or core feature flag.** The only switches are build-time `VITE_AI` (read only in
+  `web/src/app/ai-mount.tsx` and `web/src/routes/**/ai*`; unset = on, anything but `on` = no AI UI), `VITE_DICTATION` and
+  `VITE_AI_IDLE_SECONDS` (read only inside `web/src/features/ai/`), and the backend's presence-of-config gating inside
+  `Features/Ai` (`Ai:ApiKey` maps the Gemini proxy, live relay and widget endpoints and runs the widget DB setup;
+  `Ai:TranscribeUrl` maps `/api/ai/transcribe`). Without them those endpoints answer 404 and no `ai`/`widgets` schema is
+  created. The core never branches on any of them. Shipping without AI for good is still: delete the two AI folders and
+  the `AddAi()`/`MapAi()` lines, nothing else.
 - **No keys in the repo.** The provider key is only in the environment (`Ai__ApiKey`). The browser never gets it.
 - **Never edit the guards or skip hooks** (`tools/guards/`, `.githooks/`, `.claude/hooks/`, `.claude/settings.json`,
   `tests/RtCareFlow.Tests/AiBoundaryGuardTests.cs`; no `--no-verify`). If a guard blocks you, stop and ask a human.
