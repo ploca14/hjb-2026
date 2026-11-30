@@ -44,10 +44,11 @@ docker compose up -d --build
 ```
 
 Poprvé to trvá 5–10 minut. Pak v prohlížeči otevřete `http://ADRESA-SERVERU:8080` a přihlaste se jako `lekar`,
-`fyzik` nebo `admin`, heslo `Demo123!`. Demo má účty `fyzik` a `lekar` i `admin`.
+`fyzik` nebo `admin`, heslo `Demo123!`.
 
-Demo má heslo napsané přímo na přihlašovací stránce, takže **do něj nepatří skuteční pacienti**. Až budete chtít
-přejít na ostrou verzi, demo vypněte a smažte:
+Demo má heslo napsané přímo na přihlašovací stránce, takže **do něj nepatří skuteční pacienti**. Demo potřebuje složku
+`07-rt-careflow/` se zadáním z hackathonu; je v repozitáři. Až budete chtít
+přejít na ostrou verzi, demo vypněte a smažte (to je jediné místo, kde `-v` patří: smaže demo databázi):
 
 ```sh
 docker compose down -v
@@ -55,7 +56,7 @@ docker compose down -v
 
 ## Krok 3: Nastavit ostrou verzi
 
-Ostrá verze (`docker-compose.prod.yml`) začíná s prázdnou databází, bez ukázkových dat a bez AI asistenta. Vznikne v ní
+Ostrá verze (`docker-compose.prod.yml`) začíná s prázdnou databází, bez ukázkových dat a bez AI asistenta (ten jde zapnout, viz [AI asistent](#ai-asistent)). Vznikne v ní
 jediný účet `admin`. Všechna nastavení jsou v `.env.prod`:
 
 ```sh
@@ -115,10 +116,9 @@ zapíše do logu jednu jasnou větu a nenaběhne. Dál sama doplní číselníky
 a teprve potom spustíte aplikaci.
 
 Ověřeno: s tímto přihlášením funguje zakládání pacientů a sérií, dokončování kroků, příjem z CT simulátoru, odhlašování
-a ostatní běžný provoz. Výjimka: **AI asistent a widgety** (kapitola o AI níže) při startu zakládají vlastní schéma `ai` a
-pohledy `widgets`, což potřebuje práva DDL. Bez AI klíče jsou k ničemu, ale jejich příprava při startu o ta práva
-žádá. To se v následující změně vypne; do té doby buď použijte A2, nebo DBA pustí i skript s AI schématem a dá přihlášení
-`GRANT CREATE VIEW` a `GRANT CONTROL ON SCHEMA::widgets`.
+a ostatní běžný provoz. Bez AI klíče aplikace nezakládá žádné další schéma. **Výjimka:** zapnete-li AI asistenta s klíčem
+(kapitola o AI níže), při startu si založí schéma `ai` a pohledy `widgets`, a to potřebuje práva DDL. Pak použijte A2.
+Tuto kombinaci (A1 + AI klíč) jsme nezkoušeli.
 
 **A2. Jednoduše.** Přihlášení má `db_owner` jen na tuto jednu databázi a aplikace si schéma spravuje sama
 (`DB_AUTO_MIGRATE` nechte na výchozím `true`):
@@ -137,10 +137,12 @@ GO
 
 **Šifrování spojení.** `Encrypt=True` nechte vždy. `TrustServerCertificate=True` spojení zašifruje, ale
 neověří, že mluví opravdu s vaším serverem; na první vyzkoušení stačí. Pro ostrý provoz dejte SQL Serveru certifikát
-vystavený nemocniční CA, v connection stringu napište `TrustServerCertificate=False` (výchozí) a kontejneru `app` zpřístupněte
-certifikát CA: do `docker-compose.prod.yml` k službě `app` přidejte `volumes: - ./certs:/certs:ro` a v environment
-`SSL_CERT_DIR: /certs:/etc/ssl/certs`. Jméno serveru v connection stringu se musí shodovat s certifikátem (jinak
-`HostNameInCertificate=<jméno z certifikátu>`). Tuto část jsme zatím nevyzkoušeli.
+vystavený nemocniční CA, v connection stringu napište `TrustServerCertificate=False` (výchozí) a certifikát CA vložte do složky
+`certs/` podle [Interní certifikační autority](#interní-certifikační-autorita-nemocnice-aria-smtp-sql-přes-tls). Jméno serveru v
+connection stringu se musí shodovat s certifikátem (jinak `HostNameInCertificate=<jméno z certifikátu>`). S nemocniční
+CA jsme to zkoušeli jen z klienta .NET (volání ARIA a SMTP simulátorem); s vaším SQL Serverem to ověřte při prvním spuštění.
+
+Server v connection stringu musí být z kontejneru dosažitelný: použijte jméno nebo adresu serveru; `localhost` by v kontejneru znamenalo samotný kontejner.
 
 Heslo se znaky `;` nebo `=` dejte v connection stringu do apostrofů: `Password='…'`.
 
@@ -167,6 +169,7 @@ Port databáze se na hostiteli nepublikuje, je dostupná jen aplikaci.
 | `ARIA_INGEST_API_KEY` | Klíč, kterým ARIA posílá objednávky ozařování. Vygenerujte. |
 | `ARIA_BASE_URL`, `ARIA_API_KEY`, `ARIA_USER`, `ARIA_PASSWORD` | Přístup k bráně ARIA. Zatím nemáte? Napište cokoli, např. `zatim`. |
 | `SMTP_HOST`, `SMTP_FROM` a další `SMTP_…` | Server pro e-maily a adresa odesílatele. Zatím nemáte? `SMTP_HOST=localhost`. |
+| `APP_PORT` | Nepovinné. Port na `127.0.0.1`, výchozí 8080. |
 | `IDLE_TIMEOUT_MINUTES` | Nepovinné. Po kolika minutách bez práce se uživatel odhlásí (výchozí 30). |
 
 Chcete převzít data ze staré Access aplikace? To se musí udělat **před krokem 4**, viz
@@ -209,7 +212,9 @@ hlídá healthcheck kontejneru `app` (`docker compose ps` ukáže `healthy`; kon
 Logy kontejnerů se točí samy (5 souborů po 20 MB na službu).
 
 Databáze se poprvé chvíli rozbíhá, takže první minutu může vracet chybu. Kontejnery mají
-`restart: unless-stopped`, po restartu serveru naběhnou samy. Databázové migrace proběhnou při každém startu (kromě cesty A1, kde je pouští DBA).
+`restart: unless-stopped`, po restartu serveru naběhnou samy. Databázové migrace proběhnou při každém startu (kromě cesty A1, kde je pouští DBA). V logu při prvním startu uvidíte
+upozornění `Legacy import skipped` (nevyplnili jste import z Accessu) a `No XML encryptor configured` (klíče cookies jsou
+obyčejné soubory, viz výše); obojí je v pořádku.
 
 ## Krok 5: HTTPS
 
@@ -241,6 +246,8 @@ server {
    upozornění) a u lékařů **ARIA ID**, aby se jejich úkoly propsaly do ARIA. Heslo, které zadáte, si člověk při prvním
    přihlášení změní. Totéž platí, když někomu heslo nastavíte znovu (zapomenuté heslo).
 3. V **Správa → Číselníky** zkontrolujte ozařovače a jejich ARIA ID (např. `TrueBeam_LU1`).
+4. Role a oprávnění jsou v **Správa → Role a oprávnění**. Smazat sérii nebo pacienta smí jen role s oprávněním `series.delete`
+   (ve výchozím stavu Admin); smazané jdou vrátit v **Správa → Smazané série**.
 
 Účty `lekar` a `fyzik` v ostré verzi nevznikají, jsou jen v demu. Kdokoli se může heslo změnit sám v menu vlevo dole
 (**Změnit heslo**); ostatní jeho přihlášení se tím odhlásí. Deaktivovaný uživatel je odhlášen okamžitě, jeho další
@@ -279,13 +286,14 @@ Příkazy níže počítají s tím, že máte nastavené:
 ```sh
 export COMPOSE_FILE=docker-compose.prod.yml COMPOSE_ENV_FILES=.env.prod
 # cesta B (SQL kontejner): export COMPOSE_FILE=docker-compose.prod.yml:docker-compose.prod.db.yml
+# lokální model: připojte :docker-compose.local-ai.yml (a :docker-compose.local-ai.gpu.yml); Whisper: export COMPOSE_PROFILES=whisper
 ```
 
 | Co chcete | Příkaz |
 | --- | --- |
 | Zjistit, jestli běží | `docker compose ps` |
 | Vidět, co aplikace hlásí | `docker compose logs --tail 100 app` |
-| Nainstalovat novou verzi | `git pull` a pak `docker compose up -d --build` |
+| Nainstalovat novou verzi | `git pull` a pak `docker compose up -d --build` (na cestě A1 mezitím DBA pustí nový `deploy/sql/rtcareflow-migrations.sql`) |
 | Restartovat | `docker compose restart app` |
 | Zastavit | `docker compose down` |
 
@@ -343,7 +351,7 @@ jako `db_owner`. Na cestě A1 buď přihlášení po dobu importu přidejte do `
 pusťte s přihlášením A2 a pak přepněte na A1. Při dalších startech se import přeskočí a práva navíc nejsou potřeba.
 Lidé z Accessu vzniknou jako osoby bez přihlášení; žádný demo účet se na ně neváže.
 
-Výsledek uvidíte v aplikaci ve **Správa → Migrace z Accessu**. Potom složku `import/` smažte, jsou v ní údaje
+Výsledek uvidíte v aplikaci ve **Správa → Datové chyby** (část Migrace z Accessu). Potom složku `import/` smažte, jsou v ní údaje
 pacientů.
 
 ### Interní certifikační autorita nemocnice (ARIA, SMTP, SQL přes TLS)
@@ -373,29 +381,37 @@ funguje. Doděláme ho, jakmile MOÚ poskytne zkušební účet AD.
 
 ### AI asistent
 
-V ostré verzi AI asistent není a v aplikaci ho vůbec neuvidíte. Zapnout ho jde dvěma způsoby (pak znovu krok 4):
+V ostré verzi AI asistent není a v aplikaci ho neuvidíte. Zapnout ho jde dvěma způsoby (pak znovu krok 4):
 
 - **Google Gemini:** do `.env.prod` přidejte `AI_API_KEY=<klíč ke Gemini>`. Data z obrazovky pak odcházejí do Googlu.
-
-Bez klíče a bez lokálního modelu je AI vypnuté úplně: server nemá žádné AI adresy (404), v databázi nevznikne schéma `ai`/`widgets` a v aplikaci žádný asistent. Přepínače se zapékají při sestavení webu, takže po změně `AI_API_KEY` v `.env.prod` spusťte `up -d --build`. Zapomenutý starý `AI_API_KEY` asistenta nechává zapnutý. Podrobnosti a skript pro úklid schémat: [DEPLOYMENT.md](DEPLOYMENT.md#ai-assistant-featuresai).
 - **Lokální model**, data neopustí nemocnici: viz [Lokální model](#lokální-model) níže.
+
+Bez klíče a bez lokálního modelu je AI vypnuté úplně: server nemá žádné AI adresy (404), v databázi nevznikne schéma
+`ai`/`widgets` a v aplikaci není žádný asistent. Přepínače se zapékají při sestavení webu, takže po změně `AI_API_KEY`
+spusťte `up -d --build`. Zapomenutý starý `AI_API_KEY` v `.env.prod` nechává asistenta zapnutý. Podrobnosti a skript pro
+úklid schémat: [DEPLOYMENT.md](DEPLOYMENT.md#ai-assistant-featuresai).
 
 #### Lokální model
 
 K hotové ostré verzi stačí přidat soubor `docker-compose.local-ai.yml`. Spustí [Ollama](https://ollama.com/) s modelem
 a proxy [LiteLLM](https://docs.litellm.ai/), která aplikaci převede Gemini API na lokální model. `AI_API_KEY` ani
-`AI_BASE_URL` nastavovat nemusíte, asistent se v aplikaci objeví sám.
+`AI_BASE_URL` nastavovat nemusíte, asistent se v aplikaci objeví sám. Soubory za `-f` se vždy skládají podle zvolené
+cesty z kroku 3:
 
 ```sh
+# A: vlastní SQL Server
 docker compose -f docker-compose.prod.yml -f docker-compose.local-ai.yml --env-file .env.prod up -d --build
+# B: SQL kontejner
+docker compose -f docker-compose.prod.yml -f docker-compose.prod.db.yml -f docker-compose.local-ai.yml --env-file .env.prod up -d --build
 ```
 
-S NVIDIA grafikou přidejte `-f docker-compose.local-ai.gpu.yml` (na serveru musí být ovladač NVIDIA a
+S NVIDIA grafikou přidejte na konec ještě `-f docker-compose.local-ai.gpu.yml` (na serveru musí být ovladač NVIDIA a
 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/)). Bez grafiky se
-spustí taky, ale pomalu, viz níže.
+spustí taky, ale pomalu, viz níže. Všechny tyto kombinace jsme ověřili jen přes `docker compose … config -q`; model jsme na
+serveru nespouštěli.
 
 Poprvé se stáhne model (výchozí má 19 GB, potřebuje to internet), průběh uvidíte přes
-`docker compose -f docker-compose.prod.yml -f docker-compose.local-ai.yml logs -f llm-pull`. Model zůstane v
+`docker compose -f docker-compose.prod.yml -f docker-compose.local-ai.yml logs -f llm-pull` (na cestě B přidejte `-f docker-compose.prod.db.yml`; s `COMPOSE_FILE` z kapitoly Každodenní provoz stačí `docker compose logs -f llm-pull`). Model zůstane v
 Docker volume `ollama-models`, příště už se nestahuje. Aplikace běží hned, asistent začne odpovídat, až je model
 stažený. Po stažení už nic na internet nechodí.
 
@@ -429,7 +445,9 @@ serveru a prohlížeč ani aplikace neposílají zvuk nikam jinam.
 
 1. Spusťte přepisovací server. Nejjednodušší je kontejner `whisper` z `docker-compose.prod.yml` (CPU, model
    `large-v3-turbo`, při prvním startu se stáhne asi 1,6 GB do volume `whisper-cache`). V `.env.prod` nastavte
-   `TRANSCRIBE_URL=http://whisper:8000` a přidejte profil: `docker compose -f docker-compose.prod.yml --env-file .env.prod --profile whisper up -d --build`.
+   `TRANSCRIBE_URL=http://whisper:8000` a ke svému příkazu z kroku 4 přidejte `--profile whisper`, např. na cestě A
+   `docker compose -f docker-compose.prod.yml --env-file .env.prod --profile whisper up -d --build`, na cestě B navíc
+   `-f docker-compose.prod.db.yml`. S lokálním modelem se `--profile whisper` přidá ke stejnému příkazu.
 2. Máte už vlastní server? Stačí jakýkoli s OpenAI API pro přepis (`POST /v1/audio/transcriptions`: speaches,
    whisper.cpp server, LocalAI, vLLM). Do `.env.prod` dejte jeho adresu bez `/v1` jako `TRANSCRIBE_URL` a název
    modelu jako `TRANSCRIBE_MODEL`.
@@ -443,3 +461,20 @@ méně přesný), nebo server s GPU. Port Whisperu se ven nepublikuje, volá ho 
 
 Co dál odchází ven: stejně jako dřív úklid přepsaného textu (běží přes model asistenta, tedy lokální, pokud jste
 nastavili `AI_BASE_URL`). Do logů se zvuk ani přepis nezapisují.
+
+## Známá omezení
+
+Co při předání nemáme hotové nebo ověřené. Počítejte s tím při plánování ostrého provozu.
+
+- **Přihlášení doménovým účtem (AD/LDAP) není** implementováno, jen místní účty (viz výše).
+- **Lokální AI model je slabý a potřebuje grafiku.** Bez GPU je asistent nepoužitelný; i s ní je horší než Gemini a údaje
+  je nutné ověřovat (viz Lokální model).
+- **IIS jsme nezkoušeli.** Vyzkoušený je Docker na Linuxu (a na macOS pro vývoj). Zmínka o IIS v kroku 7 vychází jen z čtení kódu.
+- **Nemocniční CA** je vyzkoušená jen z klienta .NET (ARIA a SMTP); u SQL Serveru s `Encrypt=True` a vlastní CA ne.
+- **Audit čtení a doba uchování dat** (kdo si kdy prohlédl pacienta, jak dlouho se drží smazané záznamy a historie) je
+  rozhodnutí pro pověřence pro ochranu osobních údajů. Aplikace zapisuje změny do neměnného logu, čtení nezaznamenává a
+  nic sama nemaže (smazané série zůstávají a jdou vrátit).
+- **Cesta A1 s AI klíčem** (nejmenší práva + Gemini) nebyla zkoušena, viz výše.
+- **Testy e2e ve složce `tests/e2e/ux`** jsou pro vývojáře, ne pro nasazení; potřebují demo se zadaným datem
+  (`APP_TODAY=2026-09-11`), viz [AGENTS.md](../AGENTS.md).
+- Aplikace běží jako **jedna instance** (úlohy na pozadí jsou ve stejném procesu); vysoká dostupnost není řešena.

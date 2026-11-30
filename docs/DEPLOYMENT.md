@@ -40,7 +40,7 @@ containers use absolute paths (compose does).
 
 ### Login and sessions
 
-Local accounts only. Passwords need at least 12 characters everywhere (admin screens, seed, self-service change). An admin
+Local accounts only (no AD/LDAP). Passwords need at least 12 characters everywhere (admin screens, seed, self-service change). An admin
 setting or resetting a password makes the person change it at the next login (`User.MustChangePassword`): until then the API
 answers 403 `PasswordChangeRequired` to everything except `GET /api/auth/me`, `POST /api/auth/password` and logout.
 Deactivating a user or changing a password rotates the security stamp; the cookie is validated against the database on
@@ -244,8 +244,10 @@ transcribes the whole recording on stop.
 Database backup (from the host, compose):
 
 ```sh
-docker compose exec db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$DB_PASSWORD" \
-  -Q "BACKUP DATABASE RtCareFlow TO DISK='/var/opt/mssql/backup/rtcareflow.bak' WITH INIT, COMPRESSION"
+mkdir -p backup
+docker compose exec db mkdir -p /var/opt/mssql/backup
+docker compose exec db sh -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" \
+  -Q "BACKUP DATABASE RtCareFlow TO DISK=N'"'"'/var/opt/mssql/backup/rtcareflow.bak'"'"' WITH INIT, COMPRESSION"'
 docker compose cp db:/var/opt/mssql/backup/rtcareflow.bak ./backup/
 ```
 
@@ -260,7 +262,14 @@ hospital's SQL Server with its standard backup plan (full daily + log backups) i
 ARIA, Mailpit or AI key, a login page without the demo accounts (`VITE_DEMO_LOGIN=false` build arg), every secret
 required, and the app bound to `127.0.0.1`. Step-by-step guide: [NASAZENI.md](NASAZENI.md) (Czech).
 
-- Put the app behind the hospital's reverse proxy with TLS; set `Email__LinkBaseUrl` to the public URL.
+- Put the app behind the hospital's reverse proxy with TLS; set `Email__LinkBaseUrl` to the public URL. The proxy must send
+  `X-Forwarded-Proto` and `X-Forwarded-For`; they are trusted only from loopback, the Docker bridge range (172.16.0.0/12) and
+  `ForwardedHeaders__KnownProxies__0` (compose: `PROXY_IP`, default `127.0.0.1`), or a whole network via
+  `ForwardedHeaders__KnownNetworks__0`. The login cookie is `Secure` only when the request arrived as HTTPS.
+- **Health:** `GET /health` (process alive) and `GET /health/ready` (database reachable, 503 otherwise); the app container's
+  healthcheck in `docker-compose.prod.yml` uses the latter. The image runs as uid 1654 (`app`), not root.
+- **Demo defaults:** `Security__AllowDemoDefaults=true` (set only by the demo compose) re-enables the built-in `demo-ct-key` and
+  `demo-aria-key`. Without it, production fails closed: no intake key = 401.
 - Replace the demo API key and ARIA credentials (env vars or secrets), point `Aria__BaseUrl` at the real ARIA Access
   gateway (`https://<host>:55051`), and remove `fake-aria` and `mailpit` from compose.
 - Run a single app instance (background jobs are in-process); a second instance needs `Intake__WatcherEnabled=false`,

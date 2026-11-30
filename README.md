@@ -18,8 +18,15 @@ tracking of treatment series with a shared view of each patient's path from CT s
   LU1–LU5 machine load with a forecast of busy days.
 - Lets an admin manage users, roles and permissions, code lists, and review the migration from Access.
 - Offers a read-only FHIR R4 API (`/fhir/r4`, see [docs/FHIR.md](docs/FHIR.md)).
-- Includes a Fake ARIA service and Mailpit so the integration path can be demonstrated locally.
-- Demo only: an AI assistant that can work the app for you (needs a Gemini key; off in production).
+- Protects shared work: an admin can soft-delete and restore series and patients (with a reason, kept in the history), and a save
+  that would overwrite a colleague's newer change is stopped with a prompt to reload.
+- Local accounts with roles; passwords need 12 characters, an admin-set password must be changed at the next login, deactivating
+  a user ends their session, and idle sessions time out. Active Directory login is not implemented yet.
+- Includes a Fake ARIA service and Mailpit so the integration path can be demonstrated locally (demo only).
+- Optional AI assistant that can work the app for you. Off by default and then really absent (no endpoints, no UI, no database
+  schema). Switch it on with a Gemini key (page data goes to Google) or with a local model in `docker-compose.local-ai.yml`
+  (nothing leaves the server, but the model is weak and needs a GPU); dictation can run on a local Whisper. See
+  [docs/NASAZENI.md](docs/NASAZENI.md#ai-asistent).
 
 ## Run the demo
 
@@ -30,30 +37,37 @@ docker compose up --build
 ```
 
 Open [http://localhost:8080](http://localhost:8080) and sign in with `fyzik`, `lekar`, or `admin`. The demo password is
-`Demo123!`.
+`Demo123!` (never use the demo with real patients). To see the series as the pack's September 2026 snapshot, start it with
+`APP_TODAY=2026-09-11 docker compose up --build`; otherwise "today" is the real date.
 
 | Service | Address |
 | --- | --- |
 | RT-CareFlow app and API | [localhost:8080](http://localhost:8080) |
-| API explorer | [localhost:8080/api/docs](http://localhost:8080/api/docs) |
+| API explorer (after login) | [localhost:8080/api/docs](http://localhost:8080/api/docs) |
 | Fake ARIA request console | [localhost:8090](http://localhost:8090) |
 | Mailpit | [localhost:8025](http://localhost:8025) |
 
 The optional AI assistant needs `AI_API_KEY` in a git-ignored `.env` file beside `docker-compose.yml`. The rest of the
-demo runs without it.
+demo runs without it (and without the key the assistant is absent).
 
-## Deploy to a server
+## Nasazení v nemocnici (deploying at the hospital)
 
-For a real installation (empty database, your ARIA and SMTP, no demo accounts, no AI assistant) use
-`docker-compose.prod.yml`:
+A real installation (empty database, your ARIA and SMTP, no demo accounts, no AI unless you switch it on) uses
+`docker-compose.prod.yml`. The database is either the hospital's own SQL Server (route A, `DB_CONNECTION_STRING`; the DBA can
+apply `deploy/sql/rtcareflow-migrations.sql` and give the app least-privilege rights) or a SQL container added by
+`docker-compose.prod.db.yml` (route B):
 
 ```sh
 cp .env.prod.example .env.prod   # fill in passwords, API keys, ARIA and SMTP
+# A: own SQL Server
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# B: SQL container
+docker compose -f docker-compose.prod.yml -f docker-compose.prod.db.yml --env-file .env.prod up -d --build
 ```
 
-Step-by-step guide in Czech, with reverse proxy, first users, Access import, connecting the CT simulator and ARIA,
-backups and troubleshooting: **[docs/NASAZENI.md](docs/NASAZENI.md)**.
+Step-by-step guide in Czech, with reverse proxy (HTTPS), first login and users, Access import, connecting the CT simulator and ARIA,
+hospital CA, local AI model, backups, troubleshooting and the list of known limits: **[docs/NASAZENI.md](docs/NASAZENI.md)**.
+All settings: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Development
 
@@ -82,7 +96,11 @@ The app runs at [localhost:5080](http://localhost:5080); the Vite frontend runs 
 | `src/RtCareFlow.App/` | API, workflow, database, intake, ARIA integrations, and dashboard |
 | `src/RtCareFlow.FakeAria/` | Local ARIA simulator |
 | `web/` | React application |
-| `tests/` | .NET tests and Playwright demo flow |
+| `tests/` | .NET tests and Playwright (demo path, `ux/` specs; see [AGENTS.md](AGENTS.md)) |
+| `deploy/` | `sql/` idempotent migration script for a DBA, `local-ai/` proxy config |
+| `docker-compose*.yml` | demo, production (`.prod.yml`, `.prod.db.yml`), local AI overlay, arm64 demo |
+| `docs/FHIR.md` | Read-only FHIR R4 facade |
+| `docs/PROGRESS.md` | Current status, what is verified, known limits |
 | `docs/ARCHITECTURE.md` | System layout and request flow |
 | `docs/CONTRACTS.md` | API, entity, event, and permission contracts |
 | `docs/NASAZENI.md` | Server installation guide (Czech) |

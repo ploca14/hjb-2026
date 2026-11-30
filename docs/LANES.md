@@ -1,5 +1,8 @@
 # Lanes
 
+> Hackathon-time plan. All four lanes are merged; it stays as the map of which folder belongs to which area. Later work (production
+> hardening, soft delete, edit-conflict protection, local AI) is described in [PROGRESS.md](PROGRESS.md).
+
 Four people, four lanes, one contract (`docs/CONTRACTS.md`). Each lane edits only its own folders.
 The shared exception is `Program.cs`, which already calls every lane's `Add…()`/`Map…()`.
 

@@ -450,7 +450,12 @@ numbered above 1 without a C1 (12), series without a course (26), start date wit
 
 ### Health and docs
 
-`GET /health` (anonymous), `GET /openapi/v1.json`, `GET /api/docs`.
+`GET /health` (anonymous; the process is alive), `GET /health/ready` (anonymous; 200 `Healthy` only when the database answers, else 503;
+the container healthcheck uses it). `GET /openapi/v1.json` and `GET /api/docs` exist only when `Docs__Enabled` is true (default: development
+only; in production they need a login) and answer 404 otherwise. Endpoints added after the freeze are documented where they
+belong, not here: the dashboard forecast (`/api/dashboard/machines/forecast`, `/suggestion`) and
+`POST /api/v1/dashboard/patient-activities/csv` in [DEPLOYMENT.md](DEPLOYMENT.md), the read-only `/fhir/r4/*` in [FHIR.md](FHIR.md);
+the generated `web/openapi.json` is the complete list.
 
 ## 6. ARIA message contract (lane D)
 
