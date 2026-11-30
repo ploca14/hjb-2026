@@ -26,7 +26,7 @@ tracking of treatment series with a shared view of each patient's path from CT s
 - Optional AI assistant that can work the app for you. Off by default and then really absent (no endpoints, no UI, no database
   schema). Switch it on with a Gemini key (page data goes to Google) or with a local model (profile `local-ai` of `compose.yml`)
   (nothing leaves the server, but the model is weak and needs a GPU); dictation can run on a local Whisper. See
-  [docs/NASAZENI.md](docs/NASAZENI.md#ai-asistent).
+  [docs/NASAZENI.md](docs/nasazeni/ai.md).
 
 ## Run the demo
 
@@ -58,13 +58,17 @@ and a ready-made image from `ghcr.io/ploca14/rtcareflow`; nothing is built. Only
 `ADMIN_PASSWORD` and `PUBLIC_URL`. ARIA, SMTP and the AI assistant are optional; the CT intake and ARIA ingest keys are generated.
 
 ```sh
-cp .env.example .env   # fill in the three lines on top
+mkdir rtcareflow && cd rtcareflow
+curl -fLO https://raw.githubusercontent.com/ploca14/hjb-2026/main/compose.yml
+curl -fL https://raw.githubusercontent.com/ploca14/hjb-2026/main/.env.example -o .env
+nano .env                                  # fill in the three lines on top
 docker compose pull && docker compose up -d
 ```
 
-Step-by-step guide in Czech, with reverse proxy (HTTPS), first login and users, Access import, connecting the CT simulator and ARIA,
-hospital CA, local AI model, backups, troubleshooting and the list of known limits: **[docs/NASAZENI.md](docs/NASAZENI.md)**.
-All settings: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+One-page quick start in Czech: **[docs/NASAZENI.md](docs/NASAZENI.md)**. It links to separate pages in
+[docs/nasazeni/](docs/nasazeni/) for the database (least privilege, DBA script), the HTTPS proxy, ARIA and the CT
+simulator, the hospital CA, the Access import, AI / local model / dictation, backups and updates, troubleshooting and
+known limits. All settings: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Development
 
@@ -100,7 +104,7 @@ The app runs at [localhost:5080](http://localhost:5080); the Vite frontend runs 
 | `docs/PROGRESS.md` | Current status, what is verified, known limits |
 | `docs/ARCHITECTURE.md` | System layout and request flow |
 | `docs/CONTRACTS.md` | API, entity, event, and permission contracts |
-| `docs/NASAZENI.md` | Server installation guide (Czech) |
+| `docs/NASAZENI.md`, `docs/nasazeni/` | Server quick start and detail pages (Czech) |
 | `docs/DEPLOYMENT.md` | Runtime configuration and integration examples |
 
 For detailed commands, test instructions, demo logins, and integration configuration, see [AGENTS.md](AGENTS.md) and

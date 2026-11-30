@@ -3,7 +3,7 @@
 ## Current status (30 Nov 2026, hand-over to MOÚ IT)
 
 The hackathon phases below are done; since then the app was hardened for a hospital server. Install guide for IT:
-[NASAZENI.md](NASAZENI.md) (Czech); all settings: [DEPLOYMENT.md](DEPLOYMENT.md).
+[NASAZENI.md](NASAZENI.md) (Czech quick start, detail pages in `nasazeni/`); all settings: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 **Done for production**
 

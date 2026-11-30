@@ -57,7 +57,8 @@ USER app
 ENTRYPOINT ["dotnet", "RtCareFlow.App.dll"]
 
 # Not root: the aspnet image's built-in user `app` (uid 1654). /data (intake, keys, aria-out) is created for it; a bind
-# mount over it must be writable for uid 1654: `mkdir -p data && chown 1654:1654 data` (docs/NASAZENI.md).
+# mount over it must be writable for uid 1654: `mkdir -p data && chown 1654:1654 data`. compose.yml uses a named volume, which
+# Docker initialises with this ownership.
 # Last stage = default target: the production image has no pack and no demo data.
 FROM runtime AS final
 USER app
