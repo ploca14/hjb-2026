@@ -6,7 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldLabel, TextInput } from '../../components/ui/Field'
 import { Select } from '../../components/ui/Select'
 import { toast } from '../../components/ui/toast'
-import { errorText } from '../../ui/errors'
+import { errorText, overwrittenChange } from '../../ui/errors'
 import { useLookups, useSeriesChanged, useUpdateCourse, type SeriesDetail } from '../series/queries'
 import { EditConflict } from './EditConflict'
 
@@ -170,7 +170,7 @@ export function MachinePicker({ c, s }: { c: Course; s: SeriesDetail }) {
                 busy={busy || update.isPending}
                 onReload={reload}
                 onOverwrite={overwrite}
-                overwriteConfirm={`Přesune kurz ${c.code} na ${target?.name} i přesto, že ho mezitím změnil ${conflict.changedBy ?? 'někdo jiný'}.`}
+                overwriteConfirm={`Přesune kurz ${c.code} na ${target?.name} a přepíše ${overwrittenChange(conflict)}.`}
               />
             )}
             <DialogFooter>

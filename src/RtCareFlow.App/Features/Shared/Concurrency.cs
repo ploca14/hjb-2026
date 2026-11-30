@@ -46,7 +46,7 @@ public static class RowVersions
 
 /// <summary>409 <c>ConcurrencyConflict</c>: someone saved this record after the client read it.</summary>
 public sealed class ConcurrencyConflictException(string? changedBy, DateTime? changedAt)
-    : DomainException(ErrorCodes.ConcurrencyConflict, "Záznam mezitím někdo změnil.")
+    : DomainException(ErrorCodes.ConcurrencyConflict, "Záznam mezitím upravil někdo jiný.")
 {
     public string? ChangedBy { get; } = changedBy;
     public DateTime? ChangedAt { get; } = changedAt;
@@ -57,8 +57,12 @@ public sealed class ConcurrencyConflictException(string? changedBy, DateTime? ch
         var last = await db.Events.AsNoTracking()
             .Where(e => e.EntityType == entityType && e.EntityId == entityId)
             .OrderByDescending(e => e.Id)
-            .Select(e => new { e.Actor, e.OccurredAt })
+            .Select(e => new { e.UserId, e.OccurredAt })
             .FirstOrDefaultAsync(ct);
-        return new ConcurrencyConflictException(last?.Actor, last?.OccurredAt);
+        // „Jméno Příjmení“ for prose (the event's own Actor is the surname-first display name); null for system actors.
+        var who = last?.UserId is { } uid
+            ? await db.Users.AsNoTracking().Where(u => u.Id == uid).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync(ct)
+            : null;
+        return new ConcurrencyConflictException(string.IsNullOrWhiteSpace(who) ? null : who, last?.OccurredAt);
     }
 }

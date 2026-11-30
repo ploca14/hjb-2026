@@ -118,7 +118,7 @@ export function SeriesActions({ s }: { s: SeriesDetail }) {
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const patientSeries = usePatientSeries(s.patient.id)
-  const patientName = `${s.patient.lastName} ${s.patient.firstName}`
+  const patientName = `${s.patient.firstName} ${s.patient.lastName}`
   // Only when this is the patient's last live series may the patient go with it (the API refuses otherwise).
   const lastSeries = patientSeries.every((x) => x.id === s.id)
 

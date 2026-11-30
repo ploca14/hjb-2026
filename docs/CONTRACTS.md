@@ -246,9 +246,9 @@ block your save.
 - **The server compares explicitly, before any "nothing changed" early return** (an unchanged save with a stale version is still
   a conflict), then pins it as the EF original value of the target entity, so a write that races between the check and the
   commit fails as well.
-- **Conflict = `409` problem details** with `code: "ConcurrencyConflict"` and the extensions `changedBy` (the actor of the
-  newest event of that entity, or null) and `changedAt` (its `occurredAt`, UTC, or null). A `DbUpdateConcurrencyException`
-  is mapped to the same response, never a 500. The client shows *„Mezitím to změnil {jméno} v {HH:MM}.“* inside the dialog with
+- **Conflict = `409` problem details** with `code: "ConcurrencyConflict"` and the extensions `changedBy` (the name of the person behind the
+  newest event of that entity, formatted „Jméno Příjmení“ for prose, or null for a system actor or when unknown) and `changedAt` (its `occurredAt`, UTC, or null). A `DbUpdateConcurrencyException`
+  is mapped to the same response, never a 500. The client shows *„Záznam mezitím upravil někdo jiný. Poslední změna: {Jméno Příjmení}, {HH:MM}.“* inside the dialog with
   **Načíst znovu** (re-read, keep what was typed) and **Přesto uložit** (resend with the fresh `version`; there is no force flag).
 - **Single-click actions** (assign, complete, reopen, kanban drop, hand-over) send no version. Their state checks stay
   (`StepNotOpen`, `StepClosed`, `StepNotLastDone` …) and are evaluated on the committed state.

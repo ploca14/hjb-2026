@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, Di
 import { DatePickerField } from '../../components/ui/DatePicker'
 import { Field, FieldDescription, FieldLabel, TextArea } from '../../components/ui/Field'
 import { toast } from '../../components/ui/toast'
-import { errorText } from '../../ui/errors'
+import { errorText, overwrittenChange } from '../../ui/errors'
 import { formatDate } from '../../ui/format'
 import { useSeriesChanged, useUpdateSeries, type SeriesDetail } from '../series/queries'
 import { EditConflict } from './EditConflict'
@@ -152,7 +152,7 @@ export function DatesDialog({ s }: { s: SeriesDetail }) {
               busy={busy || update.isPending}
               onReload={reload}
               onOverwrite={overwrite}
-              overwriteConfirm={`Uloží termíny série ${s.code} i přesto, že je mezitím změnil ${conflict.changedBy ?? 'někdo jiný'}.`}
+              overwriteConfirm={`Uloží termíny série ${s.code} a přepíše ${overwrittenChange(conflict)}.`}
             />
           )}
           <DialogFooter className="mt-2">
