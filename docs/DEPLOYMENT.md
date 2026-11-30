@@ -204,7 +204,7 @@ model names the app asks for (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemi
 | `LLM_PROXY_KEY` | `sk-rtcareflow-local` | Shared secret between the app (`Ai__ApiKey`) and the proxy. The proxy is not published on the host, so the default is fine |
 
 The overlay sets `Ai__BaseUrl=http://llm-proxy:4000/`, `Ai__ApiKey` and the build args `VITE_AI=on` and
-`VITE_AI_IDLE_SECONDS`, so the assistant appears without `AI_API_KEY`. Dictation is separate (see `docs/NASAZENI.md`).
+`VITE_AI_IDLE_SECONDS`, so the assistant appears without `AI_API_KEY`. Dictation is separate (see `docs/nasazeni/ai.md`).
 Without a GPU the assistant is practically unusable: a CPU processes the ~15 k-token prompt at a few tokens per second.
 
 ### Local dictation (AI, optional)
@@ -265,7 +265,7 @@ settings (database, `ADMIN_PASSWORD`, `PUBLIC_URL`; the app names a missing one 
 keys, and the app bound to `127.0.0.1`. Optional parts that are not configured degrade: no `ARIA_*` = ARIA messages wait in the
 outbox as `Pending` with the note "ARIA není nastavena…" (nothing fails, they go out after the settings are added); no `SMTP_HOST` = no e-mails, in-app
 notifications only. Empty `INTAKE_API_KEY` / `ARIA_INGEST_API_KEY` = random keys generated on the first start, kept in
-`/data/api-keys.json` of the data volume and written once to the log (`docker compose logs app | grep "API key"`). Step-by-step guide: [NASAZENI.md](NASAZENI.md) (Czech).
+`/data/api-keys.json` of the data volume and written once to the log (`docker compose logs app | grep "API key"`). Quick start and detail pages (Czech): [NASAZENI.md](NASAZENI.md), [nasazeni/](nasazeni/).
 
 - Put the app behind the hospital's reverse proxy with TLS; set `Email__LinkBaseUrl` to the public URL. The proxy must send
   `X-Forwarded-Proto` and `X-Forwarded-For`; they are trusted only from loopback, the Docker bridge range (172.16.0.0/12) and
