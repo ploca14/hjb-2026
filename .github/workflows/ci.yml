@@ -58,7 +58,7 @@ jobs:
           }
       - name: Migration script is up to date
         run: |
-          tools/db/gen-migrations-script.sh --no-build -c Release
+          tools/db/gen-migrations-script.sh --no-build --configuration Release
           git diff --exit-code -- deploy/sql/rtcareflow-migrations.sql || {
             echo "::error::deploy/sql/rtcareflow-migrations.sql is stale. Run 'tools/db/gen-migrations-script.sh' and commit it."
             exit 1
