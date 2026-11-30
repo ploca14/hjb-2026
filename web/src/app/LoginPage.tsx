@@ -26,6 +26,9 @@ const DEMO_ACCOUNTS = [
   { userName: 'admin', label: 'Admin' },
 ] as const
 
+/** Production builds pass VITE_DEMO_LOGIN=false (docker-compose.prod.yml), so the page shows only the login form. */
+const SHOW_DEMO_LOGIN = import.meta.env.VITE_DEMO_LOGIN !== 'false'
+
 /** A wrong name or password is a 401; anything else (server down, 5xx, no network) is not the person's fault. */
 const loginErrorText = (e: unknown) =>
   e instanceof ApiError && (e.status === 401 || e.status === 400)
@@ -129,6 +132,7 @@ export function LoginPage() {
           Přihlásit se
         </Button>
 
+        {SHOW_DEMO_LOGIN && (
         <div className="flex flex-col gap-3">
           <p className="m-0 flex items-center gap-3 text-caption text-muted">
             <span aria-hidden className="h-px flex-1 bg-line" />
@@ -154,11 +158,14 @@ export function LoginPage() {
             ))}
           </div>
         </div>
+        )}
       </form>
-      <p className="m-0 text-center text-caption text-muted">
-        Živé demo. Účty lekar, fyzik a admin mají heslo{' '}
-        <span className="font-mono text-ink-2 select-all">{DEMO_PASSWORD}</span>
-      </p>
+      {SHOW_DEMO_LOGIN && (
+        <p className="m-0 text-center text-caption text-muted">
+          Živé demo. Účty lekar, fyzik a admin mají heslo{' '}
+          <span className="font-mono text-ink-2 select-all">{DEMO_PASSWORD}</span>
+        </p>
+      )}
     </div>
   )
 }

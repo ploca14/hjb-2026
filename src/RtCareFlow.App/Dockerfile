@@ -11,6 +11,9 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
+# false = production login page without the demo accounts and password (docker-compose.prod.yml)
+ARG VITE_DEMO_LOGIN=true
+ENV VITE_DEMO_LOGIN=$VITE_DEMO_LOGIN
 RUN npx vite build --outDir /out/wwwroot --emptyOutDir
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build

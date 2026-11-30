@@ -162,6 +162,10 @@ hospital's SQL Server with its standard backup plan (full daily + log backups) i
 
 ## Production notes
 
+`docker-compose.prod.yml` (with `.env.prod` from `.env.prod.example`) applies the points below: no demo data, fake
+ARIA, Mailpit or AI key, a login page without the demo accounts (`VITE_DEMO_LOGIN=false` build arg), every secret
+required, and the app bound to `127.0.0.1`. Step-by-step guide: [NASAZENI.md](NASAZENI.md) (Czech).
+
 - Put the app behind the hospital's reverse proxy with TLS; set `Email__LinkBaseUrl` to the public URL.
 - Replace the demo API key and ARIA credentials (env vars or secrets), point `Aria__BaseUrl` at the real ARIA Access
   gateway (`https://<host>:55051`), and remove `fake-aria` and `mailpit` from compose.
