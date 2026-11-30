@@ -27,7 +27,7 @@ internal static class AuthEndpoints
         })
         .AllowAnonymous()
         .WithSummary("Log in (sets the rtcf.auth cookie)")
-        .WithDescription("Seed logins: fyzik, lekar, admin – password Demo123!. Tries LDAP first when Auth:Ldap:Enabled, then local accounts.")
+        .WithDescription("Local accounts (LDAP is not implemented yet). Demo compose logins: fyzik, lekar, admin – password Demo123!.")
         .WithRequestExample(new { userName = "fyzik", password = "Demo123!" })
         .WithDescription("today is the app's clinical today (IAppClock, App:Today in config for the demo data); the UI uses it instead of the browser's date.")
         .Produces<MeDto>()
@@ -40,6 +40,21 @@ internal static class AuthEndpoints
         })
         .AllowAnonymous()
         .Produces(204);
+
+        auth.MapPost("/password", async (ChangePasswordRequest req, HttpContext http, UserAdminService svc, SignInManager<User> signIn,
+                AppDbContext db, CancellationToken ct) =>
+        {
+            if (http.User.GetUserId() is not { } id) return Results.Unauthorized();
+            await svc.ChangeOwnPasswordAsync(id, req.CurrentPassword, req.NewPassword, ct);
+            // The security stamp changed: sign in again so this browser keeps its session (every other session is gone).
+            await signIn.SignInAsync(await db.Users.SingleAsync(u => u.Id == id, ct), isPersistent: true);
+            return Results.NoContent();
+        })
+        .RequireAuthorization()
+        .WithSummary("Change my own password (current + new, min. 12 characters)")
+        .WithDescription("Clears the forced-change flag. Other sessions of the user are signed out. 400 when the current password is wrong " +
+                         "or the new one breaks the policy (never 401: the UI treats 401 as an expired session).")
+        .Produces(204).ProducesProblem(400);
 
         auth.MapGet("/me", async (HttpContext http, AppDbContext db, IPermissionService perms, IAppClock clock) =>
             http.User.GetUserId() is { } id ? Results.Ok(await LoadMe(db, perms, clock, id)) : Results.Unauthorized())
@@ -73,7 +88,7 @@ internal static class AuthEndpoints
             .WithSummary("Create a user; UserName + Password null → a person without a login")
             .Produces<UserDto>(201).ProducesProblem(409).WithStandardErrors();
         users.MapPut("/{id:int}", (int id, UpdateUserRequest req, UserAdminService svc, CancellationToken ct) => svc.UpdateUserAsync(id, req, ct))
-            .WithSummary("Update a user (Password null → unchanged)")
+            .WithSummary("Update a user (Password null → unchanged; a set password must be changed by the user at the next login)")
             .Produces<UserDto>().WithStandardErrors();
 
         var roles = app.MapGroup("/api/roles").WithTags("Roles").RequirePermission(Permissions.RolesManage);
@@ -111,6 +126,6 @@ internal static class AuthEndpoints
         var u = await db.Users.Include(x => x.Role).SingleAsync(x => x.Id == userId);
         var p = await perms.GetAsync(userId);
         return new MeDto(u.Id, u.UserName ?? "", u.DisplayName, u.FirstName, u.LastName, u.RoleId, u.Role.Name,
-            u.Role.DisplayName, p.Order().ToList(), u.PreferredView, clock.Today);
+            u.Role.DisplayName, p.Order().ToList(), u.PreferredView, clock.Today, u.MustChangePassword);
     }
 }

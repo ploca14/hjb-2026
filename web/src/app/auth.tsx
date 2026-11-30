@@ -32,7 +32,9 @@ export function useAppToday() {
 }
 
 /** Where a user lands after login: people who work assigned steps (step.complete) open their work list; whoever also manages users (admin) keeps the series overview. */
-export function landingPath(me: Me): '/' | '/my/tasks' {
+export function landingPath(me: Me): '/' | '/my/tasks' | '/account/password' {
+  // After an admin set the password (or the seeded admin's first login) the server allows nothing but the change.
+  if (me.mustChangePassword) return '/account/password'
   const has = (p: string) => me.permissions.includes(p)
   return has(P.stepComplete) && !has(P.usersManage) ? '/my/tasks' : '/'
 }
@@ -50,6 +52,18 @@ export function useLogin() {
       setAppToday(me.today)
       qc.setQueryData(['me'], me)
     },
+  })
+}
+
+/** Self-service password change. The server signs this browser in again, so the session carries on; `me` is refetched. */
+export function useChangePassword() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: Schemas['ChangePasswordRequest']) => {
+      await unwrap(api.POST('/api/auth/password', { body }))
+      return unwrap(api.GET('/api/auth/me'))
+    },
+    onSuccess: (me) => qc.setQueryData(['me'], me),
   })
 }
 

@@ -8,7 +8,7 @@ runs a simulated ARIA (`fake-aria`) and Mailpit (SMTP catcher).
 1. Use a checkout that includes the MOÚ challenge pack in `./07-rt-careflow/`. The app reads its legacy scripts
    and `PatientActivity.csv`, and fake ARIA seeds its patients and appointments from it.
 2. `docker compose up --build`
-3. Open http://localhost:8080 and log in as `fyzik`, `lekar` or `admin` (password `Demo123!`).
+3. Open http://localhost:8080 and log in as `fyzik`, `lekar` or `admin` (password `Demo123!`; the demo compose sets `Seed__DemoUsers=true`).
 
 | Service | URL |
 | --- | --- |
@@ -29,22 +29,29 @@ containers use absolute paths (compose does).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `ConnectionStrings__Default` | local SQL Server, db `RtCareFlow` | SQL Server connection string |
+| `ConnectionStrings__Default` | none in Production (the demo compose and `appsettings.Development.json` set one) | SQL Server connection string; the app refuses to start without it. Use `Encrypt=True` against a hospital server |
+| `Database__AutoMigrate` | `true` | `false` = never run EF migrations; the DBA applies `deploy/sql/rtcareflow-migrations.sql` (idempotent, `sqlcmd -I`) and the login needs only `db_datareader` + `db_datawriter` + `EXECUTE`. At startup the app still checks the schema is at the latest migration (else one critical log line and exit) and still seeds reference data, the admin permission grant, accounts and machine ARIA ids. With `true` the login needs `db_owner`. |
 | `App__Today` | (empty = real date) | Fixed "today" for lateness, e.g. `2026-09-14` (the pack data is from September 2026) |
-| `Seed__DemoPassword` | `Demo123!` | Password of the seed users |
-| `Seed__DemoForecast` | `true` | After the legacy demo import, seed 12 unplanned LU4 courses for the machine-group rebalancing demo. Set to `false` before first startup to skip them. |
-| `Legacy__ScriptsPath` | – | Folder with the pack's T-SQL fill scripts (lane A) |
-| `Legacy__DemoNames` | `true` | Demo only: at startup, replace the pack's anonymised surnames (Kowalski, "K-anonym", …) with Czech ones from `src/RtCareFlow.App/Legacy/DemoNames.json`; the pack files stay untouched, names edited in the app are kept |
+| `Seed__DemoPassword` | none | Initial password of `admin` (min. 12 characters; `ADMIN_PASSWORD` in `.env.prod`). Without it the app refuses to start while `admin` does not exist. No built-in default. With `Seed__DemoUsers=true` the same password is given to the demo accounts and the length rule is skipped. |
+| `Seed__DemoUsers` | `false` (`true` in Development and the test host) | Also create `fyzik` and `lekar` (demo accounts, display name "Demo Admin"), and bind them to the legacy people `Fyzik:16` / `Lekar:16` during the import (`Legacy__DemoUsers__<login>` overrides). The demo compose sets it. Without it only `admin` ("Správce") exists and must change its password at the first login. |
+| `Seed__DemoForecast` | `false` | After the legacy demo import, seed 12 unplanned LU4 courses for the machine-group rebalancing demo. On in Development and the demo compose. |
+| `Legacy__ScriptsPath` | – | Folder with the pack's T-SQL fill scripts (lane A). The import creates the `legacy` schema (DDL): run that first start as `db_owner`. |
+| `Legacy__DemoNames` | `false` | Demo only: at startup, replace the pack's anonymised surnames (Kowalski, "K-anonym", …) with Czech ones from `src/RtCareFlow.App/Legacy/DemoNames.json`; the pack files stay untouched, names edited in the app are kept. On in Development and the demo compose. |
 
-### Login / LDAP (lane B, off by default)
+### Login and sessions
 
-| Variable | Meaning |
-| --- | --- |
-| `Auth__Ldap__Enabled` | `true` = try LDAP/AD bind first, then local accounts |
-| `Auth__Ldap__Url` | e.g. `ldaps://dc01.mou.local:636` |
-| `Auth__Ldap__UserDnFormat` | bind DN template, e.g. `{0}@mou.local` |
-| `Auth__Ldap__SearchBase` | e.g. `DC=mou,DC=local` |
-| `Auth__Ldap__GroupRoleMap__<groupDN>` | AD group → role code (`Physician`, `MedicalPhysicist`, `Admin`) |
+Local accounts only. Passwords need at least 12 characters everywhere (admin screens, seed, self-service change). An admin
+setting or resetting a password makes the person change it at the next login (`User.MustChangePassword`): until then the API
+answers 403 `PasswordChangeRequired` to everything except `GET /api/auth/me`, `POST /api/auth/password` and logout.
+Deactivating a user or changing a password rotates the security stamp; the cookie is validated against the database on
+every request, so the next request of a deactivated user or an old session gets 401.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `Auth__IdleTimeoutMinutes` | `30` | Sliding idle timeout of the login cookie |
+| `Auth__KeysPath` | `data/keys` (compose: `/data/keys`) | Data Protection key ring (signs the login cookies). Must be owned by the app user (uid 1654 in the container) and `chmod 700`; plain files unless one of the two options below applies. Defence in depth: the keys protect cookies, not patient data. |
+| `Auth__KeysCertificatePath`, `Auth__KeysCertificatePassword` | – | PKCS#12 file that encrypts the key ring at rest (`KEYS_CERT_PATH`, `KEYS_CERT_PASSWORD` in `.env.prod`). On Windows, DPAPI is used automatically when no certificate is set. |
+| `Auth__Ldap__Enabled` | `false` | **Not implemented yet**: `true` makes the app refuse to start ("LDAP login is not implemented yet"). Active Directory login follows once MOÚ provides a test account. |
 
 ### CT intake (lane D)
 

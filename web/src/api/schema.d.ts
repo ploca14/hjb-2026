@@ -1020,6 +1020,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change my own password (current + new, min. 12 characters)
+         * @description Clears the forced-change flag. Other sessions of the user are signed out. 400 when the current password is wrong or the new one breaks the policy (never 401: the UI treats 401 as an expired session).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChangePasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -5887,6 +5937,11 @@ export interface components {
             /** Format: double */
             meanActual: number;
         };
+        /** @description Self-service password change; the new password needs at least 12 characters. */
+        ChangePasswordRequest: {
+            currentPassword: string;
+            newPassword: string;
+        };
         /** @description NextAssigneeUserId → also assigns the step that opens next (hand-over; triggers e-mail + ARIA). */
         CompleteStepRequest: {
             /** Format: int32 */
@@ -6542,6 +6597,7 @@ export interface components {
             preferredView: null | string;
             /** Format: date */
             today: string;
+            mustChangePassword: boolean;
         };
         MigrationReportDto: {
             /** Format: int32 */

@@ -1,0 +1,40 @@
+# Route (B) of docker-compose.prod.yml: a separate SQL Server container next to the app (your licence or Express).
+#   docker compose -f docker-compose.prod.yml -f docker-compose.prod.db.yml --env-file .env.prod up -d --build
+# Needs DB_PASSWORD (the `sa` password) in .env.prod. With the hospital's own SQL Server (route A) do not use this file.
+# Guide: docs/NASAZENI.md
+name: rtcareflow-prod
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.prod}
+      # Express is free for production (10 GB per database). With your licence: Standard, Enterprise, Web, or a product key.
+      MSSQL_PID: ${MSSQL_PID:-Express}
+    volumes:
+      - db-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  app:
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # The container's own SQL Server, reached over the compose network only (the port is not published).
+      ConnectionStrings__Default: Server=db,1433;Database=RtCareFlow;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True;Encrypt=False
+
+volumes:
+  db-data:
