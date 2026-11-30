@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using RtCareFlow.App.Auth;
 using RtCareFlow.App.Domain;
 using RtCareFlow.App.Features.History;
@@ -161,6 +162,16 @@ public static class FeaturesModule
             .Produces<PatientDto>(201).ProducesProblem(409).WithStandardErrors();
         patients.MapPut("/{id:int}", (int id, UpdatePatientRequest req, PatientService svc, CancellationToken ct) => svc.UpdateAsync(id, req, ct))
             .RequirePermission(Permissions.SeriesEdit).Produces<PatientDto>().WithStandardErrors();
+        patients.MapDelete("/{id:int}", async (int id, [FromBody] DeleteRequest req, PatientService svc, CancellationToken ct) =>
+            {
+                await svc.DeleteAsync(id, req, ct);
+                return Results.NoContent();
+            })
+            .RequirePermission(Permissions.SeriesDelete)
+            .WithSummary("Soft-delete a patient without live series; a reason is required")
+            .WithDescription("409 PatientHasSeries while the patient has a non-deleted series. Frees the birth number for a new patient. Writes PatientDeleted.")
+            .WithRequestExample(new { reason = "Duplicitní záznam" })
+            .Produces(204).ProducesProblem(409).WithStandardErrors();
         patients.MapPost("/{id:int}/series", async (int id, CreateSeriesRequest req, SeriesService svc, SeriesQueries q, CancellationToken ct) =>
             {
                 var seriesId = await svc.CreateSeriesAsync(id, req, ct);
@@ -214,6 +225,32 @@ public static class FeaturesModule
             .RequirePermission(Permissions.ArchiveManage)
             .WithSummary("Archive (isArchived = true) or unarchive a series")
             .Produces<SeriesDetailDto>().WithStandardErrors();
+        series.MapGet("/deleted", (SeriesQueries q, CancellationToken ct) => q.ListDeletedAsync(ct))
+            .RequirePermission(Permissions.SeriesDelete)
+            .WithSummary("Soft-deleted series with who deleted them and why (admin view, for restoring)")
+            .Produces<List<DeletedSeriesDto>>().WithStandardErrors();
+        series.MapDelete("/{id:int}", async (int id, [FromBody] DeleteRequest req, SeriesService svc, CancellationToken ct) =>
+            {
+                await svc.DeleteAsync(id, req, ct);
+                return Results.NoContent();
+            })
+            .RequirePermission(Permissions.SeriesDelete)
+            .WithSummary("Soft-delete a series; a reason is required (400 without one)")
+            .WithDescription("Sets isDeleted (never a physical delete) and writes SeriesDeleted with the reason. The series vanishes from lists, " +
+                             "statistics, dashboards and the AI views; FHIR shows it as entered-in-error. Unsent outbox messages wait and go out only if " +
+                             "the series is restored; messages already sent stay. The number stays reserved for the default numbering.")
+            .WithRequestExample(new { reason = "Založeno omylem" })
+            .Produces(204).WithStandardErrors();
+        series.MapPost("/{id:int}/restore", async (int id, SeriesService svc, SeriesQueries q, CancellationToken ct) =>
+            {
+                await svc.RestoreAsync(id, ct);
+                return await q.GetDetailAsync(id, ct);
+            })
+            .RequirePermission(Permissions.SeriesDelete)
+            .WithSummary("Restore a deleted series (and its patient, when that was deleted too)")
+            .WithDescription("Writes SeriesRestored (and PatientRestored). Not deleted → 409 NotDeleted; the number was taken meanwhile → " +
+                             "409 NumberTaken; the patient's birth number was taken by a new patient → 409 BirthNumberExists.")
+            .Produces<SeriesDetailDto>().ProducesProblem(409).WithStandardErrors();
         series.MapGet("/{id:int}/history", (int id, HistoryService svc, CancellationToken ct) => svc.ForSeriesAsync(id, ct))
             .RequirePermission(Permissions.SeriesRead)
             .WithSummary("Event log of the series, newest first, with Czech summaries")

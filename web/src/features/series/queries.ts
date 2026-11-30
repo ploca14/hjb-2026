@@ -164,3 +164,31 @@ export function useArchiveSeries() {
     onSuccess: changed,
   })
 }
+
+/** Soft delete (admin, `series.delete`): the reason is mandatory; `deletePatient` also deletes the patient when this was their last series. */
+export function useDeleteSeries() {
+  const changed = useSeriesChanged()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, reason, patientId }: { id: number; reason: string; patientId?: number }) => {
+      await unwrap(api.DELETE('/api/series/{id}', { params: { path: { id } }, body: { reason } }))
+      if (patientId !== undefined) await unwrap(api.DELETE('/api/patients/{id}', { params: { path: { id: patientId } }, body: { reason } }))
+    },
+    onSuccess: () => {
+      changed()
+      qc.invalidateQueries({ queryKey: ['deleted-series'] })
+    },
+  })
+}
+
+export function useRestoreSeries() {
+  const changed = useSeriesChanged()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => unwrap(api.POST('/api/series/{id}/restore', { params: { path: { id } } })),
+    onSuccess: () => {
+      changed()
+      qc.invalidateQueries({ queryKey: ['deleted-series'] })
+    },
+  })
+}

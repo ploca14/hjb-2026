@@ -58,6 +58,8 @@ public static class ErrorCodes
     public const string StepNotDone = "StepNotDone";
     public const string StepNotLastDone = "StepNotLastDone";
     public const string StepNotReopenable = "StepNotReopenable";
+    public const string PatientHasSeries = "PatientHasSeries";
+    public const string NotDeleted = "NotDeleted";
 
     public static DomainException NotFoundError(string what) => new(NotFound, $"{what} neexistuje.");
 }

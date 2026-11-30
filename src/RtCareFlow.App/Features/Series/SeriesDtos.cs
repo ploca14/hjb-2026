@@ -164,6 +164,22 @@ public record UpdateSeriesRequest(
 
 public record ArchiveSeriesRequest(bool IsArchived, string? Reason);
 
+/// <summary>Body of the soft-delete endpoints; <c>reason</c> is mandatory (1–500 characters).</summary>
+public record DeleteRequest(string? Reason);
+
+/// <summary>A soft-deleted series for the admin "Smazané série" list.</summary>
+public record DeletedSeriesDto(
+    int Id,
+    string Code,
+    int PatientId,
+    string BirthNumber,
+    string LastName,
+    string FirstName,
+    bool PatientDeleted,
+    DateTime? DeletedAt,
+    string? DeletedBy,
+    string? Reason);
+
 /// <summary>Number null → next free number; a higher unused number is allowed.</summary>
 public record CreateCourseRequest(int? Number, int? SiteId, int? TechniqueId, int? MachineId, string? Note);
 

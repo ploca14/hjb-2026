@@ -13,7 +13,8 @@ public class PatientConfiguration : IEntityTypeConfiguration<Patient>
     {
         e.ToTable("Patients");
         e.Property(x => x.BirthNumber).HasMaxLength(10).IsUnicode(false).IsRequired();
-        e.HasIndex(x => x.BirthNumber).IsUnique();
+        e.Property(x => x.IsDeleted).HasDefaultValue(false);
+        e.HasIndex(x => x.BirthNumber).IsUnique().HasFilter("[IsDeleted] = 0");
         e.Property(x => x.LastName).HasMaxLength(100).IsRequired();
         e.Property(x => x.FirstName).HasMaxLength(100).IsRequired();
     }
@@ -28,7 +29,7 @@ public class SeriesConfiguration : IEntityTypeConfiguration<Series>
         e.Property(x => x.LegacyCode).HasMaxLength(255);
         e.Property(x => x.IsArchived).HasDefaultValue(false);
         e.Property(x => x.IsDeleted).HasDefaultValue(false);
-        e.HasIndex(x => new { x.PatientId, x.Number }).IsUnique().HasFilter("[HasOpenDataIssue] = 0");
+        e.HasIndex(x => new { x.PatientId, x.Number }).IsUnique().HasFilter("[HasOpenDataIssue] = 0 AND [IsDeleted] = 0");
         e.HasIndex(x => x.StartDate);
         e.Ignore(x => x.Code);
     }

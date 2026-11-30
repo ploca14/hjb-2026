@@ -24,5 +24,6 @@ export const menu: MenuItem[] = [
   { to: '/admin/roles', label: 'Role a oprávnění', permission: P.rolesManage, group: 'Správa' },
   { to: '/admin/lookups', label: 'Číselníky', permission: P.lookupsManage, group: 'Správa' },
   { to: '/admin/data-issues', label: 'Datové chyby', permission: P.dataIssuesManage, group: 'Správa' },
+  { to: '/admin/deleted-series', label: 'Smazané série', permission: P.seriesDelete, group: 'Správa' },
   { to: '/admin/outbox', label: 'Odchozí zprávy', permission: P.outboxRead, group: 'Správa' },
 ]
