@@ -5,7 +5,7 @@
 #   whisper    local speech-to-text for dictation (nothing leaves the hospital)
 #   local-ai   local language model for the assistant (Ollama + proxy), see the GPU note at the end of this file
 # The image comes from GitHub Container Registry (ghcr.io/ploca14/rtcareflow), no build. RTCF_VERSION picks the variant:
-#   1.1.0 (no AI assistant) · 1.1.0-ai (assistant, Google Gemini) · 1.1.0-ai-local (assistant on the local model + local dictation)
+#   <version> (no AI assistant) · <version>-ai (assistant, Google Gemini) · <version>-ai-local (assistant on the local model + local dictation)
 # From a checkout of the repository the app can also be built: `docker compose up -d --build`.
 # Guide: docs/NASAZENI.md. Not for demos: the demo stack is docker-compose.yml.
 name: rtcareflow-prod

@@ -1,72 +1,115 @@
-name: Release images
-
-# Publishes ready-made images of the app to GitHub Container Registry, so a hospital pulls them instead of building.
-#   ghcr.io/ploca14/rtcareflow:<ver>           production build, no AI assistant in the UI (the default for hospitals)
-#   ghcr.io/ploca14/rtcareflow:<ver>-ai        AI assistant UI on (Google Gemini or any Gemini-API proxy)
-#   ghcr.io/ploca14/rtcareflow:<ver>-ai-local  AI UI on, tuned for the bundled local model + local dictation (Whisper)
-# AI and dictation switches are build-time (AGENTS.md), hence one image per variant. Fake ARIA and the demo pack are
-# never published. Trigger: push a tag v1.2.3 (or run it by hand: images are tagged `edge`).
+name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Release from main or from a hotfix branch
+        type: choice
+        options: [normal, hotfix]
+        required: true
+      dry_run:
+        description: Preview the version and changelog only
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  packages: write
+  pull-requests: read
+
+concurrency:
+  group: rtcareflow-release
+  cancel-in-progress: false
 
 jobs:
-  image:
-    name: image (${{ matrix.variant.name }})
+  prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        variant:
-          - { name: default, suffix: "", ai: "", idle: "", dictation: "" }
-          - { name: ai, suffix: "-ai", ai: "on", idle: "", dictation: "" }
-          - { name: ai-local, suffix: "-ai-local", ai: "on", idle: "300", dictation: "local" }
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     steps:
+      - name: Check release branch
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          case "$MODE:$GITHUB_REF" in
+            normal:refs/heads/main|hotfix:refs/heads/hotfix/*) ;;
+            *) echo "::error::Use main for a normal release or hotfix/<version> for a hotfix."; exit 1 ;;
+          esac
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        if: ${{ !inputs.dry_run }}
+        id: app
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
         with:
-          platforms: arm64
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token || github.token }}
+          persist-credentials: ${{ !inputs.dry_run }}
+      - name: Prepare changelog and tag
+        id: release
+        env:
+          MODE: ${{ inputs.mode }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          args=()
+          if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
+          python3 scripts/release/release.py "$MODE" --branch "$GITHUB_REF_NAME" "${args[@]}"
+
+  images:
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/release-images.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      normal: ${{ inputs.mode == 'normal' }}
+
+  publish:
+    needs: [prepare, images]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        id: app
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/ploca14/rtcareflow
-          flavor: |
-            latest=false
-            suffix=${{ matrix.variant.suffix }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=raw,value=edge,enable=${{ !startsWith(github.ref, 'refs/tags/v') }}
-          labels: |
-            org.opencontainers.image.title=RT-CareFlow
-            org.opencontainers.image.description=RT-CareFlow, radiotherapy series tracking for MOÚ (${{ matrix.variant.name }})
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: src/RtCareFlow.App/Dockerfile
-          target: final
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            VITE_DEMO_LOGIN=false
-            VITE_AI=${{ matrix.variant.ai }}
-            VITE_AI_IDLE_SECONDS=${{ matrix.variant.idle }}
-            VITE_DICTATION=${{ matrix.variant.dictation }}
-          cache-from: type=gha,scope=${{ matrix.variant.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.variant.name }}
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          oid=$(gh api "repos/$GH_REPO/git/ref/tags/$VERSION" --jq .object.sha)
+          gh api "repos/$GH_REPO/git/tags/$oid" | jq -jr .message > "$RUNNER_TEMP/release-notes.md"
+          latest=true
+          if [[ "$MODE" == hotfix ]]; then latest=false; fi
+          if ! gh release view "$VERSION" > /dev/null 2>&1; then
+            gh release create "$VERSION" --verify-tag --title "$VERSION" --latest="$latest" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+      - name: Open or update backport PR
+        if: inputs.mode == 'hotfix'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          title="fix(release): Backport $VERSION"
+          body=$(printf 'Bring the fixes from release %s into main.\n\nThe yearly changelog already includes this release.\n' "$VERSION")
+          number=$(gh pr list --head "$GITHUB_REF_NAME" --base main --json number --jq '.[0].number // empty')
+          if [[ -n "$number" ]]; then
+            gh api --method PATCH "repos/$GH_REPO/pulls/$number" -f title="$title" -f body="$body" --jq .html_url
+          else
+            gh api --method POST "repos/$GH_REPO/pulls" -f head="$GITHUB_REF_NAME" -f base=main \
+              -f title="$title" -f body="$body" --jq .html_url
+          fi

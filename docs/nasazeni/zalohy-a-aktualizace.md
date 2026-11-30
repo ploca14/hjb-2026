@@ -19,9 +19,14 @@ službu). Hotovo je, když `curl http://127.0.0.1:8080/health/ready` vrátí `He
 `/health/ready` ověří i spojení s databází). Totéž hlídá healthcheck kontejneru `app` (`docker compose ps` ukáže
 `healthy`).
 
-**Nové verze** vycházejí jako značky (`v1.0.1` …) a obrazy `ghcr.io/ploca14/rtcareflow:<verze>`; seznam je na
-[stránce balíčku](https://github.com/ploca14/hjb-2026/pkgs/container/rtcareflow). Před novou verzí si přečtěte poznámky
-k vydání a zálohujte. Na cestě A1 mezitím DBA pustí `rtcareflow-migrations.sql` stejné verze.
+Co se v jednotlivých verzích změnilo, najdete v souborech `CHANGELOG-<rok>.md` v kořeni repozitáře
+a v [přehledu vydání na GitHubu](https://github.com/ploca14/hjb-2026/releases). Číslo verze nastavíte
+v `.env` hodnotou `RTCF_VERSION`. Pokud ji vynecháte, použije se výchozí verze ze souboru `compose.yml`.
+
+První vydání roku má číslo například `2026.0.0`. U běžného vydání se zvýší prostřední číslo.
+Opravné vydání, například `2026.0.1`, vychází ze stejné řady a zvyšuje jen poslední číslo.
+Před aktualizací si přečtěte poznámky k vydání a zálohujte data. Na cestě A1 použije správce databáze
+soubor `rtcareflow-migrations.sql` ze stejného vydání.
 
 **Pozor:** nikdy nespouštějte `docker compose down -v`, to smaže databázi (se SQL kontejnerem) i datový svazek.
 

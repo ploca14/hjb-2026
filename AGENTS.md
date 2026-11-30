@@ -27,7 +27,7 @@ export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
 | API explorer | http://localhost:5080/api/docs (dev) · http://localhost:8080/api/docs (demo compose); off in `compose.yml` unless `DOCS_ENABLED=true` |
 | Demo-path e2e test | `cd tests/e2e && npm ci && npx playwright install chromium && ./run-fresh.sh` (resets the compose DB, runs twice); against a running stack: `npx playwright test` |
 | UX e2e specs (`tests/e2e/ux`) | Need the demo stack with the pack's date pinned: `APP_TODAY=2026-09-11 docker compose -f docker-compose.yml up -d --build`, then `cd tests/e2e && npx playwright test ux --workers=1` (`APP_URL=…` for another port). Without the pin, several specs fail (the pack data is from September 2026). Last run with the pin (whole `tests/e2e`): 26 passed |
-| Production stack | `compose.yml` + `.env` (from `.env.example`): `docker compose pull && docker compose up -d` pulls the image from `ghcr.io/ploca14/rtcareflow`; from a checkout `docker compose up -d --build`. Profiles in `COMPOSE_PROFILES`: `db` (SQL container), `whisper` (local dictation), `local-ai` (local LLM). Guide for hospital IT: `docs/NASAZENI.md`. The release workflow (`.github/workflows/release.yml`, tag `v*`) publishes the image; `docker-compose.rpi.yml` is the arm64 demo (Raspberry Pi via Coolify) |
+| Production stack | `compose.yml` + `.env` (from `.env.example`): `docker compose pull && docker compose up -d` pulls the image from `ghcr.io/ploca14/rtcareflow`; from a checkout `docker compose up -d --build`. Profiles in `COMPOSE_PROFILES`: `db` (SQL container), `whisper` (local dictation), `local-ai` (local LLM). Guide for hospital IT: `docs/NASAZENI.md`. The manually dispatched Release workflow publishes the image; `docker-compose.rpi.yml` is the arm64 demo (Raspberry Pi via Coolify) |
 | Enable the git hooks (once per clone) | `git config core.hooksPath .githooks` |
 | AI boundary guard | `node tools/guards/check-ai-boundary.mjs` (also runs in `npm run lint`, `dotnet test` and pre-commit) |
 
@@ -153,6 +153,20 @@ The team does not read the code; your final message must **show** the work is do
 - **What is not done or not verified**, stated plainly. Never claim something works that you did not see working.
 
 Keep the prose short: what changed for the user, then the proof. No code or diffs unless asked.
+
+## Releases
+
+- In GitHub Actions, run **Release** on `main` with mode `normal`. Use **dry_run** to preview the version and notes.
+  Real runs batch the merged PRs since the preceding release, update `compose.yml` and `CHANGELOG-<YEAR>.md`, and
+  publish the `YEAR.MINOR.0` tag, images, and GitHub Release. The calendar uses Europe/Prague.
+- For a production fix, create a branch from the tag you are patching, for example
+  `git switch -c hotfix/2026.0.0 2026.0.0 && git push -u origin HEAD`. Merge the fix PRs into that branch.
+  Run **Release** on that branch with mode `hotfix`. The workflow increments the last number, records the release
+  on `main`, and opens or updates the PR bringing the fixes back to `main`. Use the new tag as the base of any
+  subsequent fix on that release line.
+- The `rtcareflow-release` app is the only bypass actor on the `main` ruleset. Set repository variable
+  `RELEASE_APP_ID` and secret `RELEASE_APP_PRIVATE_KEY` for its installation. Once the tag is pushed, rerun only
+  failed jobs if an image build or publication fails.
 
 ## Pull requests
 
