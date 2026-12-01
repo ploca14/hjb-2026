@@ -997,8 +997,8 @@ export default function AiAssistant() {
         <VoiceBeam
           active={voice.listening}
           className={cn(
-            'pointer-events-auto w-full transition-[max-width] duration-300 ease-(--ease-out) motion-reduce:transition-none',
-            busy ? 'max-w-[440px]' : 'max-w-[680px]',
+            // One width whether it works or waits: changing it re-wraps the text mid-animation, which reads as a jump.
+            'pointer-events-auto w-full max-w-[680px]',
           )}
         >
           <div
