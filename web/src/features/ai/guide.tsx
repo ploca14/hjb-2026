@@ -7,6 +7,7 @@ import { Hand } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { uiAgent, type ActGuard } from './agent'
 import { showAboveBar, targetOf } from './cursor'
+import { aboveModals, popoverReset } from './layer'
 
 /**
  * Guide mode: instead of doing a task, the assistant shows the person how to do it, one step at a time. The model
@@ -245,7 +246,9 @@ export function GuidePointer() {
   if (!c || !box) return null
   const below = box.top < 40
   return createPortal(
-    <div aria-hidden data-agent-hidden className="pointer-events-none fixed inset-0 z-[70]">
+    // In the top layer like the agent cursor: modal dialogs sit there too, and a plain fixed overlay would stay under
+    // them, so the frame would miss every control inside a dialog. pointer-events-none keeps it from taking any click.
+    <div ref={aboveModals} aria-hidden data-agent-hidden className={`${popoverReset} pointer-events-none fixed inset-0 z-[70]`}>
       <div
         className="absolute animate-[ai-mention_1.6s_var(--ease-in-out)_infinite] bg-action/5 outline-2 outline-offset-3 outline-action motion-reduce:animate-none"
         style={{ left: box.left, top: box.top, width: box.width, height: box.height, borderRadius: box.radius }}
