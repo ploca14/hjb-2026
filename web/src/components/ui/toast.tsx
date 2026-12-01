@@ -31,10 +31,39 @@ const dot: Record<string, string> = {
   error: 'bg-warn',
 }
 
-/** Bottom-right toast stack (Sonner-like: newest in front, the rest peek out and fan out on hover). Mount once. */
+/**
+ * Keeps the toast region the topmost layer. UI SDK already puts it in the top layer and raises it above every popup
+ * that opens, but other persistent layers (anything bound with `bindPersistentLayer`, such as something docked at the
+ * bottom) are raised with it and can end up above it. So whenever any other popup opens, the region is shown again,
+ * last; a popup in the top layer stacks by the order it was shown, not by z-index.
+ */
+function keepOnTop(el: HTMLElement | null) {
+  if (!el) return
+  const raise = () => {
+    if (!el.isConnected || !el.matches(':popover-open')) return
+    const focused = document.activeElement
+    try {
+      el.hidePopover()
+      el.showPopover()
+    } catch {
+      return
+    }
+    // Hiding the region drops focus that was inside it (on „Zpět“); put it back.
+    if (focused instanceof HTMLElement && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true })
+  }
+  const onToggle = (e: Event) => {
+    const t = e.target
+    if ((e as ToggleEvent).newState === 'open' && t instanceof Node && !el.contains(t)) raise()
+  }
+  document.addEventListener('toggle', onToggle, true)
+  return () => document.removeEventListener('toggle', onToggle, true)
+}
+
+/** Bottom-right toast stack (Sonner-like: newest in front, the rest peek out and fan out on hover), above everything. Mount once. */
 export function Toaster() {
   return (
     <ToastRegion
+      ref={keepOnTop}
       side="bottom"
       align="end"
       aria-label="Oznámení"
