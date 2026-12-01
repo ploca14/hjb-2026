@@ -91,7 +91,7 @@ function useReopenSeries() {
       toast({ tone: 'warn', title: 'Krok se nepodařilo vrátit', description: errorText(error) })
     },
     onSuccess: (_data, { series, stepLabel }) => {
-      toast({ tone: 'ok', title: 'Krok vrácen', description: `${stepLabel} · ${series.lastName} ${series.firstName} · ${series.code}` })
+      toast({ tone: 'ok', title: 'Vráceno', description: `${stepLabel} · ${series.lastName} ${series.firstName} · ${series.code}` })
     },
     onSettled: () => invalidateAfterStepChange(qc),
   })

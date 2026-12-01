@@ -216,7 +216,7 @@ function Body({
         : undefined
     const stepId = st.id
     toast({
-      title: 'Krok dokončen',
+      title: 'Hotovo',
       description: `${label}${course} ${s.code} hotová.${text ? ` ${text}` : ''}`,
       tone: 'ok',
       duration: UNDO_MS,
@@ -237,7 +237,7 @@ function Body({
               )
             }
             changed()
-            toast({ title: 'Krok vrácen', description: `${label} je znovu otevřený.`, tone: 'ok' })
+            toast({ title: 'Vráceno', description: `Krok ${label} je znovu otevřený.`, tone: 'ok' })
           } catch (e) {
             changed()
             toast(

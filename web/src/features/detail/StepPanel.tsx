@@ -139,7 +139,7 @@ function StepRow({
   const confirmReopen = (reason: string) =>
     reopen.mutateAsync({ stepId: st.id, reason }).then(
       () => {
-        toast({ title: 'Krok vrácen', description: `Krok ${label} je znovu otevřený.`, tone: 'ok' })
+        toast({ title: 'Vráceno', description: `Krok ${label} je znovu otevřený.`, tone: 'ok' })
         setReopening(false)
         onCompleted()
       },
