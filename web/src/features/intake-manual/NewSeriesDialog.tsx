@@ -915,18 +915,31 @@ function NewSeriesForm({
         </div>
       </header>
 
-      {bannerPatient && (
-        <PatientBanner
-          patient={bannerPatient}
-          badge={
-            mode === 'new' ? (
-              <Pill tone="info">Nový pacient</Pill>
-            ) : selectedPatient ? (
-              <Pill tone="outline">Existující · {seriesCount(selectedPatient.seriesCount)}</Pill>
-            ) : null
-          }
-        />
-      )}
+      {/* Not on the patient step: there the picker already shows who is chosen, and a banner appearing above it would push
+          the search field and the result down under the pointer. From the next step on it slides open. */}
+      <AnimatePresence initial={false}>
+        {bannerPatient && step !== 'patient' && (
+          <motion.div
+            key="banner"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.25, ease: easeOut }}
+            className="shrink-0 overflow-hidden"
+          >
+            <PatientBanner
+              patient={bannerPatient}
+              badge={
+                mode === 'new' ? (
+                  <Pill tone="info">Nový pacient</Pill>
+                ) : selectedPatient ? (
+                  <Pill tone="outline">Existující · {seriesCount(selectedPatient.seriesCount)}</Pill>
+                ) : null
+              }
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div ref={body} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-6 py-5 [scrollbar-gutter:stable]">
         <AnimatePresence initial={false} mode="popLayout" custom={direction}>
