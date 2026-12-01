@@ -167,7 +167,7 @@ function UiShowcase() {
           <Button variant="secondary" onClick={() => toast({ title: 'Série uložena' })}>
             Toast neutral
           </Button>
-          <Button variant="secondary" onClick={() => toast({ title: 'Hotovo', description: 'Konturace → Plánování', tone: 'ok' })}>
+          <Button variant="secondary" onClick={() => toast({ title: 'Konturace je hotová', description: 'Konturace → Plánování', tone: 'ok' })}>
             Toast ok
           </Button>
           <Button

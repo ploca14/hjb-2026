@@ -7,6 +7,17 @@ export type StepState = 'done' | 'current' | 'late' | 'pending' | 'na'
 export const stepState = (s: StepLike): StepState =>
   s.status === 'NotApplicable' ? 'na' : s.status === 'Done' ? 'done' : s.status === 'Open' ? (s.isLate ? 'late' : 'current') : 'pending'
 
+/** The step done, in plain words with the right gender: the completion button says it, and so does the toast after it. */
+export const stepDoneText: Record<Schemas['WorkflowStep'], string> = {
+  CtSimulation: 'CT simulace je hotová',
+  DataDownload: 'Data jsou stažená',
+  Contouring: 'Konturace je hotová',
+  Planning: 'Plán je hotový',
+  Verification: 'Ověření je hotové',
+  RecordAndVerify: 'Zadáno do R&V',
+  Start: 'Léčba zahájena',
+}
+
 export const stepStateLabel: Record<StepState, string> = {
   done: 'Hotovo',
   current: 'Aktuální',
