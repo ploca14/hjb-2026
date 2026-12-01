@@ -1,7 +1,7 @@
 import { Toast, ToastAction, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast as uiToast } from '@ui-sdk/react/toast'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/cn'
-import { buttonClass, focusRing, pressable } from './Button'
+import { focusRing, pressable } from './Button'
 
 export type ToastTone = 'neutral' | 'ok' | 'warn'
 
@@ -25,11 +25,7 @@ export function toast({ title, description, tone = 'neutral', duration, action }
 
 toast.dismiss = (id?: string) => uiToast.dismiss(id)
 
-const dot: Record<string, string> = {
-  success: 'bg-ok',
-  warning: 'bg-warn',
-  error: 'bg-warn',
-}
+const failed = (type?: string) => type === 'warning' || type === 'error'
 
 /**
  * Keeps the toast region the topmost layer. UI SDK already puts it in the top layer and raises it above every popup
@@ -59,7 +55,11 @@ function keepOnTop(el: HTMLElement | null) {
   return () => document.removeEventListener('toggle', onToggle, true)
 }
 
-/** Bottom-right toast stack (Sonner-like: newest in front, the rest peek out and fan out on hover), above everything. Mount once. */
+/**
+ * Bottom-right toast stack: one short line (the title; a success's description only for screen readers), an optional
+ * link-style action („Zpět“) and a close button, only as wide as it needs. Newest in front, the rest peek out and fan
+ * out on hover, above every other layer (keepOnTop). Mount once.
+ */
 export function Toaster() {
   return (
     <ToastRegion
@@ -68,7 +68,7 @@ export function Toaster() {
       align="end"
       aria-label="Oznámení"
       className={cn(
-        'fixed inset-auto right-0 bottom-0 z-60 m-4 w-[360px] max-w-[calc(100vw-2rem)] overflow-visible border-0 bg-transparent p-0',
+        'fixed inset-auto right-0 bottom-0 z-60 m-4 w-[400px] max-w-[calc(100vw-2rem)] overflow-visible border-0 bg-transparent p-0',
         'h-(--toast-front-height) data-expanded:h-[calc(var(--toast-stack-height)+(var(--toast-count)-1)*8px)]',
         '[&>[data-slot=toast-list]]:m-0 [&>[data-slot=toast-list]]:list-none [&>[data-slot=toast-list]]:p-0',
       )}
@@ -76,8 +76,8 @@ export function Toaster() {
       {(t) => (
         <Toast
           className={cn(
-            'absolute inset-x-0 bottom-0 z-[calc(100-var(--toast-index))] h-(--toast-height) overflow-hidden select-none',
-            'flex items-start gap-3 rounded-md border border-line bg-surface py-3.5 pr-11 pl-4 text-ink shadow-pop',
+            'absolute right-0 bottom-0 left-auto z-[calc(100-var(--toast-index))] h-(--toast-height) w-max max-w-full overflow-hidden select-none',
+            'flex items-center gap-3 rounded-md border border-line bg-surface py-2 pr-1.5 pl-4 text-body text-ink shadow-pop',
             // Stack: peek the toasts behind by 10px each, scaled down; expanded they line up with a gap.
             '[--y:calc(var(--toast-index)*-10px)] [scale:calc(1-var(--toast-index)*0.05)]',
             '[translate:var(--toast-swipe-x,0px)_calc(var(--y)+var(--toast-swipe-y,0px))]',
@@ -92,15 +92,23 @@ export function Toaster() {
             'motion-reduce:transition-opacity',
           )}
         >
-          <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', dot[t.type ?? ''] ?? 'bg-line-strong')} />
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <ToastTitle className="m-0 text-body font-semibold" />
-            <ToastDescription className="m-0 text-small text-muted" />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <ToastTitle className="m-0 truncate" />
+            {/* A success shows only its short title (the detail is still announced); a failure also says why. */}
+            {t.description ? <ToastDescription className={failed(t.type) ? 'm-0 text-small text-muted' : 'sr-only'} /> : null}
           </div>
-          {t.action && <ToastAction className={cn(buttonClass({ variant: 'secondary', size: 'sm' }), 'self-center data-pending:cursor-progress')} />}
+          {t.action && (
+            <ToastAction
+              className={cn(
+                'shrink-0 cursor-pointer rounded-sm px-1.5 py-0.5 font-medium text-ink underline underline-offset-2 hover:no-underline data-pending:cursor-progress',
+                focusRing,
+                pressable,
+              )}
+            />
+          )}
           <ToastClose
             aria-label="Zavřít"
-            className={cn('absolute top-2.5 right-2.5 grid size-7 cursor-pointer place-items-center rounded-sm text-muted hover:bg-subtle hover:text-ink', focusRing, pressable)}
+            className={cn('grid size-7 shrink-0 cursor-pointer place-items-center rounded-sm text-muted hover:bg-subtle hover:text-ink', focusRing, pressable)}
           >
             <X aria-hidden size={16} />
           </ToastClose>

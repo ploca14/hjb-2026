@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { Schemas } from '../../app/api'
 import { useHasPermission, useMe, type Me } from '../../app/auth'
 import { P } from '../../app/permissions'
-import { stepLabel, stepState } from '../../components/detail/stepState'
+import { stepDoneText, stepLabel, stepState } from '../../components/detail/stepState'
 import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
@@ -22,17 +22,6 @@ const days = (n: number) => `${n} ${n === 1 ? 'den' : n < 5 ? 'dny' : 'dní'}`
 
 /** Past this many days late, a day count stops meaning anything („3 450 dní“): the date it was due reads better. */
 const LONG_LATE = 60
-
-/** What the primary button says: the step in plain words, so it reads as a statement the user confirms. */
-const doneLabel: Record<WorkflowStep, string> = {
-  CtSimulation: 'CT simulace je hotová',
-  DataDownload: 'Data jsou stažená',
-  Contouring: 'Konturace je hotová',
-  Planning: 'Plán je hotový',
-  Verification: 'Ověření je hotové',
-  RecordAndVerify: 'Zadáno do R&V',
-  Start: 'Léčba zahájena',
-}
 
 /** Feminine steps take „ji“, the rest „ho“. */
 const pronoun = (step: WorkflowStep) => (step === 'Contouring' || step === 'CtSimulation' ? 'ji' : 'ho')
@@ -130,10 +119,10 @@ function NowStep({ s, st, heading }: { s: SeriesDetail; st: Step; heading: strin
                 variant={completing ? 'secondary' : 'primary'}
                 icon={Check}
                 aria-expanded={completing}
-                aria-label={heading ? `${doneLabel[st.step]}: ${label}` : undefined}
+                aria-label={heading ? `${stepDoneText[st.step]}: ${label}` : undefined}
                 onClick={() => setCompleting(!completing)}
               >
-                {doneLabel[st.step]}
+                {stepDoneText[st.step]}
               </Button>
             )}
           </div>

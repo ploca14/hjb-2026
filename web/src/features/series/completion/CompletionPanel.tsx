@@ -10,6 +10,7 @@ import { DatePickerField } from '../../../components/ui/DatePicker'
 import { DialogClose, DialogDescription, DialogFooter, DialogTitle } from '../../../components/ui/Dialog'
 import { Field, FieldDescription, FieldError, FieldLabel } from '../../../components/ui/Field'
 import { Select } from '../../../components/ui/Select'
+import { stepDoneText } from '../../../components/detail/stepState'
 import { toast } from '../../../components/ui/toast'
 import { errorText } from '../../../ui/errors'
 import { formatBirthNumber, formatDateShort, formatDateTime } from '../../../ui/format'
@@ -216,8 +217,8 @@ function Body({
         : undefined
     const stepId = st.id
     toast({
-      title: `${label}${course} ${s.code} hotová`,
-      description: text,
+      title: stepDoneText[st.step],
+      description: `Série ${s.code}${course}.${text ? ` ${text}` : ''}`,
       tone: 'ok',
       duration: UNDO_MS,
       action: {
@@ -237,7 +238,7 @@ function Body({
               )
             }
             changed()
-            toast({ title: 'Krok vrácen', description: `${label} je znovu otevřený.`, tone: 'ok' })
+            toast({ title: 'Vráceno', description: `Krok ${label} je znovu otevřený.`, tone: 'ok' })
           } catch (e) {
             changed()
             toast(
