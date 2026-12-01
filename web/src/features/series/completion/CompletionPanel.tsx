@@ -216,8 +216,8 @@ function Body({
         : undefined
     const stepId = st.id
     toast({
-      title: `${label}${course} ${s.code} hotová`,
-      description: text,
+      title: 'Krok dokončen',
+      description: `${label}${course} ${s.code} hotová.${text ? ` ${text}` : ''}`,
       tone: 'ok',
       duration: UNDO_MS,
       action: {
