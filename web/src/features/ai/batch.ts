@@ -39,6 +39,22 @@ const FILTER_CS: Record<string, string> = {
 const found = new Map<number, { label: string; filters: Set<string> }>()
 
 const seriesOnPage = () => Number(/^\/series\/(\d+)/.exec(window.location.pathname)?.[1]) || null
+/** The series the agent last reached from a list („Hotovo Malá C1“ on Moje konturace), where the URL names none. */
+let touched: number | null = null
+/** The series being worked on: the one on the page, else the one the agent last picked from a list. */
+const activeSeries = () => seriesOnPage() ?? touched
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/**
+ * The one unfinished series of the list whose label („Malá C1“) the control's name holds as whole words, so „Polák C1“
+ * doesn't match „Hotovo Polák C11“. Null when none does, or when several do (two „Nováková C1“): better no guess.
+ */
+export function seriesNamed(name: string, list: readonly { seriesId: number; label: string; outcome?: unknown }[]): number | null {
+  const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLocaleLowerCase('cs')
+  const text = norm(name)
+  const hits = list.filter((i) => !i.outcome && new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(norm(i.label))}(?![\\p{L}\\p{N}])`, 'u').test(text))
+  return hits.length === 1 ? hits[0].seriesId : null
+}
 
 export const batch = {
   /** findSeries returned these series (for this filter; no filter = All). Only they can go into a batch. */
@@ -61,7 +77,16 @@ export const batch = {
   },
   /** A new request starts clean, unless the previous batch is still underway (the agent asked something mid-way). */
   begin() {
-    if (items.every((i) => i.outcome)) items = []
+    if (items.every((i) => i.outcome)) {
+      items = []
+      touched = null
+    }
+  },
+  /** The agent is about to use a control: when its name names one unfinished series of the batch, that one is now being worked on. */
+  touch(name: string) {
+    if (items.length < 2) return
+    const id = seriesNamed(name, items)
+    if (id) touched = id
   },
   /** Step limit for the turn: room for every series of the batch, still bounded by its cap. */
   stepLimit() {
@@ -70,7 +95,7 @@ export const batch = {
   /** The series being worked on: the unfinished one on the page, else the next unfinished one, else the one on the page. */
   current(): Item | null {
     if (items.length < 2) return null
-    const id = seriesOnPage()
+    const id = activeSeries()
     return items.find((i) => i.seriesId === id && !i.outcome) ?? items.find((i) => !i.outcome) ?? items.find((i) => i.seriesId === id) ?? null
   },
   /** „1 ze 2 · Nagy C1“ for the activity line and the card, or null outside a batch. */
@@ -78,15 +103,15 @@ export const batch = {
     const c = batch.current()
     return c ? `${items.indexOf(c) + 1} ze ${items.length} · ${c.label}` : null
   },
-  /** The person answered the card for the series on the page. */
+  /** The person answered the card for the series being worked on. */
   record(outcome: Outcome) {
-    const id = seriesOnPage()
+    const id = activeSeries()
     const item = items.find((i) => i.seriesId === id && !i.outcome)
     if (item) item.outcome = outcome
   },
   /** True while other series of the batch still wait, so one refused card doesn't end the whole request. */
   othersPending() {
-    const id = seriesOnPage()
+    const id = activeSeries()
     return items.length > 1 && items.some((i) => i.seriesId !== id && !i.outcome)
   },
 }
@@ -120,6 +145,7 @@ export const planBatch = tool({
         error: `To je ${unique.length} sérií (víc než ${BATCH_ASK_ABOVE}). Nic neměň: vyjmenuj je uživateli (${list}) a zeptej se, jestli je mám udělat všechny. Po souhlasu zavolej planBatch znovu s confirmedByUser: true.`,
       }
     items = unique.map((s) => ({ seriesId: s.seriesId, label: s.label }))
+    touched = null
     scopeFilter = filter && filter !== 'All' ? filter : null
     return {
       ok: true,

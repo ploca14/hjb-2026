@@ -671,6 +671,8 @@ export default function AiAssistant() {
         paused: () => guide.active,
         before: async (step, signal) => {
           const el = targetOf(step)
+          // From a list the URL names no series; the control does („Hotovo Malá C1“), so the tally and the card follow it.
+          batch.touch(`${el?.getAttribute('aria-label') ?? ''} ${el?.textContent ?? ''}`)
           const tally = batch.tally()
           addActivity({ kind: 'ui', text: `${tally ? `${tally} · ` : ''}${describe(step, el, lastLabel.current)}` })
           if (el) {
