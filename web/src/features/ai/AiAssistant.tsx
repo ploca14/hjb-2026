@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { streamText, type ModelMessage } from 'ai'
 import type { AgentAction } from '@ui-sdk/react/agent'
@@ -715,6 +715,34 @@ export default function AiAssistant() {
     [],
   )
 
+  // When the panel changes shape (status pill -> answer, or the approval card arrives) it settles in with a short
+  // transform + opacity animation. Those run on the compositor; animating height stalled while the conversation rendered
+  // and read as a jump.
+  const panelRef = useRef<HTMLDivElement>(null)
+  const shape = `${busy}-${!!pending}-${turns.length > 0 && logOpen && !busy}`
+  const lastShape = useRef(shape)
+  useLayoutEffect(() => {
+    if (lastShape.current === shape) return
+    lastShape.current = shape
+    const el = panelRef.current
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // Hold the start pose and play only after the new content has painted: the agent's work right after this render can
+    // block the page for a few hundred ms, which would otherwise swallow the whole animation.
+    const anim = el.animate(
+      [
+        { transform: 'translateY(10px) scale(0.985)', opacity: 0.4 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 280, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'backwards' },
+    )
+    anim.pause()
+    let raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => anim.play())))
+    return () => {
+      cancelAnimationFrame(raf)
+      anim.finish()
+    }
+  }, [shape])
+
   if (!has(P.seriesRead)) return null
 
   /** `fix` is set when the person typed a correction instead of answering a card; that message continues the work. */
@@ -1002,6 +1030,7 @@ export default function AiAssistant() {
           )}
         >
           <div
+            ref={panelRef}
             data-ai-bar
             className="flex max-h-[calc(100dvh-2rem)] w-full animate-[ai-bar-in_220ms_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop motion-reduce:animate-none"
           >
@@ -1077,12 +1106,7 @@ export default function AiAssistant() {
             )}
 
             {pending && (
-              // Grows in from nothing (CSS @starting-style), so the bar rises and a dialog above it glides up instead of jumping.
-              <div
-                role="alertdialog"
-                aria-label="Potvrďte změnu"
-                className="flex shrink-0 flex-col gap-3 overflow-hidden px-4 py-3 transition-[height,padding,opacity] duration-300 ease-out [interpolate-size:allow-keywords] starting:h-0 starting:py-0 starting:opacity-0 motion-reduce:transition-none"
-              >
+              <div role="alertdialog" aria-label="Potvrďte změnu" className="flex shrink-0 flex-col gap-3 px-4 py-3">
                 <div className="flex flex-col gap-0.5">
                   <span className="text-small text-muted">Asistent čeká na vaše potvrzení{pending.tally ? ` · ${pending.tally}` : ''}</span>
                   <span className="leading-5 font-medium">{pending.title}</span>
