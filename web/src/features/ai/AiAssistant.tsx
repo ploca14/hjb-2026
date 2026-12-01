@@ -1077,7 +1077,12 @@ export default function AiAssistant() {
             )}
 
             {pending && (
-              <div role="alertdialog" aria-label="Potvrďte změnu" className="flex shrink-0 flex-col gap-3 px-4 py-3">
+              // Grows in from nothing (CSS @starting-style), so the bar rises and a dialog above it glides up instead of jumping.
+              <div
+                role="alertdialog"
+                aria-label="Potvrďte změnu"
+                className="flex shrink-0 flex-col gap-3 overflow-hidden px-4 py-3 transition-[height,padding,opacity] duration-300 ease-out [interpolate-size:allow-keywords] starting:h-0 starting:py-0 starting:opacity-0 motion-reduce:transition-none"
+              >
                 <div className="flex flex-col gap-0.5">
                   <span className="text-small text-muted">Asistent čeká na vaše potvrzení{pending.tally ? ` · ${pending.tally}` : ''}</span>
                   <span className="leading-5 font-medium">{pending.title}</span>
