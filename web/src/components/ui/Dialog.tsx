@@ -22,10 +22,21 @@ export type DialogContentProps = Omit<ComponentProps<typeof UiDialogContent>, 'c
 
 const widths = { sm: 'w-[min(420px,calc(100vw-2rem))]', md: 'w-[min(560px,calc(100vw-2rem))]', lg: 'w-[min(760px,calc(100vw-2rem))]' }
 /**
- * Backdrop + centered panel. It ends above `--overlay-bottom-reserve` (bottom space kept free by something else,
- * 0px by default) and scrolls inside when taller; DialogTitle and DialogFooter stay in view.
+ * Backdrop + panel centred in the viewport. It moves up only as far as it must to end above
+ * `--overlay-bottom-reserve` (bottom space kept free by something else, 0px by default; it glides when it changes), and
+ * scrolls inside when taller than the space; DialogTitle and DialogFooter stay in view.
  * Put a DialogTitle inside; it names the dialog.
  */
+/** Exposes the panel's height as `--dialog-h` (set before the first paint, so opening doesn't slide). */
+function tracksHeight(el: HTMLDivElement | null) {
+  if (!el || typeof ResizeObserver === 'undefined') return
+  const measure = () => el.style.setProperty('--dialog-h', `${el.offsetHeight}px`)
+  measure()
+  const ro = new ResizeObserver(measure)
+  ro.observe(el)
+  return () => ro.disconnect()
+}
+
 export function DialogContent({ size = 'md', showClose = true, className, children, ...props }: DialogContentProps) {
   return (
     <>
@@ -37,9 +48,11 @@ export function DialogContent({ size = 'md', showClose = true, className, childr
       />
       <UiDialogContent
         {...props}
+        ref={tracksHeight}
         className={cn(
-          'fixed inset-x-0 top-4 bottom-[max(1rem,var(--overlay-bottom-reserve))] z-50 m-auto h-fit max-h-[calc(100dvh-1rem-max(1rem,var(--overlay-bottom-reserve)))] overflow-y-auto rounded-lg border-0 bg-surface p-6 text-ink shadow-pop',
-          'transition-[opacity,scale] duration-200 ease-out',
+          // Centred; clamped so its bottom stays above the reserve (when taller than the space, max-h wins and it sits at the top).
+          'fixed inset-x-0 top-[clamp(1rem,calc(50dvh-var(--dialog-h,0px)/2),calc(100dvh-max(1rem,var(--overlay-bottom-reserve))-var(--dialog-h,0px)))] bottom-auto z-50 mx-auto my-0 h-fit max-h-[calc(100dvh-1rem-max(1rem,var(--overlay-bottom-reserve)))] overflow-y-auto rounded-lg border-0 bg-surface p-6 text-ink shadow-pop',
+          'transition-[opacity,scale] duration-200 ease-out', // position follows --overlay-bottom-reserve, which glides on its own
           'data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 data-ending-style:duration-150',
           'motion-reduce:transition-opacity',
           widths[size],

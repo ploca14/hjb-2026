@@ -68,7 +68,7 @@ export function Toaster() {
       align="end"
       aria-label="Oznámení"
       className={cn(
-        'fixed inset-auto right-0 bottom-0 z-60 m-4 w-[400px] max-w-[calc(100vw-2rem)] overflow-visible border-0 bg-transparent p-0',
+        'fixed inset-auto right-0 bottom-[var(--overlay-bottom-reserve,0px)] z-60 m-4 w-[400px] max-w-[calc(100vw-2rem)] overflow-visible border-0 bg-transparent p-0',
         'h-(--toast-front-height) data-expanded:h-[calc(var(--toast-stack-height)+(var(--toast-count)-1)*8px)]',
         '[&>[data-slot=toast-list]]:m-0 [&>[data-slot=toast-list]]:list-none [&>[data-slot=toast-list]]:p-0',
       )}
