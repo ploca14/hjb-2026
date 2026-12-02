@@ -203,20 +203,20 @@ services:
         target: /app/config.yaml
     command: ["--config", "/app/config.yaml", "--port", "4000"]
 
-# The proxy config is part of this file (no second file to download). The app asks for the three model names on the
+# The proxy config is part of this file (no second file to download). The app asks for the model names on the
 # left of `model_name`; all of them are answered by the local model (LLM_MODEL).
 configs:
   litellm:
     content: |
       model_list:
-        - model_name: gemini-3.8-flash      # assistant (tool calling)
+        - model_name: gemini-3.8-flash      # assistant in images before 2. 12. 2026 (tool calling)
           litellm_params: &local
             model: os.environ/LLM_PROXY_MODEL
             api_base: os.environ/LLM_OLLAMA_URL
             timeout: 600
         - model_name: gemini-3.5-flash-lite # quick jobs (dictation clean-up)
           litellm_params: *local
-        - model_name: gemini-4-hydrogen     # widget builder
+        - model_name: gemini-4-hydrogen     # assistant (tool calling) and widget builder
           litellm_params: *local
 
       litellm_settings:
