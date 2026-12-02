@@ -207,6 +207,10 @@ The overlay sets `Ai__BaseUrl=http://llm-proxy:4000/`, `Ai__ApiKey` and the buil
 `VITE_AI_IDLE_SECONDS`, so the assistant appears without `AI_API_KEY`. Dictation is separate (see `docs/nasazeni/ai.md`).
 Without a GPU the assistant is practically unusable: a CPU processes the ~15 k-token prompt at a few tokens per second.
 
+Against Google the gateway sends an assistant stream once more when it stays silent for 10 s (Gemini sometimes takes
+25–35 s for a request it usually starts in 2–5 s). It does this only before anything reaches the browser. With any
+other `Ai__BaseUrl` (the local model) it is off. `Ai__SlowStartRetrySeconds` overrides the wait (`0` = off).
+
 ### Local dictation (AI, optional)
 
 Dictation in the assistant normally uses the browser's speech service (Chrome, Edge, Safari: audio goes to Google,

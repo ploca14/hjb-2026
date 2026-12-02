@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
@@ -98,36 +99,91 @@ public static partial class AiModule
             return;
         }
 
-        var query = context.Request.Query["alt"] == "sse" ? "?alt=sse" : "";
-        using var request = new HttpRequestMessage(HttpMethod.Post, path + query)
-        {
-            Content = new StreamContent(context.Request.Body),
-        };
-        request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(context.Request.ContentType ?? "application/json");
-        request.Headers.Add("x-goog-api-key", apiKey); // the browser's placeholder key is never forwarded
+        var isStream = context.Request.Query["alt"] == "sse";
+        var query = isStream ? "?alt=sse" : "";
+        var contentType = MediaTypeHeaderValue.Parse(context.Request.ContentType ?? "application/json");
+        // Buffered, so a slow-starting stream can be sent once more (one assistant request is ~15k tokens, well under 1 MB).
+        using var body = new MemoryStream();
+        await context.Request.Body.CopyToAsync(body, ct);
+        var payload = body.ToArray();
 
+        // Only the assistant's streams (streamText) are retried, and only before the first byte reaches the browser, so
+        // nothing is ever duplicated. A plain generateContent (widget builder, dictation clean-up) may legitimately take long.
+        var retryAfter = isStream ? SlowStartRetry(configuration) : TimeSpan.Zero;
+        var client = httpClients.CreateClient(HttpClientName);
+        var model = match.Groups["model"].Value;
         var stopwatch = Stopwatch.StartNew();
-        using var response = await httpClients.CreateClient(HttpClientName)
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-
-        context.Response.StatusCode = (int)response.StatusCode;
-        context.Response.ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json";
-        context.Response.Headers.CacheControl = "no-cache";
-        context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
-
-        await using var upstream = await response.Content.ReadAsStreamAsync(ct);
+        HttpResponseMessage? response = null;
+        Stream? upstream = null;
         var buffer = new byte[8192];
-        int read;
-        while ((read = await upstream.ReadAsync(buffer, ct)) > 0)
+        var read = 0;
+        var attempts = 0;
+        try
         {
-            await context.Response.Body.WriteAsync(buffer.AsMemory(0, read), ct);
-            await context.Response.Body.FlushAsync(ct); // stream token by token
-        }
+            while (true)
+            {
+                attempts++;
+                var lastTry = attempts > 1 || retryAfter <= TimeSpan.Zero;
+                using var window = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                if (!lastTry) window.CancelAfter(retryAfter);
+                using var request = new HttpRequestMessage(HttpMethod.Post, path + query) { Content = new ByteArrayContent(payload) };
+                request.Content.Headers.ContentType = contentType;
+                request.Headers.Add("x-goog-api-key", apiKey); // the browser's placeholder key is never forwarded
+                try
+                {
+                    response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, window.Token);
+                    upstream = await response.Content.ReadAsStreamAsync(window.Token);
+                    read = await upstream.ReadAsync(buffer, window.Token); // the first bytes; nothing has gone to the browser yet
+                    break;
+                }
+                catch (OperationCanceledException) when (!lastTry && !ct.IsCancellationRequested)
+                {
+                    upstream?.Dispose();
+                    response?.Dispose();
+                    (upstream, response) = (null, null);
+                    log.LogWarning("AI {Model}: no first byte in {Seconds} s, sending the request once more",
+                        model, retryAfter.TotalSeconds);
+                }
+            }
 
-        // Metadata only: no prompts, no patient data.
-        log.LogInformation("AI {Model} for user {UserId}: {Status} in {Elapsed} ms",
-            match.Groups["model"].Value, context.User.FindFirstValue(ClaimTypes.NameIdentifier),
-            (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
+            context.Response.StatusCode = (int)response!.StatusCode; // set by the try that broke out of the loop
+            context.Response.ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json";
+            context.Response.Headers.CacheControl = "no-cache";
+            context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+
+            while (read > 0)
+            {
+                await context.Response.Body.WriteAsync(buffer.AsMemory(0, read), ct);
+                await context.Response.Body.FlushAsync(ct); // stream token by token
+                read = await upstream!.ReadAsync(buffer, ct);
+            }
+
+            // Metadata only: no prompts, no patient data.
+            log.LogInformation("AI {Model} for user {UserId}: {Status} in {Elapsed} ms, attempt {Attempt}",
+                model, context.User.FindFirstValue(ClaimTypes.NameIdentifier),
+                (int)response.StatusCode, stopwatch.ElapsedMilliseconds, attempts);
+        }
+        finally
+        {
+            upstream?.Dispose();
+            response?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// How long a streamed call may stay silent before the gateway sends it once more. Gemini usually sends the first
+    /// bytes within 2–5 s but now and then takes 25–35 s for the same request (measured 2. 12.); a second try is quicker
+    /// than waiting. <c>Ai:SlowStartRetrySeconds</c> overrides it (0 = off). Default: 10 s against Google, off for any
+    /// other <c>Ai:BaseUrl</c>, because a local model (profile local-ai) is slow to start by design.
+    /// </summary>
+    private static TimeSpan SlowStartRetry(IConfiguration configuration)
+    {
+        if (double.TryParse(configuration["Ai:SlowStartRetrySeconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds))
+            return seconds > 0 ? TimeSpan.FromSeconds(seconds) : TimeSpan.Zero;
+        var baseUrl = configuration["Ai:BaseUrl"];
+        var google = string.IsNullOrWhiteSpace(baseUrl)
+            || (Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && uri.Host == "generativelanguage.googleapis.com");
+        return google ? TimeSpan.FromSeconds(10) : TimeSpan.Zero;
     }
 
     /// <summary>
